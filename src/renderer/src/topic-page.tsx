@@ -1,7 +1,7 @@
 import React from 'react'
 import { api } from '../../preload/api.ts'
 import { inWords } from '../../shared/pictures.ts'
-import type { Entry } from '../../shared/decisions.ts'
+import { pastLead, type Entry } from '../../shared/decisions.ts'
 import { nextLabel, runsOf } from '../../shared/schedule.ts'
 import { needWords } from '../../shared/needs.ts'
 import { firstLine, markOf, saidLine } from '../../shared/status.ts'
@@ -178,7 +178,7 @@ const Entries: React.FC<EntriesProps> = (props) => {
           </button>
           {open === e.id ? (
             <div className="whole">
-              <Prose text={e.text} onFile={props.onFile} />
+              {pastLead(e) ? <Prose text={pastLead(e)} onFile={props.onFile} /> : null}
               <From entry={e} origin={props.origins?.[e.id]} onSession={props.onSession} />
             </div>
           ) : null}

@@ -13,7 +13,7 @@ const out = process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), '..
 mkdirSync(out, { recursive: true })
 
 const WIDE = [1280, 832]
-const NARROW = [960, 832]
+const NARROW = [960, 864]
 
 const shootIn = async (theme, port) => {
   // By its real path, as a program that runs there sees it: transcripts are kept by the folder's path.
@@ -38,7 +38,13 @@ const shootIn = async (theme, port) => {
       }
     })
   const settle = async () => {
-    await m.run(() => document.activeElement?.blur())
+    await m.run((folder) => {
+      document.activeElement?.blur()
+      // The workspace of the pictures is in a temporary folder; a person's is in their home folder.
+      for (const line of document.querySelectorAll('.gline span')) {
+        for (const text of line.childNodes) if (text.nodeType === 3) text.nodeValue = text.nodeValue.replace(folder, '~')
+      }
+    }, home)
     await sleep(500)
   }
   /** The box around everything these selectors find, with some air. */
@@ -70,38 +76,25 @@ const shootIn = async (theme, port) => {
       return is('First version', (s) => s.status === 'your-turn') && is('Download screen', (s) => s.needs?.length > 0) && is('Tile storage', (s) => s.status === 'working')
     })
     // A window nobody sees reads its chat again only now and then.
-    await m.until(() => document.querySelectorAll('.receipt').length === 2 && document.querySelector('.page .prow.needs') !== null)
+    await m.until(() => document.querySelectorAll('.receipt').length === 2)
+    await topic('trail-app/offline-maps')
+    await m.until(() => document.querySelectorAll('.dec em').length === 2 && document.querySelector('.tpage .prow.needs') !== null)
     await sleep(1200)
     await settle()
     await save('claude-code-workspace')
-
-    // The topic's page alone, down to its decisions: the first picture on a phone.
-    const side = await around(['aside.page'])
-    const last = await m.run(() => {
-      const section = [...document.querySelectorAll('.page section')].find((s) => s.textContent.startsWith('Decisions'))
-      return section.getBoundingClientRect().bottom
-    })
-    await save('topic-page', { ...side, x: side.x + 1, width: side.width - 1, height: last - side.y + 10 })
 
     const tree = await around(['.tree .row'], 0)
     const rail = await around(['.side'], 0)
     await save('topics-tree', { x: 0, y: tree.y - 5, width: rail.x + rail.width - 7, height: tree.height + 14 })
 
-    await m.run(() => [...document.querySelectorAll('.page .dec button')].find((b) => b.textContent.includes('never deletes')).click())
+    await m.run(() => [...document.querySelectorAll('.dec button')].find((b) => b.textContent.includes('never deletes')).click())
     await settle()
-    const page = await around(['aside.page'], 0)
     const decisions = await m.run(() => {
-      const section = [...document.querySelectorAll('.page section')].find((s) => s.textContent.startsWith('Decisions'))
-      section.scrollIntoView({ block: 'center' })
-      const y = section.getBoundingClientRect().top
-      return { y, height: section.querySelector('.dec.open').getBoundingClientRect().bottom - y }
+      const section = [...document.querySelectorAll('.cols section')].find((s) => s.textContent.startsWith('Decisions'))
+      const { x, y, width } = section.getBoundingClientRect()
+      return { x, y, width, height: section.querySelector('.dec.open').getBoundingClientRect().bottom - y }
     })
-    await sleep(300)
-    await save('decisions-list', { ...page, x: page.x + 1, width: page.width - 1, y: decisions.y - 14, height: decisions.height + 20 })
-    await m.run(() => {
-      document.querySelector('.page .dec.open button').click()
-      document.querySelector('aside.page').scrollTo(0, 0)
-    })
+    await save('decisions-list', { x: decisions.x - 18, y: decisions.y - 14, width: decisions.width + 36, height: decisions.height + 20 })
 
     const chat = async (name) => {
       await settle()
@@ -131,8 +124,12 @@ const shootIn = async (theme, port) => {
       await settle()
       await save(name, await sheet(830, height))
     }
-    await chat('decision-recorded')
     await schedule('schedule-runs', 680)
+    await m.size(...NARROW)
+    await session('First version')
+    await m.until(() => document.querySelectorAll('.receipt').length === 2)
+    await sleep(600)
+    await chat('decision-recorded')
     await m.size(NARROW[0], 640)
     await question('session-question')
 
@@ -143,7 +140,13 @@ const shootIn = async (theme, port) => {
     await sleep(500)
     await m.until(() => document.querySelector('[role="treeitem"]') !== null)
     await dress()
+    // The topic's page: the first picture on a phone.
     await topic('trail-app/offline-maps')
+    await m.until(() => document.querySelector('.tpage .prow.needs') !== null)
+    await sleep(900)
+    await settle()
+    await save('topic-page', await sheet())
+    await session('First version')
     await m.until(() => document.querySelectorAll('.receipt').length === 2)
     await sleep(600)
     await chat('decision-recorded-narrow')

@@ -64,7 +64,6 @@ h1 { font-weight: 700; font-size: clamp(40px, 6.2vw, 72px); line-height: 1.04; l
 .shot img { border-radius: 12px; box-shadow: var(--shot) }
 .shot picture { display: block }
 figcaption { font-size: 14px; color: var(--faint); margin-top: 18px }
-.on-phone { display: none }
 
 .part { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 32px 64px; align-items: start; padding-top: 128px }
 h2 { font-weight: 650; font-size: clamp(27px, 2.7vw, 34px); line-height: 1.16; letter-spacing: -.018em }
@@ -118,8 +117,6 @@ footer p + p { margin-top: 6px }
   .top nav { gap: 18px }
   .hero { padding: 36px 0 40px }
   .buttons { flex-direction: column }
-  .on-wide { display: none }
-  .on-phone { display: inline }
   .pair, .lists { grid-template-columns: minmax(0, 1fr) }
   .files { font-size: 12.5px }
   .part { padding-top: 80px }

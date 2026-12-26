@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { closestTo, diffEntries, readEntries, respoken, spoken, takenFrom, withEntry, withIds, withoutEntry, withTaken, withWords, type NewEntry } from './decisions.ts'
+import { closestTo, diffEntries, pastLead, readEntries, respoken, spoken, takenFrom, withEntry, withIds, withoutEntry, withTaken, withWords, type NewEntry } from './decisions.ts'
 
 const REC: NewEntry = { decision: 'Postgres for the ledger', reason: 'SQLite locks under load', date: '2026-12-24', id: 'k3fa', kind: 'force' }
 
@@ -180,4 +180,13 @@ test('a first sentence does not end at an abbreviation, and a name beside the da
   assert.deepEqual([a?.lead, a?.by], ['Доставка лише по місту, напр. Києву.', 'Claude'])
   assert.deepEqual([b?.lead, b?.by, b?.kind], ['Use one queue, e.g. Redis Streams.', 'Olena K.', 'leaning'])
   assert.deepEqual([c?.lead, c?.by, d?.by], ['Версія 2.0 виходить першою.', '', ''])
+})
+
+test('an open decision says what its line does not, and nothing twice', () => {
+  const past = (line: string): string => pastLead(readEntries(`# Decisions\n\n- ${line}\n`)[0]!)
+  assert.equal(past('2026-12-24 **Postgres for the `ledger`.** SQLite locks under load. ^k3fa'), 'SQLite locks under load.')
+  assert.equal(past('2026-12-24 Delivery is 7 euros. Paid with Stripe. ^k3fb'), 'Paid with Stripe.')
+  assert.equal(past('**Postgres for the ledger.** ^k3fc'), '')
+  const long = `**${'A rule that goes on and on '.repeat(20)}**`
+  assert.match(past(long), /^\*\*A rule/, 'a line that was cut opens to all of it')
 })

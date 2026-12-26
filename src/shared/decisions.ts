@@ -138,6 +138,14 @@ const leadOf = (text: string): string => {
   return cutLead(plain(bold ?? firstSentence(said)))
 }
 
+/** What an entry says past its date and its lead; all of it, when the lead is not simply how it begins. */
+export const pastLead = ({ text, lead }: Pick<Entry, 'text' | 'lead'>): string => {
+  const said = text.replace(ISO_FIRST, '')
+  const bold = /^\*\*(.+?)\*\*/.exec(said)
+  if (bold && plain(bold[1] ?? '') === lead) return said.slice(bold[0].length).trim()
+  return said.startsWith(lead) ? said.slice(lead.length).trim() : said
+}
+
 const cellsOf = (line: string): readonly string[] =>
   line
     .trim()

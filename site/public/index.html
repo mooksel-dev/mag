@@ -20,7 +20,7 @@
 <meta property="og:image" content="https://mag.mooksel.dev/img/mag-claude-code-workspace-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="mag, a workspace over Claude Code: topics on the left, a chat in the middle, the topic's decisions on the right">
+<meta property="og:image:alt" content="mag, a workspace over Claude Code: topics and their sessions on the left, and the page of one topic with its work and decisions">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/style.css">
 <script type="application/ld+json">
@@ -68,13 +68,13 @@
 
   <figure class="shot window">
     <picture>
-      <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/mag-topic-page-dark.webp" width="323" height="690">
-      <source media="(max-width: 640px)" srcset="/img/mag-topic-page-light.webp" width="323" height="690">
+      <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/mag-topic-page-dark.webp" width="566" height="846">
+      <source media="(max-width: 640px)" srcset="/img/mag-topic-page-light.webp" width="566" height="846">
       <source media="(prefers-color-scheme: dark)" srcset="/img/mag-claude-code-workspace-dark.webp">
       <img src="/img/mag-claude-code-workspace-light.webp" width="1280" height="832" fetchpriority="high"
-        alt="The mag window. On the left, topics with their Claude Code sessions. In the middle, the chat of the topic Offline maps, where a rule was just recorded and two sessions started. On the right, the topic's page: what needs you, the state, the work and the decisions.">
+        alt="The mag window. On the left, topics with their Claude Code sessions. Beside them, the page of the topic Offline maps: a question that needs you, the work that goes on, the state and the decisions, with a box under it that starts a session.">
     </picture>
-    <figcaption><span class="on-wide">One topic in mag: its sessions on the left, its chat, and what it knows on the right.</span><span class="on-phone">The page of one topic: what needs you, the state, the work and the decisions.</span> The company in these pictures is made up.</figcaption>
+    <figcaption>The page of one topic: what needs you, the work, the state and the decisions. The company in these pictures is made up.</figcaption>
   </figure>
 
   <section class="part" id="topics">
@@ -87,7 +87,7 @@
       <figure class="shot">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="/img/mag-topics-tree-dark.webp">
-          <img src="/img/mag-topics-tree-light.webp" width="257" height="410" loading="lazy" alt="Topics in mag's sidebar: Map shop, Support, Meetup talk and Trail app, with the sessions of each under it.">
+          <img src="/img/mag-topics-tree-light.webp" width="257" height="437" loading="lazy" alt="Topics in mag's sidebar: Map shop, Support, Meetup talk and Trail app, with the sessions of each under it.">
         </picture>
       </figure>
       <pre class="files" aria-label="The same topics on disk"><b>work/</b>
@@ -107,7 +107,7 @@
   <section class="part" id="decisions">
     <div class="words">
       <h2>It remembers what you decide, in your words</h2>
-      <p>Say it once, in a topic's chat or in any session under it. The decision goes into the topic's list, with the sentence of yours it rests on. New sessions start with that list, and open ones are told when it changes.</p>
+      <p>Say it once, in any of a topic's sessions. The decision goes into the topic's list, with the sentence of yours it rests on. New sessions start with that list, and open ones are told when it changes.</p>
       <p>Nothing asks you to confirm: Change and Undo stand under your message. When you change your mind, the old decision moves to the history.</p>
       <p class="aside">Claude judges what counts as a decision, so it can miss one or word it wrongly. The list is a file you can fix by hand.</p>
     </div>
@@ -117,13 +117,13 @@
           <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/mag-decision-recorded-narrow-dark.webp" width="566" height="271">
           <source media="(max-width: 640px)" srcset="/img/mag-decision-recorded-narrow-light.webp" width="566" height="271">
           <source media="(prefers-color-scheme: dark)" srcset="/img/mag-decision-recorded-dark.webp">
-          <img src="/img/mag-decision-recorded-light.webp" width="682" height="230" loading="lazy" alt="A message in the chat: we never delete a downloaded area on our own, even when the phone is full. Under it: Recorded, the app never deletes a downloaded area on its own, with Change and Undo.">
+          <img src="/img/mag-decision-recorded-light.webp" width="686" height="230" loading="lazy" alt="A message in the chat: we never delete a downloaded area on our own, even when the phone is full. Under it: Recorded, the app never deletes a downloaded area on its own, with Change and Undo.">
         </picture>
       </figure>
       <figure class="shot small">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="/img/mag-decisions-list-dark.webp">
-          <img src="/img/mag-decisions-list-light.webp" width="323" height="262" loading="lazy" alt="The topic's list of decisions. One is open and shows its reason, the words it rests on and a link to the message.">
+          <img src="/img/mag-decisions-list-light.webp" width="432" height="223" loading="lazy" alt="The topic's list of decisions. One is open and shows its reason, the words it rests on and a link to the message.">
         </picture>
       </figure>
     </div>
@@ -132,14 +132,14 @@
   <section class="part" id="claude-code-sessions">
     <div class="words">
       <h2>Sessions stay under their topic</h2>
-      <p>Start one yourself, or ask the topic's chat to start a few. Each has one mark that says how it stands:</p>
+      <p>Start one yourself, or ask a session to start a few. Each has one mark that says how it stands:</p>
       <ul class="marks">
         <li><i class="needs">?</i> needs you</li>
         <li><i class="works"></i> works</li>
         <li><i class="unread"></i> has an answer you haven't read</li>
         <li><i class="done"></i> done</li>
       </ul>
-      <p><kbd>⌘J</kbd> takes you to the next one that needs you. When work ends, the chat that gave it out is told and goes on from there.</p>
+      <p><kbd>⌘J</kbd> takes you to the next one that needs you. When work ends, the session that gave it out is told and goes on from there.</p>
     </div>
     <figure class="shot">
       <picture>
