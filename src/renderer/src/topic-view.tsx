@@ -21,6 +21,8 @@ type TopicViewProps = {
   readonly workspace: Workspace
   readonly sessions: readonly Session[]
   readonly schedules: readonly Schedule[]
+  /** A decision to open and bring into sight. */
+  readonly goTo: { readonly id: string } | null
   /** The topic's name is being edited. */
   readonly naming: boolean
   readonly onNamed: (title: string) => void
@@ -66,6 +68,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
               workspace={workspace}
               sessions={props.sessions}
               schedules={props.schedules}
+              goTo={props.goTo}
               onTopic={props.onTopic}
               onSession={props.onSession}
               onSchedule={props.onSchedule}

@@ -305,6 +305,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .palette input { width: 100%; background: none; border: 0; outline: 0; font: 16px/24px var(--f-body); color: var(--text); padding: 14px 18px; border-bottom: 1px solid var(--line) }
 .palette .list { max-height: 400px; overflow-y: auto; padding: 6px }
 .palette .mi { height: 34px; padding: 0 12px; scroll-margin: 6px } .palette .mi .n { flex: 0 1 auto } .palette .mi .k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 2 auto }
+.palette h6 { font: 600 12.5px/18px var(--f-head); color: var(--muted); margin: 10px 12px 3px } .palette .mi.hit { height: auto; padding: 5px 12px 6px } .palette .hit .x { min-width: 0 } .palette .hit .x > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .palette .hit :is(small, i) { color: var(--faint); font-style: normal } .palette .hit small { display: block; font-size: 12px; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.palette mark { background: none; color: var(--sky); font-weight: 600 }
 .palette .mi .tw { color: var(--muted) } .palette p { margin: 14px 18px 18px; color: var(--faint) }
 
 /* terminal: always dark, as Claude Code's own colours are picked for its theme, not for ours */

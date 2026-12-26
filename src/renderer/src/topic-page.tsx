@@ -133,6 +133,8 @@ type EntriesProps = {
   readonly origins?: Readonly<Record<string, Origin>>
   /** From when a decision is new to the person; "" for none. */
   readonly newFrom?: string
+  /** The one to open and bring into sight. */
+  readonly goTo?: { readonly id: string } | null
   readonly onSession?: (id: string, message?: string) => void
   readonly onFile: (path: string) => void
 }
@@ -167,12 +169,25 @@ const From: React.FC<{ readonly entry: Entry; readonly origin?: Origin; readonly
 const Entries: React.FC<EntriesProps> = (props) => {
   const [open, setOpen] = React.useState('')
   const [all, setAll] = React.useState(false)
+  const box = React.useRef<HTMLDivElement>(null)
   const list = newestFirst(props.entries)
+  const { goTo } = props
+  React.useEffect(() => {
+    if (!goTo || !list.some((e) => e.id === goTo.id)) return
+    setAll(true)
+    setOpen(goTo.id)
+    const frame = requestAnimationFrame(() => {
+      const entry = box.current?.querySelector(`[data-entry="${CSS.escape(goTo.id)}"]`)
+      entry?.scrollIntoView({ block: 'center' })
+      entry?.classList.add('found')
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [goTo])
   const rest = all ? 0 : list.length - props.shown
   return (
-    <>
+    <div ref={box}>
       {(rest > 0 ? list.slice(0, props.shown) : list).map((e) => (
-        <div key={e.id} className={`dec ${open === e.id ? 'open' : ''}`}>
+        <div key={e.id} data-entry={e.id} className={`dec ${open === e.id ? 'open' : ''}`}>
           <button onClick={() => setOpen(open === e.id ? '' : e.id)} aria-expanded={open === e.id}>
             {props.newFrom && (props.origins?.[e.id]?.at ?? '') > props.newFrom ? <em>New</em> : null}
             {e.lead}
@@ -192,13 +207,16 @@ const Entries: React.FC<EntriesProps> = (props) => {
           {rest} more
         </button>
       ) : null}
-    </>
+    </div>
   )
 }
 
 /** A list folded to one line until it is asked for. */
-const Folded: React.FC<{ readonly title: string; readonly hint?: string; readonly children: React.ReactNode }> = (props) => {
+const Folded: React.FC<{ readonly title: string; readonly hint?: string; readonly isOpen?: boolean; readonly children: React.ReactNode }> = (props) => {
   const [open, setOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (props.isOpen) setOpen(true)
+  }, [props.isOpen])
   return (
     <>
       <button className={`fold ${open ? 'open' : ''}`} title={props.hint} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -215,6 +233,8 @@ export type TopicSectionsProps = {
   readonly workspace: Workspace
   readonly sessions: readonly Session[]
   readonly schedules: readonly Schedule[]
+  /** A decision to open and bring into sight. */
+  readonly goTo: { readonly id: string } | null
   readonly onTopic: (path: string) => void
   readonly onSession: (id: string, message?: string) => void
   readonly onSchedule: (id: string) => void
@@ -311,10 +331,10 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               ))}
             >
               {page.elsewhere ? <ChangedElsewhere topic={topic.path} change={page.elsewhere} /> : null}
-              <Entries entries={force} shown={DECISIONS_SHOWN} origins={page.origins} newFrom={newFrom} onSession={props.onSession} onFile={onFile} />
+              <Entries entries={force} shown={DECISIONS_SHOWN} goTo={props.goTo} origins={page.origins} newFrom={newFrom} onSession={props.onSession} onFile={onFile} />
               {dropped.length > 0 ? (
-                <Folded title={`${dropped.length} turned down`}>
-                  <Entries entries={dropped} shown={dropped.length} origins={page.origins} onSession={props.onSession} onFile={onFile} />
+                <Folded title={`${dropped.length} turned down`} isOpen={dropped.some((e) => e.id === props.goTo?.id)}>
+                  <Entries entries={dropped} shown={dropped.length} goTo={props.goTo} origins={page.origins} onSession={props.onSession} onFile={onFile} />
                 </Folded>
               ) : null}
               {other.length > 0 ? (

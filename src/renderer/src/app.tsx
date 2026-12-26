@@ -1,7 +1,6 @@
 import { PaneHandle, usePaneWidth } from './ui/PaneHandle.tsx'
 import React from 'react'
 import { api } from '../../preload/api.ts'
-import type { Target } from '../../shared/search.ts'
 import { findTopic, flatten } from '../../shared/tree.ts'
 import { isTimer, markOf } from '../../shared/status.ts'
 import type { Ask, BackgroundTask, Schedule, Session, StartOptions, Workspace } from '../../shared/types.ts'
@@ -13,7 +12,7 @@ import { Crumbs } from './crumbs.tsx'
 import { focusComposer } from './drafts.ts'
 import { FirstScreen } from './first-screen.tsx'
 import { addFresh } from './fresh.ts'
-import { Palette } from './palette.tsx'
+import { Palette, type Picked } from './palette.tsx'
 import { reasonOf } from './reason.ts'
 import { topicOf, type Place } from './place.ts'
 import { SchedulePage } from './schedule-page.tsx'
@@ -93,7 +92,7 @@ export const App: React.FC = () => {
   const [naming, setNaming] = React.useState<Naming | null>(null)
   const [toast, setToast] = React.useState<Toast | null>(null)
   const [started, setStarted] = React.useState<{ readonly id: string; readonly text: string } | null>(null)
-  /** A message to bring into sight where the person goes next. */
+  /** A message, or a decision of a topic, to bring into sight where the person goes next. */
   const [found, setFound] = React.useState<Message | null>(null)
   const looking = useLooking()
   const rail = usePaneWidth('rail')
@@ -391,7 +390,10 @@ export const App: React.FC = () => {
     if (items) setMenu({ key: `${kind}:${id}`, x, y, items })
   }
 
-  const picked = (target: Target) => {
+  const picked = (target: Picked, query: string) => {
+    if (target.kind === 'said') return go({ kind: 'session', id: target.session }, target.item)
+    if (target.kind === 'decision') return go({ kind: 'topic', path: target.topic }, target.entry)
+    if (target.kind === 'note') return setDoc({ kind: 'file', path: target.path, find: query })
     if (target.kind === 'connectors') return go({ kind: 'connectors' })
     if (target.kind === 'schedule') return go({ kind: 'schedule', id: target.schedule.id })
     if (jump?.kind === 'move') {
@@ -494,6 +496,7 @@ export const App: React.FC = () => {
         ) : (
           <TopicView
             topic={here}
+            goTo={found}
             workspace={workspace}
             sessions={sessions}
             schedules={schedules}
@@ -519,7 +522,7 @@ export const App: React.FC = () => {
           sessions={sessions}
           schedules={schedules}
           topicsOnly={jump.kind === 'move'}
-          placeholder={jump.kind === 'move' ? 'Move to which topic?' : 'Jump to a topic, session or schedule'}
+          placeholder={jump.kind === 'move' ? 'Move to which topic?' : 'Find a topic, a session, or what was said or written'}
           onPick={picked}
           onClose={() => setJump(null)}
         />

@@ -1,4 +1,5 @@
 import { endsIn, isNothingNeeded } from './ends.ts'
+import { stems } from './find.ts'
 import { cardOf } from './journal.ts'
 import type { ChatItem } from './transcript.ts'
 
@@ -55,14 +56,6 @@ export const spokenIn = (items: readonly ChatItem[]): readonly Spoken[] => {
 /** Around each place found. */
 const FOUND_ROOM = 900
 const FOUND_TOTAL = 18_000
-
-/** The words of a query, each cut to a stem: in an inflected language the chat has them in other forms. */
-const stems = (query: string): readonly string[] =>
-  query
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 1)
-    .map((w) => (w.length > 5 ? w.slice(0, Math.ceil(w.length * 0.7)) : w))
 
 /** The part of a text around the place where most of the words stand. */
 const around = (text: string, words: readonly string[]): string => {

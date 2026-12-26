@@ -156,7 +156,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
       </div>
       <button className="search" onClick={props.onPalette}>
         <SearchIcon />
-        <span>Jump to a topic or session</span>
+        <span>Find anything</span>
         <span className="kbd">⌘K</span>
       </button>
       {needsShown ? (
