@@ -1,4 +1,4 @@
-import type { HookEvent, PermissionMode, SessionInfo } from "./types.ts";
+import { PERMISSION_MODES, type HookEvent, type PermissionMode, type SessionInfo } from "./types.ts";
 
 // What a session runs with: its model, effort, permission mode and context window. The hooks say all of it with each
 // event; a mode or effort switched between events (Shift+Tab, /effort) shows first in the terminal's footer, so the
@@ -6,7 +6,7 @@ import type { HookEvent, PermissionMode, SessionInfo } from "./types.ts";
 
 export const EMPTY_INFO: SessionInfo = { model: "", effort: "", mode: "", contextSize: 0 };
 
-const MODES: ReadonlySet<string> = new Set(["default", "acceptEdits", "plan", "auto", "bypassPermissions"]);
+const MODES: ReadonlySet<string> = new Set(PERMISSION_MODES);
 
 export const isMode = (value: unknown): value is PermissionMode => typeof value === "string" && MODES.has(value);
 
