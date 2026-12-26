@@ -10,6 +10,12 @@ updates:
       # One pull request for the small ones; a new major comes by itself.
       small:
         update-types: [minor, patch]
+    ignore:
+      # Node's types follow the Node that Electron brings, and TypeScript the one the linter knows: taken by hand.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

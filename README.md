@@ -48,7 +48,7 @@ itself: a newer version is downloaded in the background and goes in when you qui
 
 ## Build it
 
-You need Node 22.18 or later and pnpm (`corepack enable` brings the right one).
+You need Node 24 or later and pnpm (`corepack enable` brings the right one).
 
 ```sh
 pnpm install
