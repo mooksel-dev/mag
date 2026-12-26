@@ -1,5 +1,6 @@
 import { endsIn, isNothingNeeded } from './ends.ts'
 import { inWords } from './pictures.ts'
+import { AGENT_WROTE } from './tail.ts'
 import type { ChatItem, ChatTool } from './transcript.ts'
 
 // What a session holds, for its index: the files and pull requests that came out of it, and the person's own messages.
@@ -28,12 +29,17 @@ export const outcomes = (items: readonly ChatItem[]): readonly Outcome[] => {
   return found.filter((o, i) => last.get(keyOf(o)) === i).reverse()
 }
 
+/** `mine`: the person typed it. Another session's agent, or a program, writes where they do, and is not them. */
 export type Said = { readonly id: string; readonly text: string; readonly mine: boolean }
 
 const saidOf = (item: ChatItem): readonly Said[] =>
   // What mag asks about work that ended, and "nothing needed" to it, is nothing anybody said.
   (item.kind === 'user' && !endsIn(item.text)) || (item.kind === 'assistant' && !isNothingNeeded(item.text))
-    ? [{ id: item.id, text: item.kind === 'user' ? inWords(item.text).trim() : item.text.trim(), mine: item.kind === 'user' }]
+    ? [
+        item.kind === 'user'
+          ? { id: item.id, text: inWords(item.text).replace(AGENT_WROTE, '').trim(), mine: !item.sent && !AGENT_WROTE.test(item.text) }
+          : { id: item.id, text: item.text.trim(), mine: false },
+      ]
     : []
 
 /** The person's messages, the latest first. */

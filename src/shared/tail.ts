@@ -11,7 +11,8 @@ export type Spoken = {
   readonly text: string
 }
 
-const AGENT_WROTE = /^\[Written by the agent of the session "(.*?)", not by the person\]\s*/
+/** How a message begins that another session's agent sent through mag. */
+export const AGENT_WROTE = /^\[Written by the agent of the session "(.*?)", not by the person\]\s*/
 
 const saidBy = (item: Extract<ChatItem, { readonly kind: 'user' }>): Spoken => {
   const ends = endsIn(item.text)
