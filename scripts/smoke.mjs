@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const WAIT_MS = 40_000
+// An app for Intel on Apple silicon is translated at its first start, which takes most of a minute.
+const WAIT_MS = 120_000
 const args = process.argv.slice(2)
 const shotAt = args.indexOf('--screenshot')
 const shot = shotAt < 0 ? null : resolve(args.splice(shotAt, 2)[1])
