@@ -572,19 +572,33 @@ export type ApiChannels = {
   "connectors:catch-up"(): void;
 };
 
+/** What the main process tells the window by itself, and with what. */
+export type PushChannels = {
+  readonly "pty:data": readonly [id: string, data: string];
+  readonly "sessions:changed": readonly [sessions: readonly Session[]];
+  readonly "tree:changed": readonly [workspace: Workspace];
+  readonly "asks:changed": readonly [asks: readonly Ask[]];
+  readonly "schedules:changed": readonly [schedules: readonly Schedule[]];
+  readonly "connectors:changed": readonly [connectors: Connectors];
+  /** There is a notice to take. */
+  readonly notice: readonly [];
+  readonly "update:changed": readonly [state: UpdateState];
+};
+
+type Listen<K extends keyof PushChannels> = (listener: (...args: PushChannels[K]) => void) => () => void;
+
 export type Api = {
   invoke<K extends keyof ApiChannels>(
     channel: K,
     ...args: Parameters<ApiChannels[K]>): Promise<ReturnType<ApiChannels[K]>>;
   write(id: string, data: string): void;
   resize(id: string, cols: number, rows: number): void;
-  onData(listener: (id: string, data: string) => void): () => void;
-  onSessions(listener: (sessions: readonly Session[]) => void): () => void;
-  onTree(listener: (workspace: Workspace) => void): () => void;
-  onAsks(listener: (asks: readonly Ask[]) => void): () => void;
-  onSchedules(listener: (schedules: readonly Schedule[]) => void): () => void;
-  onConnectors(listener: (connectors: Connectors) => void): () => void;
-  /** There is a notice to take. */
-  onNotice(listener: () => void): () => void;
-  onUpdate(listener: (state: UpdateState) => void): () => void;
+  readonly onData: Listen<"pty:data">;
+  readonly onSessions: Listen<"sessions:changed">;
+  readonly onTree: Listen<"tree:changed">;
+  readonly onAsks: Listen<"asks:changed">;
+  readonly onSchedules: Listen<"schedules:changed">;
+  readonly onConnectors: Listen<"connectors:changed">;
+  readonly onNotice: Listen<"notice">;
+  readonly onUpdate: Listen<"update:changed">;
 };
