@@ -623,7 +623,8 @@ const createWindow = () => {
     show: process.env.MAG_BACKGROUND !== "1",
     webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: false },
   });
-  if (process.env.ELECTRON_RENDERER_URL) void window.loadURL(process.env.ELECTRON_RENDERER_URL);
+  // The dev server's address counts only in dev: an app as it is packed shows nothing but its own page.
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) void window.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void window.loadFile(join(__dirname, "../renderer/index.html"));
   // A link in a message opens in the person's browser; the window itself never leaves mag.
   window.webContents.setWindowOpenHandler(({ url }) => {
