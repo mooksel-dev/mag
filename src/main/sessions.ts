@@ -719,7 +719,6 @@ export const createSessions = (deps: SessionsDeps) => {
       return ptys.has(id);
     },
 
-    /** The session whose process has this key; null for none. */
     /**
      * The permission mode the session may pass on to another. Only what its hooks said counts for more: the footer is
      * text on the terminal, which anything the session prints can imitate, so it can only lower the mode.
@@ -729,6 +728,7 @@ export const createSessions = (deps: SessionsDeps) => {
       return lesserMode(said, list.find(r => r.id === id)?.info?.mode || said);
     },
 
+    /** The session whose process has this key; null for none. */
     ofKey(key: string): Session | null {
       const id = [...keys].find(([, k]) => k === key)?.[0];
       const record = list.find(r => r.id === id);

@@ -20,7 +20,9 @@ plugins, MCP servers and modes.
 - **Sessions know of each other.** Work that ends comes back to the one that gave it; a decision that changes reaches the
   sessions that work by it.
 - **Schedules** start a session at their times, with a recipe you wrote.
-- **Plain files.** All of it is Markdown in a `.mag` folder in your workspace. Read it, edit it, keep it in git.
+- **Plain files.** All of it is Markdown in a `.mag` folder in your workspace. Read it, edit it, and keep the topics
+  (`.mag/topics`) in git. The list of sessions and the journal of your words are for this computer only:
+  [what to keep in git](docs/workspace-format.md#what-to-keep-in-git).
 
 mag is an independent project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are
 Anthropic's names, used here to say what mag works with.
@@ -29,6 +31,9 @@ Anthropic's names, used here to say what mag works with.
 
 You need macOS 13 or later and [Claude Code](https://code.claude.com/docs/en/setup), signed in: `claude` has to work in
 your terminal. mag has no account of its own, and uses your plan or key only through Claude Code.
+
+mag is written against Claude Code 2.1 and checks no version: it starts with whatever `claude` it finds. What it uses of
+Claude Code is listed in [how it works](docs/how-it-works.md#what-mag-needs-from-claude-code).
 
 1. Download mag for [Apple Silicon](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-arm64.dmg) or for
    [Intel](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg).
@@ -44,7 +49,8 @@ itself: a newer version is downloaded in the background and goes in when you qui
 - [Guide](docs/guide.md): the window, schedules, connectors, what an agent can do in mag.
 - [How a topic remembers and coordinates](docs/memory.md)
 - [The workspace format](docs/workspace-format.md): the files, for reading and editing by hand.
-- [How it works](docs/how-it-works.md): hooks, the terminal, what goes over the network.
+- [How it works](docs/how-it-works.md): hooks, the terminal, what goes over the network, and a map of the code.
+- [Glossary](docs/glossary.md): what each word means, and its name in the code.
 
 ## Build it
 
@@ -53,9 +59,10 @@ You need Node 24 or later and pnpm (`corepack enable` brings the right one).
 ```sh
 pnpm install
 pnpm dev              # the app in dev mode, with settings of its own
+pnpm lint
 pnpm typecheck
 pnpm test
-pnpm run app          # an app for this Mac: dist/mac-arm64/mag.app
+pnpm run app          # an app for this Mac: dist/mac-arm64/mag.app (dist/mac/mag.app on Intel)
 pnpm smoke            # starts that app and has a message answered in it, without a model
 ```
 

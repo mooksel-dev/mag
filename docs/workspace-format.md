@@ -21,9 +21,15 @@ acme/                                 the workspace: your repositories, untouche
           weekly-digest.md            a schedule: when it runs, and what each run does
         checkout/                     a stream of work under it
           context.md
-    journal/                          your messages and what was recorded from them; not in git
-    sessions.json                     mag's list of sessions (ids, topics, folders, statuses)
+    journal/                          your messages and what was recorded from them; git ignores it
+      <session>.jsonl                 one file per session, only added to
+      pictures/                       the pictures you put to your messages
+      left/                           copies of what the runs of schedules said
+    sessions.json                     mag's list of sessions (ids, topics, folders, statuses); for this computer
 ```
+
+A folder under `topics` is a topic when it has a `context.md`; a folder whose name begins with a dot never is. A topic
+whose folder is named `archive` is listed last among its neighbours.
 
 Two mags can be open on one workspace: each writes to `sessions.json` only the sessions it changed, and shows what the
 other one changed. A deleted session leaves its id there, marked, so that no older copy of the list brings it back.
@@ -61,6 +67,28 @@ mode: auto
 Look at what was merged last week and tell me what I should know, in five lines.
 ```
 
-Claude Code takes at most 10,000 characters from a hook, so the context goes in through three of them. No entry is cut in
-the middle: when the decisions are too many, the newest go in whole and the others by their first words, and the session
-is told which file has the rest.
+## What a session is given
+
+Claude Code takes at most 10,000 characters from a hook, so the context goes in through several `SessionStart` hooks, a
+part from each (`CONTEXT_PARTS` in `src/main/context.ts`): what the topic is, how work goes in mag, what the topics above
+say, the topic's own decisions, and its state. What is above and the topic's decisions may take two hooks each. After a
+compaction one more part says where the rest of the talk can be looked up. No entry is cut in the middle: when the
+decisions are too many, the newest go in whole and the others by their first words, and the session is told which file
+has the rest.
+
+## What to keep in git
+
+The workspace folder holds your repositories and is usually no repository itself, so `.mag` can be one of its own.
+
+- **Keep `.mag/topics`.** It is the memory: `context.md`, `state.md`, `decisions.md`, `decisions-history.md`,
+  `backlog.md` and the schedules. Whether a schedule is on is not in its file, so a pull starts nothing.
+- **Ignore `.mag/sessions.json`.** mag rewrites it whenever a session's status changes, and each row holds the absolute
+  path of the folder the session runs in. Beside it there can be `sessions.json.<pid>.tmp` for a moment, and
+  `sessions.json.broken` when mag could not read the list and began a new one.
+- **`.mag/journal` ignores itself:** mag puts a `.gitignore` into it. These are your own words and pictures.
+
+For a repository in `.mag`, its `.gitignore` is one line:
+
+```text
+sessions.json*
+```

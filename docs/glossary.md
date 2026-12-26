@@ -1,0 +1,101 @@
+# Glossary
+
+One word for one thing. The docs, the text in the app and the text agents read use the word in bold; "In the code"
+says what it is called there. Where the code has another word for the same thing, it is named here, and the docs keep
+to the one in bold.
+
+## The workspace and its topics
+
+- **workspace:** The folder you choose, usually the one that holds your repositories. mag keeps everything of its own in
+  its `.mag` folder. In the code: `Workspace`, `root`; `src/main/workspace.ts`.
+- **topic:** A folder under `.mag/topics` with a `context.md`: a project, a feature, anything you work on. `.mag/topics`
+  itself is the workspace's own topic. In the code: `Topic`; its `path` is `"payments/refunds"`, `""` for the workspace.
+- **subtopic:** A topic inside another one. What the topics above it say holds for it too. In the code:
+  `Topic.children`; "above" is `Above`, `chainOf`.
+- **`context.md`:** The topic's file that says what it is: its goal, for whom, its limits. It may open with front matter
+  (`title`, `summary`, `cwd`). The docs call its text the description. In the code: the text is the `brief`
+  (`TopicPage.brief`, `BriefNote`, `brief:undo`); the tool is `write_context`.
+- **context:** What a session is given at its start, and again after `/clear` and a compaction: the description, the
+  decisions, the state, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in `src/main/context.ts`.
+- **state:** `state.md`: where the topic's work stands, in a few lines, rewritten and not added to. Not the status of a
+  session. In the code: `TopicFiles.state`; the tool is `write_state`.
+- **decision:** Something you settled that holds after today, written into the topic's `decisions.md` or the list its
+  repository keeps. In the code: `record_decision`; `src/main/decisions.ts`.
+- **entry:** One decision as it stands in a file: a list item, a table row or a dated line, with an id such as `^k3v9`.
+  In the code: `Entry` in `src/shared/decisions.ts`.
+- **in force:** The kind of a decision that holds. In the code: `EntryKind` `"force"`; `decided` for the tool.
+- **leaning:** The kind of a decision you tend to and have not settled. In the code: `EntryKind` `"leaning"`.
+- **turned down:** The kind of an option you said no to. It stays as one line under "Dropped", so that nobody offers it
+  again. In the code: `EntryKind` `"dropped"`; `rejected` for the tool.
+- **history:** `decisions-history.md`: what a later decision replaced or changed, and by what. In the code: `historyOf`,
+  `Replaced`, `Amended`.
+- **receipt:** The line under your message that says what was recorded from it, with Change and Undo. In the code:
+  `Receipt`, `MessageNote`.
+- **backlog:** `backlog.md`: the topic's open and done tasks, as a checklist. The page calls the open ones tasks. In the
+  code: `TopicFiles.backlog`, `parseBacklog`.
+- **journal:** Your messages and what was recorded from them, in `.mag/journal`, one file per session, only added to. It
+  stays on this computer. In the code: `src/shared/journal.ts` reads it, `src/main/journal.ts` writes it.
+- **not sorted:** A message of yours that no session has looked at yet for a decision. In the code: `Waiting`,
+  `Unsorted`; settled by `no_decision` or `message:settle`.
+
+## Sessions
+
+- **session:** A piece of work in a topic: one interactive `claude` in a terminal of its own, with its conversation. In
+  the code: `Session`, `StoredSession`; `src/main/sessions.ts`.
+- **Claude Code:** The program every session runs. In the code: the harness, in every comment and in the text agents
+  read; `CLAUDE_BIN`.
+- **agent:** The model at work in a session, as distinct from the session's row and process. In the code: "agent" in
+  comments and tool texts.
+- **the person:** You: whoever sits at the window. In the code: `"owner"` in `Author`; "the person" in comments and
+  prompts.
+- **child:** A session started from another one. It starts clean; a fork starts with a copy of the parent's
+  conversation. In the code: `Session.parent`, `Session.fork`, `Launch`.
+- **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
+  the code: `findTranscript`, `transcriptReader`.
+- **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
+- **status:** Where a session stands, as its hooks say: `starting`, `working`, `needs-you`, `your-turn`, `closed`. In
+  the code: `SessionStatus`, `nextStatus`.
+- **mark:** The one sign a session has in every list: needs you, works, broke off, unread, timer, done. In the code:
+  `Mark`, `markOf` in `src/shared/status.ts`.
+- **permission mode:** How much a session does without asking, as Claude Code has it: Ask first, Accept edits, Plan,
+  Auto, Bypass. In the code: `PermissionMode`: `default`, `acceptEdits`, `plan`, `auto`, `bypassPermissions`.
+- **ask:** Something Claude Code asks before it goes on: a tool to allow, a question, a plan to approve. The work waits
+  for the answer. The docs say "a permission, a question, a plan". In the code: `Ask`, `AskAnswer`, `createAsks`; the
+  `PermissionRequest` hook; `ask:answer`.
+- **need:** What a session waits for you with after its turn: an answer, a choice, something only you can do, or a
+  session it proposes to start, close or open. It holds nothing up. The docs say "what waits for you". In the code:
+  `Need`, `Session.needs`; the tool is `needs_person`; `need:answer`.
+- **hook:** A call Claude Code makes to mag at an event of a session: it started, a tool ran, the turn ended. Status and
+  context both come this way. In the code: `HookEvent`; `hookSettings` and `startHookServer` in
+  `src/main/hook-server.ts`.
+- **mag's tools:** What an agent can do in mag: one MCP server named `mag`, served by the main process. A tool's full
+  name is `mcp__mag__<name>`. In the code: `TOOLS` in `src/main/agent-tools.ts`; `TOOLS_SERVER`; `src/main/mcp.ts`.
+- **stand-in:** A script that behaves like `claude` without a model or a network. The tests and `pnpm smoke` run it. In
+  the code: `src/main/stand-in/claude.mjs`.
+
+## What becomes of a session
+
+Four words that are easy to mix up. "Closed" means two things in the code; the docs use it only for the first.
+
+- **closed:** You chose Close, or said so in a session. Its process ends and it leaves Active; it is listed only under
+  All. Its conversation, its journal and its row are kept. Open again, or a message to it, brings it back. In the code:
+  put away (`putAway`, `session:put-away`); it sets `hidden: true` and the status `closed`.
+- **hidden:** Not in Active: a session you closed, or one that has not run here yet. It has no mark. In the code:
+  `Session.hidden`, `startsHidden`; the mark `quiet`.
+- **without a process:** The status `closed`: nothing runs, and the next message resumes the conversation
+  (`claude --resume`). Every session is so after mag quits, also one that is still in Active. In the code:
+  `SessionStatus` `"closed"`; `rest` ends a process and changes nothing else.
+- **deleted:** Out of mag for good. Its transcripts and its journal go to the Trash, and its id stays in
+  `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
+  another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with
+  `"deleted": true`.
+
+## Schedules and connectors
+
+- **schedule:** A file in a topic's `schedules` folder: when it runs, and with what. Whether it is on is kept on this
+  computer, not in the file. In the code: `Schedule`, `ScheduleDraft`; `src/main/schedules.ts`.
+- **recipe:** The text of a schedule: the first message of every run. In the code: `ScheduleDraft.recipe`.
+- **run:** A session a schedule started, by the clock or by hand. It is a session like any other. In the code:
+  `Session.schedule`, `Session.hand`; `runsOf`, `startRun`.
+- **connector:** An MCP server or a plugin of your Claude Code. mag keeps no list of its own. In the code: `Connectors`,
+  `Connection`; `src/main/connectors.ts`.
