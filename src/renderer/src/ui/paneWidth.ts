@@ -8,7 +8,7 @@
 
 export type Pane = "rail" | "panel" | "page";
 
-export type PaneLimits = {
+type PaneLimits = {
   readonly key: string;
   /** Which edge the handle is on: a left pane grows to the right, a right pane to the left. */
   readonly side: "left" | "right";

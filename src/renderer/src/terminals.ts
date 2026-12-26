@@ -29,7 +29,7 @@ const LOOK: ITerminalOptions = {
   },
 };
 
-export type ScreenSize = { readonly cols: number; readonly rows: number };
+type ScreenSize = { readonly cols: number; readonly rows: number };
 
 /** What a session's process starts with, until its terminal is shown and sized to the window. */
 const START_SIZE: ScreenSize = { cols: 120, rows: 32 };

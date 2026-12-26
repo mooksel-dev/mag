@@ -23,7 +23,7 @@ const NOT_FOUND = 127;
 
 export const whyEnded = (code: number, wasReady: boolean): EndedWhy => (wasReady ? "work" : code === NOT_FOUND ? "missing" : "start");
 
-export type EndedWords = {
+type EndedWords = {
   readonly title: string;
   readonly hint: string;
   /** A message that has it go on from where it was; "" when what was sent is enough. */

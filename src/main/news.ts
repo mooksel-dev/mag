@@ -7,7 +7,7 @@ import { chainOf, read, topicPaths } from "./workspace.ts";
 // after that, in its topic or above, it gets the difference with the next thing it does. Only a session that is open
 // needs this: one that starts again reads the files anew.
 
-export type NewsDeps = {
+type NewsDeps = {
   readonly root: string;
   entriesOf(file: string): readonly Entry[];
   titleOf(topic: string): string;

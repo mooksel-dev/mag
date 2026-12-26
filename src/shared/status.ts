@@ -66,7 +66,7 @@ export const backgroundAfter = (
   return [...tasks, ...timers];
 };
 
-export const TIMER = "timer";
+const TIMER = "timer";
 export const isTimer = (task: BackgroundTask): boolean => task.type === TIMER;
 
 /** A shell or a monitor may run for good (a dev server), a timer may be days away; anything else ends and wakes the session again. */

@@ -15,7 +15,7 @@ const NO_CLAUDE = "there is no claude";
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
 /** The catalog in an `initialize` response; what it does not list is left out. */
-export const parseCatalog = (response: unknown): Catalog => {
+const parseCatalog = (response: unknown): Catalog => {
   const r = (response ?? {}) as { readonly models?: unknown; readonly commands?: unknown };
   const models: ModelChoice[] = (Array.isArray(r.models) ? r.models : []).flatMap((m: Record<string, unknown>) => {
     const value = text(m?.value);

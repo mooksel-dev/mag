@@ -32,7 +32,7 @@ const LOGIN_COLS = 2000;
 const LOGIN_TAIL = 20_000;
 const FAILURE_CHARS = 300;
 
-export type Ran = { readonly code: number; readonly out: string; readonly err: string };
+type Ran = { readonly code: number; readonly out: string; readonly err: string };
 
 const quote = (arg: string): string => `'${arg.replace(/'/g, `'\\''`)}'`;
 const shell = (): string => process.env.SHELL || "/bin/zsh";
@@ -88,7 +88,7 @@ type Catching = "reload" | "reconnect";
 /** In the order they are typed. Loading again costs the session one full read of its conversation: the person's click. */
 const COMMANDS: Readonly<Record<Catching, string>> = { reload: "/reload-plugins --force", reconnect: "/mcp reconnect all" };
 
-export type ConnectorsDeps = {
+type ConnectorsDeps = {
   readonly bin: string;
   readonly root: string;
   env(): Record<string, string>;

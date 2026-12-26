@@ -53,7 +53,7 @@ export type RecordArgs = {
   readonly entry?: string;
 };
 
-export type Outcome = {
+type Outcome = {
   readonly change: Recorded;
   readonly topic: string;
   readonly lead: string;
@@ -65,9 +65,9 @@ export type Outcome = {
 };
 
 /** What became of a recorded decision, read from the files as they are now. */
-export type Standing = "there" | "amended" | "edited" | "replaced" | "gone" | "undone";
+type Standing = "there" | "amended" | "edited" | "replaced" | "gone" | "undone";
 
-export type DecisionsDeps = {
+type DecisionsDeps = {
   readonly root: string;
   readonly journal: JournalHub;
   now?(): Date;
@@ -81,7 +81,7 @@ const DECISION_MAX = 600;
 const REASON_MAX = 1200;
 const HISTORY_TITLE = "# Replaced decisions";
 /** Whose mark a decision has that Claude made itself. */
-export const CLAUDE = "Claude";
+const CLAUDE = "Claude";
 const LETTERS = "abcdefghijkmnpqrstuvwxyz";
 const SIGNS = `${LETTERS}23456789`;
 
@@ -100,8 +100,6 @@ const freeId = (taken: ReadonlySet<string>): string => {
     if (!taken.has(id)) return id;
   }
 };
-
-export type DecisionsHub = ReturnType<typeof createDecisions>;
 
 export const createDecisions = (deps: DecisionsDeps) => {
   const { root, journal } = deps;

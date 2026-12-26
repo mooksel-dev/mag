@@ -312,7 +312,7 @@ export const compactionsIn = (items: readonly ChatItem[]): number =>
   items.filter(i => (i.kind === "command" && COMPACT_COMMAND.test(i.text)) || isCompacted(i)).length;
 
 /** The context in use after the last request, and the model that answered it; 0 tokens right after a compaction. */
-export type Usage = { readonly tokens: number; readonly model: string };
+type Usage = { readonly tokens: number; readonly model: string };
 
 /** Sources of a message that no person typed in a terminal. */
 const SENT: ReadonlySet<string> = new Set(["sdk", "system"]);
@@ -342,7 +342,7 @@ export const takenBackAt = (items: readonly ChatItem[], at: number): Extract<Cha
   return last?.kind === "user" ? last : null;
 };
 
-export type Read = { readonly items: readonly ChatItem[]; readonly usage: Usage };
+type Read = { readonly items: readonly ChatItem[]; readonly usage: Usage };
 
 /** The chat and the context it last used. */
 export const readTranscript = (source: string): Read => {

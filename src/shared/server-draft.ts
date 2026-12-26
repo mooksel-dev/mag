@@ -1,14 +1,14 @@
 // A server of the person's own, read from whatever its guide gives: an address, a `claude mcp add` line, a command that
 // runs it, or the JSON of an mcpServers block.
 
-export type RemoteConfig = {
+type RemoteConfig = {
   readonly type: "http" | "sse" | "ws";
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly oauth?: Readonly<Record<string, unknown>>;
 };
 
-export type LocalConfig = {
+type LocalConfig = {
   readonly type: "stdio";
   readonly command: string;
   readonly args: readonly string[];
@@ -47,7 +47,7 @@ const nameFromCommand = (command: string, args: readonly string[]): string => {
 };
 
 /** Words of a shell line: quotes, backslashes and a line that goes on after "\". */
-export const shellWords = (line: string): readonly string[] => {
+const shellWords = (line: string): readonly string[] => {
   const words: string[] = [];
   let word: string | null = null;
   let quote = "";
@@ -191,7 +191,7 @@ export const targetOf = (config: ServerConfig): string =>
   config.type === "stdio" ? [config.command, ...config.args].map(a => (/\s/.test(a) ? `"${a}"` : a)).join(" ") : config.url;
 
 /** A value the person may fill in before the server is added. */
-export type DraftField = {
+type DraftField = {
   /** "env:TOKEN", "header:Authorization", "arg:3". */
   readonly id: string;
   readonly label: string;

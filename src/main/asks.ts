@@ -41,8 +41,6 @@ type Waiting = {
   answer(body: unknown): void;
 };
 
-export type Asks = ReturnType<typeof createAsks>;
-
 export const createAsks = (deps: {
   readonly waitMs: number;
   onChange(asks: readonly Ask[]): void;

@@ -1,7 +1,7 @@
 // When a schedule runs, as its file says it: a cron line in local time ("0 9 * * 1-5"), one moment
 // ("2026-12-24 09:00"), or nothing, for a recipe that is only run by hand.
 
-export type Cron = {
+type Cron = {
   readonly minutes: readonly number[];
   readonly hours: readonly number[];
   readonly days: ReadonlySet<number>;
@@ -11,7 +11,7 @@ export type Cron = {
   readonly either: boolean;
 };
 
-export type When =
+type When =
   | { readonly kind: "cron"; readonly cron: Cron }
   | { readonly kind: "once"; readonly at: Date }
   | { readonly kind: "hand" };
@@ -55,7 +55,7 @@ const parseField = (text: string, field: Field): readonly number[] => {
 };
 
 /** Reads a cron line; throws with what is wrong in it. */
-export const parseCron = (text: string): Cron => {
+const parseCron = (text: string): Cron => {
   const parts = text.trim().split(/\s+/);
   if (parts.length !== 5) throw new Error("A cron line has five fields: minute, hour, day of month, month, day of week");
   const [minutes = [], hours = [], days = [], months = [], weekdays = []] = parts.map((p, i) => parseField(p, FIELDS[i] as Field));

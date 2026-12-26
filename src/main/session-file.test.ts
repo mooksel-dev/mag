@@ -26,8 +26,6 @@ const workspace = (ids: readonly string[]) => {
   write(ids.map(row));
   const mag = () => createSessions({ root, settings: "{}", tools: "{}", cwdOf() {
     return "/";
-  }, titleOf(t) {
-    return t;
   }, harnessTitle() {
     return "Cart total";
   }, onData() {

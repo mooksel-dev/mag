@@ -23,7 +23,7 @@ type Entry = {
 type Entries = Readonly<Record<string, Entry>>;
 type State = Readonly<Record<string, Entries>>;
 
-export type SchedulesDeps = {
+type SchedulesDeps = {
   readonly root: string;
   /** Where mag keeps what is on, for every workspace on this computer. */
   readonly stateFile: string;
@@ -36,7 +36,7 @@ export type SchedulesDeps = {
 };
 
 /** What turning a schedule on allows. One that never asks is allowed only with the very recipe it had. */
-export const allowanceOf = (schedule: Pick<ScheduleFile, "mode" | "recipe">): string =>
+const allowanceOf = (schedule: Pick<ScheduleFile, "mode" | "recipe">): string =>
   schedule.mode === "bypassPermissions"
     ? `bypassPermissions ${createHash("sha256").update(schedule.recipe).digest("hex")}`
     : schedule.mode ?? "";

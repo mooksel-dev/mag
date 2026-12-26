@@ -68,7 +68,7 @@ const hash = (text: string): string => {
 };
 
 /** An id for an entry that carries none: it stays while the entry's words do. */
-export const wordsId = (text: string): string => `h${hash(text.replace(/\s+/g, " ").trim())}`;
+const wordsId = (text: string): string => `h${hash(text.replace(/\s+/g, " ").trim())}`;
 
 const kindOf = (path: readonly string[], text: string): EntryKind => {
   for (const heading of [...path].reverse()) {

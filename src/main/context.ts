@@ -58,7 +58,7 @@ export type ContextInput = {
   readonly unsorted?: readonly Unsorted[];
 };
 
-export type Relation = {
+type Relation = {
   readonly parent: string;
   readonly fork: boolean;
   /** The parent works in the same folder while its fork starts. */
@@ -88,7 +88,7 @@ export const relationNote = (r: Relation): string =>
 export const startedByNote = (by: string): string =>
   `This session was started by the agent of the session "${by}", which wrote its first message; the person did not.`;
 
-export type RunBefore = { readonly at: string; readonly said: string; readonly transcript: string | null };
+type RunBefore = { readonly at: string; readonly said: string; readonly transcript: string | null };
 
 /** Tells a run what started it, where its recipe is, and what the runs before it came to. */
 export const runNote = (schedule: Pick<Schedule, "title" | "when" | "file">, before: readonly RunBefore[]): string =>

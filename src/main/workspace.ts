@@ -114,7 +114,7 @@ export const resolveCwd = (root: string, topic: string): string => {
   return isAbsolute(path) ? path : resolve(root, path);
 };
 
-export type TopicPaths = {
+type TopicPaths = {
   readonly dir: string;
   readonly context: string;
   readonly state: string;
@@ -139,7 +139,7 @@ const isInside = (folder: string, file: string): boolean => file.startsWith(fold
  * topic's sessions run in. mag's tools read and write these files without asking, so a line in a context.md must not
  * point them anywhere else.
  */
-export const mayKeepAt = (root: string, cwd: string, file: string): boolean =>
+const mayKeepAt = (root: string, cwd: string, file: string): boolean =>
   extname(file).toLowerCase() === ".md" && (isInside(resolve(root), file) || isInside(resolve(cwd), file));
 
 /**
@@ -222,7 +222,7 @@ const asNeighbour = (root: string, topic: Topic): Neighbour => ({
   dir: dirOf(root, topic.path),
 });
 
-export type Situation = Pick<ContextInput, "relation" | "work" | "unsorted">;
+type Situation = Pick<ContextInput, "relation" | "work" | "unsorted">;
 
 /** What a session of the topic starts with. */
 export const topicContext = (root: string, topic: string, situation: Situation = {}): Context => {

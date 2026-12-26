@@ -17,7 +17,7 @@ const ANSWERS_MAX = 20_000;
 /** A transcript's clock and mag's are the same one; the harness writes a line a little after it was typed. */
 const EARLY_MS = 5000;
 
-export type Send = {
+type Send = {
   readonly topic: string;
   readonly by: Author;
   readonly text: string;
@@ -27,7 +27,7 @@ export type Send = {
 };
 
 /** What a session's transcript is to its journal. */
-export type Held = {
+type Held = {
   readonly topic: string;
   readonly items: readonly ChatItem[];
   /** A fork's transcript starts with its parent's: what is older than the fork is the parent's. */

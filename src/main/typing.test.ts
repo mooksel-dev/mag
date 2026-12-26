@@ -32,9 +32,7 @@ test("what the person has typed and not sent is put aside before mag types, and 
     cwdOf() {
       return HOME;
     },
-    titleOf() {
-      return "t";
-    },
+
     harnessTitle() {
       return "";
     },

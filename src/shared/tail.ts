@@ -5,7 +5,7 @@ import type { ChatItem } from "./transcript.ts";
 
 // What was said in a conversation, without the work between, and how a word of it is found again.
 
-export type Spoken = {
+type Spoken = {
   /** "person", "you" (the session's agent), or what else wrote there. */
   readonly who: string;
   readonly at: string;

@@ -11,7 +11,7 @@ const END = "__MAG_ENV_END__";
 /** The shell's own bookkeeping, which is about that one shell. */
 const SHELLS_OWN: ReadonlySet<string> = new Set(["_", "PWD", "OLDPWD", "SHLVL", "TERM", "COLUMNS", "LINES"]);
 
-export type RunShell = (shell: string, script: string, timeoutMs: number) => Promise<string>;
+type RunShell = (shell: string, script: string, timeoutMs: number) => Promise<string>;
 
 const runShell: RunShell = (shell, script, timeout) =>
   new Promise((resolve, reject) => {

@@ -73,9 +73,7 @@ const stored = (rows: readonly Partial<StoredSession>[], more: Partial<Parameter
     cwdOf() {
       return root;
     },
-    titleOf() {
-      return "t";
-    },
+
     harnessTitle() {
       return "";
     },

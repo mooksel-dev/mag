@@ -237,7 +237,7 @@ const Folded: React.FC<{ readonly title: string; readonly hint?: string; readonl
   );
 };
 
-export type TopicSectionsProps = {
+type TopicSectionsProps = {
   readonly page: TopicPage;
   readonly topic: Topic;
   readonly workspace: Workspace;

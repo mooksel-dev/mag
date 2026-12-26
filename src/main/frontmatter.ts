@@ -2,7 +2,7 @@
 // keys: title, summary and cwd, and where the topic keeps its decisions, state and backlog when that is not in its own
 // folder. Anything else is left for the person.
 
-export type ContextDoc = {
+type ContextDoc = {
   readonly meta: Readonly<Record<string, string>>;
   readonly body: string;
 };

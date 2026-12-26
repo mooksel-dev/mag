@@ -15,7 +15,7 @@ export type NativeUpdater = {
   readonly mac: { on(event: "update-downloaded", listener: () => void): unknown };
 };
 
-export type Updates = {
+type Updates = {
   state(): UpdateState;
   /** Looks for a newer version, and says how it stands then. */
   look(): Promise<UpdateState>;

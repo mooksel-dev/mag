@@ -183,11 +183,6 @@ const openWorkspace = (root: string): Workspace => {
     cwdOf(topic) {
       return readTopicFiles(root, topic).cwd;
     },
-    titleOf(topic) {
-      const find = (t: Workspace["tree"]): string | null =>
-        t.path === topic ? t.title : t.children.map(find).find(x => x !== null) ?? null;
-      return find(scanTopic(root)) ?? topic;
-    },
     harnessTitle,
     writtenAt: conversationAt,
     alone: opened.alone,
