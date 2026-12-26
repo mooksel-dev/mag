@@ -1,4 +1,6 @@
 import React from 'react'
+import { sameWords } from '../../shared/journal.ts'
+import { picturesIn } from '../../shared/pictures.ts'
 
 // What is typed and not sent yet, kept per place (a session, a topic, a new child) while the window lives, so looking
 // at something else loses nothing. A page can put a message there for the person to send.
@@ -31,6 +33,29 @@ export const setPictures = (key: string, change: (paths: readonly string[]) => r
 }
 
 export const usePictures = (key: string): readonly string[] => React.useSyncExternalStore(subscribe, () => pictures.get(key) ?? NONE)
+
+/** A message sent from a chat that its transcript does not have yet; `known`: what the person had said there before. */
+export type Pending = { readonly text: string; readonly known: ReadonlySet<string> }
+
+const sent = new Map<string, readonly Pending[]>()
+const NOTHING: readonly Pending[] = []
+
+export const setSent = (session: string, messages: readonly Pending[]) => {
+  if (messages.length === 0 && !sent.get(session)?.length) return
+  sent.set(session, messages)
+  for (const listener of listeners) listener()
+}
+
+export const useSent = (session: string): readonly Pending[] => React.useSyncExternalStore(subscribe, () => sent.get(session) ?? NOTHING)
+
+/** Puts a message that was stopped before its answer began into the chat's box again, over what is written there. */
+export const giveBack = (session: string, message: string) => {
+  const key = `session:${session}`
+  const { text, pictures: paths } = picturesIn(message)
+  setSent(session, (sent.get(session) ?? NOTHING).filter((p) => sameWords(p.text) !== sameWords(message)))
+  setPictures(key, (now) => [...paths, ...now])
+  setDraft(key, [text, texts.get(key) ?? ''].filter((part) => part.trim()).join('\n'))
+}
 
 export const focusComposer = () =>
   requestAnimationFrame(() => {

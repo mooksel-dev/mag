@@ -33,6 +33,7 @@ export type TakenLine = { readonly k: 'taken'; readonly id: string; readonly uui
 export type SortedLine = { readonly k: 'sorted'; readonly ids: readonly string[]; readonly at: string }
 
 /** A message the harness never got, and the person let go. */
+/** The person let go of it, or stopped it before Claude began to answer: it is no longer said. */
 export type DroppedLine = { readonly k: 'dropped'; readonly id: string; readonly at: string }
 
 /** What a decision set aside, where that stood, and the lines about it in the topic's history. */

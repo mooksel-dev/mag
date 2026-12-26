@@ -10,7 +10,7 @@ import { flatten, isWithin } from '../shared/tree.ts'
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from '../shared/types.ts'
 import { spokenIn } from '../shared/tail.ts'
 import { isNothingNeeded, isWake } from '../shared/ends.ts'
-import type { ChatItem } from '../shared/transcript.ts'
+import { takenBackAt, type ChatItem } from '../shared/transcript.ts'
 import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, UNSORTED_MAX, unsortedLines, type Context, type ContextName, type Unsorted } from './context.ts'
 import { createDecisions, type RecordArgs } from './decisions.ts'
 import { createEnds } from './ends.ts'
@@ -99,8 +99,17 @@ export const createMemory = (deps: MemoryDeps) => {
   /** The conversations of runs, in a copy of its own: the harness deletes its transcripts after a while. */
   const left = createLeft(root)
 
+  /** The message of a session that was stopped before its answer began, until another one follows; `given`: its words are in the chat's box again. */
+  const back = new Map<string, { readonly item: string; readonly text: string; readonly own: boolean; readonly given?: true }>()
+
   /** The session's whole conversation: also what stood before each /clear. */
   const conversation = (id: string): Chat => {
+    const whole = wholeOf(id)
+    const stopped = back.get(id)
+    return stopped?.given ? { ...whole, stamp: `${whole.stamp}:-${stopped.item}`, items: whole.items.filter((i) => i.id !== stopped.item) } : whole
+  }
+
+  const wholeOf = (id: string): Chat => {
     const at = sessions.where(id)
     const found = deps.readChat(at.resumeId, at.cwd)
     const read = found.items.length > 0 ? found : { ...found, items: left.read(at.resumeId) }
@@ -553,6 +562,26 @@ export const createMemory = (deps: MemoryDeps) => {
 
     /** The last thing the session's agent said to someone. */
     lastSaid: (id: string): string => [...spokenIn(talk(id))].reverse().find((s) => s.who === 'you')?.text ?? '',
+
+    /** A turn was stopped at this time: the text of its message when no answer had begun, "" when one had. */
+    takenBack: (id: string, at: number): string => {
+      const item = takenBackAt(talk(id), at)
+      if (!item) return ''
+      refresh(id)
+      const message = journal.of(id).messages.find((m) => m.uuid === item.id)
+      // Sent again it is a message of its own; left out, the person did not say it.
+      if (message) journal.drop(message.id)
+      back.set(id, { item: item.id, text: item.text, own: !item.sent && (message?.by ?? 'owner') === 'owner' })
+      return item.text
+    },
+
+    /** Takes the message that was stopped out of the chat, and gives its words for the box there; "" when they are not the person's. */
+    giveBack: (id: string): string => {
+      const stopped = back.get(id)
+      if (!stopped?.own) return ''
+      back.set(id, { ...stopped, given: true })
+      return stopped.text
+    },
 
     /** The copy of a run's conversation; null for none. */
     keptFile: left.fileOf,

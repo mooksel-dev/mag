@@ -15,6 +15,15 @@ export const NO_DRAFT: Draft = { text: '', recalled: false, aside: '' }
 /** Ctrl+S: the harness puts what stands in its prompt aside, and brings it back once the next message is sent. */
 export const PUT_ASIDE = '\x13'
 
+/** Ctrl+U: takes away what stands before the cursor in a line, then the line's break. On an empty prompt it does nothing. */
+const TO_LINE_START = '\x15'
+/** No terminal of mag's is narrower: the harness takes a line that is wrapped for several. */
+const NARROW = 20
+
+/** The keys that empty a prompt with this text in it, the cursor at its end. Not Ctrl+C: twice on an empty one it quits. */
+export const emptying = (text: string): string =>
+  TO_LINE_START.repeat(text.split('\n').reduce((sum, line) => sum + 2 * (Math.ceil(line.length / NARROW) + 1), 0))
+
 export const isDrafting = (draft: Draft): boolean => draft.text !== '' || draft.recalled
 
 /** What the terminal says by itself: that it has the focus, where the mouse is, its answers to the program. */

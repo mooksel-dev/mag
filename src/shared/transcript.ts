@@ -91,6 +91,10 @@ type Line = {
   /** A system line's text: a slash command, or what it printed. */
   readonly content?: unknown
   readonly uuid?: string
+  /** The line it follows. */
+  readonly parentUuid?: string | null
+  /** On a "last-prompt" line: the harness went back to before the message that stood last. */
+  readonly explicit?: boolean
   readonly timestamp?: string
   /** What the harness put in between: among others, a message it took from its queue in the middle of a turn. */
   readonly attachment?: { readonly type?: string; readonly prompt?: unknown; readonly origin?: { readonly kind?: string }; readonly content?: unknown }
@@ -321,6 +325,23 @@ const FILLER = 'No response requested.'
 /** The chat in a transcript's text; lines it cannot read are skipped. */
 export const parseTranscript = (source: string): readonly ChatItem[] => readTranscript(source).items
 
+/** What a hook of mag's or the harness says in between, which answers nobody. */
+const isAside = (item: ChatItem): boolean => item.kind === 'note' && !item.stopped && !item.failed && !item.task && !item.cut
+
+/** The harness marks a turn it stopped a moment before it tells of it. */
+const MARK_MS = 500
+const MARK_LOOK = 6
+
+/**
+ * The message whose turn was stopped at this time before its answer began: the harness took it out of the conversation.
+ * Its line stands last, and nothing says "Interrupted"; it does when an answer had begun or another message waited.
+ */
+export const takenBackAt = (items: readonly ChatItem[], at: number): Extract<ChatItem, { kind: 'user' }> | null => {
+  if (items.slice(-MARK_LOOK).some((i) => i.kind === 'note' && i.stopped && Date.parse(i.at ?? '') >= at - MARK_MS)) return null
+  const last = items.filter((i) => !isAside(i)).at(-1)
+  return last?.kind === 'user' ? last : null
+}
+
 export type Read = { readonly items: readonly ChatItem[]; readonly usage: Usage }
 
 /** The chat and the context it last used. */
@@ -338,6 +359,20 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
   /** The answer a call belongs to, and when that answer's last call was written: calls start once it is whole. */
   const answerOf = new Map<string, string>()
   const wholeAt = new Map<string, number>()
+  /**
+   * The last message while nothing has answered it. Stopped then, the harness takes it out of the conversation, but its
+   * line stays: the next message follows the same line as it did, or, when it was the first, a line says so after it.
+   */
+  let open: { readonly index: number; readonly parent: string } | null = null
+  /** Where an unanswered message begins and ends, when another came after it. */
+  let passed: { readonly from: number; readonly to: number } | null = null
+  const say = (item: ChatItem, before: typeof open, parent: string) => {
+    const isBack = before !== null && parent !== '' && before.parent === parent
+    if (isBack) items.splice(before.index)
+    passed = before && !isBack ? { from: before.index, to: items.length } : null
+    open = { index: items.length, parent }
+    items.push(item)
+  }
   const set = (index: number, patch: Partial<ChatTool>) => {
     items[index] = { ...(items[index] as ChatTool), ...patch }
   }
@@ -366,6 +401,12 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
       }
     })()
     if (!read || read.isSidechain) return
+    if (read.type === 'last-prompt' && read.explicit && open && passed) {
+      items.splice(passed.from, passed.to - passed.from)
+      open = { ...open, index: passed.from }
+      passed = null
+      return
+    }
     const line = fromQueue(read)
     const midTurn = line === read ? {} : { midTurn: true }
     const sent = SENT.has(line.promptSource ?? '') ? { sent: true as const } : {}
@@ -374,6 +415,7 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
 
     // A slash command run in the terminal, and what it printed (with the terminal's colours).
     if (line.type === 'system' && line.subtype === 'local_command' && typeof line.content === 'string') {
+      open = null
       ran(id, at, commandRan(line.content))
       return
     }
@@ -400,6 +442,9 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
       return
     }
     if (line.type === 'user' && line.isMeta) return
+    const unanswered = open
+    const parent = line === read ? line.parentUuid ?? '' : ''
+    open = null
 
     if (typeof content === 'string') {
       if (line.type !== 'user') return
@@ -414,7 +459,7 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
       } else if (INTERRUPTED.test(content)) {
         items.push({ kind: 'note', id, text: 'Interrupted', at, stopped: true })
       } else if (said) {
-        items.push({ kind: 'user', id, text: said, images: 0, at, ...midTurn, ...sent })
+        say({ kind: 'user', id, text: said, images: 0, at, ...midTurn, ...sent }, unanswered, parent)
       }
       return
     }
@@ -445,7 +490,7 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
       else if (INTERRUPTED.test(typed)) items.push({ kind: 'note', id, text: 'Interrupted', at, stopped: true })
       else if (COMMAND_TAG.test(typed.trim())) {
         ran(id, at, commandRan(typed))
-      } else if (typed.trim() || images > 0) items.push({ kind: 'user', id, text: typed, images, at, ...midTurn, ...sent })
+      } else if (typed.trim() || images > 0) say({ kind: 'user', id, text: typed, images, at, ...midTurn, ...sent }, unanswered, parent)
       return
     }
 

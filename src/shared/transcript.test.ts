@@ -2,7 +2,7 @@ import { findMessages, myMessages, outcomes } from './session-index.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { NEWS_MARK } from './news.ts'
-import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, type ChatTool, markAsked } from './transcript.ts'
+import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, type ChatTool, markAsked, takenBackAt } from './transcript.ts'
 
 const line = (value: unknown): string => JSON.stringify(value)
 
@@ -250,4 +250,28 @@ test('what ended in the background is said in words, not as the harness puts it'
   assert.equal(note('Agent "Opus: how the day went" finished'), 'The agent “Opus: how the day went” finished')
   assert.equal(note('Agent "A" failed: Agent terminated early due to an API error'), 'The agent “A” did not work out: Agent terminated early due to an API error')
   assert.equal(note('Something else happened'), 'Something else happened')
+})
+
+test('a message stopped before its answer began is not in the chat once another follows, as it is not in the conversation', () => {
+  const at = (second: number): string => `2030-01-01T10:00:${String(second).padStart(2, '0')}.000Z`
+  const user = (uuid: string, parentUuid: string | null, content: unknown, second = 0) => line({ type: 'user', uuid, parentUuid, timestamp: at(second), message: { role: 'user', content } })
+  const answer = (uuid: string, parentUuid: string) => line({ type: 'assistant', uuid, parentUuid, timestamp: at(9), message: { id: uuid, role: 'assistant', model: 'm', content: [{ type: 'text', text: 'Done' }] } })
+  const told = (parentUuid: string) => line({ type: 'attachment', uuid: `h${parentUuid}`, parentUuid, attachment: { type: 'environment' } })
+  const wentBack = line({ type: 'last-prompt', leafUuid: '0', explicit: true })
+  const words = (...lines: readonly string[]) => parseTranscript(lines.join('\n')).flatMap((i) => (i.kind === 'user' ? [i.text] : i.kind === 'assistant' ? ['…'] : []))
+  const talk = [user('a', null, 'Hello'), told('a'), answer('b', 'ha')]
+  assert.deepEqual(words(...talk, user('c', 'b', 'Order paper'), told('c'), user('d', 'b', 'Order paper and ink'), wentBack, answer('e', 'd')), ['Hello', '…', 'Order paper and ink', '…'])
+  // The first of a conversation: the next one follows what the harness wrote behind it.
+  assert.deepEqual(words(user('a', null, 'Order paper'), told('a'), user('c', 'ha', 'Order ink'), wentBack, answer('e', 'c')), ['Order ink', '…'])
+  // Left without an answer by a crash, or answered and gone back from: it was said.
+  assert.deepEqual(words(user('a', null, 'Order paper'), told('a'), user('c', 'ha', 'Order ink'), answer('e', 'c')), ['Order paper', 'Order ink', '…'])
+  assert.deepEqual(words(...talk, user('c', 'ha', 'Order ink'), wentBack), ['Hello', '…', 'Order ink'])
+
+  const stopped = (...lines: readonly string[]) => takenBackAt(parseTranscript([...talk, ...lines].join('\n')), Date.parse(at(20)))?.text
+  assert.equal(stopped(user('c', 'b', 'Order paper', 10), told('c')), 'Order paper')
+  assert.equal(stopped(user('c', 'b', 'Order paper', 10), answer('d', 'c')), undefined)
+  // Another one waited: the harness leaves this one, says that it was interrupted, and goes on with that.
+  const mark = (second: number) => user('i', 'c', [{ type: 'text', text: '[Request interrupted by user]' }], second)
+  assert.equal(stopped(user('c', 'b', 'Order paper', 10), mark(20), user('q', 'i', 'And ink', 20)), undefined)
+  assert.equal(stopped(user('c', 'b', 'Order paper', 10), mark(15), user('q', 'i', 'And ink', 15)), 'And ink')
 })
