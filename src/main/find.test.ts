@@ -20,9 +20,15 @@ const setUp = () => {
   const sessions = [{ id: "s", topic: shop, name: "Paper", createdAt: "", lastActiveAt: "", status: "closed", lastMessage: "" }] as readonly Session[];
   const find = createFind({
     root,
-    sessions: () => sessions,
-    conversations: () => ({ ids: ["before", "now"], cwd: root }),
-    decisionsOf: topic => topicPaths(root, topic).lists.flatMap(file => readEntries(read(file))),
+    sessions() {
+      return sessions;
+    },
+    conversations() {
+      return { ids: ["before", "now"], cwd: root };
+    },
+    decisionsOf(topic) {
+      return topicPaths(root, topic).lists.flatMap(file => readEntries(read(file)));
+    },
   });
   return { root, shop, talks, line, find };
 };

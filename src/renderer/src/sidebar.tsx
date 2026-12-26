@@ -37,13 +37,13 @@ type SidebarProps = {
   readonly naming: string | null;
   /** The row a menu is open for, as "session:<id>" or "topic:<path>". */
   readonly menuKey: string | null;
-  readonly onPlace: (place: Place) => void;
+  onPlace(place: Place): void;
   /** To where a session of the topic is started. */
-  readonly onStartIn: (topic: string) => void;
-  readonly onNamed: (id: string, name: string) => void;
-  readonly onMenu: (kind: RowKind, id: string, x: number, y: number) => void;
-  readonly onPalette: () => void;
-  readonly onNextNeeds: () => void;
+  onStartIn(topic: string): void;
+  onNamed(id: string, name: string): void;
+  onMenu(kind: RowKind, id: string, x: number, y: number): void;
+  onPalette(): void;
+  onNextNeeds(): void;
 };
 
 const STICKY_DEPTH = 3;
@@ -108,7 +108,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     sessionId,
     here,
     onFold: fold,
-    onMore: key => setExpanded(new Set([...expanded, key])),
+    onMore(key) {
+      return setExpanded(new Set([...expanded, key]));
+    },
   };
   const quiet = [
     tree.quietTopics > 0 ? `${tree.quietTopics} more topic${tree.quietTopics === 1 ? "" : "s"}` : "",
@@ -227,9 +229,9 @@ type RowProps = SidebarProps & {
   readonly selected: string | null;
   readonly sessionId: string | null;
   readonly here: string;
-  readonly onFold: (path: string, closed: boolean) => void;
+  onFold(path: string, closed: boolean): void;
   /** Lists every closed session of a topic. */
-  readonly onMore: (key: string) => void;
+  onMore(key: string): void;
 };
 
 const wayTo = (root: Topic, path: string): string =>
@@ -239,8 +241,8 @@ const wayTo = (root: Topic, path: string): string =>
 
 type ActionsProps = {
   readonly add: string;
-  readonly onAdd: () => void;
-  readonly onMenu: (x: number, y: number) => void;
+  onAdd(): void;
+  onMenu(x: number, y: number): void;
 };
 
 /** The buttons a row shows under the pointer. */
@@ -408,7 +410,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
 };
 
 /** Enter or a click elsewhere takes the name; Esc leaves the old one. */
-const NameField: React.FC<{ readonly name: string; readonly onDone: (name: string) => void }> = (props) => {
+const NameField: React.FC<{ readonly name: string; onDone(name: string): void }> = (props) => {
   const [name, setName] = React.useState(props.name);
   const cancelled = React.useRef(false);
   return (

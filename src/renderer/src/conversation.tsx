@@ -97,15 +97,15 @@ type RowViewProps = {
   readonly found?: string;
   /** Nothing came after it yet. */
   readonly last?: boolean;
-  readonly onFile: (path: string) => void;
-  readonly onSession?: (id: string) => void;
+  onFile(path: string): void;
+  onSession?(id: string): void;
 };
 
 /** A line of so many characters has room in the chat. */
 const LINE_FITS = 80;
 
 /** A command the person ran and what it printed: in the line when that is short, folded under it when it is not. */
-const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean; readonly onFile: (path: string) => void }> = (props) => {
+const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean; onFile(path: string): void }> = (props) => {
   const { id, text, output } = props.command;
   const lines = output && !output.markdown ? output.text.split("\n").length : 0;
   const beside = lines === 1 ? output?.text : lines > 1 ? `${lines} lines` : "";
@@ -133,7 +133,7 @@ const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean;
 };
 
 /** The message mag wakes a session with, as the person needs it: which work ended. */
-const Ends: React.FC<{ readonly ends: readonly EndNote[]; readonly onSession?: (id: string) => void }> = props => (
+const Ends: React.FC<{ readonly ends: readonly EndNote[]; onSession?(id: string): void }> = props => (
   <div className="note ends">
     {props.ends.map(e => (
       <span key={e.session} className={e.failed ? "bad" : ""}>
@@ -280,9 +280,9 @@ type ConversationProps = {
   readonly away?: Away;
   readonly found?: string;
   readonly marks?: Marks;
-  readonly onEarlier: () => void;
-  readonly onFile: (path: string) => void;
-  readonly onSession?: (id: string) => void;
+  onEarlier(): void;
+  onFile(path: string): void;
+  onSession?(id: string): void;
   /** Where a fork begins: what was said before this moment is its parent's. */
   readonly from?: string;
   /** The line drawn at that place, or at the top when nothing is before it. */

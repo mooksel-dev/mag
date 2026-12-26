@@ -11,12 +11,16 @@ const setUp = (play: (events: EventEmitter) => Promise<void>) => {
   const feed = {
     autoDownload: false,
     autoInstallOnAppQuit: false,
-    on: (event: string, listener: () => void) => events.on(event, listener),
+    on(event: string, listener: () => void) {
+      return events.on(event, listener);
+    },
     async checkForUpdates() {
       did.looks++;
       await play(events);
     },
-    quitAndInstall: () => void did.installs++,
+    quitAndInstall() {
+      did.installs++;
+    },
   };
   const mac = new EventEmitter();
   const native = { feed, mac } as unknown as NativeUpdater;

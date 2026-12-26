@@ -1,7 +1,7 @@
 import React from "react";
 import { useDismiss } from "./popover.tsx";
 
-export type MenuItem = "line" | { readonly label: string; readonly danger?: boolean; readonly onPick: () => void };
+export type MenuItem = "line" | { readonly label: string; readonly danger?: boolean; onPick(): void };
 
 export type MenuState = {
   /** What the menu is about: its row stays lit. */
@@ -13,7 +13,7 @@ export type MenuState = {
 
 const EDGE = 8;
 
-export const ContextMenu: React.FC<{ readonly menu: MenuState; readonly onClose: () => void }> = (props) => {
+export const ContextMenu: React.FC<{ readonly menu: MenuState; onClose(): void }> = (props) => {
   const ref = React.useRef<HTMLDivElement>(null);
   const [at, setAt] = React.useState({ left: props.menu.x, top: props.menu.y });
   useDismiss(true, ref, props.onClose);

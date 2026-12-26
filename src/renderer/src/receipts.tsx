@@ -18,7 +18,7 @@ const LATER: Readonly<Record<Exclude<Receipt["state"], "there">, string>> = {
   undone: "taken back",
 };
 
-type LeadProps = { readonly title?: string; readonly open?: boolean; readonly onOpen: () => void; readonly children: React.ReactNode };
+type LeadProps = { readonly title?: string; readonly open?: boolean; onOpen(): void; readonly children: React.ReactNode };
 
 /** Words that open something. No <button>: that is a box of its own, and a long decision would not flow with the rest of the line. */
 const Lead: React.FC<LeadProps> = props => (
@@ -44,7 +44,7 @@ type ReceiptViewProps = {
   /** The topic of the session it is shown in. */
   readonly topic: string;
   readonly tree: Topic;
-  readonly onFile: (path: string) => void;
+  onFile(path: string): void;
 };
 
 const ReceiptView: React.FC<ReceiptViewProps> = (props) => {
@@ -148,8 +148,8 @@ const ReceiptView: React.FC<ReceiptViewProps> = (props) => {
 
 type ReceiptFormProps = ReceiptViewProps & {
   readonly failure: string;
-  readonly onSave: (words: string, topic: string) => void;
-  readonly onCancel: () => void;
+  onSave(words: string, topic: string): void;
+  onCancel(): void;
 };
 
 const ReceiptForm: React.FC<ReceiptFormProps> = (props) => {
@@ -201,7 +201,7 @@ const ReceiptForm: React.FC<ReceiptFormProps> = (props) => {
 };
 
 /** What the topic says of itself, rewritten: a line, and what came and went when it is asked for. */
-const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; readonly onFile: (path: string) => void }> = (props) => {
+const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; onFile(path: string): void }> = (props) => {
   const { note } = props;
   const [open, setOpen] = React.useState(false);
   const [failure, setFailure] = React.useState("");
@@ -267,7 +267,7 @@ type ReceiptsProps = {
   readonly briefs: readonly BriefNote[];
   readonly topic: string;
   readonly tree: Topic;
-  readonly onFile: (path: string) => void;
+  onFile(path: string): void;
 };
 
 export const Receipts: React.FC<ReceiptsProps> = props =>

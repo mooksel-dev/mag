@@ -24,13 +24,19 @@ const setUp = () => {
     createSchedules({
       root,
       stateFile,
-      now: () => world.now,
+      now() {
+        return world.now;
+      },
       start(s: Schedule) {
         if (world.fails) throw new Error("no claude");
         world.runs.push(`${s.title} ${world.now.getDate()} ${world.now.getHours()}`);
       },
-      isGoing: () => world.going,
-      onChange: () => undefined,
+      isGoing() {
+        return world.going;
+      },
+      onChange() {
+        return undefined;
+      },
     });
   const read = (path: string): string => readFileSync(join(root, ".mag", "topics", path), "utf8");
   return { root, stateFile, put, read, world, open };

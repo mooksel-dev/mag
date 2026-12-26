@@ -12,16 +12,16 @@ export type NativeUpdater = {
   /** electron-updater, as far as it is used here. */
   readonly feed: Pick<AppUpdater, "autoDownload" | "autoInstallOnAppQuit" | "on" | "checkForUpdates" | "quitAndInstall">;
   /** Electron's own, which hands the downloaded version to macOS. */
-  readonly mac: { readonly on: (event: "update-downloaded", listener: () => void) => unknown };
+  readonly mac: { on(event: "update-downloaded", listener: () => void): unknown };
 };
 
 export type Updates = {
-  readonly state: () => UpdateState;
+  state(): UpdateState;
   /** Looks for a newer version, and says how it stands then. */
-  readonly look: () => Promise<UpdateState>;
+  look(): Promise<UpdateState>;
   /** Quits mag, puts the new version in its place and starts it. */
-  readonly install: () => void;
-  readonly dispose: () => void;
+  install(): void;
+  dispose(): void;
 };
 
 /** `native` is null in a build that takes no updates: one from the sources. */
@@ -33,7 +33,15 @@ export const createUpdates = (native: NativeUpdater | null, onChange: (state: Up
     state = next;
     onChange(state);
   };
-  if (!native) return { state: () => state, look: async () => state, install: () => undefined, dispose: () => undefined };
+  if (!native) return { state() {
+    return state;
+  }, async look() {
+    return state;
+  }, install() {
+    return undefined;
+  }, dispose() {
+    return undefined;
+  } };
 
   const { feed, mac } = native;
   feed.autoDownload = true;
@@ -62,7 +70,9 @@ export const createUpdates = (native: NativeUpdater | null, onChange: (state: Up
   const first = setTimeout(() => void look(), FIRST_LOOK_MS);
   const again = setInterval(() => void look(), LOOK_EVERY_MS);
   return {
-    state: () => state,
+    state() {
+      return state;
+    },
     look,
     install() {
       if (state.kind === "ready") feed.quitAndInstall();

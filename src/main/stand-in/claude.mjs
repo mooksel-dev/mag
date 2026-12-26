@@ -83,6 +83,7 @@ process.stdin.setRawMode?.(true);
 let typed = "";
 let aside = "";
 process.stdin.on("data", async (data) => {
+  // eslint-disable-next-line no-control-regex
   for (const c of data.toString("utf8").replace(/\x1b\[20[01]~/g, "")) {
     // Stopped before it is answered, the message is out of the conversation and in the prompt again.
     if (c === "\x1b") {

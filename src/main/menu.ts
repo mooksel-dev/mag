@@ -2,9 +2,9 @@ import { Menu } from "electron";
 
 type MenuActions = {
   /** Brings the window back, or forward. */
-  readonly open: () => void;
-  readonly quit: () => void;
-  readonly lookForUpdates: () => void;
+  open(): void;
+  quit(): void;
+  lookForUpdates(): void;
 };
 
 /** The app's menu: Electron's own, but Quit goes through mag, and a closed window can be opened again. */

@@ -4,55 +4,55 @@
 // A bare web address is a link, and an id a text names (`owner/repo#12`, `repo#12`, `KEY-12`) a ref the page resolves.
 
 export type Inline =
-  | { t: "text"; v: string }
-  | { t: "code"; v: string }
-  | { t: "strong"; c: Inline[] }
-  | { t: "em"; c: Inline[] }
-  | { t: "link"; href: string; c: Inline[] }
+  | { readonly t: "text"; readonly v: string }
+  | { readonly t: "code"; readonly v: string }
+  | { readonly t: "strong"; readonly c: Inline[] }
+  | { readonly t: "em"; readonly c: Inline[] }
+  | { readonly t: "link"; readonly href: string; readonly c: Inline[] }
   /** An id the text names, as written (`v`); the page makes it a link when it knows where the id leads. */
-  | { t: "ref"; v: string; ref: Ref };
+  | { readonly t: "ref"; readonly v: string; readonly ref: Ref };
 
 /**
  * An id a text names: a GitHub issue or PR, `owner/repo#12`, or `repo#12` (owner null: the page knows the repo by its
  * name); a Jira issue, `KEY-12` (`project` KEY).
  */
-export type Ref = { kind: "github"; owner: string | null; repo: string; n: number } | { kind: "jira"; project: string; key: string };
+export type Ref = { readonly kind: "github"; readonly owner: string | null; readonly repo: string; readonly n: number } | { readonly kind: "jira"; readonly project: string; readonly key: string };
 
 /** Where the ids of a place lead: a repo's name to its `owner/name` on GitHub, a Jira project's key to its site. */
 export type RefSites = {
-  repos?: Record<string, string>;
-  jira?: Record<string, string>;
+  readonly repos?: Record<string, string>;
+  readonly jira?: Record<string, string>;
 };
 
 /** The web address of an id: `owner/repo#N` on GitHub always; `repo#N` and a Jira key only where `sites` knows them. */
-export function refHref(r: Ref, sites: RefSites = {}): string | null {
+export const refHref = (r: Ref, sites: RefSites = {}): string | null => {
   if (r.kind === "jira") {
     const site = sites.jira?.[r.project];
     return site ? `${site.replace(/\/+$/, "")}/browse/${r.key}` : null;
   }
   const full = r.owner ? `${r.owner}/${r.repo}` : sites.repos?.[r.repo.toLowerCase()];
   return full ? `https://github.com/${full}/issues/${r.n}` : null;
-}
+};
 
 /** A task item's box: `n` counts the ticks of the whole text from 0, in reading order. */
 export type Tick = {
-  n: number;
-  on: boolean;
+  readonly n: number;
+  readonly on: boolean;
 };
 
 export type Block =
-  | { t: "h"; level: 1 | 2 | 3 | 4 | 5 | 6; c: Inline[] }
-  | { t: "p"; c: Inline[] }
+  | { readonly t: "h"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly c: Inline[] }
+  | { readonly t: "p"; readonly c: Inline[] }
   /**
    * `ticks`: only for a list with task items; per item its tick, null for a plain item. `subs`: only for a list with
    * nested blocks (a list indented under an item); per item what is nested under it, null for none.
    */
-  | { t: "list"; ordered: boolean; items: Inline[][]; ticks?: (Tick | null)[]; subs?: (Block[] | null)[] }
-  | { t: "quote"; c: Block[] }
-  | { t: "code"; lang: string; v: string }
+  | { readonly t: "list"; readonly ordered: boolean; readonly items: Inline[][]; readonly ticks?: (Tick | null)[]; readonly subs?: (Block[] | null)[] }
+  | { readonly t: "quote"; readonly c: Block[] }
+  | { readonly t: "code"; readonly lang: string; readonly v: string }
   /** `align`: per column, as its delimiter cell says (`:--`, `:-:`, `--:`); null when it says nothing. */
-  | { t: "table"; head: Inline[][]; align: Align[]; rows: Inline[][][] }
-  | { t: "hr" };
+  | { readonly t: "table"; readonly head: Inline[][]; readonly align: Align[]; readonly rows: Inline[][][] }
+  | { readonly t: "hr" };
 
 export type Align = "left" | "center" | "right" | null;
 
@@ -62,7 +62,7 @@ const INLINE
   = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|(?<![\p{L}\p{N}_])__[^_\n]+__(?![\p{L}\p{N}_]))|(\*[^*\s][^*\n]*\*|(?<![\p{L}\p{N}_])_[^_\s][^_\n]*_(?![\p{L}\p{N}_]))|(\[[^\]\n]+\]\([^)\s]+\))|((?<![\w/])https?:\/\/[^\s<>`"]+)|((?<![\w/.#-])(?:[A-Za-z0-9-]+\/)?[\w.-]+#\d+(?![\w-]))|((?<![\w-])[A-Z][A-Z0-9_]{1,9}-\d+(?![\w-]))/u;
 
 /** A bare address without what follows it in the sentence: end punctuation, a closing bracket it does not open. */
-function bareUrl(tok: string): string {
+const bareUrl = (tok: string): string => {
   let u = tok.replace(/[.,;:!?'"*_]+$/, "");
   while (/[)\]]$/.test(u)) {
     const [open, close] = u.endsWith(")") ? ["(", ")"] : ["[", "]"];
@@ -70,14 +70,14 @@ function bareUrl(tok: string): string {
     u = u.slice(0, -1).replace(/[.,;:!?'"*_]+$/, "");
   }
   return u;
-}
+};
 
 /** `bare`: bare addresses and ids are links (not inside a link's own text). */
-export function inline(src: string, bare = true): Inline[] {
+export const inline = (src: string, bare = true): Inline[] => {
   const out: Inline[] = [];
   const text = (v: string) => {
     const last = out.at(-1);
-    if (last?.t === "text") last.v += v;
+    if (last?.t === "text") out[out.length - 1] = { t: "text", v: last.v + v };
     else if (v) out.push({ t: "text", v });
   };
   let s = src;
@@ -113,10 +113,10 @@ export function inline(src: string, bare = true): Inline[] {
     s = s.slice(m.index + tok.length);
   }
   return out;
-}
+};
 
 /** A table row's cells: split at `|` outside inline code, an escaped one (`\\|`) kept as text; the outer pipes are optional. */
-export function tableCells(line: string): string[] {
+export const tableCells = (line: string): string[] => {
   const cells: string[] = [];
   let cur = "";
   let code = false;
@@ -139,26 +139,26 @@ export function tableCells(line: string): string[] {
   // The closing pipe leaves an empty cell; an escaped one at the end does not close the row.
   if (/(^|[^\\])\|$/.test(s)) cells.pop();
   return cells;
-}
+};
 
 const DELIMITER = /^:?-+:?$/;
 
 /** The columns' alignment when `line` is a table's delimiter row (`|---|:-:|`); null when it is not one. */
-export function tableAlign(line: string): Align[] | null {
+export const tableAlign = (line: string): Align[] | null => {
   if (!line.includes("-") || !/^[\s|:-]+$/.test(line)) return null;
   const cells = tableCells(line);
   if (!cells.length || !cells.every(c => DELIMITER.test(c))) return null;
   return cells.map(c => (c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : c.startsWith(":") ? "left" : null));
-}
+};
 
 /** Whether a table starts at `lines[i]`: a header row with a pipe, then a delimiter row of as many columns. */
-function tableAt(lines: string[], i: number): Align[] | null {
+const tableAt = (lines: string[], i: number): Align[] | null => {
   const head = lines[i];
   const next = lines[i + 1];
   if (head === undefined || next === undefined || !head.includes("|")) return null;
   const align = tableAlign(next);
   return align && tableCells(head).length === align.length ? align : null;
-}
+};
 
 const LIST = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/;
 /** A line's leading whitespace, in characters. */
@@ -166,16 +166,16 @@ const indent = (l: string) => l.match(/^\s*/)![0].length;
 /** A task item's text: its box, then what it says. */
 const TICK = /^\[([ xX])\](?:\s+(.*))?$/;
 
-export function parseMarkdown(src: string): Block[] {
+export const parseMarkdown = (src: string): Block[] => {
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
   return parseLines(lines, lines.map((_, i) => i), []);
-}
+};
 
 /**
  * `at`: each line's number in the whole text (a quote's lines are parsed on their own); `ticks`: the line of each tick
  * found so far, in reading order.
  */
-function parseLines(lines: string[], at: number[], ticks: number[]): Block[] {
+const parseLines = (lines: string[], at: number[], ticks: number[]): Block[] => {
   const out: Block[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -280,7 +280,7 @@ function parseLines(lines: string[], at: number[], ticks: number[]): Block[] {
     out.push({ t: "p", c: inline(para.join("\n")) });
   }
   return out;
-}
+};
 
 /** Only links the page may open: web and mail. */
 export const safeHref = (href: string) => (/^(https?:|mailto:)/i.test(href) ? href : null);

@@ -91,10 +91,10 @@ const COMMANDS: Readonly<Record<Catching, string>> = { reload: "/reload-plugins 
 export type ConnectorsDeps = {
   readonly bin: string;
   readonly root: string;
-  readonly env: () => Record<string, string>;
-  readonly onChange: (state: Connectors) => void;
+  env(): Record<string, string>;
+  onChange(state: Connectors): void;
   /** Sessions whose process runs now. */
-  readonly running: () => readonly string[];
+  running(): readonly string[];
 };
 
 export type ConnectorsHub = ReturnType<typeof createConnectors>;
@@ -289,7 +289,9 @@ export const createConnectors = (deps: ConnectorsDeps) => {
   };
 
   return {
-    state: (): Connectors => state,
+    state(): Connectors {
+      return state;
+    },
     refresh,
 
     async search(query: CatalogQuery): Promise<CatalogFound> {

@@ -44,18 +44,18 @@ const draftIn = (form: Form): ScheduleDraft => ({
 });
 
 /** What is typed and not saved, kept while the window lives: a look at a run loses nothing. */
-const unsaved = new Map<string, Form>();
+const UNSAVED = new Map<string, Form>();
 
 const useForm = (key: string, saved: Form): readonly [Form, (form: Form) => void, () => void] => {
-  const [form, setForm] = React.useState<Form | null>(unsaved.get(key) ?? null);
+  const [form, setForm] = React.useState<Form | null>(UNSAVED.get(key) ?? null);
   const drop = () => {
-    unsaved.delete(key);
+    UNSAVED.delete(key);
     setForm(null);
   };
   return [
     form ?? saved,
     (next) => {
-      unsaved.set(key, next);
+      UNSAVED.set(key, next);
       setForm(next);
     },
     drop,
@@ -96,7 +96,7 @@ const startOf = (kind: Kind, before: WhenDraft): WhenDraft => {
   }
 };
 
-const WhenField: React.FC<{ readonly when: WhenDraft; readonly onChange: (when: WhenDraft) => void }> = (props) => {
+const WhenField: React.FC<{ readonly when: WhenDraft; onChange(when: WhenDraft): void }> = (props) => {
   const { when, onChange } = props;
   const text = textOf(when);
   const problem = whenProblem(text);
@@ -224,7 +224,7 @@ const outcomeOf = (schedule: Schedule, run: Session): string => {
 };
 
 /** Every run there was, the newest first. */
-const Runs: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly Session[]; readonly onSession: (id: string) => void }> = (props) => {
+const Runs: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly Session[]; onSession(id: string): void }> = (props) => {
   const [all, setAll] = React.useState(false);
   const runs = runsOf(props.schedule, props.sessions);
   const shown = all ? runs : runs.slice(0, RUNS_SHOWN);
@@ -273,11 +273,11 @@ type SchedulePageProps = {
   readonly topic: Topic;
   readonly tree: Topic;
   readonly sessions: readonly Session[];
-  readonly onTopic: (path: string) => void;
-  readonly onSession: (id: string) => void;
-  readonly onSaved: (id: string) => void;
-  readonly onRun: (id: string) => void;
-  readonly onMenu: (x: number, y: number) => void;
+  onTopic(path: string): void;
+  onSession(id: string): void;
+  onSaved(id: string): void;
+  onRun(id: string): void;
+  onMenu(x: number, y: number): void;
 };
 
 export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
@@ -285,7 +285,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
   const saved = schedule ? formOf(schedule) : EMPTY;
   const [form, change, drop] = useForm(schedule?.id ?? `new:${topic.path}`, saved);
   const [failure, setFailure] = React.useState("");
-  const [isSetting, setIsSetting] = React.useState(schedule === null || schedule.problem !== "" || schedule.held || unsaved.has(schedule.id));
+  const [isSetting, setIsSetting] = React.useState(schedule === null || schedule.problem !== "" || schedule.held || UNSAVED.has(schedule.id));
   const catalog = useCatalog("topic", topic.path);
 
   const draft = draftIn(form);

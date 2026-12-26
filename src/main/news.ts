@@ -9,10 +9,10 @@ import { chainOf, read, topicPaths } from "./workspace.ts";
 
 export type NewsDeps = {
   readonly root: string;
-  readonly entriesOf: (file: string) => readonly Entry[];
-  readonly titleOf: (topic: string) => string;
+  entriesOf(file: string): readonly Entry[];
+  titleOf(topic: string): string;
   /** The entry that took the place of one, when mag wrote it. */
-  readonly instead: (file: string, entry: string) => string | undefined;
+  instead(file: string, entry: string): string | undefined;
 };
 
 type Known = {
@@ -43,7 +43,9 @@ export const createNews = (deps: NewsDeps) => {
 
   return {
     /** The session was just told everything. */
-    given: (session: string, topic: string) => void known.set(session, asNow(topic)),
+    given(session: string, topic: string) {
+      known.set(session, asNow(topic));
+    },
 
     /** What changed since the session was last told; "" for nothing. */
     told(session: string, topic: string): string {
@@ -93,6 +95,8 @@ export const createNews = (deps: NewsDeps) => {
     },
 
     /** Its process ended: it will be told everything again. */
-    forget: (session: string) => void known.delete(session),
+    forget(session: string) {
+      known.delete(session);
+    },
   };
 };

@@ -22,9 +22,9 @@ type IndexMenuProps = {
   readonly items: readonly ChatItem[];
   /** The button that opens it: a press there is its own. */
   readonly anchor: React.RefObject<HTMLElement | null>;
-  readonly onMessage: (id: string) => void;
-  readonly onFile: (path: string) => void;
-  readonly onClose: () => void;
+  onMessage(id: string): void;
+  onFile(path: string): void;
+  onClose(): void;
 };
 
 /** What a long session holds: what runs, what came out, the person's messages, and a search over all of it. */

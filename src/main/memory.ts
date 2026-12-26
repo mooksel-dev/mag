@@ -31,18 +31,18 @@ export type MemoryDeps = {
   readonly root: string;
   readonly sessions: Pick<Sessions, "list" | "where">;
   /** A conversation by the harness's id. */
-  readonly readChat: (resumeId: string, cwd: string) => Chat;
+  readChat(resumeId: string, cwd: string): Chat;
   /** How a session stands, in words. */
-  readonly standing: (session: Session) => string;
-  readonly now?: () => Date;
+  standing(session: Session): string;
+  now?(): Date;
   /** Types a message of mag into a session, resuming it when it is closed. */
-  readonly tell?: (session: string, text: string) => void;
+  tell?(session: string, text: string): void;
   /** Sends what the person picked, as their own words. */
-  readonly say?: (session: string, text: string) => void;
+  say?(session: string, text: string): void;
   /** The end of this session's turn will be told by another one: it is nothing to read by itself. */
-  readonly onHandled?: (session: string) => void;
+  onHandled?(session: string): void;
   /** Changes what a session waits for the person with. */
-  readonly needs?: (session: string, next: (needs: readonly Need[]) => readonly Need[]) => void;
+  needs?(session: string, next: (needs: readonly Need[]) => readonly Need[]): void;
   readonly gatherMs?: number;
 };
 
@@ -150,7 +150,9 @@ export const createMemory = (deps: MemoryDeps) => {
     root,
     entriesOf: decisions.entriesOf,
     titleOf: decisions.titleOf,
-    instead: (file, entry) => journal.changes().find(c => !c.undone && c.replaced.some(r => r.id === entry && r.file === file))?.entry,
+    instead(file, entry) {
+      return journal.changes().find(c => !c.undone && c.replaced.some(r => r.id === entry && r.file === file))?.entry;
+    },
   });
   const ends = createEnds({
     journal,
@@ -158,8 +160,12 @@ export const createMemory = (deps: MemoryDeps) => {
     list: sessions.list,
     titleOf: decisions.titleOf,
     itemsOf: talk,
-    send: (session, text) => deps.tell?.(session, text),
-    onHandled: session => deps.onHandled?.(session),
+    send(session, text) {
+      return deps.tell?.(session, text);
+    },
+    onHandled(session) {
+      return deps.onHandled?.(session);
+    },
     ...(deps.gatherMs !== undefined && { gatherMs: deps.gatherMs }),
   });
 
@@ -539,6 +545,7 @@ export const createMemory = (deps: MemoryDeps) => {
         try {
           refresh(session.id);
         } catch (e) {
+          // eslint-disable-next-line no-console -- nobody waits for this, and the next look tries again
           console.error(`The journal of "${session.name}" was not brought up to date:`, e);
         }
         setTimeout(() => next(i + 1), CATCH_UP_GAP_MS);
@@ -558,10 +565,14 @@ export const createMemory = (deps: MemoryDeps) => {
     },
 
     /** The same as one text, for the person or an agent to read. */
-    startsWith: (topic: string): string => contextText(topicContext(root, topic)),
+    startsWith(topic: string): string {
+      return contextText(topicContext(root, topic));
+    },
 
     /** The last thing the session's agent said to someone. */
-    lastSaid: (id: string): string => [...spokenIn(talk(id))].reverse().find(s => s.who === "you")?.text ?? "",
+    lastSaid(id: string): string {
+      return [...spokenIn(talk(id))].reverse().find(s => s.who === "you")?.text ?? "";
+    },
 
     /** A turn was stopped at this time: the text of its message when no answer had begun, "" when one had. */
     takenBack(id: string, at: number): string {
@@ -627,19 +638,27 @@ export const createMemory = (deps: MemoryDeps) => {
     /** Something the session is to know that is no reason to wake it: it comes with its next step. */
     tellAlong,
     /** The same for a topic: the first of its sessions that does something, or a new one, hears it. */
-    tellTopic: (topic: string, text: string) => tellAlong(`topic:${topic}`, text),
+    tellTopic(topic: string, text: string) {
+      return tellAlong(`topic:${topic}`, text);
+    },
 
     /** The sessions that wait for work they gave to others. */
     waits: ends.waits,
 
     /** The session's process ended by itself in the middle of its work. */
-    died: (id: string, status: Session["status"] = "working") => ends.died(id, status),
+    died(id: string, status: Session["status"] = "working") {
+      return ends.died(id, status);
+    },
 
     /** The person put it away while it worked. */
-    stopped: (id: string, how: string, status: Session["status"]) => ends.stopped(id, how, status),
+    stopped(id: string, how: string, status: Session["status"]) {
+      return ends.stopped(id, how, status);
+    },
 
     /** It is about to be deleted: what somebody waits for from it is told without it. */
-    removed: (id: string, status: Session["status"]) => ends.removed(id, status),
+    removed(id: string, status: Session["status"]) {
+      return ends.removed(id, status);
+    },
 
     /** Its process is gone, however it went. */
     closed(id: string) {
@@ -647,10 +666,14 @@ export const createMemory = (deps: MemoryDeps) => {
       ends.lost(id);
     },
 
-    dispose: () => ends.dispose(),
+    dispose() {
+      return ends.dispose();
+    },
 
     /** A decision against a rule above takes the rule's place. */
-    everywhere: (change: string) => void decisions.everywhere(change),
+    everywhere(change: string) {
+      decisions.everywhere(change);
+    },
 
     putBack: outside.putBack,
     accept: outside.accept,

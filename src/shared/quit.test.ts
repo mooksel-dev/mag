@@ -29,8 +29,8 @@ const schedule = (patch: Partial<Schedule>): Schedule => ({
   ...patch,
 });
 
-const timer = { id: "t", type: "timer", label: "check the oven" };
-const server = { id: "s", type: "shell", label: "dev server" };
+const TIMER = { id: "t", type: "timer", label: "check the oven" };
+const SERVER = { id: "s", type: "shell", label: "dev server" };
 
 test("quitting asks nothing when nothing would stop", () => {
   assert.equal(cutOffByQuit([], []), "");
@@ -42,7 +42,7 @@ test("quitting names what stops: turns, questions, timers and what runs behind a
   assert.equal(cutOffByQuit([session({ status: "working" })], []), "1 session is still going and will stop.");
   assert.equal(
     cutOffByQuit(
-      [session({ status: "needs-you" }), session({ background: [timer] }), session({ background: [server] }), session({})],
+      [session({ status: "needs-you" }), session({ background: [TIMER] }), session({ background: [SERVER] }), session({})],
       [schedule({})],
     ),
     "3 sessions are still going and will stop. 1 schedule will not run until you open mag again.",

@@ -26,8 +26,8 @@ type PaletteProps = {
   /** Only topics: where to move something. */
   readonly topicsOnly?: boolean;
   readonly placeholder: string;
-  readonly onPick: (target: Picked, query: string) => void;
-  readonly onClose: () => void;
+  onPick(target: Picked, query: string): void;
+  onClose(): void;
 };
 
 const HEADS: Readonly<Record<Found["kind"], string>> = { decision: "Decisions", note: "Notes", said: "Said in sessions" };

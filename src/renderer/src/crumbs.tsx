@@ -6,10 +6,10 @@ type CrumbsProps = {
   readonly tree: Topic;
   readonly topic: string;
   /** Between the topics and the current one: the schedule a run is of. */
-  readonly via?: { readonly title: string; readonly onOpen: () => void };
+  readonly via?: { readonly title: string; onOpen(): void };
   /** What is on screen under the topic; left out, it is the topic itself. */
   readonly current?: string;
-  readonly onTopic: (path: string) => void;
+  onTopic(path: string): void;
 };
 
 /** Where this is: the topics down to it, each a click away. */

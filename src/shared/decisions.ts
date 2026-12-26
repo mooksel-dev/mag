@@ -157,10 +157,19 @@ const cellsOf = (line: string): readonly string[] =>
 export const todayOf = (at: Date = new Date()): string =>
   [at.getFullYear(), String(at.getMonth() + 1).padStart(2, "0"), String(at.getDate()).padStart(2, "0")].join("-");
 
+type Found = {
+  readonly lines: string[];
+  readonly row: boolean;
+  readonly path: readonly string[];
+  readonly from: number;
+  // eslint-disable-next-line no-restricted-syntax -- an entry grows line by line while the file is read
+  to: number;
+};
+
 /** The entries of a file, in its order. */
 export const readEntries = (source: string, today: string = todayOf()): readonly Entry[] => {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
-  const found: { lines: string[]; row: boolean; path: readonly string[]; from: number; to: number }[] = [];
+  const found: Found[] = [];
   let path: readonly string[] = [];
   let open: (typeof found)[number] | null = null;
   let fence = false;

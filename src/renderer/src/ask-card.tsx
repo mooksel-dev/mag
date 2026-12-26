@@ -15,8 +15,8 @@ const KEY_GUARD_MS = 1000;
 
 type AskCardProps = {
   readonly ask: Ask;
-  readonly onAnswer: (answer: AskAnswer) => void;
-  readonly onTerminal: () => void;
+  onAnswer(answer: AskAnswer): void;
+  onTerminal(): void;
 };
 
 type Question = {
@@ -33,7 +33,7 @@ const questionsOf = (input: Readonly<Record<string, unknown>>): readonly Questio
     ? (input.questions as readonly Question[]).filter(q => typeof q?.question === "string")
     : [];
 
-const TerminalButton: React.FC<{ readonly onClick: () => void }> = props => (
+const TerminalButton: React.FC<{ onClick(): void }> = props => (
   <button className="btn quiet" title="Answer in Claude Code's own prompt" onClick={props.onClick}>
     In the terminal
   </button>

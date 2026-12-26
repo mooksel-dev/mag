@@ -38,16 +38,16 @@ const TURN_OVER: ReadonlySet<string> = new Set(["Stop", "StopFailure", "Interrup
 
 type Waiting = {
   readonly ask: Ask;
-  readonly answer: (body: unknown) => void;
+  answer(body: unknown): void;
 };
 
 export type Asks = ReturnType<typeof createAsks>;
 
 export const createAsks = (deps: {
   readonly waitMs: number;
-  readonly onChange: (asks: readonly Ask[]) => void;
+  onChange(asks: readonly Ask[]): void;
   /** An ask came or went for the session; `waiting` says whether one is left. */
-  readonly onSession: (session: string, waiting: boolean) => void;
+  onSession(session: string, waiting: boolean): void;
 }) => {
   const waiting = new Map<string, Waiting>();
 
@@ -67,8 +67,8 @@ export const createAsks = (deps: {
     list,
 
     /** Holds the hook's request until the person answers, the harness stops waiting, or the wait runs out. */
-    ask: (session: string, event: HookEvent, gone: Promise<void>): Promise<unknown> =>
-      new Promise((done) => {
+    ask(session: string, event: HookEvent, gone: Promise<void>): Promise<unknown> {
+      return new Promise((done) => {
         const ask: Ask = {
           id: randomUUID(),
           session,
@@ -88,7 +88,8 @@ export const createAsks = (deps: {
         void gone.then(() => settle(ask.id, null));
         deps.onChange(list());
         deps.onSession(session, true);
-      }),
+      });
+    },
 
     answer(id: string, answer: AskAnswer) {
       const entry = waiting.get(id);
@@ -96,7 +97,9 @@ export const createAsks = (deps: {
     },
 
     /** Whether the session waits for an answer. */
-    pending: (session: string): boolean => list().some(a => a.session === session),
+    pending(session: string): boolean {
+      return list().some(a => a.session === session);
+    },
 
     /** What an event says about the asks open for its session: answered in the terminal, or gone with the turn. */
     passed(session: string, event: HookEvent) {

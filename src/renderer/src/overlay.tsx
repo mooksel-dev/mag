@@ -5,7 +5,7 @@ import { CloseIcon } from "./icons.tsx";
 type OverlayProps = {
   readonly title: string;
   readonly actions?: React.ReactNode;
-  readonly onClose: () => void;
+  onClose(): void;
   readonly children: React.ReactNode;
 };
 

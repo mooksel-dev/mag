@@ -336,7 +336,7 @@ const MARK_LOOK = 6;
  * The message whose turn was stopped at this time before its answer began: the harness took it out of the conversation.
  * Its line stands last, and nothing says "Interrupted"; it does when an answer had begun or another message waited.
  */
-export const takenBackAt = (items: readonly ChatItem[], at: number): Extract<ChatItem, { kind: "user" }> | null => {
+export const takenBackAt = (items: readonly ChatItem[], at: number): Extract<ChatItem, { readonly kind: "user" }> | null => {
   if (items.slice(-MARK_LOOK).some(i => i.kind === "note" && i.stopped && Date.parse(i.at ?? "") >= at - MARK_MS)) return null;
   const last = items.filter(i => !isAside(i)).at(-1);
   return last?.kind === "user" ? last : null;
@@ -352,7 +352,7 @@ export const readTranscript = (source: string): Read => {
 };
 
 /** Reads a transcript line by line: it only grows, so a long one is never read twice. */
-export const transcriptReader = (): { readonly line: (raw: string) => void; readonly read: () => Read } => {
+export const transcriptReader = (): { line(raw: string): void; read(): Read } => {
   let usage: Usage = { tokens: 0, model: "" };
   const items: ChatItem[] = [];
   const tools = new Map<string, number>();
@@ -537,7 +537,9 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
   };
 
   // A copy: the reader goes on changing its own.
-  return { line: take, read: () => ({ items: [...items], usage }) };
+  return { line: take, read() {
+    return { items: [...items], usage };
+  } };
 };
 
 const VERBS: Readonly<Record<string, readonly [done: string, doing: string]>> = {

@@ -6,18 +6,18 @@ import { CloseIcon } from "./icons.tsx";
 
 // Pictures in the chat: beside the message being written, and in the messages that were sent.
 
-const read = new Map<string, Promise<string>>();
+const READ = new Map<string, Promise<string>>();
 
 const sourceOf = (path: string): Promise<string> => {
-  const known = read.get(path);
+  const known = READ.get(path);
   if (known) return known;
   const asked = api().invoke("picture:read", path);
-  read.set(path, asked);
-  asked.catch(() => read.delete(path));
+  READ.set(path, asked);
+  asked.catch(() => READ.delete(path));
   return asked;
 };
 
-type PictureProps = { readonly path: string; readonly onRemove?: () => void };
+type PictureProps = { readonly path: string; onRemove?(): void };
 
 const Picture: React.FC<PictureProps> = (props) => {
   const [source, setSource] = React.useState<string | null>(null);
@@ -42,7 +42,7 @@ const Picture: React.FC<PictureProps> = (props) => {
   );
 };
 
-export const Pictures: React.FC<{ readonly paths: readonly string[]; readonly onRemove?: (path: string) => void }> = props =>
+export const Pictures: React.FC<{ readonly paths: readonly string[]; onRemove?(path: string): void }> = props =>
   props.paths.length === 0
     ? null
     : (

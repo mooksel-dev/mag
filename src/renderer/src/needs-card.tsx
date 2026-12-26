@@ -28,10 +28,10 @@ type AnswersProps = {
   readonly busy: boolean;
   /** One of several: a click marks the answer. */
   readonly several: boolean;
-  readonly onAnswer: (words: string) => void;
-  readonly onPick: (pick: Picked) => void;
+  onAnswer(words: string): void;
+  onPick(pick: Picked): void;
   /** Enter in the field for their own words. */
-  readonly onDone: () => void;
+  onDone(): void;
 };
 
 const Answers: React.FC<AnswersProps> = (props) => {
@@ -74,32 +74,34 @@ const Answers: React.FC<AnswersProps> = (props) => {
             )
           : null}
       </div>
-      {several && own !== null ? (
-        <textarea
-          rows={1}
-          autoFocus={pick.own === ""}
-          placeholder="In your own words…"
-          aria-label={`Your words to: ${need.text}`}
-          value={own}
-          disabled={props.busy}
-          onChange={e => props.onPick({ ...pick, own: e.target.value })}
-          onBlur={() => {
-            if (pick.own?.trim() === "") props.onPick({ ...pick, own: null });
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              props.onDone();
-            }
-            // Here it leaves the field; it does not stop the session.
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
-          }}
-        />
-      ) : null}
+      {several && own !== null
+        ? (
+            <textarea
+              rows={1}
+              autoFocus={pick.own === ""}
+              placeholder="In your own words…"
+              aria-label={`Your words to: ${need.text}`}
+              value={own}
+              disabled={props.busy}
+              onChange={e => props.onPick({ ...pick, own: e.target.value })}
+              onBlur={() => {
+                if (pick.own?.trim() === "") props.onPick({ ...pick, own: null });
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  props.onDone();
+                }
+                // Here it leaves the field; it does not stop the session.
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              }}
+            />
+          )
+        : null}
     </>
   );
 };
@@ -108,9 +110,9 @@ type NeedsCardProps = {
   readonly session: Session;
   /** Away from the session: what it is called, and the way to it. */
   readonly from?: string;
-  readonly onOpen?: () => void;
+  onOpen?(): void;
   /** In the chat: shows the answer as a message at once; what it gives back takes that away again. */
-  readonly onSaid?: (text: string) => () => void;
+  onSaid?(text: string): () => void;
   readonly ref?: React.Ref<HTMLDivElement>;
 };
 
@@ -153,14 +155,16 @@ export const NeedsCard: React.FC<NeedsCardProps> = (props) => {
           <div key={need.id} className="need">
             <Dot mark="needs" />
             <div className="x">
-              {props.onOpen ? (
-                <button className="asked" title="Go to the session" onClick={props.onOpen}>
-                  {needWords(need)}
-                </button>
-              ) : (
-                // Right above stand the words that ask it.
-                <span>{need.kind === "seen" ? "Waits for your answer" : needWords(need)}</span>
-              )}
+              {props.onOpen
+                ? (
+                    <button className="asked" title="Go to the session" onClick={props.onOpen}>
+                      {needWords(need)}
+                    </button>
+                  )
+                : (
+              // Right above stand the words that ask it.
+                    <span>{need.kind === "seen" ? "Waits for your answer" : needWords(need)}</span>
+                  )}
               {need.about ? <small>{need.about}</small> : null}
               {from && i === 0
                 ? (

@@ -4,11 +4,11 @@ import { spawn, type IPty, type IPtyForkOptions } from "node-pty";
 // gone, also before it has said that it is; here that does nothing.
 
 export type Proc = {
-  readonly write: (data: string) => void;
-  readonly resize: (cols: number, rows: number) => void;
-  readonly kill: (signal?: string) => void;
-  readonly onData: (listener: (data: string) => void) => void;
-  readonly onExit: (listener: (code: number) => void) => void;
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  kill(signal?: string): void;
+  onData(listener: (data: string) => void): void;
+  onExit(listener: (code: number) => void): void;
 };
 
 export const runProc = (file: string, args: readonly string[], options: IPtyForkOptions): Proc => {
@@ -26,19 +26,39 @@ export const runProc = (file: string, args: readonly string[], options: IPtyFork
     }
   };
   return {
-    write: data => quietly(() => pty.write(data)),
-    resize: (cols, rows) => quietly(() => pty.resize(cols, rows)),
-    kill: signal => quietly(() => pty.kill(signal)),
-    onData: listener => void pty.onData(listener),
-    onExit: listener => void pty.onExit(({ exitCode }) => listener(exitCode)),
+    write(data) {
+      return quietly(() => pty.write(data));
+    },
+    resize(cols, rows) {
+      return quietly(() => pty.resize(cols, rows));
+    },
+    kill(signal) {
+      return quietly(() => pty.kill(signal));
+    },
+    onData(listener) {
+      pty.onData(listener);
+    },
+    onExit(listener) {
+      pty.onExit(({ exitCode }) => listener(exitCode));
+    },
   };
 };
 
 /** One that could not even be started: it says why and ends. */
 export const failedProc = (reason: string): Proc => ({
-  write: () => undefined,
-  resize: () => undefined,
-  kill: () => undefined,
-  onData: listener => void setTimeout(() => listener(reason), 0),
-  onExit: listener => void setTimeout(() => listener(1), 0),
+  write() {
+    return undefined;
+  },
+  resize() {
+    return undefined;
+  },
+  kill() {
+    return undefined;
+  },
+  onData(listener) {
+    setTimeout(() => listener(reason), 0);
+  },
+  onExit(listener) {
+    setTimeout(() => listener(1), 0);
+  },
 });

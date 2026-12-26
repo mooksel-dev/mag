@@ -21,7 +21,7 @@ export type ToolServer = {
   readonly instructions: string;
   readonly tools: readonly Tool[];
   /** What the tool did or found, as text; throws with why it could not. */
-  readonly call: (name: string, args: Args) => Promise<string>;
+  call(name: string, args: Args): Promise<string>;
 };
 
 const PROTOCOL = "2025-06-18";

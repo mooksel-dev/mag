@@ -22,14 +22,14 @@ const STILL_MAX = 160;
 
 export type EndsDeps = {
   readonly journal: JournalHub;
-  readonly list: () => readonly Session[];
-  readonly titleOf: (topic: string) => string;
+  list(): readonly Session[];
+  titleOf(topic: string): string;
   /** The whole conversation of a session. */
-  readonly itemsOf: (session: string) => readonly ChatItem[];
-  readonly send: (session: string, text: string) => void;
+  itemsOf(session: string): readonly ChatItem[];
+  send(session: string, text: string): void;
   /** The end will be told by the one who gave the work: it is nothing for the person to read by itself. */
-  readonly onHandled: (session: string) => void;
-  readonly now: () => Date;
+  onHandled(session: string): void;
+  now(): Date;
   readonly gatherMs?: number;
 };
 
@@ -215,7 +215,9 @@ export const createEnds = (deps: EndsDeps) => {
     },
 
     /** The session's process is gone: what it had not taken is not told, and comes with the next message. */
-    lost: (id: string) => void telling.delete(id),
+    lost(id: string) {
+      telling.delete(id);
+    },
 
     /** A turn ended, with nothing left that would bring the session back by itself. */
     ended(id: string, text: string, failed: boolean) {

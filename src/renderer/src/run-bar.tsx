@@ -43,11 +43,11 @@ type ChipsProps = {
   readonly effort: string;
   readonly mode: PermissionMode | "";
   readonly modeDisabled?: boolean;
-  readonly onModel: (value: string) => void;
-  readonly onEffort: (value: string) => void;
-  readonly onMode: (value: PermissionMode) => void;
+  onModel(value: string): void;
+  onEffort(value: string): void;
+  onMode(value: PermissionMode): void;
   /** For a new session: back to what Claude Code's own settings say. */
-  readonly onDefaultMode?: () => void;
+  onDefaultMode?(): void;
   readonly modeNote?: string;
 };
 
@@ -165,8 +165,8 @@ type RunBarProps = {
   readonly tokens: number;
   /** The model the transcript last shows, while the hooks have not said. */
   readonly model: string;
-  readonly onCommand: (text: string) => void;
-  readonly onMode: (mode: PermissionMode) => void;
+  onCommand(text: string): void;
+  onMode(mode: PermissionMode): void;
   /** Compacts the chat; null while the session is busy. */
   readonly onCompact: (() => void) | null;
 };
@@ -265,7 +265,7 @@ export const RunBar: React.FC<RunBarProps> = (props) => {
 type StartBarProps = {
   readonly catalog: Catalog;
   readonly options: StartOptions;
-  readonly onChange: (options: StartOptions) => void;
+  onChange(options: StartOptions): void;
   /** What the picks are for, when not for one new session of a topic. */
   readonly notes?: { readonly model: string; readonly mode: string };
 };

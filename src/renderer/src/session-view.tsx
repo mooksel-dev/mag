@@ -28,12 +28,12 @@ type SessionViewProps = {
   readonly goTo?: Target | null;
   readonly view: View;
   readonly terminals: Terminals;
-  readonly onView: (view: View) => void;
-  readonly onTopic: (path: string) => void;
-  readonly onSession: (id: string) => void;
-  readonly onSchedule: () => void;
-  readonly onFile: (path: string) => void;
-  readonly onStop: () => void;
+  onView(view: View): void;
+  onTopic(path: string): void;
+  onSession(id: string): void;
+  onSchedule(): void;
+  onFile(path: string): void;
+  onStop(): void;
 };
 
 export const SessionView: React.FC<SessionViewProps> = (props) => {

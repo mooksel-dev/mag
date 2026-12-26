@@ -7,7 +7,7 @@ type EndedCardProps = {
   /** Its last words are on the screen beside it. */
   readonly brief?: boolean;
   /** The one thing to do about it from here, when there is one. */
-  readonly action?: { readonly label: string; readonly run: () => void };
+  readonly action?: { readonly label: string; run(): void };
 };
 
 /** Why the session's process is gone although it was not done: what happened, what it said, what to do. */

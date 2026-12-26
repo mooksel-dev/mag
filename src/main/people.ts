@@ -20,17 +20,17 @@ const git = (cwd: string, ...args: readonly string[]): string => {
 /** The closest folder there is: the one the file will stand in may not be made yet. */
 const standing = (dir: string): string => (existsSync(dir) || dirname(dir) === dir ? dir : standing(dirname(dir)));
 
-const known = new Map<string, { readonly at: number; readonly name: string }>();
+const KNOWN = new Map<string, { readonly at: number; readonly name: string }>();
 
 /** The person's name in the repository the file is in, when several people commit there; else "". */
 export const nameIn = (file: string): string => {
   const dir = standing(dirname(file));
-  const before = known.get(dir);
+  const before = KNOWN.get(dir);
   if (before && Date.now() - before.at < KEPT_MS) return before.name;
   const authors = new Set(git(dir, "log", "-n", String(HISTORY), "--format=%an").split("\n").filter(n => n && !NOT_PEOPLE.test(n)));
   const me = authors.size > 0 ? git(dir, "config", "user.name") : "";
   // Brackets and commas are what an entry's mark is written with.
   const name = new Set([...authors, ...(me ? [me] : [])]).size > 1 ? me.replace(/[(),]/g, " ").replace(/\s+/g, " ").trim() : "";
-  known.set(dir, { at: Date.now(), name });
+  KNOWN.set(dir, { at: Date.now(), name });
   return name;
 };

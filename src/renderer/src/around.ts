@@ -8,10 +8,12 @@ type AroundValue = {
   /** The session the person is looking at right now; null while the window is in the background. */
   readonly viewed: string | null;
   /** A session's name; "" for one mag does not have. */
-  readonly nameOf: (id: string) => string;
+  nameOf(id: string): string;
 };
 
-export const Around = React.createContext<AroundValue>({ viewed: null, nameOf: () => "" });
+export const Around = React.createContext<AroundValue>({ viewed: null, nameOf() {
+  return "";
+} });
 
 /** The time the person was away from a session: from when they left it until they came back. */
 export type Away = { readonly from: string; readonly until: string };

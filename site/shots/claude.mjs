@@ -101,6 +101,7 @@ const turn = async (text) => {
 process.stdin.setRawMode?.(true);
 let typed = "";
 process.stdin.on("data", async (data) => {
+  // eslint-disable-next-line no-control-regex
   for (const c of data.toString("utf8").replace(/\x1b\[20[01]~/g, "")) {
     if (c !== "\r") {
       typed += c;

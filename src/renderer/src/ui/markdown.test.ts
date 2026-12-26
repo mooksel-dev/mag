@@ -9,7 +9,7 @@ test("blocks: headings, paragraphs, lists, quotes, code and rules", () => {
     ["h", "p", "list", "list", "quote", "code", "hr"],
   );
   assert.deepEqual(b[2], { t: "list", ordered: false, items: [[{ t: "text", v: "a" }], [{ t: "text", v: "b more" }]] });
-  assert.equal((b[3] as { ordered: boolean }).ordered, true);
+  assert.equal((b[3] as { readonly ordered: boolean }).ordered, true);
   assert.deepEqual(b[5], { t: "code", lang: "ts", v: "const a = 1" });
 });
 
@@ -58,15 +58,15 @@ test("task items are ticks, numbered through the whole text; a plain list has no
     ticks: [{ n: 0, on: true }, { n: 1, on: false }, null],
   });
   assert.equal(b[2]!.t, "code");
-  assert.deepEqual((b[3] as { c: unknown[] }).c[0], { t: "list", ordered: false, items: [[{ t: "text", v: "quoted" }]], ticks: [{ n: 2, on: false }] });
-  assert.deepEqual((b[4] as { ticks: unknown }).ticks, [{ n: 3, on: true }]);
+  assert.deepEqual((b[3] as { readonly c: unknown[] }).c[0], { t: "list", ordered: false, items: [[{ t: "text", v: "quoted" }]], ticks: [{ n: 2, on: false }] });
+  assert.deepEqual((b[4] as { readonly ticks: unknown }).ticks, [{ n: 3, on: true }]);
   assert.equal("ticks" in parseMarkdown("- a\n- b")[0]!, false);
 });
 
 test("a table: header, alignment, rows; pipes in code and escaped ones stay in their cell", () => {
   const b = parseMarkdown("Before\n| Name | Cost | Note |\n|:--|--:|:-:|\n| `a|b` | 1 | x \\| y |\n| short |\nAfter the table\n\nNext");
   assert.deepEqual(b.map(x => x.t), ["p", "table", "p"]);
-  const t = b[1] as Extract<(typeof b)[number], { t: "table" }>;
+  const t = b[1] as Extract<(typeof b)[number], { readonly t: "table" }>;
   assert.deepEqual(t.align, ["left", "right", "center"]);
   assert.deepEqual(t.head, [[{ t: "text", v: "Name" }], [{ t: "text", v: "Cost" }], [{ t: "text", v: "Note" }]]);
   assert.deepEqual(t.rows[0], [[{ t: "code", v: "a|b" }], [{ t: "text", v: "1" }], [{ t: "text", v: "x | y" }]]);

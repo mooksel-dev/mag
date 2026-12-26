@@ -14,16 +14,16 @@ const sources = (dir: string): string[] =>
     return /\.(css|tsx?)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [p] : [];
   });
 
-const files = sources(ROOT).map(path => ({ path, text: readFileSync(path, "utf8") }));
+const FILES = sources(ROOT).map(path => ({ path, text: readFileSync(path, "utf8") }));
 
 test("every token a screen reads without a fallback is declared", () => {
   const declared = new Set<string>();
-  for (const { text } of files) {
+  for (const { text } of FILES) {
     for (const m of text.matchAll(/--([a-zA-Z0-9-]+)\s*:/g)) declared.add(m[1]!);
     for (const m of text.matchAll(/['"`]--([a-zA-Z0-9-]+)['"`]/g)) declared.add(m[1]!);
   }
   const missing = new Set<string>();
-  for (const { text } of files) {
+  for (const { text } of FILES) {
     for (const m of text.matchAll(/var\(\s*--([a-zA-Z0-9-]+)\s*\)/g)) if (!declared.has(m[1]!)) missing.add(m[1]!);
   }
   assert.deepEqual([...missing], []);

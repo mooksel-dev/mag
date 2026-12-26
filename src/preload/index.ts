@@ -11,17 +11,39 @@ const subscribe = <A extends readonly unknown[]>(channel: string, listener: (...
 };
 
 const API: Api = {
-  invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
-  write: (id, data) => ipcRenderer.send("pty:input", id, data),
-  resize: (id, cols, rows) => ipcRenderer.send("pty:resize", id, cols, rows),
-  onData: listener => subscribe<[string, string]>("pty:data", listener),
-  onSessions: listener => subscribe<[readonly Session[]]>("sessions:changed", listener),
-  onTree: listener => subscribe<[Workspace]>("tree:changed", listener),
-  onAsks: listener => subscribe<[readonly Ask[]]>("asks:changed", listener),
-  onSchedules: listener => subscribe<[readonly Schedule[]]>("schedules:changed", listener),
-  onConnectors: listener => subscribe<[Connectors]>("connectors:changed", listener),
-  onNotice: listener => subscribe<[]>("notice", listener),
-  onUpdate: listener => subscribe<[UpdateState]>("update:changed", listener),
+  invoke(channel, ...args) {
+    return ipcRenderer.invoke(channel, ...args);
+  },
+  write(id, data) {
+    return ipcRenderer.send("pty:input", id, data);
+  },
+  resize(id, cols, rows) {
+    return ipcRenderer.send("pty:resize", id, cols, rows);
+  },
+  onData(listener) {
+    return subscribe<[string, string]>("pty:data", listener);
+  },
+  onSessions(listener) {
+    return subscribe<[readonly Session[]]>("sessions:changed", listener);
+  },
+  onTree(listener) {
+    return subscribe<[Workspace]>("tree:changed", listener);
+  },
+  onAsks(listener) {
+    return subscribe<[readonly Ask[]]>("asks:changed", listener);
+  },
+  onSchedules(listener) {
+    return subscribe<[readonly Schedule[]]>("schedules:changed", listener);
+  },
+  onConnectors(listener) {
+    return subscribe<[Connectors]>("connectors:changed", listener);
+  },
+  onNotice(listener) {
+    return subscribe<[]>("notice", listener);
+  },
+  onUpdate(listener) {
+    return subscribe<[UpdateState]>("update:changed", listener);
+  },
 };
 
 contextBridge.exposeInMainWorld("mag", API);

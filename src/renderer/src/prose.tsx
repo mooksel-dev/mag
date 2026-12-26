@@ -41,7 +41,7 @@ const withPlainMarks = (text: string): string =>
 
 type ProseProps = {
   readonly text: string;
-  readonly onFile: (path: string) => void;
+  onFile(path: string): void;
 };
 
 export const Prose: React.FC<ProseProps> = React.memo((props) => {
@@ -65,14 +65,15 @@ export const Prose: React.FC<ProseProps> = React.memo((props) => {
         text={withPlainMarks(props.text)}
         parts={{
           code: codePart,
-          link: (href, children) =>
-            /^[a-z][\w+.-]*:/i.test(href) && !href.startsWith("file:")
+          link(href, children) {
+            return /^[a-z][\w+.-]*:/i.test(href) && !href.startsWith("file:")
               ? null
               : (
                   <span className="own-link" onClick={() => props.onFile(pathIn(href))}>
                     {children}
                   </span>
-                ),
+                );
+          },
         }}
       />
     </div>

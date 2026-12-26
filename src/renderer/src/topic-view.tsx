@@ -25,14 +25,14 @@ type TopicViewProps = {
   readonly goTo: { readonly id: string } | null;
   /** The topic's name is being edited. */
   readonly naming: boolean;
-  readonly onNamed: (title: string) => void;
-  readonly onTopic: (path: string) => void;
-  readonly onSession: (id: string, message?: string) => void;
-  readonly onSchedule: (id: string) => void;
-  readonly onMenu: (x: number, y: number) => void;
-  readonly onDoc: (doc: Doc) => void;
+  onNamed(title: string): void;
+  onTopic(path: string): void;
+  onSession(id: string, message?: string): void;
+  onSchedule(id: string): void;
+  onMenu(x: number, y: number): void;
+  onDoc(doc: Doc): void;
   /** The first message of a new session in the topic. */
-  readonly onStart: (text: string, options: StartOptions) => void;
+  onStart(text: string, options: StartOptions): void;
 };
 
 export const TopicView: React.FC<TopicViewProps> = (props) => {
@@ -95,8 +95,8 @@ type StartBoxProps = {
   /** Where the session will run. */
   readonly cwd: string;
   readonly autoFocus: boolean;
-  readonly onStart: (text: string, options: StartOptions) => void;
-  readonly onDoc: (doc: Doc) => void;
+  onStart(text: string, options: StartOptions): void;
+  onDoc(doc: Doc): void;
 };
 
 /** The box a session is started from, and what the session will know. */
@@ -146,7 +146,7 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   );
 };
 
-const TitleField: React.FC<{ readonly name: string; readonly onDone: (name: string) => void }> = (props) => {
+const TitleField: React.FC<{ readonly name: string; onDone(name: string): void }> = (props) => {
   const [name, setName] = React.useState(props.name);
   const cancelled = React.useRef(false);
   return (
@@ -174,9 +174,9 @@ const TitleField: React.FC<{ readonly name: string; readonly onDone: (name: stri
 type NewTopicPageProps = {
   readonly parent: Topic;
   readonly tree: Topic;
-  readonly onTopic: (path: string) => void;
+  onTopic(path: string): void;
   /** The name, or "" when the person thought better of it. */
-  readonly onDone: (name: string) => void;
+  onDone(name: string): void;
 };
 
 /** A topic that is not there yet: its folder is made, and named, when it gets its name. */

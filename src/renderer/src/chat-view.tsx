@@ -155,7 +155,7 @@ const useCard = (scroller: React.RefObject<HTMLDivElement | null>, questions: st
   return { card, cardBelow, toCard };
 };
 
-const SessionLink: React.FC<{ readonly session: Session; readonly onSession: (id: string) => void }> = props => (
+const SessionLink: React.FC<{ readonly session: Session; onSession(id: string): void }> = props => (
   <span className="link" onClick={() => props.onSession(props.session.id)}>
     {props.session.name}
   </span>
@@ -176,10 +176,10 @@ type ChatViewProps = {
   readonly first: string | null;
   readonly target: Target | null;
   readonly terminals: Terminals;
-  readonly onTerminal: () => void;
-  readonly onFile: (path: string) => void;
-  readonly onSession: (id: string) => void;
-  readonly onStop: () => void;
+  onTerminal(): void;
+  onFile(path: string): void;
+  onSession(id: string): void;
+  onStop(): void;
 };
 
 /** A turn shorter than this needs no clock. */
@@ -213,7 +213,7 @@ const WorkingFor: React.FC<{ readonly since: string; readonly compacting?: boole
 };
 
 /** What will bring the session back by itself, and what it left running: its turn is over, but it is not all done. */
-const GoesOn: React.FC<{ readonly session: Session; readonly onSession: (id: string) => void }> = (props) => {
+const GoesOn: React.FC<{ readonly session: Session; onSession(id: string): void }> = (props) => {
   const background = props.session.background ?? [];
   const waits = props.session.waits ?? [];
   const runs = background.filter(t => !isTimer(t));
@@ -402,7 +402,11 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
             ? (
                 <EndedCard
                   ended={session.ended}
-                  action={endedWords(session.ended).goOn && unsent.length === 0 ? { label: "Have it go on", run: () => void api().invoke("session:go-on", id) } : undefined}
+                  action={endedWords(session.ended).goOn && unsent.length === 0
+                    ? { label: "Have it go on", run() {
+                        api().invoke("session:go-on", id);
+                      } }
+                    : undefined}
                 />
               )
             : null}
@@ -486,9 +490,9 @@ type ChildViewProps = {
   /** The workspace's folder. */
   readonly root: string;
   readonly tree: Topic;
-  readonly onFork: (fork: boolean) => void;
-  readonly onStart: (text: string, options: StartOptions) => void;
-  readonly onFile: (path: string) => void;
+  onFork(fork: boolean): void;
+  onStart(text: string, options: StartOptions): void;
+  onFile(path: string): void;
 };
 
 /** A child session not started yet: clean, or a fork of its parent's conversation. */

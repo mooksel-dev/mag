@@ -61,9 +61,9 @@ else takeOver(join(app.getPath("appData"), "mag v3"), app.getPath("userData"));
 allowDrawings();
 
 /** What went wrong and was caught by nothing else: so that it can be looked at later. */
-const ERRORS_FILE = (): string => join(app.getPath("userData"), "errors.log");
+const errorsFile = (): string => join(app.getPath("userData"), "errors.log");
 /** What is turned on on this computer (schedules.ts). */
-const SCHEDULES_FILE = (): string => join(app.getPath("userData"), "schedules.json");
+const schedulesFile = (): string => join(app.getPath("userData"), "schedules.json");
 const SCHEDULES_TICK_MS = 15_000;
 /** The runs before it that a new run is told about. */
 const RUNS_TOLD = 3;
@@ -71,12 +71,16 @@ const TREE_DEBOUNCE_MS = 250;
 const LIST_DEBOUNCE_MS = 100;
 /** Between two commands typed in a session: the first one works before the next is read. */
 const CATCH_UP_GAP_MS = 4000;
-const transcripts = createTranscripts();
-const catalogs = createCatalogs(CLAUDE_BIN, () => sessionEnv(process.env, {}));
-const asks = createAsks({
+const TRANSCRIPTS = createTranscripts();
+const CATALOGS = createCatalogs(CLAUDE_BIN, () => sessionEnv(process.env, {}));
+const ASKS = createAsks({
   waitMs: PERMISSION_WAIT_MS,
-  onChange: list => send("asks:changed", list),
-  onSession: (id, waiting) => current?.sessions.setStatus(id, waiting ? "needs-you" : "working"),
+  onChange(list) {
+    return send("asks:changed", list);
+  },
+  onSession(id, waiting) {
+    return current?.sessions.setStatus(id, waiting ? "needs-you" : "working");
+  },
 });
 
 type State = {
@@ -89,7 +93,7 @@ type State = {
   readonly clock: NodeJS.Timeout;
   readonly watchers: readonly FSWatcher[];
   /** Takes back the note that this mag has the workspace open. */
-  readonly left: () => void;
+  left(): void;
 };
 
 let window: BrowserWindow | null = null;
@@ -112,9 +116,10 @@ const notice = (text: string) => {
 /** An error nobody was ready for. mag goes on: a session's work must not end because of a mistake beside it. */
 const unexpected = (error: unknown) => {
   const text = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  // eslint-disable-next-line no-console -- the errors file may be what failed
   console.error(text);
   try {
-    appendFileSync(ERRORS_FILE(), `${new Date().toISOString()} ${text}\n`);
+    appendFileSync(errorsFile(), `${new Date().toISOString()} ${text}\n`);
   } catch {
     // Nowhere to write it: it was said in the console.
   }
@@ -175,7 +180,9 @@ const openWorkspace = (root: string): Workspace => {
     root,
     settings,
     tools: toolsConfig(hooks.port),
-    cwdOf: topic => readTopicFiles(root, topic).cwd,
+    cwdOf(topic) {
+      return readTopicFiles(root, topic).cwd;
+    },
     titleOf(topic) {
       const find = (t: Workspace["tree"]): string | null =>
         t.path === topic ? t.title : t.children.map(find).find(x => x !== null) ?? null;
@@ -187,22 +194,32 @@ const openWorkspace = (root: string): Workspace => {
     onNotice: notice,
     compactions(id) {
       const at = sessions.where(id);
-      return compactionsIn(transcripts.read(at.resumeId, at.cwd).items);
+      return compactionsIn(TRANSCRIPTS.read(at.resumeId, at.cwd).items);
     },
-    onData: (id, data) => send("pty:data", id, data),
+    onData(id, data) {
+      return send("pty:data", id, data);
+    },
     onChange(list) {
       send("sessions:changed", withWaits(list));
       app.dock?.setBadge(badgeOf(list));
     },
     onExit(id) {
-      asks.drop(id);
+      ASKS.drop(id);
       connectors.gone(id);
       memory.closed(id);
     },
-    onDied: (id, status) => memory.died(id, status),
-    onPutAway: (id, status) => memory.stopped(id, "The person closed it before it was done.", status),
-    onRemove: (id, status) => memory.removed(id, status),
-    takenBack: (id, at) => memory.takenBack(id, at),
+    onDied(id, status) {
+      return memory.died(id, status);
+    },
+    onPutAway(id, status) {
+      return memory.stopped(id, "The person closed it before it was done.", status);
+    },
+    onRemove(id, status) {
+      return memory.removed(id, status);
+    },
+    takenBack(id, at) {
+      return memory.takenBack(id, at);
+    },
     onSay(session, text, by, from) {
       const heard = session.status === "starting" && !sessions.running(session.id) ? "" : memory.lastSaid(session.id);
       memory.journal.said(session.id, { topic: session.topic, by, text, answers: heard, ...(from && { from }) });
@@ -211,11 +228,19 @@ const openWorkspace = (root: string): Workspace => {
   const memory = createMemory({
     root,
     sessions,
-    readChat: transcripts.read,
-    standing: session => standing(session, asks.list()),
-    tell: (id, text) => sessions.send(id, text, "mag"),
-    say: (id, text) => sessions.send(id, text, "owner"),
-    onHandled: id => sessions.seen(id),
+    readChat: TRANSCRIPTS.read,
+    standing(session) {
+      return standing(session, ASKS.list());
+    },
+    tell(id, text) {
+      return sessions.send(id, text, "mag");
+    },
+    say(id, text) {
+      return sessions.send(id, text, "owner");
+    },
+    onHandled(id) {
+      return sessions.seen(id);
+    },
     needs: sessions.setNeeds,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
   });
@@ -231,17 +256,31 @@ const openWorkspace = (root: string): Workspace => {
   const connectors = createConnectors({
     bin: CLAUDE_BIN,
     root,
-    env: () => sessionEnv(process.env, {}),
-    onChange: state => send("connectors:changed", state),
-    running: () => sessions.list().filter(s => sessions.running(s.id)).map(s => s.id),
+    env() {
+      return sessionEnv(process.env, {});
+    },
+    onChange(state) {
+      return send("connectors:changed", state);
+    },
+    running() {
+      return sessions.list().filter(s => sessions.running(s.id)).map(s => s.id);
+    },
   });
   const schedules = createSchedules({
     root,
-    stateFile: SCHEDULES_FILE(),
-    now: () => new Date(),
-    start: schedule => void startRun(sessions, schedule),
-    isGoing: id => sessions.list().some(s => s.schedule === id && isGoing(s)),
-    onChange: list => send("schedules:changed", list),
+    stateFile: schedulesFile(),
+    now() {
+      return new Date();
+    },
+    start(schedule) {
+      startRun(sessions, schedule);
+    },
+    isGoing(id) {
+      return sessions.list().some(s => s.schedule === id && isGoing(s));
+    },
+    onChange(list) {
+      return send("schedules:changed", list);
+    },
   });
   let timer: NodeJS.Timeout | null = null;
   // Only the topics: the workspace folder holds whole repositories.
@@ -414,7 +453,7 @@ const answerAgent = (key: string, message: unknown): Promise<unknown> => {
   const me = current?.sessions.ofKey(key);
   if (!current || !me) return Promise.resolve(undefined);
   const { root, sessions, memory, schedules, connectors } = current;
-  const deps = { root, sessions, memory, schedules, connectors, asks: asks.list, chatOf, deleteSession, runSchedule, deleteSchedule, reloadConnectors, lookAtDrawing };
+  const deps = { root, sessions, memory, schedules, connectors, asks: ASKS.list, chatOf, deleteSession, runSchedule, deleteSchedule, reloadConnectors, lookAtDrawing };
   return answerMcp(agentTools(deps, me), message);
 };
 
@@ -465,7 +504,7 @@ const registerIpc = () => {
   handle("message:settle", id => need().memory.journal.sort([id]));
   handle("topic:catalog", async (topic) => {
     await environment;
-    return catalogs.of(resolveCwd(need().root, topic));
+    return CATALOGS.of(resolveCwd(need().root, topic));
   });
   handle("file:read", (path, from) => {
     const { root, sessions } = need();
@@ -486,7 +525,7 @@ const registerIpc = () => {
     await environment;
     return findClaude(CLAUDE_BIN, sessionEnv(process.env, {}));
   });
-  handle("update:get", () => updates.state());
+  handle("update:get", () => UPDATES.state());
   handle("update:install", askToRestart);
   handle("theme:get", () => readPrefs().theme ?? "system");
   handle("theme:set", (choice) => {
@@ -544,7 +583,7 @@ const registerIpc = () => {
   });
   handle("session:catalog", async (id) => {
     await environment;
-    return catalogs.of(need().sessions.where(id).cwd);
+    return CATALOGS.of(need().sessions.where(id).cwd);
   });
   handle("session:mode", (id, mode) => need().sessions.mode(id, mode));
   handle("schedule:list", () => need().schedules.list());
@@ -557,8 +596,8 @@ const registerIpc = () => {
   handle("schedule:turn", (id, on) => need().schedules.turn(id, on));
   handle("schedule:run", runSchedule);
   handle("schedule:delete", deleteSchedule);
-  handle("ask:list", () => asks.list());
-  handle("ask:answer", (id, answer) => asks.answer(id, answer));
+  handle("ask:list", () => ASKS.list());
+  handle("ask:answer", (id, answer) => ASKS.answer(id, answer));
   handle("connectors:get", () => need().connectors.state());
   handle("connectors:refresh", () => need().connectors.refresh());
   handle("connectors:search", query => need().connectors.search(query));
@@ -648,14 +687,14 @@ const askToQuit = async () => {
 };
 
 /** Only a released app has the address of its updates in it; one built from the sources takes none. */
-const updates = createUpdates(
+const UPDATES = createUpdates(
   existsSync(join(process.resourcesPath, "app-update.yml")) ? { feed: electronUpdater.autoUpdater, mac: autoUpdater } : null,
   state => send("update:changed", state),
 );
 
 /** Goes on with the version that was downloaded; what would stop with mag is asked first, as before quitting. */
 const askToRestart = async () => {
-  if (updates.state().kind !== "ready") return;
+  if (UPDATES.state().kind !== "ready") return;
   const cutOff = current ? cutOffByQuit(current.sessions.shown(), []) : "";
   if (cutOff) {
     const question = { type: "question" as const, message: "Restart mag to update it?", detail: `${cutOff} The update also goes in by itself when you quit mag.`, buttons: ["Later", "Restart"], defaultId: 0, cancelId: 0 };
@@ -664,12 +703,12 @@ const askToRestart = async () => {
   }
   // The updater closes the window before it quits: for real this time.
   quitting = true;
-  updates.install();
+  UPDATES.install();
 };
 
 /** From the menu: whatever comes of it is said. */
 const lookForUpdates = async () => {
-  const state = await updates.look();
+  const state = await UPDATES.look();
   const words = updateWords(state, app.getVersion());
   const { response } = await dialog.showMessageBox({ type: state.kind === "failed" ? "warning" : "info", ...words, buttons: state.kind === "ready" ? ["Restart", "Later"] : ["OK"] });
   if (state.kind === "ready" && response === 0) await askToRestart();
@@ -700,16 +739,16 @@ const start = async () => {
       return state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === "compact");
     },
     event(magId, event) {
-      asks.passed(magId, event);
+      ASKS.passed(magId, event);
       const state = current;
       if (!state) return "";
-      state.sessions.hook(magId, event, asks.pending(magId));
+      state.sessions.hook(magId, event, ASKS.pending(magId));
       return state.memory.told(magId, event);
     },
     permission(magId, event, gone) {
       if (!current?.sessions.list().some(s => s.id === magId)) return Promise.resolve(null);
       current.sessions.hook(magId, event, true);
-      return asks.ask(magId, event, gone);
+      return ASKS.ask(magId, event, gone);
     },
     tools: answerAgent,
     failed: unexpected,
@@ -718,7 +757,11 @@ const start = async () => {
   powerMonitor.on("resume", () => current?.schedules.tick());
   registerIpc();
   serveDrawings(drawingOf);
-  setMenu({ open: showWindow, quit: () => void askToQuit(), lookForUpdates: () => void lookForUpdates() });
+  setMenu({ open: showWindow, quit() {
+    askToQuit();
+  }, lookForUpdates() {
+    lookForUpdates();
+  } });
   // The window first: whatever is wrong with the workspace is said in it.
   createWindow();
   app.on("activate", showWindow);
@@ -737,7 +780,7 @@ process.on("unhandledRejection", unexpected);
 
 app.on("before-quit", () => {
   quitting = true;
-  updates.dispose();
+  UPDATES.dispose();
   closeWorkspace();
   hooks?.close();
 });
@@ -747,6 +790,7 @@ if (app.requestSingleInstanceLock()) {
   app.on("second-instance", showWindow);
   void app.whenReady().then(start);
 } else {
+  // eslint-disable-next-line no-console -- said to whoever started a second mag from a terminal
   console.log("mag is already running: its window is open now");
   app.quit();
 }

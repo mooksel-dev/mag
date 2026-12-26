@@ -116,7 +116,7 @@ const FoldedSection: React.FC<SectionProps> = (props) => {
   );
 };
 
-const Link: React.FC<{ readonly onClick: () => void; readonly title?: string; readonly children: React.ReactNode }> = props => (
+const Link: React.FC<{ onClick(): void; readonly title?: string; readonly children: React.ReactNode }> = props => (
   <button className="link" title={props.title} onClick={props.onClick}>
     {props.children}
   </button>
@@ -130,8 +130,8 @@ type EntriesProps = {
   readonly newFrom?: string;
   /** The one to open and bring into sight. */
   readonly goTo?: { readonly id: string } | null;
-  readonly onSession?: (id: string, message?: string) => void;
-  readonly onFile: (path: string) => void;
+  onSession?(id: string, message?: string): void;
+  onFile(path: string): void;
 };
 
 /** The latest first; without a date, the order of the file stands. */
@@ -245,12 +245,12 @@ export type TopicSectionsProps = {
   readonly schedules: readonly Schedule[];
   /** A decision to open and bring into sight. */
   readonly goTo: { readonly id: string } | null;
-  readonly onTopic: (path: string) => void;
-  readonly onSession: (id: string, message?: string) => void;
-  readonly onSchedule: (id: string) => void;
-  readonly onDoc: (doc: Doc) => void;
+  onTopic(path: string): void;
+  onSession(id: string, message?: string): void;
+  onSchedule(id: string): void;
+  onDoc(doc: Doc): void;
   /** Puts words into the box a session is started from. */
-  readonly onWrite: (text: string) => void;
+  onWrite(text: string): void;
 };
 
 /** When a session last asked something. */
@@ -422,7 +422,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
 };
 
 /** A schedule: when it runs next, and what its last run came to. */
-const ScheduleLine: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly Session[]; readonly onOpen: () => void }> = (props) => {
+const ScheduleLine: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly Session[]; onOpen(): void }> = (props) => {
   const { schedule } = props;
   const runs = runsOf(schedule, props.sessions);
   const last = runs[0];
@@ -445,7 +445,7 @@ const ScheduleLine: React.FC<{ readonly schedule: Schedule; readonly sessions: r
 };
 
 /** Reports and notes that stand in the topic's folder. */
-const Files: React.FC<{ readonly files: readonly TopicFile[]; readonly onOpen: (path: string) => void }> = (props) => {
+const Files: React.FC<{ readonly files: readonly TopicFile[]; onOpen(path: string): void }> = (props) => {
   const [all, setAll] = React.useState(false);
   const rest = all ? 0 : props.files.length - FILES_SHOWN;
   return (
@@ -474,7 +474,7 @@ const titleOf = (tree: Topic, path: string): string => {
   return find(tree) ?? path;
 };
 
-const Task: React.FC<{ readonly item: BacklogItem; readonly onFile: (path: string) => void; readonly onWrite: (text: string) => void }> = props => (
+const Task: React.FC<{ readonly item: BacklogItem; onFile(path: string): void; onWrite(text: string): void }> = props => (
   <div className="todo">
     <span className="x">
       <Prose text={props.item.text} onFile={props.onFile} />
@@ -505,7 +505,7 @@ type WorkRowProps = {
   readonly schedule?: Schedule;
   /** The topic it is in, when it is not this one. */
   readonly place: string;
-  readonly onOpen: () => void;
+  onOpen(): void;
 };
 
 /** A session by what it came to; one that came to nothing yet, or stopped, by its name. */
@@ -535,7 +535,7 @@ const WorkRow: React.FC<WorkRowProps> = (props) => {
 };
 
 /** What the work here and in the topics under it came to, by the day; read off the sessions, never written down. */
-const Work: React.FC<TopicSectionsProps & { readonly placeOf: (session: Session) => string }> = (props) => {
+const Work: React.FC<TopicSectionsProps & { placeOf(session: Session): string }> = (props) => {
   const { topic, sessions } = props;
   const [shown, setShown] = React.useState(RESULTS_SHOWN);
   const { now, days, rest } = resultsOf(topic.path, sessions, props.schedules, shown);
@@ -645,9 +645,9 @@ const Unsorted: React.FC<TopicSectionsProps> = (props) => {
 
 type FromAboveProps = {
   readonly above: Above;
-  readonly onTopic: (path: string) => void;
-  readonly onOpen: (path: string) => void;
-  readonly onFile: (path: string) => void;
+  onTopic(path: string): void;
+  onOpen(path: string): void;
+  onFile(path: string): void;
 };
 
 /** What a topic above says that holds here too: its rules as they are, its decisions by their leads. */

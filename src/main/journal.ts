@@ -108,9 +108,13 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
     append,
     fileOf,
     /** Changes with the session's journal. */
-    stamp: (session: string): string => known(session).stamp,
+    stamp(session: string): string {
+      return known(session).stamp;
+    },
 
-    find: (id: string): Message | null => messages().find(m => m.id === id) ?? null,
+    find(id: string): Message | null {
+      return messages().find(m => m.id === id) ?? null;
+    },
 
     /** Writes a message down as it is sent; returns its id. */
     said(session: string, message: Send): string {

@@ -39,8 +39,12 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
   let needs: readonly Need[] = [];
   const write = (what: string) => (...args: readonly unknown[]) => void log.push([what, ...args]);
   const sessions = {
-    list: () => [me, ...others],
-    modeOf: () => mode,
+    list() {
+      return [me, ...others];
+    },
+    modeOf() {
+      return mode;
+    },
     start(topic: string, prompt: string, options: StartOptions, from: StartedBy) {
       log.push(["start", topic, prompt, options, from]);
       return session("new", { topic });
@@ -51,31 +55,61 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
     move: write("move"),
     putAway: write("putAway"),
     bringBack: write("bringBack"),
-    mode: async (_id: string, wanted: PermissionMode) => wanted,
-    setNeeds: (id: string, next: (needs: readonly Need[]) => readonly Need[]) => void (needs = next(needs)),
-    where: (id: string) => ({ resumeId: id, cwd: root, earlier: [] }),
+    async mode(_id: string, wanted: PermissionMode) {
+      return wanted;
+    },
+    setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
+      (needs = next(needs));
+    },
+    where(id: string) {
+      return { resumeId: id, cwd: root, earlier: [] };
+    },
   };
   const schedules = createSchedules({
     root,
     stateFile: join(root, "data", "schedules.json"),
-    now: () => new Date(2026, 11, 22, 8),
-    start: () => undefined,
-    isGoing: () => false,
-    onChange: () => undefined,
+    now() {
+      return new Date(2026, 11, 22, 8);
+    },
+    start() {
+      return undefined;
+    },
+    isGoing() {
+      return false;
+    },
+    onChange() {
+      return undefined;
+    },
   });
   const connectors = {
-    state: () => ({ ...NO_CONNECTORS, checkedAt: "now" }),
-    search: async () => ({ entries: [{ id: "linear@official" }], more: 0, others: [{ id: "odd@directory" }], moreOthers: 0 }),
-    options: async () => [{ key: "TOKEN", secret: true }, { key: "REGION", secret: false }],
-    configure: async (...args: readonly unknown[]) => (log.push(["configure", ...args]), true),
-    add: async (id: string) => (log.push(["add", id]), false),
-    addOwn: async (draft: unknown) => (log.push(["addOwn", draft]), true),
+    state() {
+      return { ...NO_CONNECTORS, checkedAt: "now" };
+    },
+    async search() {
+      return { entries: [{ id: "linear@official" }], more: 0, others: [{ id: "odd@directory" }], moreOthers: 0 };
+    },
+    async options() {
+      return [{ key: "TOKEN", secret: true }, { key: "REGION", secret: false }];
+    },
+    async configure(...args: readonly unknown[]) {
+      return log.push(["configure", ...args]), true;
+    },
+    async add(id: string) {
+      return log.push(["add", id]), false;
+    },
+    async addOwn(draft: unknown) {
+      return log.push(["addOwn", draft]), true;
+    },
   };
   const memory = createMemory({
     root,
     sessions: sessions as never,
-    readChat: () => ({ stamp: "", items: [], tokens: 0, model: "" }),
-    standing: () => "its turn ended",
+    readChat() {
+      return { stamp: "", items: [], tokens: 0, model: "" };
+    },
+    standing() {
+      return "its turn ended";
+    },
   });
   const deps = {
     root,
@@ -83,13 +117,27 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
     schedules,
     connectors,
     memory,
-    asks: () => [],
-    chatOf: () => ({ stamp: "", items: [], tokens: 0, model: "" }),
-    deleteSession: async (id: string) => void log.push(["delete", id]),
-    runSchedule: () => session("run"),
-    deleteSchedule: async () => undefined,
-    reloadConnectors: () => 0,
-    lookAtDrawing: async (code: string) => (code.includes("wide") ? ["\"wide\" does not fit"] : []),
+    asks() {
+      return [];
+    },
+    chatOf() {
+      return { stamp: "", items: [], tokens: 0, model: "" };
+    },
+    async deleteSession(id: string) {
+      log.push(["delete", id]);
+    },
+    runSchedule() {
+      return session("run");
+    },
+    async deleteSchedule() {
+      return undefined;
+    },
+    reloadConnectors() {
+      return 0;
+    },
+    async lookAtDrawing(code: string) {
+      return code.includes("wide") ? ["\"wide\" does not fit"] : [];
+    },
   } as unknown as AgentToolsDeps;
   const server = agentTools(deps, me);
   const call = async (name: string, args: Record<string, unknown> = {}): Promise<{ readonly text: string; readonly failed: boolean }> => {
@@ -97,7 +145,9 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
     return { text: answer.result?.content[0]?.text ?? "", failed: answer.result?.isError ?? true };
   };
   const said = (text: string, by: Author = "owner", from = "me") => void memory.journal.said(from, { topic: "pay", by, text });
-  return { root, server, schedules, memory, log, call, said, needs: () => needs };
+  return { root, server, schedules, memory, log, call, said, needs() {
+    return needs;
+  } };
 };
 
 test("the protocol: a greeting, the list, nothing for a notification, an error for the unknown", async () => {
@@ -281,10 +331,18 @@ test("a chat as text: the latest messages with their steps", () => {
 test("the server: only with a key of a session, never for a page in a browser", async () => {
   const { server } = setUp("auto");
   const hooks = await startHookServer({
-    context: () => "",
-    event: () => "",
-    permission: async () => null,
-    tools: async (key, message) => (key === "good" ? answerMcp(server, message) : undefined),
+    context() {
+      return "";
+    },
+    event() {
+      return "";
+    },
+    async permission() {
+      return null;
+    },
+    async tools(key, message) {
+      return key === "good" ? answerMcp(server, message) : undefined;
+    },
   });
   const post = (headers: Record<string, string>, message: object) =>
     fetch(`http://127.0.0.1:${hooks.port}/mcp`, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", ...message }) }).then(r => r.status);

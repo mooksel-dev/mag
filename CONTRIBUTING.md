@@ -16,8 +16,8 @@ For anything larger than a small fix, open an issue first, so that you do not bu
 1. Fork the repository and make a branch.
 2. `pnpm install`, then `pnpm dev`. The dev build keeps its settings apart from the mag you use. Give it a workspace of its
    own too, not the one you work in.
-3. Before you push: `pnpm typecheck` and `pnpm test`. When the change touches how the app starts, runs sessions or is
-   packed, also `pnpm run app` and `pnpm smoke`.
+3. Before you push: `pnpm lint`, `pnpm typecheck` and `pnpm test`. When the change touches how the app starts, runs
+   sessions or is packed, also `pnpm run app` and `pnpm smoke`.
 4. Open the pull request. CI runs the same on macOS; for a first contribution a maintainer starts it.
 
 Every change to `main` goes through a pull request with a green CI. Pull requests are squashed into one commit.
@@ -45,5 +45,17 @@ It is fine to write code with an agent. You answer for it all the same: read it,
 
 [docs/how-it-works.md](docs/how-it-works.md) says how the parts meet. Comments say why, not what. Text people read in the
 app is plain, short English.
+
+### How it is written
+
+`pnpm lint` checks these, and `pnpm lint:fix` puts right what it can (quotes, semicolons, spacing):
+
+1. Types are `type`, not `interface`.
+2. Functions are arrows: `const f = (...) => ...`. No `function`, no classes: a type and a factory that returns an object.
+3. A member of an object that is a function is a method, `name() { ... }`, in the object and in its type.
+4. Properties of a type are `readonly`. One that has to change says why in an `eslint-disable-next-line` comment.
+5. A constant of a module is `UPPER_CASE`, a function `camelCase`, a React component `PascalCase`.
+6. No `console` in the app, and no import that nothing uses.
+7. Double quotes, semicolons, two spaces.
 
 By contributing you agree that your work is under the [MIT license](LICENSE), as the rest of mag.

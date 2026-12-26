@@ -24,21 +24,21 @@ const save = (pane: Pane, w: number | null) => {
  * A pane's width, restored from localStorage, as the CSS variable `--<pane>-w` the layout reads (none set: the
  * stylesheet's default); `set` keeps it, null goes back to the default.
  */
-export function usePaneWidth(pane: Pane): { width: number | null; style: CSSProperties; set(w: number | null): void } {
+export const usePaneWidth = (pane: Pane): { readonly width: number | null; readonly style: CSSProperties; set(w: number | null): void } => {
   const [width, setWidth] = useState(() => load(pane));
   const set = (w: number | null) => {
     setWidth(w);
     save(pane, w);
   };
   return { width, style: (width === null ? {} : { [`--${pane}-w`]: `${width}px` }) as CSSProperties, set };
-}
+};
 
 /**
  * The drag handle between a pane and the main column: a zero-width item right after a left pane, right before a right
  * one. A drag resizes the pane within its limits (relative to the grid it is in) and keeps the width; a double-click
  * goes back to the default, or does what `onDoubleClick` says.
  */
-export function PaneHandle({ pane, label, onResize, onDoubleClick, title }: { pane: Pane; label: string; onResize(w: number | null): void; onDoubleClick?(): void; title?: string }) {
+export const PaneHandle = ({ pane, label, onResize, onDoubleClick, title }: { readonly pane: Pane; readonly label: string; onResize(w: number | null): void; onDoubleClick?(): void; readonly title?: string }) => {
   const [dragging, setDragging] = useState(false);
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -82,4 +82,4 @@ export function PaneHandle({ pane, label, onResize, onDoubleClick, title }: { pa
       onDoubleClick={onDoubleClick ?? (() => onResize(null))}
     />
   );
-}
+};

@@ -14,9 +14,9 @@ type ComposerProps = {
   /** Whose unsent text it holds. */
   readonly draftKey: string;
   readonly placeholder: string;
-  readonly onSend: (text: string) => void;
+  onSend(text: string): void;
   /** Shown while the session works: presses Esc in it. */
-  readonly onInterrupt?: () => void;
+  onInterrupt?(): void;
   readonly autoFocus?: boolean;
   readonly commands?: readonly CommandChoice[];
   readonly rows?: number;

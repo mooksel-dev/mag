@@ -70,11 +70,11 @@ export type Standing = "there" | "amended" | "edited" | "replaced" | "gone" | "u
 export type DecisionsDeps = {
   readonly root: string;
   readonly journal: JournalHub;
-  readonly now?: () => Date;
+  now?(): Date;
   /** Brings the session's journal up to its transcript, for words typed past mag. */
-  readonly refresh?: (session: string) => void;
+  refresh?(session: string): void;
   /** mag changed a file of decisions. */
-  readonly onWrite?: (file: string, before: string, after: string) => void;
+  onWrite?(file: string, before: string, after: string): void;
 };
 
 const DECISION_MAX = 600;
@@ -481,7 +481,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
     titleOf,
     standingOf,
     /** Changes with the file. */
-    stampOf: (file: string): string => read(file).stamp,
+    stampOf(file: string): string {
+      return read(file).stamp;
+    },
 
     /** The entry with this id: looked for where the topic is, above it, then anywhere. */
     find(id: string, topic: string): { readonly topic: string; readonly file: string; readonly entry: Entry } | null {
@@ -493,11 +495,14 @@ export const createDecisions = (deps: DecisionsDeps) => {
     },
 
     /** What the topic's own lists hold. */
-    own: (topic: string): readonly Entry[] => topicPaths(root, topic).lists.flatMap(entriesOf),
+    own(topic: string): readonly Entry[] {
+      return topicPaths(root, topic).lists.flatMap(entriesOf);
+    },
 
     /** What was decided in any topic, this one and those above it first; also what was turned down, for it may be taken up again. */
-    acrossTopics: (topic: string): readonly { readonly topic: string; readonly entry: Entry }[] =>
-      places(topic).flatMap(p => entriesOf(p.file).filter(e => e.kind !== "other").map(entry => ({ topic: p.topic, entry }))),
+    acrossTopics(topic: string): readonly { readonly topic: string; readonly entry: Entry }[] {
+      return places(topic).flatMap(p => entriesOf(p.file).filter(e => e.kind !== "other").map(entry => ({ topic: p.topic, entry })));
+    },
 
     /** Takes a recorded decision back: the entry goes, what it replaced returns. */
     undo(id: string) {

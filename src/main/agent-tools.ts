@@ -31,15 +31,15 @@ export type AgentToolsDeps = {
   readonly schedules: Schedules;
   readonly connectors: ConnectorsHub;
   readonly memory: MemoryHub;
-  readonly asks: () => readonly Ask[];
-  readonly chatOf: (id: string) => Chat;
-  readonly deleteSession: (id: string) => Promise<void>;
-  readonly runSchedule: (id: string) => Session;
-  readonly deleteSchedule: (id: string) => Promise<void>;
+  asks(): readonly Ask[];
+  chatOf(id: string): Chat;
+  deleteSession(id: string): Promise<void>;
+  runSchedule(id: string): Session;
+  deleteSchedule(id: string): Promise<void>;
   /** Has the idle sessions load what changed in the connectors; returns how many. */
-  readonly reloadConnectors: () => number;
+  reloadConnectors(): number;
   /** What is wrong with a drawing before the person sees it. */
-  readonly lookAtDrawing: (code: string) => Promise<readonly string[]>;
+  lookAtDrawing(code: string): Promise<readonly string[]>;
 };
 
 const INSTRUCTIONS = [
@@ -604,14 +604,21 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         ...(date && { date }),
       });
     },
-    no_decision: args => deps.memory.settle(list(args, "messages")),
-    write_state: args => deps.memory.writeState(me.id, topicOr(args, "topic", me.topic), str(args, "state")),
-    write_context: args => deps.memory.writeContext(me.id, topicOr(args, "topic", me.topic), str(args, "description"), maybe(args, "summary")),
-    list_topics: () =>
-      [
+    no_decision(args) {
+      return deps.memory.settle(list(args, "messages"));
+    },
+    write_state(args) {
+      return deps.memory.writeState(me.id, topicOr(args, "topic", me.topic), str(args, "state"));
+    },
+    write_context(args) {
+      return deps.memory.writeContext(me.id, topicOr(args, "topic", me.topic), str(args, "description"), maybe(args, "summary"));
+    },
+    list_topics() {
+      return [
         `Workspace: ${root}`,
         ...flatten(scanTopic(root)).map(t => `- ${JSON.stringify(t.path)} · ${t.title}${t.path === me.topic ? " (this topic)" : ""}${t.summary ? ` · ${t.summary}` : ""}`),
-      ].join("\n"),
+      ].join("\n");
+    },
     read_topic(args) {
       const topic = topicAt(str(args, "topic"));
       const files = readTopicFiles(root, topic);
@@ -741,8 +748,8 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       await deps.deleteSchedule(schedules.find(str(args, "id")).id);
       return "Deleted; its file is in the Trash.";
     },
-    list_connectors: args =>
-      patiently(
+    list_connectors(args) {
+      return patiently(
         (async () => {
           if (args.check === true || !connectors.state().checkedAt) await connectors.refresh();
           const state = connectors.state();
@@ -750,27 +757,34 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
           return [...state.connections.map(c => connectionLine(c, state)), ...state.notes].join("\n") || "Nothing is connected.";
         })(),
         "Still checking: call it again in a moment.",
-      ),
-    search_connectors: args =>
-      patiently(
+      );
+    },
+    search_connectors(args) {
+      return patiently(
         connectors.search({ text: str(args, "query"), all: true, limit: 15 }).then(found =>
           [
             ...found.entries.map(e => `- ${e.id} · ${e.title}${e.service ? " · connects a service" : ""} · ${e.description}`),
             ...found.others.slice(0, 5).map(e => `- ${e.id} · open directory: only the person can add it · ${e.description}`),
           ].join("\n") || "Nothing is called that. If the service has an MCP server, add_connector takes its address."),
         "Still reading the catalog: call it again in a moment.",
-      ),
-    add_connector: args => patiently(addConnector(args), "Still being added: list_connectors will show it."),
-    update_connector: args => patiently(updateConnector(args), "Still being changed: list_connectors will show it."),
-    remove_connector: args =>
-      patiently(
+      );
+    },
+    add_connector(args) {
+      return patiently(addConnector(args), "Still being added: list_connectors will show it.");
+    },
+    update_connector(args) {
+      return patiently(updateConnector(args), "Still being changed: list_connectors will show it.");
+    },
+    remove_connector(args) {
+      return patiently(
         connectors.remove(str(args, "key")).then(() => {
           const failure = connectors.state().failures[str(args, "key")];
           if (failure) throw new Error(failure);
           return "Removed.";
         }),
         "Still being removed: list_connectors will show it.",
-      ),
+      );
+    },
     async sign_in_connector(args) {
       const server = str(args, "server");
       if (!connectors.state().connections.some(c => c.servers.some(s => s.name === server))) throw new Error(`There is no server "${server}": list_connectors has them`);
@@ -781,7 +795,9 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       connectors.signIn(server);
       return "The sign-in is open in the person's browser; list_connectors shows when it is done.";
     },
-    reload_connectors: () => `Asked ${deps.reloadConnectors()} sessions to reload.`,
+    reload_connectors() {
+      return `Asked ${deps.reloadConnectors()} sessions to reload.`;
+    },
   };
 
   return {

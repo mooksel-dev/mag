@@ -110,7 +110,9 @@ export const createOutside = (root: string, now: () => Date = () => new Date()) 
     },
 
     /** The person has seen it. */
-    accept: (topic: string) => filesOf(topic).forEach(file => keep(file, read(file))),
+    accept(topic: string) {
+      return filesOf(topic).forEach(file => keep(file, read(file)));
+    },
 
     /** Puts one entry back as it was: one that went comes back, one that came goes, other words give way to the old ones. */
     putBack(topic: string, entry: string) {

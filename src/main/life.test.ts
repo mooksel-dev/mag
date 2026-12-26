@@ -12,14 +12,14 @@ import type { Need, Session } from "../shared/types.ts";
 // mag's real hooks. Whatever happens at whatever moment, four things have to hold: there are words that say what
 // happened, the message is not lost, the next message works once the cause is gone, and one action makes one start.
 
-const home = mkdtempSync(join(tmpdir(), "mag-life-"));
-const config = join(home, "claude");
-const bin = join(home, "bin");
-mkdirSync(bin);
+const HOME = mkdtempSync(join(tmpdir(), "mag-life-"));
+const CONFIG = join(HOME, "claude");
+const BIN = join(HOME, "bin");
+mkdirSync(BIN);
 const STAND = "mag-stand-in";
-writeFileSync(join(bin, STAND), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, "stand-in", "claude.mjs")}' "$@"\n`);
-chmodSync(join(bin, STAND), 0o755);
-Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${bin}:${process.env.PATH}`, SHELL: "/bin/sh", CLAUDE_CONFIG_DIR: config, http_proxy: "http://127.0.0.1:9" });
+writeFileSync(join(BIN, STAND), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, "stand-in", "claude.mjs")}' "$@"\n`);
+chmodSync(join(BIN, STAND), 0o755);
+Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${BIN}:${process.env.PATH}`, SHELL: "/bin/sh", CLAUDE_CONFIG_DIR: CONFIG, http_proxy: "http://127.0.0.1:9" });
 
 const { hookSettings, startHookServer, toolsConfig } = await import("./hook-server.ts");
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
@@ -37,30 +37,53 @@ type Mag = Awaited<ReturnType<typeof open>>;
 const open = async (root: string, alone = true) => {
   const said: string[] = [];
   const notices: string[] = [];
+  // eslint-disable-next-line no-restricted-syntax -- the hooks are made before the sessions they speak of
   const ref: { sessions?: ReturnType<typeof createSessions> } = {};
   const hooks = await startHookServer({
-    context: (_, __, part) => (part === "topic" ? "THE TOPIC" : ""),
+    context(_, __, part) {
+      return part === "topic" ? "THE TOPIC" : "";
+    },
     event(id, event) {
       ref.sessions?.hook(id, event);
       return "";
     },
-    permission: async () => null,
-    tools: async () => undefined,
+    async permission() {
+      return null;
+    },
+    async tools() {
+      return undefined;
+    },
   });
   const sessions = createSessions({
     root,
     settings: hookSettings(hooks.port),
     tools: toolsConfig(hooks.port),
     alone,
-    cwdOf: () => join(root, "now"),
-    titleOf: () => "t",
-    harnessTitle: () => "",
+    cwdOf() {
+      return join(root, "now");
+    },
+    titleOf() {
+      return "t";
+    },
+    harnessTitle() {
+      return "";
+    },
     writtenAt: conversationAt,
-    onNotice: text => void notices.push(text),
-    onData: () => undefined,
-    onChange: () => undefined,
-    onSay: (_, text) => void said.push(text),
-    takenBack: (id, at) => takenBackAt(chatOf(sessions, id), at)?.text ?? "",
+    onNotice(text) {
+      notices.push(text);
+    },
+    onData() {
+      return undefined;
+    },
+    onChange() {
+      return undefined;
+    },
+    onSay(_, text) {
+      said.push(text);
+    },
+    takenBack(id, at) {
+      return takenBackAt(chatOf(sessions, id), at)?.text ?? "";
+    },
   });
   ref.sessions = sessions;
   const quit = () => {
@@ -70,19 +93,19 @@ const open = async (root: string, alone = true) => {
   return { root, sessions, said, notices, quit };
 };
 
-const opened: Mag[] = [];
+const OPENED: Mag[] = [];
 const fresh = async (): Promise<Mag> => {
-  const root = mkdtempSync(join(home, "workspace-"));
+  const root = mkdtempSync(join(HOME, "workspace-"));
   ensureWorkspace(root);
   mkdirSync(join(root, "now"));
   process.env.STAND_IN = root;
   const mag = await open(root);
-  opened.push(mag);
+  OPENED.push(mag);
   return mag;
 };
 after(() => {
-  for (const mag of opened) mag.quit();
-  rmSync(home, { recursive: true, force: true });
+  for (const mag of OPENED) mag.quit();
+  rmSync(HOME, { recursive: true, force: true });
 });
 
 const behave = (mag: Mag, mode: string) => writeFileSync(join(mag.root, "mode"), mode);
@@ -98,10 +121,10 @@ const answered = (mag: Mag, id: string, text: string) => until(`an answer to ${t
 
 test("there is no claude: it is said, and the message goes in once there is one", async () => {
   const mag = await fresh();
-  renameSync(join(bin, STAND), join(bin, "away"));
+  renameSync(join(BIN, STAND), join(BIN, "away"));
   const { id } = mag.sessions.start("", "hello", { effort: "max", mode: "auto" });
   await settled(mag, id, "closed");
-  renameSync(join(bin, "away"), join(bin, STAND));
+  renameSync(join(BIN, "away"), join(BIN, STAND));
   const { ended } = now(mag, id);
   assert.equal(ended?.why, "missing");
   assert.match(ended ? endedWords(ended).title : "", /not found/);
@@ -181,7 +204,7 @@ test("the conversation is not there any more: the chat begins anew, says so, and
   const { id } = mag.sessions.start("", "hello", { effort: "high" });
   await answered(mag, id, "hello");
   mag.sessions.rest(id);
-  rmSync(join(config, "projects"), { recursive: true });
+  rmSync(join(CONFIG, "projects"), { recursive: true });
   mag.sessions.send(id, "a month later", "owner");
   await answered(mag, id, "a month later");
   const last = starts(mag).at(-1);

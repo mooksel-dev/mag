@@ -207,7 +207,7 @@ type RowProps = {
   readonly connection: Connection;
   readonly state: Connectors;
   readonly lit: boolean;
-  readonly onMenu: (x: number, y: number) => void;
+  onMenu(x: number, y: number): void;
 };
 
 const ConnectionRow: React.FC<RowProps> = (props) => {
@@ -272,7 +272,7 @@ const ConnectionRow: React.FC<RowProps> = (props) => {
 type CardProps = {
   readonly entry: CatalogEntry;
   readonly state: Connectors;
-  readonly onAdd: (entry: CatalogEntry) => void;
+  onAdd(entry: CatalogEntry): void;
 };
 
 const Card: React.FC<CardProps> = (props) => {
@@ -327,7 +327,7 @@ const Card: React.FC<CardProps> = (props) => {
 type DraftProps = {
   readonly draft: ServerDraft;
   readonly state: Connectors;
-  readonly onAdded: (name: string) => void;
+  onAdded(name: string): void;
 };
 
 /** A server read from what was pasted: what it is, what is left to fill in, and Add. */
@@ -426,8 +426,8 @@ const warnOf = (entry: CatalogEntry): string =>
 type ConnectorsPageProps = {
   readonly sessions: readonly Session[];
   readonly menuKey: string | null;
-  readonly onMenu: (menu: MenuState) => void;
-  readonly onToast: (text: string) => void;
+  onMenu(menu: MenuState): void;
+  onToast(text: string): void;
 };
 
 export const ConnectorsPage: React.FC<ConnectorsPageProps> = (props) => {
@@ -457,17 +457,35 @@ export const ConnectorsPage: React.FC<ConnectorsPageProps> = (props) => {
   const itemsOf = (c: Connection): readonly MenuItem[] => {
     const signed = c.servers.filter(s => s.state === "on" && !isOnClaudeAi(s.name) && /^https?:/.test(s.target));
     return [
-      { label: "Check again", onPick: () => void api().invoke("connectors:refresh") },
-      ...(c.options ? [{ label: "Options…", onPick: () => setAsking(c.key) }] : []),
+      { label: "Check again", onPick() {
+        api().invoke("connectors:refresh");
+      } },
+      ...(c.options
+        ? [{ label: "Options…", onPick() {
+            return setAsking(c.key);
+          } }]
+        : []),
       ...signed.map(s => ({
         label: signed.length === 1 ? "Sign out" : `Sign out of ${serverTitle(s.name)}`,
-        onPick: () => void api().invoke("connectors:sign-out", s.name),
+        onPick() {
+          api().invoke("connectors:sign-out", s.name);
+        },
       })),
-      ...(c.origin === "claude.ai" ? [{ label: "Manage on claude.ai", onPick: () => void window.open(CLAUDE_AI_CONNECTORS, "_blank") }] : []),
-      ...(c.origin === "plugin" && c.removable
-        ? [{ label: c.on ? "Turn off" : "Turn on", onPick: () => void api().invoke("connectors:turn", c.key, !c.on) }]
+      ...(c.origin === "claude.ai"
+        ? [{ label: "Manage on claude.ai", onPick() {
+            window.open(CLAUDE_AI_CONNECTORS, "_blank");
+          } }]
         : []),
-      ...(c.removable ? (["line", { label: "Remove…", danger: true, onPick: () => remove(c) }] as const) : []),
+      ...(c.origin === "plugin" && c.removable
+        ? [{ label: c.on ? "Turn off" : "Turn on", onPick() {
+            api().invoke("connectors:turn", c.key, !c.on);
+          } }]
+        : []),
+      ...(c.removable
+        ? (["line", { label: "Remove…", danger: true, onPick() {
+            return remove(c);
+          } }] as const)
+        : []),
     ];
   };
 
@@ -557,65 +575,67 @@ export const ConnectorsPage: React.FC<ConnectorsPageProps> = (props) => {
                 }}
               />
             </label>
-            {drafts.length > 0 ? (
-              drafts.map(draft => (
-                <DraftCard
-                  key={JSON.stringify(draft)}
-                  draft={draft}
-                  state={state}
-                  onAdded={(name) => {
-                    // Something else may be in the field by now.
-                    if (drafts.length === 1) setText(now => (now === text ? "" : now));
-                    props.onToast(`“${name}” is added. New sessions have it.`);
-                  }}
-                />
-              ))
-            ) : search.error
+            {drafts.length > 0
               ? (
-                  <p className="why bad">
-                    The catalog could not be read:
-                    {" "}
-                    {search.error}
-                  </p>
+                  drafts.map(draft => (
+                    <DraftCard
+                      key={JSON.stringify(draft)}
+                      draft={draft}
+                      state={state}
+                      onAdded={(name) => {
+                        // Something else may be in the field by now.
+                        if (drafts.length === 1) setText(now => (now === text ? "" : now));
+                        props.onToast(`“${name}” is added. New sessions have it.`);
+                      }}
+                    />
+                  ))
                 )
-              : !found
-                  ? (
-                      <p className="none">Reading the catalog…</p>
-                    )
-                  : (
-                      <>
-                        {cards(found.entries)}
-                        {found.others.length > 0
-                          ? (
-                              <>
-                                <h3 className="shelf">
-                                  Open directory
-                                  <small>anyone can publish here: look at the code first</small>
-                                </h3>
-                                {cards(found.others)}
-                              </>
-                            )
-                          : null}
-                        {found.entries.length + found.others.length === 0
-                          ? (
-                              <p className="none">
-                                {typed
-                                  ? "Nothing is called that. If the service has a guide for Claude Code, paste its address or command here."
-                                  : "The catalog is empty. Claude Code fetches it when it first runs in a terminal."}
-                              </p>
-                            )
-                          : null}
-                        {more > 0
-                          ? (
-                              <button className="btn quiet" onClick={() => setLimit(limit * 2)}>
-                                Show more
-                                {" "}
-                                <small>{more}</small>
-                              </button>
-                            )
-                          : null}
-                      </>
-                    )}
+              : search.error
+                ? (
+                    <p className="why bad">
+                      The catalog could not be read:
+                      {" "}
+                      {search.error}
+                    </p>
+                  )
+                : !found
+                    ? (
+                        <p className="none">Reading the catalog…</p>
+                      )
+                    : (
+                        <>
+                          {cards(found.entries)}
+                          {found.others.length > 0
+                            ? (
+                                <>
+                                  <h3 className="shelf">
+                                    Open directory
+                                    <small>anyone can publish here: look at the code first</small>
+                                  </h3>
+                                  {cards(found.others)}
+                                </>
+                              )
+                            : null}
+                          {found.entries.length + found.others.length === 0
+                            ? (
+                                <p className="none">
+                                  {typed
+                                    ? "Nothing is called that. If the service has a guide for Claude Code, paste its address or command here."
+                                    : "The catalog is empty. Claude Code fetches it when it first runs in a terminal."}
+                                </p>
+                              )
+                            : null}
+                          {more > 0
+                            ? (
+                                <button className="btn quiet" onClick={() => setLimit(limit * 2)}>
+                                  Show more
+                                  {" "}
+                                  <small>{more}</small>
+                                </button>
+                              )
+                            : null}
+                        </>
+                      )}
           </section>
         </div>
       </div>

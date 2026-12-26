@@ -69,10 +69,10 @@ const readOn = async (file: string, known: Talk | undefined): Promise<Talk> => {
 
 type FindDeps = {
   readonly root: string;
-  readonly sessions: () => readonly Session[];
+  sessions(): readonly Session[];
   /** The conversations a session had, the one it is on last. */
-  readonly conversations: (session: string) => { readonly ids: readonly string[]; readonly cwd: string };
-  readonly decisionsOf: (topic: string) => readonly Entry[];
+  conversations(session: string): { readonly ids: readonly string[]; readonly cwd: string };
+  decisionsOf(topic: string): readonly Entry[];
 };
 
 export type Find = ReturnType<typeof createFind>;

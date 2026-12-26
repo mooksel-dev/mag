@@ -81,14 +81,19 @@ export const openMag = async ({ app, home, port = 9377, width = 1440, height = 9
     run,
     until,
     call,
-    invoke: (channel, ...args) => run((c, a) => globalThis.mag.invoke(c, ...a), channel, args),
+    invoke(channel, ...args) {
+      return run((c, a) => globalThis.mag.invoke(c, ...a), channel, args);
+    },
     async size(w, h) {
       wide = w;
       await call("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: false });
     },
-    width: () => wide,
-    picture: async clip =>
-      Buffer.from((await call("Page.captureScreenshot", { format: "webp", quality: 86, ...(clip && { clip: { ...clip, scale: 1 } }) })).data, "base64"),
+    width() {
+      return wide;
+    },
+    async picture(clip) {
+      return Buffer.from((await call("Page.captureScreenshot", { format: "webp", quality: 86, ...(clip && { clip: { ...clip, scale: 1 } }) })).data, "base64");
+    },
     async close() {
       socket.close();
       child.kill();

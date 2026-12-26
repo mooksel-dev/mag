@@ -455,137 +455,136 @@ export type UpdateState =
 export type FoundClaude = { readonly version: string; readonly signedIn: boolean };
 
 export type ApiChannels = {
-  readonly "workspace:get": () => Workspace | null;
-  readonly "workspace:choose": () => Workspace | null;
+  "workspace:get"(): Workspace | null;
+  "workspace:choose"(): Workspace | null;
   /** What the person has to know that is about no session, each once. */
-  readonly "notices:take": () => readonly string[];
-  readonly "topic:create": (parent: string, name: string) => string;
+  "notices:take"(): readonly string[];
+  "topic:create"(parent: string, name: string): string;
   /** Changes the title in the topic's context.md; its folder keeps its name. */
-  readonly "topic:rename": (topic: string, title: string) => void;
+  "topic:rename"(topic: string, title: string): void;
   /** The topic's page; null when it is still the one with this stamp. */
-  readonly "topic:page": (topic: string, stamp?: string) => TopicPage | null;
+  "topic:page"(topic: string, stamp?: string): TopicPage | null;
   /** Has the topic go on with a file its project keeps already. */
-  readonly "topic:use-file": (topic: string, key: FileKey, path: string) => void;
+  "topic:use-file"(topic: string, key: FileKey, path: string): void;
   /** Takes a recorded decision back; what it replaced returns. */
-  readonly "decision:undo": (change: string) => void;
+  "decision:undo"(change: string): void;
   /** What the topic says of itself goes back to what it was before. */
-  readonly "brief:undo": (change: string) => void;
+  "brief:undo"(change: string): void;
   /** The person's own words for a recorded decision, in the topic they mean. */
-  readonly "decision:edit": (change: string, words: string, topic: string) => void;
+  "decision:edit"(change: string, words: string, topic: string): void;
   /** A decision that goes against a rule above holds for everyone: it takes the rule's place. */
-  readonly "decision:everywhere": (change: string) => void;
+  "decision:everywhere"(change: string): void;
   /** It holds only for its topic. */
-  readonly "decision:only-here": (change: string) => void;
+  "decision:only-here"(change: string): void;
   /** Which of two statements holds; the other goes to the history. */
-  readonly "question:answer": (id: string, pick: Choice) => void;
+  "question:answer"(id: string, pick: Choice): void;
   /** Puts an entry back that changed in the file without mag; without one: all of it was seen, and stands. */
-  readonly "elsewhere:put-back": (topic: string, entry: string) => void;
-  readonly "elsewhere:seen": (topic: string) => void;
+  "elsewhere:put-back"(topic: string, entry: string): void;
+  "elsewhere:seen"(topic: string): void;
   /** Sends a message again that the harness never got. */
-  readonly "message:resend": (id: string) => void;
-  readonly "message:drop": (id: string) => void;
+  "message:resend"(id: string): void;
+  "message:drop"(id: string): void;
   /** There is no decision in the message. */
-  readonly "message:settle": (id: string) => void;
+  "message:settle"(id: string): void;
   /** The text a new session of the topic gets when it starts. */
-  readonly "topic:gets": (topic: string) => string;
-  readonly "topic:catalog": (topic: string) => Catalog;
-  readonly "path:open": (path: string) => void;
-  readonly "path:reveal": (path: string) => void;
+  "topic:gets"(topic: string): string;
+  "topic:catalog"(topic: string): Catalog;
+  "path:open"(path: string): void;
+  "path:reveal"(path: string): void;
   /** A file to look at; a relative path is from the session's folder. */
   /** A path as a session of this id or a topic's own file names it. */
-  readonly "file:read": (path: string, from?: { readonly session?: string; readonly topic?: string }) => FileView;
+  "file:read"(path: string, from?: { readonly session?: string; readonly topic?: string }): FileView;
   /** What stands in the topics' folders beside the files mag keeps: reports, notes. */
-  readonly "file:list": () => readonly TopicFile[];
+  "file:list"(): readonly TopicFile[];
   /** The decisions and notes of all topics that have these words. */
-  readonly "find:written": (query: string) => readonly Found[];
+  "find:written"(query: string): readonly Found[];
   /** What was said with these words in any session; the first call after mag starts reads them all, and takes longer. */
-  readonly "find:said": (query: string) => readonly Found[];
-  readonly "claude:find": () => FoundClaude;
-  readonly "update:get": () => UpdateState;
+  "find:said"(query: string): readonly Found[];
+  "claude:find"(): FoundClaude;
+  "update:get"(): UpdateState;
   /** Asks whether to restart now, when something would stop with mag, and goes on with the new version. */
-  readonly "update:install": () => void;
-  readonly "theme:get": () => ThemeChoice;
-  readonly "theme:set": (choice: ThemeChoice) => void;
-  readonly "session:list": () => readonly Session[];
-  readonly "session:start": (topic: string, prompt: string, options?: StartOptions) => Session;
-  readonly "session:open": (id: string) => Session;
+  "update:install"(): void;
+  "theme:get"(): ThemeChoice;
+  "theme:set"(choice: ThemeChoice): void;
+  "session:list"(): readonly Session[];
+  "session:start"(topic: string, prompt: string, options?: StartOptions): Session;
+  "session:open"(id: string): Session;
   /** The person's answer to what a session waits for: one of its options, or "" to take it off the list. */
-  readonly "need:answer": (session: string, answers: readonly NeedAnswer[]) => void;
-  readonly "session:put-away": (id: string) => void;
-  readonly "session:bring-back": (id: string) => void;
+  "need:answer"(session: string, answers: readonly NeedAnswer[]): void;
+  "session:put-away"(id: string): void;
+  "session:bring-back"(id: string): void;
   /** Off the list for good; its conversation goes to the Trash. */
-  readonly "session:delete": (id: string) => void;
-  readonly "session:rename": (id: string, name: string) => void;
-  readonly "session:move": (id: string, topic: string) => void;
+  "session:delete"(id: string): void;
+  "session:rename"(id: string, name: string): void;
+  "session:move"(id: string, topic: string): void;
   /** The person is looking at the session: it is not unread any more. */
-  readonly "session:seen": (id: string) => void;
+  "session:seen"(id: string): void;
   /** The person went away from it: to another session, or from the window. */
-  readonly "session:left": (id: string) => void;
+  "session:left"(id: string): void;
   /** Presses Esc. Returns the message when its answer had not begun: it is no longer in the conversation. */
-  readonly "session:interrupt": (id: string) => string;
+  "session:interrupt"(id: string): string;
   /** Has a session that was cut off in the middle of its work go on with it. */
-  readonly "session:go-on": (id: string) => void;
+  "session:go-on"(id: string): void;
   /** Copies the harness's own id of the session, for claude --resume. */
-  readonly "session:copy-id": (id: string) => void;
+  "session:copy-id"(id: string): void;
   /** Shows the session's transcript in Finder. */
-  readonly "session:reveal": (id: string) => void;
-  readonly "pty:snapshot": (id: string) => string;
+  "session:reveal"(id: string): void;
+  "pty:snapshot"(id: string): string;
   /** The session's chat; null when it is still the one with this stamp. */
-  readonly "session:chat": (id: string, stamp?: string) => Chat | null;
-  readonly "session:send": (id: string, text: string) => void;
+  "session:chat"(id: string, stamp?: string): Chat | null;
+  "session:send"(id: string, text: string): void;
   /** Keeps a picture for a message; returns its path. */
-  readonly "picture:keep": (type: string, bytes: Uint8Array) => string;
+  "picture:keep"(type: string, bytes: Uint8Array): string;
   /** A kept picture as a data: address; "" when it is gone. */
-  readonly "picture:read": (path: string) => string;
+  "picture:read"(path: string): string;
   /** Asks where to save a drawing, and as what: a PNG, or the SVG or page it was drawn as. */
-  readonly "drawing:save": (title: string, code: string) => void;
+  "drawing:save"(title: string, code: string): void;
   /** The models and commands the session's harness offers. */
-  readonly "session:catalog": (id: string) => Catalog;
+  "session:catalog"(id: string): Catalog;
   /** Switches the session's permission mode, as Shift+Tab does; returns the mode it got to. */
-  readonly "session:mode": (id: string, mode: PermissionMode) => PermissionMode | "";
-  readonly "schedule:list": () => readonly Schedule[];
+  "session:mode"(id: string, mode: PermissionMode): PermissionMode | "";
+  "schedule:list"(): readonly Schedule[];
   /** Writes the schedule's file, a new one without an id; returns its id. `on` turns it on or off, as it was when left out. */
-  readonly "schedule:save": (topic: string, draft: ScheduleDraft, id?: string, on?: boolean) => string;
-  readonly "schedule:turn": (id: string, on: boolean) => void;
+  "schedule:save"(topic: string, draft: ScheduleDraft, id?: string, on?: boolean): string;
+  "schedule:turn"(id: string, on: boolean): void;
   /** Runs it now, whatever its times. */
-  readonly "schedule:run": (id: string) => Session;
+  "schedule:run"(id: string): Session;
   /** Its file goes to the Trash; its runs stay. */
-  readonly "schedule:delete": (id: string) => void;
-  readonly "ask:list": () => readonly Ask[];
-  readonly "ask:answer": (id: string, answer: AskAnswer) => void;
-  readonly "connectors:get": () => Connectors;
-  readonly "connectors:refresh": () => void;
-  readonly "connectors:search": (query: CatalogQuery) => CatalogFound;
+  "schedule:delete"(id: string): void;
+  "ask:list"(): readonly Ask[];
+  "ask:answer"(id: string, answer: AskAnswer): void;
+  "connectors:get"(): Connectors;
+  "connectors:refresh"(): void;
+  "connectors:search"(query: CatalogQuery): CatalogFound;
   /** Installs a plugin; true when it wants something filled in before it works. */
-  readonly "connectors:add": (id: string) => boolean;
+  "connectors:add"(id: string): boolean;
   /** Adds a server of the person's own; true when it was added. */
-  readonly "connectors:add-own": (draft: ServerDraft) => boolean;
-  readonly "connectors:remove": (key: string) => void;
-  readonly "connectors:turn": (key: string, on: boolean) => void;
-  readonly "connectors:options": (id: string) => readonly PluginOption[];
+  "connectors:add-own"(draft: ServerDraft): boolean;
+  "connectors:remove"(key: string): void;
+  "connectors:turn"(key: string, on: boolean): void;
+  "connectors:options"(id: string): readonly PluginOption[];
   /** True when the values were saved. */
-  readonly "connectors:configure": (id: string, values: Readonly<Record<string, string>>) => boolean;
-  readonly "connectors:sign-in": (server: string) => void;
-  readonly "connectors:cancel-sign-in": (server: string) => void;
-  readonly "connectors:sign-out": (server: string) => void;
+  "connectors:configure"(id: string, values: Readonly<Record<string, string>>): boolean;
+  "connectors:sign-in"(server: string): void;
+  "connectors:cancel-sign-in"(server: string): void;
+  "connectors:sign-out"(server: string): void;
   /** Has the open sessions that do nothing now load what changed. */
-  readonly "connectors:catch-up": () => void;
+  "connectors:catch-up"(): void;
 };
 
 export type Api = {
-  readonly invoke: <K extends keyof ApiChannels>(
+  invoke<K extends keyof ApiChannels>(
     channel: K,
-    ...args: Parameters<ApiChannels[K]>
-  ) => Promise<ReturnType<ApiChannels[K]>>;
-  readonly write: (id: string, data: string) => void;
-  readonly resize: (id: string, cols: number, rows: number) => void;
-  readonly onData: (listener: (id: string, data: string) => void) => () => void;
-  readonly onSessions: (listener: (sessions: readonly Session[]) => void) => () => void;
-  readonly onTree: (listener: (workspace: Workspace) => void) => () => void;
-  readonly onAsks: (listener: (asks: readonly Ask[]) => void) => () => void;
-  readonly onSchedules: (listener: (schedules: readonly Schedule[]) => void) => () => void;
-  readonly onConnectors: (listener: (connectors: Connectors) => void) => () => void;
+    ...args: Parameters<ApiChannels[K]>): Promise<ReturnType<ApiChannels[K]>>;
+  write(id: string, data: string): void;
+  resize(id: string, cols: number, rows: number): void;
+  onData(listener: (id: string, data: string) => void): () => void;
+  onSessions(listener: (sessions: readonly Session[]) => void): () => void;
+  onTree(listener: (workspace: Workspace) => void): () => void;
+  onAsks(listener: (asks: readonly Ask[]) => void): () => void;
+  onSchedules(listener: (schedules: readonly Schedule[]) => void): () => void;
+  onConnectors(listener: (connectors: Connectors) => void): () => void;
   /** There is a notice to take. */
-  readonly onNotice: (listener: () => void) => () => void;
-  readonly onUpdate: (listener: (state: UpdateState) => void) => () => void;
+  onNotice(listener: () => void): () => void;
+  onUpdate(listener: (state: UpdateState) => void): () => void;
 };

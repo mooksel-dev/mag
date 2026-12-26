@@ -31,32 +31,32 @@ export type SessionsDeps = {
   readonly settings: string;
   /** mag's own tools for the session's agent, as --mcp-config takes them. */
   readonly tools: string;
-  readonly cwdOf: (topic: string) => string;
-  readonly titleOf: (topic: string) => string;
+  cwdOf(topic: string): string;
+  titleOf(topic: string): string;
   /** The title the harness gave the session; "" while it has none. */
-  readonly harnessTitle: (resumeId: string, cwd: string) => string;
+  harnessTitle(resumeId: string, cwd: string): string;
   /** When the harness last wrote to that conversation; 0 when it has none by this id (it deletes old ones). */
-  readonly writtenAt?: (resumeId: string, cwd: string) => number;
+  writtenAt?(resumeId: string, cwd: string): number;
   /** No other mag has the workspace open: what the file says is at work was cut off. */
   readonly alone?: boolean;
   /** Something the person has to know that is about no session of its own. */
-  readonly onNotice?: (text: string) => void;
+  onNotice?(text: string): void;
   /** How many compactions of the session came to an end, as its transcript has it. */
-  readonly compactions?: (id: string) => number;
-  readonly onData: (id: string, data: string) => void;
-  readonly onChange: (sessions: readonly Session[]) => void;
+  compactions?(id: string): number;
+  onData(id: string, data: string): void;
+  onChange(sessions: readonly Session[]): void;
   /** The session's process ended. */
-  readonly onExit?: (id: string) => void;
+  onExit?(id: string): void;
   /** A message is about to go into the session: written down first, so that a crash or a dead process cannot lose it. */
-  readonly onSay?: (session: Session, text: string, by: Author, from?: string) => void;
+  onSay?(session: Session, text: string, by: Author, from?: string): void;
   /** The text of the message that was stopped at this time before its answer began, which is no longer in the conversation; "" for none. */
-  readonly takenBack?: (id: string, at: number) => string;
+  takenBack?(id: string, at: number): string;
   /** The session's process ended by itself while it worked. */
-  readonly onDied?: (id: string, status: Session["status"]) => void;
+  onDied?(id: string, status: Session["status"]): void;
   /** The person put it away while it worked. */
-  readonly onPutAway?: (id: string, status: Session["status"]) => void;
+  onPutAway?(id: string, status: Session["status"]): void;
   /** It is about to be deleted, with all that is written down of it. */
-  readonly onRemove?: (id: string, status: Session["status"]) => void;
+  onRemove?(id: string, status: Session["status"]): void;
 };
 
 const SNAPSHOT_LIMIT = 400_000;
@@ -663,7 +663,9 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   return {
-    list: (): readonly Session[] => list.map(publicView),
+    list(): readonly Session[] {
+      return list.map(publicView);
+    },
     shown,
 
     /** The file changed: takes what another mag wrote, and puts back what its older copy left out of this one's. */
@@ -716,7 +718,9 @@ export const createSessions = (deps: SessionsDeps) => {
       return asShown(publicView(find(id)));
     },
 
-    running: (id: string): boolean => ptys.has(id),
+    running(id: string): boolean {
+      return ptys.has(id);
+    },
 
     /** The session whose process has this key; null for none. */
     /**
@@ -744,7 +748,9 @@ export const createSessions = (deps: SessionsDeps) => {
       if (cols > 0 && rows > 0) ptys.get(id)?.resize(cols, rows);
     },
 
-    snapshot: (id: string): string => output.get(id) ?? "",
+    snapshot(id: string): string {
+      return output.get(id) ?? "";
+    },
 
     /** The harness's id for the session and the folder it runs in: where its conversation is kept; with its ids before /clear. */
     where(id: string): Where {
@@ -804,7 +810,9 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     /** Into Active for good, also one that has not run here yet. */
-    bringBack: (id: string) => update(id, r => ({ ...r, hidden: false, info: r.info ?? EMPTY_INFO })),
+    bringBack(id: string) {
+      return update(id, r => ({ ...r, hidden: false, info: r.info ?? EMPTY_INFO }));
+    },
 
     rename(id: string, name: string) {
       const next = nameFrom(name);
@@ -812,7 +820,9 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     /** Lists the session under another topic. It goes on in its folder, with the context it already got. */
-    move: (id: string, topic: string) => update(id, r => ({ ...r, topic })),
+    move(id: string, topic: string) {
+      return update(id, r => ({ ...r, topic }));
+    },
 
     /** What the session waits for the person with, changed. */
     setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
@@ -880,7 +890,9 @@ export const createSessions = (deps: SessionsDeps) => {
       if (list.some(r => r.id === id && r.status !== status)) update(id, r => ({ ...r, status }));
     },
 
-    topicOf: (id: string): string | null => list.find(r => r.id === id)?.topic ?? null,
+    topicOf(id: string): string | null {
+      return list.find(r => r.id === id)?.topic ?? null;
+    },
 
     /** `asking`: the session still waits for an answer mag holds, whatever else the event says. */
     hook(id: string, event: HookEvent, asking = false) {

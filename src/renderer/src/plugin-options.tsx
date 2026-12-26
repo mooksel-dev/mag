@@ -7,7 +7,7 @@ type PluginOptionsProps = {
   readonly title: string;
   /** Why the last save did not work. */
   readonly failure: string | undefined;
-  readonly onClose: () => void;
+  onClose(): void;
 };
 
 /** What a plugin asks for, a key among them. Claude Code keeps the values: a secret in its credential store. */

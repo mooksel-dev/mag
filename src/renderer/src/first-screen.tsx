@@ -60,7 +60,7 @@ const ClaudeLine: React.FC = () => {
   );
 };
 
-export const FirstScreen: React.FC<{ readonly onChoose: () => void }> = props => (
+export const FirstScreen: React.FC<{ onChoose(): void }> = props => (
   <div className="empty-app">
     <h1>mag</h1>
     <p>

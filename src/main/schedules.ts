@@ -27,12 +27,12 @@ export type SchedulesDeps = {
   readonly root: string;
   /** Where mag keeps what is on, for every workspace on this computer. */
   readonly stateFile: string;
-  readonly now: () => Date;
+  now(): Date;
   /** Starts a run. */
-  readonly start: (schedule: Schedule) => void;
+  start(schedule: Schedule): void;
   /** An earlier run still works or waits for the person. */
-  readonly isGoing: (id: string) => boolean;
-  readonly onChange: (schedules: readonly Schedule[]) => void;
+  isGoing(id: string): boolean;
+  onChange(schedules: readonly Schedule[]): void;
 };
 
 /** What turning a schedule on allows. One that never asks is allowed only with the very recipe it had. */

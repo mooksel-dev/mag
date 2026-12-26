@@ -14,20 +14,20 @@ const FIRST_HEIGHT = 220;
 const TALLEST = 2400;
 
 /** How tall each was: shown again, the conversation does not jump. */
-const heights = new Map<string, number>();
+const HEIGHTS = new Map<string, number>();
 
 type FrameProps = {
   readonly url: string;
   readonly title: string;
   /** As large as its place, not as tall as it is. */
   readonly full?: boolean;
-  readonly onClose?: () => void;
+  onClose?(): void;
 };
 
 const Frame: React.FC<FrameProps> = (props) => {
   const { url, onClose } = props;
   const frame = React.useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = React.useState(heights.get(url) ?? FIRST_HEIGHT);
+  const [height, setHeight] = React.useState(HEIGHTS.get(url) ?? FIRST_HEIGHT);
   React.useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
@@ -35,7 +35,7 @@ const Frame: React.FC<FrameProps> = (props) => {
       if (said === "close") onClose?.();
       if (typeof said !== "number" || !Number.isFinite(said) || said < 1) return;
       const next = Math.min(TALLEST, Math.ceil(said));
-      heights.set(url, next);
+      HEIGHTS.set(url, next);
       setHeight(next);
     };
     window.addEventListener("message", onMessage);
@@ -56,7 +56,7 @@ type PictureProps = {
   readonly title: string;
   /** What is saved: the <svg> or the HTML. */
   readonly code: string;
-  readonly large: (close: () => void) => React.ReactNode;
+  large(close: () => void): React.ReactNode;
   readonly children: React.ReactNode;
 };
 

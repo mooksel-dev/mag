@@ -35,12 +35,22 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
   const memory = createMemory({
     root,
     sessions: {
-      list: () => live.sessions,
-      where: (id: string) => ({ resumeId: id, cwd: root, earlier: earlier[id] ?? [] }),
+      list() {
+        return live.sessions;
+      },
+      where(id: string) {
+        return { resumeId: id, cwd: root, earlier: earlier[id] ?? [] };
+      },
     } as never,
-    readChat: (id): Chat => ({ stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" }),
-    standing: s => s.status,
-    now: () => clock.now,
+    readChat(id): Chat {
+      return { stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" };
+    },
+    standing(s) {
+      return s.status;
+    },
+    now() {
+      return clock.now;
+    },
   });
   clock.now = new Date(at(30));
   const file = (topic: string, name: string) => join(topicsDir(root), topic, name);
@@ -158,7 +168,7 @@ test("what was said before /clear stays in the chat", () => {
   assert.deepEqual(memory.chat("a")?.items.map(i => ("text" in i ? i.text : "")), ["first", "Cleared", "second"]);
 });
 
-const cleared: ChatItem = { kind: "command", id: "c", text: "/clear", at: at(5) };
+const CLEARED: ChatItem = { kind: "command", id: "c", text: "/clear", at: at(5) };
 
 test("of a run what was said stays, also when the harness deleted its conversation", () => {
   const { memory, talks } = setUp([session("a", { schedule: "pay/schedules/digest.md" })]);
@@ -179,7 +189,7 @@ test("the parts of one start are told apart from those of the next, however soon
 
 test("a conversation in which nothing was said leaves no line in the chat: the person went back from it", () => {
   const { memory, talks } = setUp([session("a")], { a: ["fresh"] });
-  talks.fresh = [cleared];
+  talks.fresh = [CLEARED];
   talks.a = [user("u1", "Which one?", 1), said("a1", "Cents?", 2)];
   assert.deepEqual(memory.chat("a")?.items.map(i => ("text" in i ? i.text : "")), ["Which one?", "Cents?"]);
 });
@@ -214,7 +224,7 @@ test("a decision made before a /clear keeps its receipt and its Undo after it", 
   memory.refresh("a");
   record("a", "Postgres", "Take Postgres");
   talks.old = talks.a;
-  talks.a = [cleared, user("u2", "go on", 6)];
+  talks.a = [CLEARED, user("u2", "go on", 6)];
   earlier.a = ["old"];
   const receipt = memory.chat("a")?.notes?.u1?.receipts[0];
   assert.equal(receipt?.state, "there");

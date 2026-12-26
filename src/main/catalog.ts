@@ -10,7 +10,7 @@ const ASK_MS = 20_000;
 /** The shell's code for a command it cannot find. */
 const NOT_FOUND = 127;
 
-class NoClaude extends Error {}
+const NO_CLAUDE = "there is no claude";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
@@ -61,11 +61,11 @@ const ask = (bin: string, cwd: string, env: Record<string, string>): Promise<Cat
     };
     const timer = setTimeout(() => done(new Error("claude did not answer initialize")), ASK_MS);
     child.on("error", e => done(e));
-    child.on("close", code => done(code === NOT_FOUND ? new NoClaude("there is no claude") : new Error("claude exited before initialize")));
+    child.on("close", code => done(code === NOT_FOUND ? new Error(NO_CLAUDE) : new Error("claude exited before initialize")));
     child.stdin.on("error", () => undefined);
     createInterface({ input: child.stdout }).on("line", (line) => {
       try {
-        const j = JSON.parse(line) as { type?: string; response?: { request_id?: string; response?: unknown } };
+        const j = JSON.parse(line) as { readonly type?: string; readonly response?: { readonly request_id?: string; readonly response?: unknown } };
         if (j.type === "control_response" && j.response?.request_id === "catalog") done(null, parseCatalog(j.response.response));
       } catch {
         // Not a line of the protocol.
@@ -83,7 +83,7 @@ export const createCatalogs = (bin: string, env: () => Record<string, string>) =
       if (known) return known;
       const next = ask(bin, cwd, env()).catch((error: unknown): Catalog => {
         asked.delete(cwd);
-        return { models: [], commands: [], problem: error instanceof NoClaude ? "missing" : "silent" };
+        return { models: [], commands: [], problem: error instanceof Error && error.message === NO_CLAUDE ? "missing" : "silent" };
       });
       asked.set(cwd, next);
       return next;

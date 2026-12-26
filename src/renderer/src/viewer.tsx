@@ -23,7 +23,7 @@ type ViewerProps = {
   readonly doc: Doc;
   /** Read again when the workspace's files change. */
   readonly workspace: Workspace;
-  readonly onClose: () => void;
+  onClose(): void;
 };
 
 export const Viewer: React.FC<ViewerProps> = (props) => {

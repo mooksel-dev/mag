@@ -25,7 +25,7 @@ type Screen = {
   readonly busy: boolean;
   /** It was answered, and the harness has not said what it does next. */
   readonly goesOn: boolean;
-  readonly pick: (index: number) => void;
+  pick(index: number): void;
 };
 
 const same = (a: ScreenAsk | null, b: ScreenAsk | null): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -95,14 +95,16 @@ export const useScreenAsk = (session: Session, free: boolean, terminals: Termina
     setBusy(false);
   };
 
-  return { ask, read, busy, goesOn: answeredAt > 0 && !ask, pick: index => void pick(index) };
+  return { ask, read, busy, goesOn: answeredAt > 0 && !ask, pick(index) {
+    pick(index);
+  } };
 };
 
 type ScreenCardProps = {
   readonly ask: ScreenAsk;
   readonly busy: boolean;
-  readonly onPick: (index: number) => void;
-  readonly onTerminal: () => void;
+  onPick(index: number): void;
+  onTerminal(): void;
 };
 
 export const ScreenCard: React.FC<ScreenCardProps> = props => (

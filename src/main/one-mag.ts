@@ -11,7 +11,7 @@ const beganAt = (pid: number): string =>
   (spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).stdout ?? "").trim();
 
 /** Notes that this mag has the workspace open; says whether it is the only one. `gone` takes the note back. */
-export const openedBy = (root: string, pid: number = process.pid): { readonly alone: boolean; readonly gone: () => void } => {
+export const openedBy = (root: string, pid: number = process.pid): { readonly alone: boolean; gone(): void } => {
   const file = join(journalDir(root), ".open");
   mkdirSync(journalDir(root), { recursive: true });
   /** The notes of the mags that run, without this one's. */
@@ -23,5 +23,7 @@ export const openedBy = (root: string, pid: number = process.pid): { readonly al
   const write = (lines: readonly string[]) => writeFileSync(file, lines.map(line => `${line}\n`).join(""));
   const now = others();
   write([...now, `${pid} ${beganAt(pid)}`]);
-  return { alone: now.length === 0, gone: () => write(others()) };
+  return { alone: now.length === 0, gone() {
+    return write(others());
+  } };
 };

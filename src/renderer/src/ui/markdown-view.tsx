@@ -23,7 +23,7 @@ export type MarkdownParts = {
 /** The words of inline marks, without the marks. */
 const plain = (c: Inline[]): string => c.map(x => ("v" in x ? x.v : plain(x.c))).join("");
 
-function inlines(c: Inline[], parts?: MarkdownParts): ReactNode[] {
+const inlines = (c: Inline[], parts?: MarkdownParts): ReactNode[] => {
   return c.map((x, i) => {
     switch (x.t) {
       case "text":
@@ -60,9 +60,9 @@ function inlines(c: Inline[], parts?: MarkdownParts): ReactNode[] {
       }
     }
   });
-}
+};
 
-function blocks(b: Block[], parts?: MarkdownParts): ReactNode[] {
+const blocks = (b: Block[], parts?: MarkdownParts): ReactNode[] => {
   return b.map((x, i) => {
     switch (x.t) {
       case "h": {
@@ -82,21 +82,23 @@ function blocks(b: Block[], parts?: MarkdownParts): ReactNode[] {
               const tick = x.ticks?.[j];
               const sub = x.subs?.[j];
               const nested = sub ? blocks(sub, parts) : null;
-              return tick ? (
-                <li key={j} className={tick.on ? "tick on" : "tick"}>
-                  <label>
-                    {/* Read-only: the box says how it stands, a click changes nothing. */}
-                    <input type="checkbox" checked={tick.on} disabled readOnly />
-                    <span>{inlines(it, parts)}</span>
-                  </label>
-                  {nested}
-                </li>
-              ) : (
-                <li key={j}>
-                  {inlines(it, parts)}
-                  {nested}
-                </li>
-              );
+              return tick
+                ? (
+                    <li key={j} className={tick.on ? "tick on" : "tick"}>
+                      <label>
+                        {/* Read-only: the box says how it stands, a click changes nothing. */}
+                        <input type="checkbox" checked={tick.on} disabled readOnly />
+                        <span>{inlines(it, parts)}</span>
+                      </label>
+                      {nested}
+                    </li>
+                  )
+                : (
+                    <li key={j}>
+                      {inlines(it, parts)}
+                      {nested}
+                    </li>
+                  );
             })}
           </L>
         );
@@ -151,12 +153,12 @@ function blocks(b: Block[], parts?: MarkdownParts): ReactNode[] {
         return <hr key={i} />;
     }
   });
-}
+};
 
 /**
  * Task items (`- [ ] item`) show their boxes, read-only. `parts`: what the page draws itself (highlighted code, a
  * diagram, a canvas, a link to a task).
  */
-export function Markdown({ text, className, parts }: { text: string; className?: string; parts?: MarkdownParts }) {
+export const Markdown = ({ text, className, parts }: { readonly text: string; readonly className?: string; readonly parts?: MarkdownParts }) => {
   return <div className={className ? `mag-md ${className}` : "mag-md"}>{blocks(parseMarkdown(text), parts)}</div>;
-}
+};

@@ -108,9 +108,9 @@ export default defineConfig(
       "@typescript-eslint/naming-convention": namingConvention(["camelCase"]),
     },
   },
-  // React components are functions named in PascalCase
+  // React components are functions named in PascalCase; one written without JSX, so that a test can load it, is a .ts file
   {
-    files: ["**/*.tsx"],
+    files: ["**/*.tsx", "src/renderer/**/*.ts"],
     rules: {
       "@typescript-eslint/naming-convention": namingConvention(["camelCase", "PascalCase"]),
     },
@@ -125,9 +125,12 @@ export default defineConfig(
     braceStyle: "1tbs",
   }),
   // Globals of each runtime: the window, Node, and what both run
-  { files: ["src/renderer/**", "src/shared/**"], languageOptions: { globals: globals.browser } },
+  { files: ["src/renderer/**", "src/shared/**", "site/shots/**"], languageOptions: { globals: globals.browser } },
   {
     files: ["src/main/**", "src/preload/**", "src/shared/**", "src/**/*.test.ts", "scripts/**", "site/shots/**", "*.config.{js,mjs,ts}"],
     languageOptions: { globals: globals.node },
   },
+  // The scripts are run by hand and say what they did; the hook of electron-builder is loaded with require
+  { files: ["scripts/**", "site/shots/**"], rules: { "no-console": "off" } },
+  { files: ["**/*.cjs"], rules: { "@typescript-eslint/no-require-imports": "off" } },
 );

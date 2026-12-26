@@ -47,21 +47,37 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
   const memory = createMemory({
     root,
     sessions: {
-      list: () => live.sessions,
-      where: (id: string) => ({ resumeId: id, cwd: root, earlier: [] }),
+      list() {
+        return live.sessions;
+      },
+      where(id: string) {
+        return { resumeId: id, cwd: root, earlier: [] };
+      },
     } as never,
-    readChat: (id): Chat => ({ stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" }),
-    standing: s => s.status,
-    now: () => new Date(at(clock.minute)),
+    readChat(id): Chat {
+      return { stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" };
+    },
+    standing(s) {
+      return s.status;
+    },
+    now() {
+      return new Date(at(clock.minute));
+    },
     gatherMs: GATHER,
     tell(id, text) {
       told.push([id, text]);
       memory.journal.said(id, { topic: "", by: "mag", text });
       if (harness.takes) memory.told(id, event("UserPromptSubmit", { prompt: text }));
     },
-    say: (id, text) => void memory.journal.said(id, { topic: "", by: "owner", text }),
-    onHandled: id => void handled.push(id),
-    needs: (id, next) => void (live.sessions = live.sessions.map(s => (s.id === id ? { ...s, needs: next(s.needs ?? []) } : s))),
+    say(id, text) {
+      memory.journal.said(id, { topic: "", by: "owner", text });
+    },
+    onHandled(id) {
+      handled.push(id);
+    },
+    needs(id, next) {
+      (live.sessions = live.sessions.map(s => (s.id === id ? { ...s, needs: next(s.needs ?? []) } : s)));
+    },
   });
   clock.minute = 30;
   const file = (topic: string, name = "decisions.md") => join(topicsDir(root), topic, name);

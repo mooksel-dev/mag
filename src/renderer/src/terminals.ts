@@ -10,6 +10,7 @@ type Entry = {
   readonly term: Terminal;
   readonly fit: FitAddon;
   readonly element: HTMLDivElement;
+  // eslint-disable-next-line no-restricted-syntax -- set once the snapshot is written
   ready: boolean;
 };
 

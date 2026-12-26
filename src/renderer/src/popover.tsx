@@ -31,7 +31,7 @@ type PopoverProps = {
   readonly caret?: boolean;
   readonly disabled?: boolean;
   readonly align?: "left" | "right";
-  readonly children: (close: () => void) => React.ReactNode;
+  children(close: () => void): React.ReactNode;
 };
 
 /** A button that opens a small panel above itself. */
@@ -67,7 +67,7 @@ type PickProps = {
   readonly on: boolean;
   readonly label: string;
   readonly note?: string;
-  readonly onPick: () => void;
+  onPick(): void;
 };
 
 export const Pick: React.FC<PickProps> = props => (

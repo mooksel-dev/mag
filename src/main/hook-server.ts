@@ -22,23 +22,23 @@ export const KEY_ENV = "MAG_KEY";
 
 export type HookHandlers = {
   /** A part of the context for a session that starts, resumes, clears or compacts; "" for nothing. */
-  readonly context: (magId: string, event: HookEvent, part: ContextName) => string;
+  context(magId: string, event: HookEvent, part: ContextName): string;
   /** Returns what to tell the session with this event; "" for nothing. */
-  readonly event: (magId: string, event: HookEvent) => string;
+  event(magId: string, event: HookEvent): string;
   /**
    * A PermissionRequest: resolves with the hook's answer (its whole body), or null to leave it to the harness's own
    * prompt. `gone` resolves when the harness stops waiting (it was interrupted, it timed out, it quit).
    */
-  readonly permission: (magId: string, event: HookEvent, gone: Promise<void>) => Promise<unknown>;
+  permission(magId: string, event: HookEvent, gone: Promise<void>): Promise<unknown>;
   /** A message to mag's tools from the session with this key; null when it wants no answer, undefined for no such key. */
-  readonly tools: (key: string, message: unknown) => Promise<unknown>;
+  tools(key: string, message: unknown): Promise<unknown>;
   /** A request could not be answered: nobody reads the 500 the harness gets. */
-  readonly failed?: (error: unknown) => void;
+  failed?(error: unknown): void;
 };
 
 export type HookServer = {
   readonly port: number;
-  readonly close: () => void;
+  close(): void;
 };
 
 const MAX_BODY = 1_000_000;
@@ -114,7 +114,9 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
     server.on("error", fail);
     server.listen(0, "127.0.0.1", () => {
       const port = (server.address() as AddressInfo).port;
-      done({ port, close: () => server.close() });
+      done({ port, close() {
+        return server.close();
+      } });
     });
   });
 

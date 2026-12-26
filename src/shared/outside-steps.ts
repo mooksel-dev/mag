@@ -7,17 +7,37 @@ import type { ChatTool } from "./transcript.ts";
 /** Where a command begins in a line of shell. */
 const AT = String.raw`(?:^|[;&|(\n])\s*(?:[A-Z_]+=\S+\s+|env\s+(?:-u\s+\S+\s+)*|sudo\s+|npx\s+(?:--?\S+\s+)*|pnpm\s+(?:exec|dlx)\s+)*`;
 
-const COMMANDS: readonly { readonly is: RegExp; readonly say: (found: RegExpExecArray) => string }[] = [
-  { is: new RegExp(`${AT}git\\s+(?:-C\\s+\\S+\\s+)?push\\b`), say: () => "pushed to git" },
-  { is: new RegExp(`${AT}gh\\s+(pr|issue|release|repo|secret|variable|label|gist|workflow|run)\\s+(create|merge|close|reopen|edit|comment|review|delete|set|remove|run|rerun|cancel|upload|rename|archive)\\b`), say: m => `GitHub: ${m[1]} ${m[2]}` },
-  { is: new RegExp(`${AT}gh\\s+api\\s[^\\n;|]*(?:-X|--method)[ =]?["']?(POST|PUT|PATCH|DELETE)`), say: () => "GitHub: changed something" },
-  { is: new RegExp(`${AT}(npm|pnpm|yarn|cargo|gem)\\s+publish\\b`), say: m => `published with ${m[1]}` },
-  { is: new RegExp(`${AT}(wrangler|firebase|vercel|netlify|fly|flyctl|railway|cf|serverless|sst|cdk)\\s+(?:[\\w:-]+\\s+)?(deploy|publish|--prod)\\b`), say: m => `deployed with ${m[1]}` },
-  { is: new RegExp(`${AT}(terraform|pulumi)\\s+(apply|destroy|up)\\b`), say: m => `${m[1]} ${m[2]}` },
-  { is: new RegExp(`${AT}(kubectl|helm)\\s+(apply|delete|create|scale|rollout|install|upgrade|uninstall|patch)\\b`), say: m => `${m[1]} ${m[2]}` },
-  { is: new RegExp(`${AT}docker\\s+push\\b`), say: () => "pushed a docker image" },
-  { is: new RegExp(`${AT}curl\\s[^\\n;|]*(?:-X|--request)[ =]?["']?(POST|PUT|PATCH|DELETE)\\b[^\\n;|]*?https?://([\\w.-]+)`), say: m => `${m[1]} to ${m[2]}` },
-  { is: new RegExp(`${AT}curl\\s[^\\n;|]*?https?://([\\w.-]+)[^\\n;|]*(?:-X|--request)[ =]?["']?(POST|PUT|PATCH|DELETE)\\b`), say: m => `${m[2]} to ${m[1]}` },
+const COMMANDS: readonly { readonly is: RegExp; say(found: RegExpExecArray): string }[] = [
+  { is: new RegExp(`${AT}git\\s+(?:-C\\s+\\S+\\s+)?push\\b`), say() {
+    return "pushed to git";
+  } },
+  { is: new RegExp(`${AT}gh\\s+(pr|issue|release|repo|secret|variable|label|gist|workflow|run)\\s+(create|merge|close|reopen|edit|comment|review|delete|set|remove|run|rerun|cancel|upload|rename|archive)\\b`), say(m) {
+    return `GitHub: ${m[1]} ${m[2]}`;
+  } },
+  { is: new RegExp(`${AT}gh\\s+api\\s[^\\n;|]*(?:-X|--method)[ =]?["']?(POST|PUT|PATCH|DELETE)`), say() {
+    return "GitHub: changed something";
+  } },
+  { is: new RegExp(`${AT}(npm|pnpm|yarn|cargo|gem)\\s+publish\\b`), say(m) {
+    return `published with ${m[1]}`;
+  } },
+  { is: new RegExp(`${AT}(wrangler|firebase|vercel|netlify|fly|flyctl|railway|cf|serverless|sst|cdk)\\s+(?:[\\w:-]+\\s+)?(deploy|publish|--prod)\\b`), say(m) {
+    return `deployed with ${m[1]}`;
+  } },
+  { is: new RegExp(`${AT}(terraform|pulumi)\\s+(apply|destroy|up)\\b`), say(m) {
+    return `${m[1]} ${m[2]}`;
+  } },
+  { is: new RegExp(`${AT}(kubectl|helm)\\s+(apply|delete|create|scale|rollout|install|upgrade|uninstall|patch)\\b`), say(m) {
+    return `${m[1]} ${m[2]}`;
+  } },
+  { is: new RegExp(`${AT}docker\\s+push\\b`), say() {
+    return "pushed a docker image";
+  } },
+  { is: new RegExp(`${AT}curl\\s[^\\n;|]*(?:-X|--request)[ =]?["']?(POST|PUT|PATCH|DELETE)\\b[^\\n;|]*?https?://([\\w.-]+)`), say(m) {
+    return `${m[1]} to ${m[2]}`;
+  } },
+  { is: new RegExp(`${AT}curl\\s[^\\n;|]*?https?://([\\w.-]+)[^\\n;|]*(?:-X|--request)[ =]?["']?(POST|PUT|PATCH|DELETE)\\b`), say(m) {
+    return `${m[2]} to ${m[1]}`;
+  } },
 ];
 
 const HERE = /\b(localhost|127\.0\.0\.1|0\.0\.0\.0)\b/;

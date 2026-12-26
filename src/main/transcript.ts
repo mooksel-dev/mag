@@ -25,14 +25,14 @@ export const findTranscript = (resumeId: string, cwd: string): string | null => 
 };
 
 /** The files that are known to have something said in them: a transcript only grows. */
-const withWords = new Set<string>();
+const WITH_WORDS = new Set<string>();
 
 /** When a conversation was last written to; 0 when there is none to go on with, only a file with nothing said in it. */
 export const conversationAt = (resumeId: string, cwd: string): number => {
   const file = findTranscript(resumeId, cwd);
   if (!file) return 0;
-  if (!withWords.has(file) && /"type":\s*"(?:user|assistant)"/.test(readFileSync(file, "utf8"))) withWords.add(file);
-  return withWords.has(file) ? statSync(file).mtimeMs : 0;
+  if (!WITH_WORDS.has(file) && /"type":\s*"(?:user|assistant)"/.test(readFileSync(file, "utf8"))) WITH_WORDS.add(file);
+  return WITH_WORDS.has(file) ? statSync(file).mtimeMs : 0;
 };
 
 /** All the harness keeps of a conversation: the transcript, and the folder beside it with its subagents and long outputs. */

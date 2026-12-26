@@ -27,6 +27,8 @@ export const createLeft = (root: string) => {
       known.set(conversation, items);
       return items;
     },
-    fileOf: (conversation: string): string | null => (existsSync(pathOf(conversation)) ? pathOf(conversation) : null),
+    fileOf(conversation: string): string | null {
+      return existsSync(pathOf(conversation)) ? pathOf(conversation) : null;
+    },
   };
 };

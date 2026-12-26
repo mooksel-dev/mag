@@ -6,12 +6,12 @@ import { test } from "node:test";
 import type { HookEvent, Session } from "../shared/types.ts";
 
 // With a stand-in for the harness that writes down every key it gets, as it gets it.
-const home = mkdtempSync(join(tmpdir(), "mag-typing-"));
-const stand = join(home, "claude");
-const keys = join(home, "keys");
-writeFileSync(stand, `#!/bin/sh\nstty raw -echo\nexec cat > '${keys}'\n`);
-chmodSync(stand, 0o755);
-process.env.MAG_CLAUDE = stand;
+const HOME = mkdtempSync(join(tmpdir(), "mag-typing-"));
+const STAND = join(HOME, "claude");
+const KEYS = join(HOME, "keys");
+writeFileSync(STAND, `#!/bin/sh\nstty raw -echo\nexec cat > '${KEYS}'\n`);
+chmodSync(STAND, 0o755);
+process.env.MAG_CLAUDE = STAND;
 process.env.SHELL = "/bin/sh";
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
 const { ensureWorkspace } = await import("./workspace.ts");
@@ -24,21 +24,31 @@ const until = async (ready: () => boolean) => {
 
 test("what the person has typed and not sent is put aside before mag types, and nothing is when the prompt is empty", async () => {
   fixSpawnHelper();
-  ensureWorkspace(home);
+  ensureWorkspace(HOME);
   const sessions = createSessions({
-    root: home,
+    root: HOME,
     settings: "{}",
     tools: "{}",
-    cwdOf: () => home,
-    titleOf: () => "t",
-    harnessTitle: () => "",
-    onData: () => undefined,
-    onChange: () => undefined,
+    cwdOf() {
+      return HOME;
+    },
+    titleOf() {
+      return "t";
+    },
+    harnessTitle() {
+      return "";
+    },
+    onData() {
+      return undefined;
+    },
+    onChange() {
+      return undefined;
+    },
   });
   const { id }: Session = sessions.start("", "hello", {}, {});
   const hook = (name: string) => sessions.hook(id, { hook_event_name: name, session_id: id } as HookEvent);
-  const typed = (): string => (existsSync(keys) ? readFileSync(keys, "utf8") : "");
-  await until(() => existsSync(keys));
+  const typed = (): string => (existsSync(KEYS) ? readFileSync(KEYS, "utf8") : "");
+  await until(() => existsSync(KEYS));
   await wait(100);
   hook("SessionStart");
   hook("Stop");

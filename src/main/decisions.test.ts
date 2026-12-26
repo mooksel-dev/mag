@@ -7,15 +7,15 @@ import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createJournal } from "./journal.ts";
 import { createTopic, ensureWorkspace, topicsDir } from "./workspace.ts";
 
-const NOW = () => new Date("2026-12-24T12:00:00");
+const now = () => new Date("2026-12-24T12:00:00");
 
 const setUp = () => {
   const root = mkdtempSync(join(tmpdir(), "mag-decisions-"));
   ensureWorkspace(root);
   createTopic(root, "", "payments");
   createTopic(root, "payments", "refunds");
-  const journal = createJournal(root, NOW);
-  const hub = createDecisions({ root, journal, now: NOW });
+  const journal = createJournal(root, now);
+  const hub = createDecisions({ root, journal, now });
   const file = (topic: string, name = "decisions.md") => join(topicsDir(root), topic, name);
   const read = (topic: string, name?: string) => readFileSync(file(topic, name), "utf8");
   const say = (text: string, answers = "", by: "owner" | "agent" = "owner") => journal.said("s1", { topic: "payments", by, text, answers });
@@ -307,8 +307,10 @@ test("words found only in a transcript count too, once the journal is brought up
   const hub = createDecisions({
     root,
     journal,
-    now: NOW,
-    refresh: session => journal.reconcile(session, { topic: "payments", items: [{ kind: "user", id: "u1", text: "Go with Postgres", images: 0, at: "2026-12-24T12:00:00Z" }] }),
+    now,
+    refresh(session) {
+      return journal.reconcile(session, { topic: "payments", items: [{ kind: "user", id: "u1", text: "Go with Postgres", images: 0, at: "2026-12-24T12:00:00Z" }] });
+    },
   });
   const done = hub.record("s1", { decision: "Postgres", reason: "", quote: "go with postgres", topic: "payments", kind: "force", replaces: [] });
   assert.equal(journal.find(done.change.message)?.text, "Go with Postgres");

@@ -11,7 +11,7 @@ type WorkProps = {
   readonly row: Extract<Row, { readonly kind: "work" }>;
   /** The message the person goes to is inside. */
   readonly found: boolean;
-  readonly onSession?: (id: string) => void;
+  onSession?(id: string): void;
   readonly children: React.ReactNode;
 };
 
