@@ -14,6 +14,7 @@ import type { HookEvent, Need, PermissionMode, Session, SessionInfo, StartOption
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
 import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
+import { asCommand, loginShell } from "./login-shell.ts";
 
 // The sessions of a workspace. Each is the harness's own interactive session (claude) in a pseudo-terminal; mag keeps
 // only which topic it belongs to, its harness id and folder to resume it, and the status its hooks report. The list
@@ -164,8 +165,6 @@ const typeInto = (pty: Proc, typed: Typed): number => {
   setTimeout(() => pty.write("\r"), whole);
   return whole;
 };
-
-const quote = (arg: string): string => `'${arg.replace(/'/g, `'\\''`)}'`;
 
 /** Active are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
 export const startsHidden = (s: Session): boolean => s.hidden === true || !s.info;
@@ -484,12 +483,11 @@ export const createSessions = (deps: SessionsDeps) => {
       ...(prompt ? ["--", prompt] : []),
     ];
     // Through the login shell, so the harness gets the person's PATH and environment as in their own terminal.
-    const shell = process.env.SHELL || "/bin/zsh";
     const key = randomUUID();
     keys.set(record.id, key);
     const run = (): Proc => {
       try {
-        return runProc(shell, ["-l", "-c", `exec ${args.map(quote).join(" ")}`], {
+        return runProc(loginShell(), asCommand(args), {
           name: "xterm-256color",
           cols: 120,
           rows: 32,

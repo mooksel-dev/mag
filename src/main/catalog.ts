@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { Catalog, CommandChoice, ModelChoice } from "../shared/types.ts";
+import { asCommand, loginShell } from "./login-shell.ts";
 
 // The models and commands a session can pick, as its harness lists them: a short `claude -p` in the session's folder
 // answers the SDK's `initialize` request with both (its /model list and every slash command, skill and custom command
@@ -37,14 +38,11 @@ const parseCatalog = (response: unknown): Catalog => {
   return { models, commands: [...commands].sort((a, b) => a.name.localeCompare(b.name)) };
 };
 
-const quote = (arg: string): string => `'${arg.replace(/'/g, `'\\''`)}'`;
-
 const ask = (bin: string, cwd: string, env: Record<string, string>): Promise<Catalog> =>
   new Promise((resolve, reject) => {
     const args = [bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"];
     // Through the login shell, as the sessions run: the person's PATH finds their claude.
-    const shell = process.env.SHELL || "/bin/zsh";
-    const child = spawn(shell, ["-l", "-c", `exec ${args.map(quote).join(" ")}`], {
+    const child = spawn(loginShell(), asCommand(args), {
       cwd,
       env,
       stdio: ["pipe", "pipe", "ignore"],
