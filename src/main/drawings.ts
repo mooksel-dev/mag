@@ -1,11 +1,11 @@
-import { BrowserWindow, protocol, session } from 'electron'
+import { BrowserWindow, protocol, session } from "electron";
 import {
   DRAWING_POLICY,
   DRAWING_SCHEME,
   DRAWING_WIDTH,
   drawingPage,
   type DrawingTheme,
-} from '../shared/drawing.ts'
+} from "../shared/drawing.ts";
 
 // The drawings of the chat, each served as a page of its own origin. The chat shows it in a sandboxed frame, so what an
 // agent drew runs beside mag and not in it: the page's policy lets it load nothing, and the window's own policy
@@ -13,58 +13,58 @@ import {
 
 /** Before the app is ready: a scheme that behaves like the web's, so its pages have origins. */
 export const allowDrawings = () =>
-  protocol.registerSchemesAsPrivileged([{ scheme: DRAWING_SCHEME, privileges: { standard: true, secure: true } }])
+  protocol.registerSchemesAsPrivileged([{ scheme: DRAWING_SCHEME, privileges: { standard: true, secure: true } }]);
 
 const page = (html: string, status = 200): Response =>
-  new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': DRAWING_POLICY } })
+  new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": DRAWING_POLICY } });
 
 /** `find`: what a call of a session drew; null when there is no such call. */
 export const serveDrawings = (find: (session: string, call: string) => string | null) =>
   protocol.handle(DRAWING_SCHEME, (request) => {
-    const url = new URL(request.url)
-    const code = find(decodeURIComponent(url.host), decodeURIComponent(url.pathname.slice(1)))
-    return code === null ? page('', 404) : page(drawingPage(code, { full: url.searchParams.has('full') }))
-  })
+    const url = new URL(request.url);
+    const code = find(decodeURIComponent(url.host), decodeURIComponent(url.pathname.slice(1)));
+    return code === null ? page("", 404) : page(drawingPage(code, { full: url.searchParams.has("full") }));
+  });
 
-const PADDING = 28
-const SETTLE_MS = 150
-const LOAD_MS = 5000
+const PADDING = 28;
+const SETTLE_MS = 150;
+const LOAD_MS = 5000;
 /** A picture taller than this is cut: a page that grows with its window has no end. */
-const TALLEST = 6000
+const TALLEST = 6000;
 /** Its own session: no cookies, no cache, and nothing it asks for is answered. */
-const PARTITION = 'mag-drawings'
+const PARTITION = "mag-drawings";
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Opens the drawing in a window nobody sees, lets `use` look at it, and closes it. */
 const inHiddenWindow = async <T>(html: string, use: (window: BrowserWindow, errors: readonly string[]) => Promise<T>): Promise<T> => {
-  const own = session.fromPartition(PARTITION)
-  own.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith('data:') }))
+  const own = session.fromPartition(PARTITION);
+  own.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith("data:") }));
   const window = new BrowserWindow({
     show: false,
     width: DRAWING_WIDTH + 2 * PADDING,
     height: 800,
     useContentSize: true,
     webPreferences: { partition: PARTITION, sandbox: true, backgroundThrottling: false },
-  })
-  const errors: string[] = []
-  window.webContents.on('console-message', (details) => {
-    if (details.level === 'error') errors.push(details.message)
-  })
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  });
+  const errors: string[] = [];
+  window.webContents.on("console-message", (details) => {
+    if (details.level === "error") errors.push(details.message);
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   try {
-    const policy = `<meta http-equiv="Content-Security-Policy" content="${DRAWING_POLICY}">`
-    const document = html.replace('<head>', `<head>${policy}<style>body{padding:0 ${PADDING}px!important}</style>`)
-    const loaded = window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(document)}`)
+    const policy = `<meta http-equiv="Content-Security-Policy" content="${DRAWING_POLICY}">`;
+    const document = html.replace("<head>", `<head>${policy}<style>body{padding:0 ${PADDING}px!important}</style>`);
+    const loaded = window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(document)}`);
     // Given up on, it fails once more when the window goes.
-    loaded.catch(() => undefined)
-    await Promise.race([loaded, wait(LOAD_MS).then(() => Promise.reject(new Error('It does not finish loading: does a script run without end?')))])
-    await wait(SETTLE_MS)
-    return await use(window, errors)
+    loaded.catch(() => undefined);
+    await Promise.race([loaded, wait(LOAD_MS).then(() => Promise.reject(new Error("It does not finish loading: does a script run without end?")))]);
+    await wait(SETTLE_MS);
+    return await use(window, errors);
   } finally {
-    window.destroy()
+    window.destroy();
   }
-}
+};
 
 // Runs in the page. Words that leave their box or lie on each other are what goes wrong in a drawing made blind.
 const LOOK = `(() => {
@@ -92,23 +92,23 @@ const LOOK = `(() => {
   if (root.scrollWidth > root.clientWidth + 2) found.push('it is ' + root.scrollWidth + ' wide, and the chat shows ' + root.clientWidth)
   if (box(root).height < 8 && root.scrollHeight < 8) found.push('nothing is to be seen')
   return found
-})()`
+})()`;
 
-const PROBLEMS_TOLD = 6
+const PROBLEMS_TOLD = 6;
 
 /** What is wrong with a drawing, as whoever drew it would want to know; empty when it can be shown. */
 export const lookAtDrawing = (code: string): Promise<readonly string[]> =>
   inHiddenWindow(drawingPage(code), async (window, errors) => {
-    const found = (await window.webContents.executeJavaScript(LOOK)) as readonly string[]
-    const scripts = [...new Set(errors)].map((e) => (e.includes('Content Security Policy') ? `it loads something, and a drawing has no network: ${e.slice(0, 160)}` : e.slice(0, 200)))
-    return [...scripts, ...found].slice(0, PROBLEMS_TOLD)
-  })
+    const found = (await window.webContents.executeJavaScript(LOOK)) as readonly string[];
+    const scripts = [...new Set(errors)].map(e => (e.includes("Content Security Policy") ? `it loads something, and a drawing has no network: ${e.slice(0, 160)}` : e.slice(0, 200)));
+    return [...scripts, ...found].slice(0, PROBLEMS_TOLD);
+  });
 
 /** The drawing as a PNG, with some room around it. */
 export const pictureOf = (code: string, theme: DrawingTheme): Promise<Buffer> =>
-  inHiddenWindow(drawingPage(code, { theme }).replace('</style>', `html{background:var(--bg)!important}body{padding-block:${PADDING}px!important}</style>`), async (window) => {
-    const height = (await window.webContents.executeJavaScript('document.body.scrollHeight')) as number
-    window.setContentSize(DRAWING_WIDTH + 2 * PADDING, Math.min(TALLEST, height))
-    await wait(SETTLE_MS)
-    return (await window.webContents.capturePage(undefined, { stayHidden: true })).toPNG()
-  })
+  inHiddenWindow(drawingPage(code, { theme }).replace("</style>", `html{background:var(--bg)!important}body{padding-block:${PADDING}px!important}</style>`), async (window) => {
+    const height = (await window.webContents.executeJavaScript("document.body.scrollHeight")) as number;
+    window.setContentSize(DRAWING_WIDTH + 2 * PADDING, Math.min(TALLEST, height));
+    await wait(SETTLE_MS);
+    return (await window.webContents.capturePage(undefined, { stayHidden: true })).toPNG();
+  });

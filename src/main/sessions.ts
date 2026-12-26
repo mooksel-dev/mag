@@ -1,19 +1,19 @@
-import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, statSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
-import { inWords } from '../shared/pictures.ts'
-import { lastLines, whyEnded, type Ended } from '../shared/ended.ts'
-import { EMPTY_INFO, footerInfo, infoFromHook, isMode, stripAnsi } from '../shared/session-info.ts'
-import { backgroundAfter, comesBack, failedAfter, isTimer, nextStatus, saidLine, unreadAfter } from '../shared/status.ts'
-import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from '../shared/draft.ts'
-import { isNothingNeeded, isWake } from '../shared/ends.ts'
-import type { Author } from '../shared/journal.ts'
-import { lesserMode } from '../shared/schedule.ts'
-import type { HookEvent, Need, PermissionMode, Session, SessionInfo, StartOptions, StoredSession } from '../shared/types.ts'
-import { KEY_ENV, SESSION_ENV } from './hook-server.ts'
-import { failedProc, runProc, type Proc } from './proc.ts'
-import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from './session-file.ts'
+import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { inWords } from "../shared/pictures.ts";
+import { lastLines, whyEnded, type Ended } from "../shared/ended.ts";
+import { EMPTY_INFO, footerInfo, infoFromHook, isMode, stripAnsi } from "../shared/session-info.ts";
+import { backgroundAfter, comesBack, failedAfter, isTimer, nextStatus, saidLine, unreadAfter } from "../shared/status.ts";
+import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
+import { isNothingNeeded, isWake } from "../shared/ends.ts";
+import type { Author } from "../shared/journal.ts";
+import { lesserMode } from "../shared/schedule.ts";
+import type { HookEvent, Need, PermissionMode, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
+import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
+import { failedProc, runProc, type Proc } from "./proc.ts";
+import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
 
 // The sessions of a workspace. Each is the harness's own interactive session (claude) in a pseudo-terminal; mag keeps
 // only which topic it belongs to, its harness id and folder to resume it, and the status its hooks report. The list
@@ -24,119 +24,119 @@ import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from './session-
 // status of one without a process) ends its process and hides it; its conversation stays where the harness keeps it.
 // Deleting one takes it off the list for good.
 
-type SessionRecord = StoredSession
+type SessionRecord = StoredSession;
 
 export type SessionsDeps = {
-  readonly root: string
-  readonly settings: string
+  readonly root: string;
+  readonly settings: string;
   /** mag's own tools for the session's agent, as --mcp-config takes them. */
-  readonly tools: string
-  readonly cwdOf: (topic: string) => string
-  readonly titleOf: (topic: string) => string
+  readonly tools: string;
+  cwdOf(topic: string): string;
+  titleOf(topic: string): string;
   /** The title the harness gave the session; "" while it has none. */
-  readonly harnessTitle: (resumeId: string, cwd: string) => string
+  harnessTitle(resumeId: string, cwd: string): string;
   /** When the harness last wrote to that conversation; 0 when it has none by this id (it deletes old ones). */
-  readonly writtenAt?: (resumeId: string, cwd: string) => number
+  writtenAt?(resumeId: string, cwd: string): number;
   /** No other mag has the workspace open: what the file says is at work was cut off. */
-  readonly alone?: boolean
+  readonly alone?: boolean;
   /** Something the person has to know that is about no session of its own. */
-  readonly onNotice?: (text: string) => void
+  onNotice?(text: string): void;
   /** How many compactions of the session came to an end, as its transcript has it. */
-  readonly compactions?: (id: string) => number
-  readonly onData: (id: string, data: string) => void
-  readonly onChange: (sessions: readonly Session[]) => void
+  compactions?(id: string): number;
+  onData(id: string, data: string): void;
+  onChange(sessions: readonly Session[]): void;
   /** The session's process ended. */
-  readonly onExit?: (id: string) => void
+  onExit?(id: string): void;
   /** A message is about to go into the session: written down first, so that a crash or a dead process cannot lose it. */
-  readonly onSay?: (session: Session, text: string, by: Author, from?: string) => void
+  onSay?(session: Session, text: string, by: Author, from?: string): void;
   /** The text of the message that was stopped at this time before its answer began, which is no longer in the conversation; "" for none. */
-  readonly takenBack?: (id: string, at: number) => string
+  takenBack?(id: string, at: number): string;
   /** The session's process ended by itself while it worked. */
-  readonly onDied?: (id: string, status: Session['status']) => void
+  onDied?(id: string, status: Session["status"]): void;
   /** The person put it away while it worked. */
-  readonly onPutAway?: (id: string, status: Session['status']) => void
+  onPutAway?(id: string, status: Session["status"]): void;
   /** It is about to be deleted, with all that is written down of it. */
-  readonly onRemove?: (id: string, status: Session['status']) => void
-}
+  onRemove?(id: string, status: Session["status"]): void;
+};
 
-const SNAPSHOT_LIMIT = 400_000
+const SNAPSHOT_LIMIT = 400_000;
 /** How much of the terminal's latest output is read for its footer (mode, effort). */
-const FOOTER_TAIL = 4000
+const FOOTER_TAIL = 4000;
 /** Shift+Tab, as the terminal sends it. */
-const SHIFT_TAB = '\x1b[Z'
-const MODE_STEP_MS = 350
+const SHIFT_TAB = "\x1b[Z";
+const MODE_STEP_MS = 350;
 /** default, acceptEdits, plan, auto, bypass: at most this many presses go round. */
-const MODE_STEPS = 6
-export const CLAUDE_BIN = process.env.MAG_CLAUDE || 'claude'
+const MODE_STEPS = 6;
+export const CLAUDE_BIN = process.env.MAG_CLAUDE || "claude";
 
 /**
  * node-pty's prebuilt spawn-helper comes without its exec bit from some installs (pnpm among them), and then every
  * spawn fails with "posix_spawnp failed". Put the bit back once, before the first session.
  */
 export const fixSpawnHelper = () => {
-  if (process.platform === 'win32') return
+  if (process.platform === "win32") return;
   // In the packaged app it lies beside the archive, not in it.
-  const dir = dirname(createRequire(import.meta.url).resolve('node-pty/package.json')).replace('app.asar/', 'app.asar.unpacked/')
+  const dir = dirname(createRequire(import.meta.url).resolve("node-pty/package.json")).replace("app.asar/", "app.asar.unpacked/");
   const helpers = [
-    join(dir, 'prebuilds', `${process.platform}-${process.arch}`, 'spawn-helper'),
-    join(dir, 'build', 'Release', 'spawn-helper'),
-  ]
+    join(dir, "prebuilds", `${process.platform}-${process.arch}`, "spawn-helper"),
+    join(dir, "build", "Release", "spawn-helper"),
+  ];
   for (const helper of helpers) {
-    if (existsSync(helper) && (statSync(helper).mode & 0o111) === 0) chmodSync(helper, 0o755)
+    if (existsSync(helper) && (statSync(helper).mode & 0o111) === 0) chmodSync(helper, 0o755);
   }
-}
+};
 
 /** Variables that send a program's requests through a proxy. */
-const PROXIES: readonly string[] = ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY']
+const PROXIES: readonly string[] = ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"];
 /** mag's hooks and tools are on this computer: through a proxy they would not get back here. */
-const HERE = '127.0.0.1,localhost'
+const HERE = "127.0.0.1,localhost";
 
 const pastProxy = (env: Readonly<Record<string, string>>): Record<string, string> => {
-  if (!PROXIES.some((name) => env[name])) return {}
-  const not = [env.NO_PROXY ?? env.no_proxy, HERE].filter(Boolean).join(',')
-  return { NO_PROXY: not, no_proxy: not }
-}
+  if (!PROXIES.some(name => env[name])) return {};
+  const not = [env.NO_PROXY ?? env.no_proxy, HERE].filter(Boolean).join(",");
+  return { NO_PROXY: not, no_proxy: not };
+};
 
 // Set by a running harness session for its own children. When mag itself was started from inside one (a terminal
 // where claude runs, a Claude Code session), a session mag starts would take them as its own and break: no login,
 // no transcript.
-const NESTED_MARKER = 'CLAUDECODE'
-const NESTED_PATTERNS: readonly RegExp[] = [/^CLAUDECODE$/, /^CLAUDE_/, /^AI_AGENT$/, /^MCP_/]
+const NESTED_MARKER = "CLAUDECODE";
+const NESTED_PATTERNS: readonly RegExp[] = [/^CLAUDECODE$/, /^CLAUDE_/, /^AI_AGENT$/, /^MCP_/];
 // The person's own, also there: where their requests go and where their harness keeps its files. Without the address of
 // a gateway a session would send the gateway's key to Anthropic. The login shell does not bring these back: it reads
 // ~/.zprofile, and they are often in ~/.zshrc.
-const OWN_PATTERNS: readonly RegExp[] = [/^CLAUDE_CODE_(USE|SKIP)_/, /^CLAUDE_CONFIG_DIR$/]
+const OWN_PATTERNS: readonly RegExp[] = [/^CLAUDE_CODE_(USE|SKIP)_/, /^CLAUDE_CONFIG_DIR$/];
 
 const leftByParent = (name: string): boolean =>
-  NESTED_PATTERNS.some((p) => p.test(name)) && !OWN_PATTERNS.some((p) => p.test(name))
+  NESTED_PATTERNS.some(p => p.test(name)) && !OWN_PATTERNS.some(p => p.test(name));
 
 /** The environment for a session: the app's own, without what a parent harness session left in it. */
 export const sessionEnv = (
   env: Readonly<NodeJS.ProcessEnv>,
   extra: Readonly<Record<string, string>>,
 ): Record<string, string> => {
-  const nested = env[NESTED_MARKER] !== undefined
+  const nested = env[NESTED_MARKER] !== undefined;
   const kept = Object.entries(env).filter(
     (entry): entry is [string, string] =>
       entry[1] !== undefined && !(nested && leftByParent(entry[0])),
-  )
-  const own = Object.fromEntries(kept)
-  return { ...own, ...pastProxy(own), ...extra }
-}
+  );
+  const own = Object.fromEntries(kept);
+  return { ...own, ...pastProxy(own), ...extra };
+};
 
 /** What is typed in one go, and the pause after it: the harness takes a longer burst of keys for a paste. */
-const PIECE = 200
-const PIECE_MS = 8
-const EMPTY_PIECE = 50
+const PIECE = 200;
+const PIECE_MS = 8;
+const EMPTY_PIECE = 50;
 /** Longer than anyone types: that goes in as the paste it is. */
-const BY_HAND_MAX = 30_000
-const ENTER_MS = 150
+const BY_HAND_MAX = 30_000;
+const ENTER_MS = 150;
 
-type Typed = { readonly text: string; /** The person's own words. */ readonly own: boolean }
+type Typed = { readonly text: string; /** The person's own words. */ readonly own: boolean };
 
 /** A text as keys, a new line as Ctrl+J. */
 const keysOf = (text: string): readonly string[] =>
-  text.split('\n').flatMap((line, i) => [...(i > 0 ? ['\n'] : []), ...(line.match(new RegExp(`[\\s\\S]{1,${PIECE}}`, 'gu')) ?? [])])
+  text.split("\n").flatMap((line, i) => [...(i > 0 ? ["\n"] : []), ...(line.match(new RegExp(`[\\s\\S]{1,${PIECE}}`, "gu")) ?? [])]);
 
 /**
  * Types a message into the harness's prompt and presses Enter; says how long that takes. A long message of the person's
@@ -144,487 +144,486 @@ const keysOf = (text: string): readonly string[] =>
  * goes in as a paste. So does one that begins with "!" and goes on: typed, that is a command for the shell.
  */
 // eslint-disable-next-line no-control-regex
-const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f\x80-\x9f]/g
+const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f\x80-\x9f]/g;
 
 /** A message as text only: a control character in it would be a key pressed in the harness, or the end of the paste. */
-export const asText = (text: string): string => text.replace(/\r\n?/g, '\n').replace(CONTROLS, '')
+export const asText = (text: string): string => text.replace(/\r\n?/g, "\n").replace(CONTROLS, "");
 
 const typeInto = (pty: Proc, typed: Typed): number => {
-  const { own } = typed
-  const text = asText(typed.text)
-  const isLong = text.includes('\n') || text.length > PIECE
-  if (!isLong || !own || text.length > BY_HAND_MAX || text.startsWith('!')) {
-    pty.write(text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text)
-    setTimeout(() => pty.write('\r'), ENTER_MS)
-    return ENTER_MS
+  const { own } = typed;
+  const text = asText(typed.text);
+  const isLong = text.includes("\n") || text.length > PIECE;
+  if (!isLong || !own || text.length > BY_HAND_MAX || text.startsWith("!")) {
+    pty.write(text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
+    setTimeout(() => pty.write("\r"), ENTER_MS);
+    return ENTER_MS;
   }
   // A list of files or commands that is open at the end would take Enter for a pick; a space closes it.
-  const keys = keysOf(/(^|\s)([@/]\S*|@"[^"\n]*")$/.test(text) ? `${text} ` : text)
-  keys.forEach((key, i) => setTimeout(() => pty.write(key), i * PIECE_MS))
-  const whole = keys.length * PIECE_MS + ENTER_MS
-  setTimeout(() => pty.write('\r'), whole)
-  return whole
-}
+  const keys = keysOf(/(^|\s)([@/]\S*|@"[^"\n]*")$/.test(text) ? `${text} ` : text);
+  keys.forEach((key, i) => setTimeout(() => pty.write(key), i * PIECE_MS));
+  const whole = keys.length * PIECE_MS + ENTER_MS;
+  setTimeout(() => pty.write("\r"), whole);
+  return whole;
+};
 
-const quote = (arg: string): string => `'${arg.replace(/'/g, `'\\''`)}'`
-
+const quote = (arg: string): string => `'${arg.replace(/'/g, `'\\''`)}'`;
 
 /** Active are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
-export const startsHidden = (s: Session): boolean => s.hidden === true || !s.info
+export const startsHidden = (s: Session): boolean => s.hidden === true || !s.info;
 
 /** After these the harness is past whatever it asked, and its prompt takes text again. */
-const GOES_ON: ReadonlySet<string> = new Set(['PostToolUse', 'Stop', 'StopFailure', 'Interrupt'])
+const GOES_ON: ReadonlySet<string> = new Set(["PostToolUse", "Stop", "StopFailure", "Interrupt"]);
 /** Something is asked of it that is not done. */
-const AT_WORK: ReadonlySet<Session['status']> = new Set(['starting', 'working', 'needs-you'])
+const AT_WORK: ReadonlySet<Session["status"]> = new Set(["starting", "working", "needs-you"]);
 /** From the harness's word that it started until its prompt takes text. */
-const DRAWN_MS = 800
+const DRAWN_MS = 800;
 /** Between two messages typed one after another: closer together the harness takes them as one. */
-const TYPE_GAP_MS = 600
+const TYPE_GAP_MS = 600;
 /** What the harness takes to put a draft aside. */
-const ASIDE_MS = 120
+const ASIDE_MS = 120;
 
 /** How long a process that was told to end may take before it is killed. */
-const END_MS = 3000
+const END_MS = 3000;
 
 /** How long after an Esc the harness is given to say the turn ended. */
-const INTERRUPT_MS = 1500
+const INTERRUPT_MS = 1500;
 
 /** From the harness's word that a turn was stopped until its prompt and its transcript are as they stay. */
-const STOPPED_MS = 250
+const STOPPED_MS = 250;
 
 /** How often the transcript is asked whether a compaction is over: of one that was cancelled the hooks say nothing. */
-const COMPACT_LOOK_MS = 1000
+const COMPACT_LOOK_MS = 1000;
 
 /** How long after its start a session may take to begin on its first message; a local command says nothing at all. */
-const OPENING_MS = 20_000
+const OPENING_MS = 20_000;
 
 /** How often a session that starts is looked at: whether it asks something first, or started without mag hearing it. */
-const START_LOOK_MS = 1000
+const START_LOOK_MS = 1000;
 /** The harness says that it started within a moment. This long without that, and its prompt there: mag does not hear it. */
-const DEAF_MS = 8000
+const DEAF_MS = 8000;
 /** A start this long with nothing to be seen of it: the person had better look themself. */
-const START_MAX_MS = 45_000
+const START_MAX_MS = 45_000;
 /** The line on the keys under a question. The harness moves the cursor instead of writing some of its spaces. */
-const ASKS_KEYS = /\benter\s*to\s*[a-z]+|\besc\s*to\s*(?!interrupt)[a-z]+/i
+const ASKS_KEYS = /\benter\s*to\s*[a-z]+|\besc\s*to\s*(?!interrupt)[a-z]+/i;
 
 /** What --effort takes. */
-const EFFORTS: ReadonlySet<string> = new Set(['low', 'medium', 'high', 'xhigh', 'max'])
+const EFFORTS: ReadonlySet<string> = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 /** The harness's names for the permission modes on its command line. */
 const MODE_FLAGS: Readonly<Record<PermissionMode, string>> = {
-  default: 'manual',
-  acceptEdits: 'acceptEdits',
-  plan: 'plan',
-  auto: 'auto',
-  bypassPermissions: 'bypassPermissions',
-}
+  default: "manual",
+  acceptEdits: "acceptEdits",
+  plan: "plan",
+  auto: "auto",
+  bypassPermissions: "bypassPermissions",
+};
 
 /** What mag itself knows about a session it starts, over what the person picks. */
 export type StartedBy = {
-  readonly name?: string
-  readonly schedule?: string
+  readonly name?: string;
+  readonly schedule?: string;
   /** A run the person asked for, not the clock. */
-  readonly hand?: boolean
-  readonly by?: string
-}
+  readonly hand?: boolean;
+  readonly by?: string;
+};
 
 /** How a session's process starts: new, on with its own conversation, or with a copy of its parent's. */
 export type Launch =
-  | { readonly kind: 'new' }
-  | { readonly kind: 'resume' }
-  | { readonly kind: 'fork'; readonly from: string }
+  | { readonly kind: "new" }
+  | { readonly kind: "resume" }
+  | { readonly kind: "fork"; readonly from: string };
 
 export const launchArgs = (
-  record: Pick<StoredSession, 'name' | 'resumeId' | 'untitled'>,
+  record: Pick<StoredSession, "name" | "resumeId" | "untitled">,
   launch: Launch,
   options: StartOptions = {},
 ): readonly string[] => [
-  ...(launch.kind === 'new'
-    ? ['--session-id', record.resumeId]
-    : launch.kind === 'resume'
-      ? ['--resume', record.resumeId]
-      : ['--resume', launch.from, '--fork-session', '--session-id', record.resumeId]),
+  ...(launch.kind === "new"
+    ? ["--session-id", record.resumeId]
+    : launch.kind === "resume"
+      ? ["--resume", record.resumeId]
+      : ["--resume", launch.from, "--fork-session", "--session-id", record.resumeId]),
   // A name given here keeps the harness from finding a title itself.
-  ...(record.untitled ? [] : ['--name', record.name]),
-  ...(options.model ? ['--model', options.model] : []),
-  ...(options.effort ? ['--effort', options.effort] : []),
-  ...(options.mode ? ['--permission-mode', MODE_FLAGS[options.mode]] : []),
-]
+  ...(record.untitled ? [] : ["--name", record.name]),
+  ...(options.model ? ["--model", options.model] : []),
+  ...(options.effort ? ["--effort", options.effort] : []),
+  ...(options.mode ? ["--permission-mode", MODE_FLAGS[options.mode]] : []),
+];
 
 /** What a session loses when mag goes: its turn, its own agents, a timer. A server it left running is no work of its own. */
 const isCutOff = (s: SessionRecord): boolean =>
-  AT_WORK.has(s.status) || (s.status !== 'closed' && (comesBack(s.background ?? []) || (s.background ?? []).some(isTimer)))
+  AT_WORK.has(s.status) || (s.status !== "closed" && (comesBack(s.background ?? []) || (s.background ?? []).some(isTimer)));
 
 /** As it is once mag is gone. */
 const withoutMag = (s: SessionRecord, at: string): SessionRecord => ({
   ...s,
-  status: 'closed',
+  status: "closed",
   background: [],
-  ...(isCutOff(s) && !s.hidden && { ended: { why: 'mag' as const, said: '', at } }),
-})
+  ...(isCutOff(s) && !s.hidden && { ended: { why: "mag" as const, said: "", at } }),
+});
 
 /** Up to 0.1.1 a topic had one chat of its own, named as the topic. It is a session like any other now. */
 const asSession = ({ chat, ...record }: SessionRecord & { readonly chat?: true }): SessionRecord =>
-  chat ? { ...record, name: 'Topic chat' } : record
+  chat ? { ...record, name: "Topic chat" } : record;
 
 /** Nothing runs in this mag when it starts: every session is closed until it is opened again. */
 const atStart = (rows: readonly SessionRecord[], alone: boolean): readonly SessionRecord[] =>
-  rows.map(asSession).map((s) => ({ ...(alone ? withoutMag(s, s.lastActiveAt) : { ...s, status: 'closed' as const, background: [] }), hidden: startsHidden(s) }))
+  rows.map(asSession).map(s => ({ ...(alone ? withoutMag(s, s.lastActiveAt) : { ...s, status: "closed" as const, background: [] }), hidden: startsHidden(s) }));
 
 /** A session's name from a text: its first line, cut short; "" for no text. */
 export const nameFrom = (text: string): string => {
-  const line = inWords(text).split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? ''
-  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line
-}
+  const line = inWords(text).split("\n").map(l => l.trim()).find(l => l.length > 0) ?? "";
+  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
+};
 
 /** Only these begin a conversation or a turn in it: any other event may come late, from one that is over. */
-const OPENS: ReadonlySet<string> = new Set(['SessionStart', 'UserPromptSubmit'])
+const OPENS: ReadonlySet<string> = new Set(["SessionStart", "UserPromptSubmit"]);
 
 const isOther = (record: SessionRecord, event: HookEvent): boolean =>
-  OPENS.has(event.hook_event_name) && !event.agent_id && Boolean(event.session_id) && event.session_id !== record.resumeId
+  OPENS.has(event.hook_event_name) && !event.agent_id && Boolean(event.session_id) && event.session_id !== record.resumeId;
 
 const publicView = (record: SessionRecord): Session => {
-  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, lost: _lost, ...session } = record
-  return session
-}
+  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, lost: _lost, ...session } = record;
+  return session;
+};
 
 /** Where the harness keeps a session's conversation. */
 export type Where = {
-  readonly resumeId: string
-  readonly cwd: string
+  readonly resumeId: string;
+  readonly cwd: string;
   /** Its ids before /clear, the oldest first. */
-  readonly earlier: readonly string[]
+  readonly earlier: readonly string[];
   /** The conversation it began anew with, because the harness no longer had the one before; "" for none. */
-  readonly lost: string
-}
+  readonly lost: string;
+};
 
-export type Sessions = ReturnType<typeof createSessions>
+export type Sessions = ReturnType<typeof createSessions>;
 
 export const createSessions = (deps: SessionsDeps) => {
-  const inFile = readList<SessionRecord>(deps.root)
-  let list: readonly SessionRecord[] = atStart(inFile.rows, deps.alone ?? false)
-  if (inFile.broken) deps.onNotice?.(`The list of sessions could not be read, so mag begins a new one. What was there is kept in ${inFile.broken}`)
-  let deleted = inFile.deleted
+  const inFile = readList<SessionRecord>(deps.root);
+  let list: readonly SessionRecord[] = atStart(inFile.rows, deps.alone ?? false);
+  if (inFile.broken) deps.onNotice?.(`The list of sessions could not be read, so mag begins a new one. What was there is kept in ${inFile.broken}`);
+  let deleted = inFile.deleted;
   /** The file's rows as this mag last read or wrote them, to tell what another mag changed. */
-  let seen = asSeen(inFile.rows)
-  const ptys = new Map<string, Proc>()
-  const output = new Map<string, string>()
+  let seen = asSeen(inFile.rows);
+  const ptys = new Map<string, Proc>();
+  const output = new Map<string, string>();
   /**
    * Messages sent while the session was starting or asking something, typed once it goes on: at a question the
    * harness's prompt takes keys as answers, so a message that starts with "1" would allow a command.
    */
-  const queued = new Map<string, readonly Typed[]>()
+  const queued = new Map<string, readonly Typed[]>();
   /** What the person has typed in the terminal and not sent. */
-  const drafts = new Map<string, Draft>()
+  const drafts = new Map<string, Draft>();
   /** Who waits to hear what became of the message whose turn they stop. */
-  const stopping = new Map<string, (isBack: boolean) => void>()
+  const stopping = new Map<string, (isBack: boolean) => void>();
   /** The sessions whose turn mag began, to pass on what ended. */
-  const woken = new Set<string>()
+  const woken = new Set<string>();
   /** Sessions whose harness has not said yet that it is ready: what is typed now would answer its first question. */
-  const booting = new Set<string>()
+  const booting = new Set<string>();
   /** Sessions launched with a message the harness has not taken yet. */
-  const opening = new Set<string>()
+  const opening = new Set<string>();
   /** The latest stretch of each terminal's output, read for its footer. */
-  const tails = new Map<string, string>()
+  const tails = new Map<string, string>();
   /**
    * What each session's process shows mag's tools to say who it is. New with every start and kept in no file: a
    * session cannot act as another one, which may be allowed more.
    */
-  const keys = new Map<string, string>()
+  const keys = new Map<string, string>();
   /** The permission mode each session's hooks said last. */
-  const saidModes = new Map<string, PermissionMode>()
+  const saidModes = new Map<string, PermissionMode>();
   /** When the next message may be typed there. */
-  const freeAt = new Map<string, number>()
+  const freeAt = new Map<string, number>();
 
   /** Sessions that compact their conversation now because the person asked, and since when. */
-  const compacting = new Map<string, string>()
+  const compacting = new Map<string, string>();
   /** Sessions whose harness said in the middle of its work that it ends: somebody killed it, or it broke. */
-  const cutOff = new Set<string>()
+  const cutOff = new Set<string>();
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, compacting, cutOff]) kept.delete(id)
-  }
+    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, compacting, cutOff]) kept.delete(id);
+  };
 
   /** Ends the session's process, if it runs; done when the process is gone. */
   const end = (id: string): Promise<void> => {
-    const pty = ptys.get(id)
-    ptys.delete(id)
-    output.delete(id)
-    forget(id)
-    deps.onExit?.(id)
-    if (!pty) return Promise.resolve()
+    const pty = ptys.get(id);
+    ptys.delete(id);
+    output.delete(id);
+    forget(id);
+    deps.onExit?.(id);
+    if (!pty) return Promise.resolve();
     return new Promise((done) => {
-      const force = setTimeout(() => pty.kill('SIGKILL'), END_MS)
+      const force = setTimeout(() => pty.kill("SIGKILL"), END_MS);
       pty.onExit(() => {
-        clearTimeout(force)
-        done()
-      })
-      pty.kill()
-    })
-  }
+        clearTimeout(force);
+        done();
+      });
+      pty.kill();
+    });
+  };
 
   /** Brings the list and the file together. This mag speaks for the sessions it runs and those it just changed. */
   const sync = (changed: readonly string[] = []) => {
-    const file = readList<SessionRecord>(deps.root)
+    const file = readList<SessionRecord>(deps.root);
     // The file's order first, so that two mags do not keep rewriting each other's.
-    deleted = new Set([...file.deleted, ...deleted])
-    for (const id of ptys.keys()) if (deleted.has(id)) void end(id)
-    const kept = (r: SessionRecord) => !deleted.has(r.id)
-    const mine = new Set([...ptys.keys(), ...changed])
-    const rows = file.rows.filter(kept)
-    const own = list.filter(kept)
-    const next = rowsToWrite(rows, own, mine)
-    list = rowsToShow(rows, own, mine, seen).map((r) => (r.hidden === undefined ? { ...r, hidden: startsHidden(r) } : r))
-    const same = JSON.stringify(next) === JSON.stringify(file.rows) && deleted.size === file.deleted.size
-    if (!same) writeList(deps.root, { rows: next, deleted })
-    seen = asSeen(next)
-    deps.onChange(shown())
-  }
+    deleted = new Set([...file.deleted, ...deleted]);
+    for (const id of ptys.keys()) if (deleted.has(id)) void end(id);
+    const kept = (r: SessionRecord) => !deleted.has(r.id);
+    const mine = new Set([...ptys.keys(), ...changed]);
+    const rows = file.rows.filter(kept);
+    const own = list.filter(kept);
+    const next = rowsToWrite(rows, own, mine);
+    list = rowsToShow(rows, own, mine, seen).map(r => (r.hidden === undefined ? { ...r, hidden: startsHidden(r) } : r));
+    const same = JSON.stringify(next) === JSON.stringify(file.rows) && deleted.size === file.deleted.size;
+    if (!same) writeList(deps.root, { rows: next, deleted });
+    seen = asSeen(next);
+    deps.onChange(shown());
+  };
 
   /** The sessions as the person sees them. */
   const asShown = (session: Session): Session => {
-    const since = compacting.get(session.id)
-    return since ? { ...session, compacting: since } : session
-  }
-  const shown = (): readonly Session[] => list.map(publicView).map(asShown)
+    const since = compacting.get(session.id);
+    return since ? { ...session, compacting: since } : session;
+  };
+  const shown = (): readonly Session[] => list.map(publicView).map(asShown);
 
   const begun = (before: SessionRecord, after: SessionRecord): SessionRecord =>
-    !AT_WORK.has(before.status) && AT_WORK.has(after.status) ? { ...after, began: now() } : after
+    !AT_WORK.has(before.status) && AT_WORK.has(after.status) ? { ...after, began: now() } : after;
 
   const update = (id: string, patch: (r: SessionRecord) => SessionRecord) => {
-    list = list.map((r) => (r.id === id ? begun(r, patch(r)) : r))
-    sync([id])
-  }
+    list = list.map(r => (r.id === id ? begun(r, patch(r)) : r));
+    sync([id]);
+  };
 
   const find = (id: string): SessionRecord => {
-    const record = list.find((r) => r.id === id)
-    if (!record) throw new Error(`No session ${id}`)
-    return record
-  }
+    const record = list.find(r => r.id === id);
+    if (!record) throw new Error(`No session ${id}`);
+    return record;
+  };
 
-  const hasConversation = (resumeId: string, cwd: string): boolean => deps.writtenAt?.(resumeId, cwd) !== 0
+  const hasConversation = (resumeId: string, cwd: string): boolean => deps.writtenAt?.(resumeId, cwd) !== 0;
 
   /** Where it runs: its own folder, or the topic's when that one is not there any more (it was renamed, say). */
   const folderOf = (record: SessionRecord): string => {
-    if (record.cwd && existsSync(record.cwd)) return record.cwd
-    const topics = deps.cwdOf(record.topic)
-    return existsSync(topics) ? topics : deps.root
-  }
+    if (record.cwd && existsSync(record.cwd)) return record.cwd;
+    const topics = deps.cwdOf(record.topic);
+    return existsSync(topics) ? topics : deps.root;
+  };
 
   /**
    * What a session had that the harness does not bring back by itself. Resuming, it restores the model and the
    * permission mode, but not the effort; and nothing at all in a new conversation.
    */
-  const asItWas = (record: SessionRecord, how: Launch['kind']): StartOptions => {
-    const { model, mode, effort } = record.info ?? EMPTY_INFO
-    const had: StartOptions = { ...record.picked, ...(model && { model }), ...(mode && { mode }), ...(EFFORTS.has(effort) && { effort }) }
-    if (how === 'new') return had
-    return had.effort ? { effort: had.effort } : {}
-  }
+  const asItWas = (record: SessionRecord, how: Launch["kind"]): StartOptions => {
+    const { model, mode, effort } = record.info ?? EMPTY_INFO;
+    const had: StartOptions = { ...record.picked, ...(model && { model }), ...(mode && { mode }), ...(EFFORTS.has(effort) && { effort }) };
+    if (how === "new") return had;
+    return had.effort ? { effort: had.effort } : {};
+  };
 
   /** How to start it, as things are: a conversation that is not there any more cannot be gone on with. */
   const wayOf = (record: SessionRecord, want: Launch): Launch => {
-    const from = want.kind === 'resume' ? record.resumeId : want.kind === 'fork' ? want.from : ''
-    return from !== '' && !hasConversation(from, folderOf(record)) ? { kind: 'new' } : want
-  }
+    const from = want.kind === "resume" ? record.resumeId : want.kind === "fork" ? want.from : "";
+    return from !== "" && !hasConversation(from, folderOf(record)) ? { kind: "new" } : want;
+  };
 
   /** Starts the process of a session that is there already, with this message or to be looked at. */
   const goOn = (id: string, prompt?: string) => {
-    const how = wayOf(find(id), { kind: 'resume' })
+    const how = wayOf(find(id), { kind: "resume" });
     // Not the id it had: the harness may still have a file by it, with nothing in it to go on from.
-    const fresh = randomUUID()
-    update(id, (r) => ({
+    const fresh = randomUUID();
+    update(id, r => ({
       ...r,
-      status: 'starting',
+      status: "starting",
       hidden: false,
       lastActiveAt: now(),
-      ...(how.kind === 'new' && {
+      ...(how.kind === "new" && {
         resumeId: fresh,
         earlier: [...(r.earlier ?? []), r.resumeId],
         // Something was said in it once. A session that never came to start has lost nothing.
-        ...((r.lastMessage !== '' || !r.info) && { lost: fresh }),
+        ...((r.lastMessage !== "" || !r.info) && { lost: fresh }),
       }),
-    }))
-    launch(find(id), how, prompt, asItWas(find(id), how.kind))
-  }
+    }));
+    launch(find(id), how, prompt, asItWas(find(id), how.kind));
+  };
 
   /**
    * Looks at a session that starts until it says that it did. What it asks first (whether to trust the folder) it does
    * not report; nor does it report anything when its hooks are off, though it runs.
    */
   const watchStart = (id: string, pty: Proc) => {
-    const began = Date.now()
+    const began = Date.now();
     const timer: NodeJS.Timeout = setInterval(() => {
-      if (ptys.get(id) !== pty || !booting.has(id)) return clearInterval(timer)
-      const record = find(id)
-      const tail = tails.get(id) ?? ''
-      const footer = footerInfo(tail)
-      const isThere = footer.mode !== undefined || footer.effort !== undefined || (deps.writtenAt?.(record.resumeId, folderOf(record)) ?? 0) > began
+      if (ptys.get(id) !== pty || !booting.has(id)) return clearInterval(timer);
+      const record = find(id);
+      const tail = tails.get(id) ?? "";
+      const footer = footerInfo(tail);
+      const isThere = footer.mode !== undefined || footer.effort !== undefined || (deps.writtenAt?.(record.resumeId, folderOf(record)) ?? 0) > began;
       if (isThere && Date.now() - began > DEAF_MS) {
-        clearInterval(timer)
-        booting.delete(id)
-        opening.delete(id)
-        update(id, (r) => ({ ...r, deaf: true, status: 'your-turn' }))
-        return flush(id)
+        clearInterval(timer);
+        booting.delete(id);
+        opening.delete(id);
+        update(id, r => ({ ...r, deaf: true, status: "your-turn" }));
+        return flush(id);
       }
-      const waits = ASKS_KEYS.test(stripAnsi(tail)) || Date.now() - began > START_MAX_MS
-      if (waits && record.status === 'starting') update(id, (r) => ({ ...r, status: 'needs-you' }))
-    }, START_LOOK_MS).unref()
-  }
+      const waits = ASKS_KEYS.test(stripAnsi(tail)) || Date.now() - began > START_MAX_MS;
+      if (waits && record.status === "starting") update(id, r => ({ ...r, status: "needs-you" }));
+    }, START_LOOK_MS).unref();
+  };
 
   /** Starts the session's process; a prompt goes in as the harness's own first message. */
   const launch = (record: SessionRecord, how: Launch, prompt?: string, options?: StartOptions) => {
-    if (record.ended || record.deaf) list = list.map((r) => (r.id === record.id ? { ...r, ended: undefined, deaf: undefined } : r))
+    if (record.ended || record.deaf) list = list.map(r => (r.id === record.id ? { ...r, ended: undefined, deaf: undefined } : r));
     const args = [
       CLAUDE_BIN,
       ...launchArgs(record, how, options),
-      '--mcp-config',
+      "--mcp-config",
       deps.tools,
-      '--settings',
+      "--settings",
       deps.settings,
-      ...(prompt ? ['--', prompt] : []),
-    ]
+      ...(prompt ? ["--", prompt] : []),
+    ];
     // Through the login shell, so the harness gets the person's PATH and environment as in their own terminal.
-    const shell = process.env.SHELL || '/bin/zsh'
-    const key = randomUUID()
-    keys.set(record.id, key)
+    const shell = process.env.SHELL || "/bin/zsh";
+    const key = randomUUID();
+    keys.set(record.id, key);
     const run = (): Proc => {
       try {
-        return runProc(shell, ['-l', '-c', `exec ${args.map(quote).join(' ')}`], {
-          name: 'xterm-256color',
+        return runProc(shell, ["-l", "-c", `exec ${args.map(quote).join(" ")}`], {
+          name: "xterm-256color",
           cols: 120,
           rows: 32,
           cwd: folderOf(record),
-          env: sessionEnv(process.env, { [SESSION_ENV]: record.id, [KEY_ENV]: key, TERM: 'xterm-256color', COLORTERM: 'truecolor' }),
-        })
+          env: sessionEnv(process.env, { [SESSION_ENV]: record.id, [KEY_ENV]: key, TERM: "xterm-256color", COLORTERM: "truecolor" }),
+        });
       } catch (error) {
-        return failedProc(error instanceof Error ? error.message : String(error))
+        return failedProc(error instanceof Error ? error.message : String(error));
       }
-    }
-    const pty = run()
-    ptys.set(record.id, pty)
-    booting.add(record.id)
-    tails.delete(record.id)
-    if (prompt) opening.add(record.id)
-    watchStart(record.id, pty)
-    output.set(record.id, '')
+    };
+    const pty = run();
+    ptys.set(record.id, pty);
+    booting.add(record.id);
+    tails.delete(record.id);
+    if (prompt) opening.add(record.id);
+    watchStart(record.id, pty);
+    output.set(record.id, "");
     pty.onData((data) => {
-      const text = (output.get(record.id) ?? '') + data
-      output.set(record.id, text.length > SNAPSHOT_LIMIT ? text.slice(text.length - SNAPSHOT_LIMIT) : text)
-      deps.onData(record.id, data)
-      readFooter(record.id, data)
-    })
+      const text = (output.get(record.id) ?? "") + data;
+      output.set(record.id, text.length > SNAPSHOT_LIMIT ? text.slice(text.length - SNAPSHOT_LIMIT) : text);
+      deps.onData(record.id, data);
+      readFooter(record.id, data);
+    });
     pty.onExit((code) => {
       // Put away, or already started again: this process is not the session's any more.
-      if (ptys.get(record.id) !== pty) return
-      const did = cutOff.has(record.id) ? 'working' : doing(record.id)
-      const wasReady = !booting.has(record.id)
-      const left = output.get(record.id) ?? ''
-      ptys.delete(record.id)
-      forget(record.id)
-      deps.onExit?.(record.id)
-      const before = list.find((r) => r.id === record.id)
-      if (!before) return
-      const isCut = AT_WORK.has(did) || comesBack(before.background ?? [])
-      const why = whyEnded(code, wasReady)
-      const ended: Ended = { why, said: why === 'start' ? lastLines(left) : '', at: now() }
-      update(record.id, (r) => ({ ...r, status: 'closed', background: [], ...(isCut && { ended }) }))
-      if (AT_WORK.has(did)) deps.onDied?.(record.id, did)
-    })
-  }
+      if (ptys.get(record.id) !== pty) return;
+      const did = cutOff.has(record.id) ? "working" : doing(record.id);
+      const wasReady = !booting.has(record.id);
+      const left = output.get(record.id) ?? "";
+      ptys.delete(record.id);
+      forget(record.id);
+      deps.onExit?.(record.id);
+      const before = list.find(r => r.id === record.id);
+      if (!before) return;
+      const isCut = AT_WORK.has(did) || comesBack(before.background ?? []);
+      const why = whyEnded(code, wasReady);
+      const ended: Ended = { why, said: why === "start" ? lastLines(left) : "", at: now() };
+      update(record.id, r => ({ ...r, status: "closed", background: [], ...(isCut && { ended }) }));
+      if (AT_WORK.has(did)) deps.onDied?.(record.id, did);
+    });
+  };
 
-  const now = () => new Date().toISOString()
+  const now = () => new Date().toISOString();
 
   /** Its status; "starting" also while the harness asks something before it starts, which the list shows as a question. */
-  const doing = (id: string): Session['status'] => (booting.has(id) ? 'starting' : (list.find((r) => r.id === id)?.status ?? 'closed'))
-  const isAtWork = (id: string): boolean => AT_WORK.has(doing(id))
+  const doing = (id: string): Session["status"] => (booting.has(id) ? "starting" : (list.find(r => r.id === id)?.status ?? "closed"));
+  const isAtWork = (id: string): boolean => AT_WORK.has(doing(id));
 
   /** The turn is the person's if the session is not heard from for this long. */
   const freeIfSilent = (id: string, ms: number) => {
-    const heard = find(id).lastActiveAt
+    const heard = find(id).lastActiveAt;
     setTimeout(() => {
-      const record = list.find((r) => r.id === id)
-      if (record?.status !== 'working' || record.lastActiveAt !== heard) return
-      compacting.delete(id)
-      update(id, (r) => ({ ...r, status: 'your-turn' }))
-    }, ms).unref()
-  }
+      const record = list.find(r => r.id === id);
+      if (record?.status !== "working" || record.lastActiveAt !== heard) return;
+      compacting.delete(id);
+      update(id, r => ({ ...r, status: "your-turn" }));
+    }, ms).unref();
+  };
 
   /**
    * Notes that a compaction the person asked for runs, until the harness goes on with anything else or the transcript
    * has its end. One the harness begins by itself is no news: it writes the summary in the background, and the turn goes on.
    */
   const noteCompaction = (id: string, event: HookEvent) => {
-    const { hook_event_name: name } = event
+    const { hook_event_name: name } = event;
     // It starts the conversation again just before it says that it is done.
-    if (event.agent_id || name === 'Notification' || (name === 'SessionStart' && event.source === 'compact')) return
-    if (name !== 'PreCompact' || event.trigger !== 'manual') return void compacting.delete(id)
-    const since = now()
-    const before = deps.compactions?.(id) ?? 0
-    compacting.set(id, since)
+    if (event.agent_id || name === "Notification" || (name === "SessionStart" && event.source === "compact")) return;
+    if (name !== "PreCompact" || event.trigger !== "manual") return void compacting.delete(id);
+    const since = now();
+    const before = deps.compactions?.(id) ?? 0;
+    compacting.set(id, since);
     const timer = setInterval(() => {
-      if (compacting.get(id) !== since) return clearInterval(timer)
-      if ((deps.compactions?.(id) ?? 0) <= before) return
-      clearInterval(timer)
-      compacting.delete(id)
-      update(id, (r) => ({ ...r, status: r.status === 'working' ? 'your-turn' : r.status }))
-    }, COMPACT_LOOK_MS)
-  }
+      if (compacting.get(id) !== since) return clearInterval(timer);
+      if ((deps.compactions?.(id) ?? 0) <= before) return;
+      clearInterval(timer);
+      compacting.delete(id);
+      update(id, r => ({ ...r, status: r.status === "working" ? "your-turn" : r.status }));
+    }, COMPACT_LOOK_MS);
+  };
 
   const setInfo = (id: string, next: (info: SessionInfo) => SessionInfo) => {
-    const record = list.find((r) => r.id === id)
-    if (!record) return
-    const before = record.info ?? EMPTY_INFO
-    const after = next(before)
-    if (JSON.stringify(before) !== JSON.stringify(after)) update(id, (r) => ({ ...r, info: after }))
-  }
+    const record = list.find(r => r.id === id);
+    if (!record) return;
+    const before = record.info ?? EMPTY_INFO;
+    const after = next(before);
+    if (JSON.stringify(before) !== JSON.stringify(after)) update(id, r => ({ ...r, info: after }));
+  };
 
   const readFooter = (id: string, data: string) => {
-    const tail = ((tails.get(id) ?? '') + data).slice(-FOOTER_TAIL)
-    tails.set(id, tail)
-    const seen = footerInfo(tail)
-    if (seen.mode || seen.effort) setInfo(id, (info) => ({ ...info, ...seen }))
-  }
+    const tail = ((tails.get(id) ?? "") + data).slice(-FOOTER_TAIL);
+    tails.set(id, tail);
+    const seen = footerInfo(tail);
+    if (seen.mode || seen.effort) setInfo(id, info => ({ ...info, ...seen }));
+  };
 
   const flush = (id: string) => {
-    const pty = ptys.get(id)
-    const texts = queued.get(id)
-    if (!pty || !texts) return
-    queued.delete(id)
-    texts.forEach((text) => type(id, pty, text))
-  }
+    const pty = ptys.get(id);
+    const texts = queued.get(id);
+    if (!pty || !texts) return;
+    queued.delete(id);
+    texts.forEach(text => type(id, pty, text));
+  };
 
   /** Types a message, or holds it for a moment when another was typed just now. */
   const type = (id: string, pty: Proc, message: Typed) => {
-    const at = Date.now()
-    const wait = Math.max(0, (freeAt.get(id) ?? 0) - at)
-    freeAt.set(id, at + wait + TYPE_GAP_MS)
-    if (wait === 0) return typeNow(id, pty, message)
+    const at = Date.now();
+    const wait = Math.max(0, (freeAt.get(id) ?? 0) - at);
+    freeAt.set(id, at + wait + TYPE_GAP_MS);
+    if (wait === 0) return typeNow(id, pty, message);
     setTimeout(() => {
-      if (ptys.get(id) !== pty) return
+      if (ptys.get(id) !== pty) return;
       // A question that came up meanwhile would take it for its answer.
-      if (list.find((r) => r.id === id)?.status === 'needs-you') queued.set(id, [...(queued.get(id) ?? []), message])
-      else typeNow(id, pty, message)
-    }, wait)
-  }
+      if (list.find(r => r.id === id)?.status === "needs-you") queued.set(id, [...(queued.get(id) ?? []), message]);
+      else typeNow(id, pty, message);
+    }, wait);
+  };
 
   /** What the person is writing there themself is put aside first, else it would be sent with it. */
   const typeNow = (id: string, pty: Proc, message: Typed) => {
-    const draft = drafts.get(id) ?? NO_DRAFT
+    const draft = drafts.get(id) ?? NO_DRAFT;
     // The next one waits until this one is in: their keys would mix.
-    const hold = (took: number) => freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + took + TYPE_GAP_MS))
+    const hold = (took: number) => freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + took + TYPE_GAP_MS));
     if (!isDrafting(draft)) {
-      drafts.set(id, afterSending(draft))
-      hold(typeInto(pty, message))
-      return
+      drafts.set(id, afterSending(draft));
+      hold(typeInto(pty, message));
+      return;
     }
-    pty.write(PUT_ASIDE)
-    hold(ASIDE_MS + message.text.length / PIECE)
-    setTimeout(() => hold(typeInto(pty, message)), ASIDE_MS)
-  }
+    pty.write(PUT_ASIDE);
+    hold(ASIDE_MS + message.text.length / PIECE);
+    setTimeout(() => hold(typeInto(pty, message)), ASIDE_MS);
+  };
 
-  const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+  const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
   /**
    * A turn was stopped. When its answer had not begun, the harness takes the message out of the conversation and puts it
@@ -632,64 +631,66 @@ export const createSessions = (deps: SessionsDeps) => {
    * prompt is emptied; stopped in the terminal it stands where the person is, as a draft of theirs.
    */
   const stopped = (id: string) => {
-    const pty = ptys.get(id)
-    const tell = stopping.get(id)
-    stopping.delete(id)
-    const at = Date.now()
-    if (pty) freeAt.set(id, Math.max(freeAt.get(id) ?? 0, at + STOPPED_MS + TYPE_GAP_MS))
+    const pty = ptys.get(id);
+    const tell = stopping.get(id);
+    stopping.delete(id);
+    const at = Date.now();
+    if (pty) freeAt.set(id, Math.max(freeAt.get(id) ?? 0, at + STOPPED_MS + TYPE_GAP_MS));
     setTimeout(() => {
-      const text = pty && ptys.get(id) === pty ? deps.takenBack?.(id, at) ?? '' : ''
+      const text = pty && ptys.get(id) === pty ? deps.takenBack?.(id, at) ?? "" : "";
       if (pty && text) {
-        if (tell) empty(id, pty, text)
-        else drafts.set(id, { ...NO_DRAFT, text })
+        if (tell) empty(id, pty, text);
+        else drafts.set(id, { ...NO_DRAFT, text });
       }
-      tell?.(text !== '')
-    }, STOPPED_MS)
-  }
+      tell?.(text !== "");
+    }, STOPPED_MS);
+  };
 
   const empty = (id: string, pty: Proc, text: string) => {
-    const pieces = emptying(text).match(new RegExp(`[\\s\\S]{1,${EMPTY_PIECE}}`, 'g')) ?? []
-    pieces.forEach((piece, i) => setTimeout(() => pty.write(piece), i * PIECE_MS))
-    freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + pieces.length * PIECE_MS + TYPE_GAP_MS))
-  }
+    const pieces = emptying(text).match(new RegExp(`[\\s\\S]{1,${EMPTY_PIECE}}`, "g")) ?? [];
+    pieces.forEach((piece, i) => setTimeout(() => pty.write(piece), i * PIECE_MS));
+    freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + pieces.length * PIECE_MS + TYPE_GAP_MS));
+  };
 
   /** An event of another conversation in the same process: the session goes on in that one. */
   const follow = (record: SessionRecord, event: HookEvent): SessionRecord => {
-    if (!isOther(record, event)) return record
+    if (!isOther(record, event)) return record;
     return {
       ...record,
       resumeId: event.session_id,
-      earlier: [...(record.earlier ?? []).filter((own) => own !== event.session_id), record.resumeId],
-    }
-  }
+      earlier: [...(record.earlier ?? []).filter(own => own !== event.session_id), record.resumeId],
+    };
+  };
 
   return {
-    list: (): readonly Session[] => list.map(publicView),
+    list(): readonly Session[] {
+      return list.map(publicView);
+    },
     shown,
 
     /** The file changed: takes what another mag wrote, and puts back what its older copy left out of this one's. */
-    reread: () => {
-      const file = readList<SessionRecord>(deps.root).rows
-      if (file.length !== seen.size || file.some((r) => seen.get(r.id) !== JSON.stringify(r))) sync()
+    reread() {
+      const file = readList<SessionRecord>(deps.root).rows;
+      if (file.length !== seen.size || file.some(r => seen.get(r.id) !== JSON.stringify(r))) sync();
     },
 
     /**
      * A new session, started by its first message. A child runs in its parent's topic and folder; a fork takes the
      * parent's conversation with it (the parent may be working: the harness copies what is there).
      */
-    start: (topicPath: string, prompt: string, options: StartOptions = {}, from: StartedBy = {}): Session => {
-      const id = randomUUID()
-      const parent = options.parent ? find(options.parent) : null
-      const topic = parent?.topic ?? topicPath
+    start(topicPath: string, prompt: string, options: StartOptions = {}, from: StartedBy = {}): Session {
+      const id = randomUUID();
+      const parent = options.parent ? find(options.parent) : null;
+      const topic = parent?.topic ?? topicPath;
       const record: SessionRecord = {
         id,
         resumeId: id,
         topic,
-        name: from.name || nameFrom(prompt) || 'Session',
+        name: from.name || nameFrom(prompt) || "Session",
         createdAt: now(),
         lastActiveAt: now(),
-        status: 'starting',
-        lastMessage: '',
+        status: "starting",
+        lastMessage: "",
         cwd: parent ? folderOf(parent) : deps.cwdOf(topic),
         hidden: false,
         info: EMPTY_INFO,
@@ -702,238 +703,247 @@ export const createSessions = (deps: SessionsDeps) => {
         ...(from.schedule && { schedule: from.schedule }),
         ...(from.hand && { hand: true as const }),
         ...(from.by && { by: from.by }),
-      }
-      list = [...list, record]
-      deps.onSay?.(publicView(record), prompt, from.schedule ? 'schedule' : from.by ? 'agent' : 'owner', from.by)
-      const how = wayOf(record, parent && options.fork ? { kind: 'fork', from: parent.resumeId } : { kind: 'new' })
-      launch(record, how, prompt, { ...(parent && options.fork && asItWas(parent, how.kind)), ...options })
-      sync([id])
-      return publicView(record)
+      };
+      list = [...list, record];
+      deps.onSay?.(publicView(record), prompt, from.schedule ? "schedule" : from.by ? "agent" : "owner", from.by);
+      const how = wayOf(record, parent && options.fork ? { kind: "fork", from: parent.resumeId } : { kind: "new" });
+      launch(record, how, prompt, { ...(parent && options.fork && asItWas(parent, how.kind)), ...options });
+      sync([id]);
+      return publicView(record);
     },
 
     /** Makes sure the session's process runs (to show its terminal): resumes it if it is gone. */
-    open: (id: string): Session => {
-      if (!ptys.has(id)) goOn(id)
-      return asShown(publicView(find(id)))
+    open(id: string): Session {
+      if (!ptys.has(id)) goOn(id);
+      return asShown(publicView(find(id)));
     },
 
-    running: (id: string): boolean => ptys.has(id),
+    running(id: string): boolean {
+      return ptys.has(id);
+    },
 
     /** The session whose process has this key; null for none. */
     /**
      * The permission mode the session may pass on to another. Only what its hooks said counts for more: the footer is
      * text on the terminal, which anything the session prints can imitate, so it can only lower the mode.
      */
-    modeOf: (id: string): PermissionMode => {
-      const said = saidModes.get(id) ?? 'default'
-      return lesserMode(said, list.find((r) => r.id === id)?.info?.mode || said)
+    modeOf(id: string): PermissionMode {
+      const said = saidModes.get(id) ?? "default";
+      return lesserMode(said, list.find(r => r.id === id)?.info?.mode || said);
     },
 
-    ofKey: (key: string): Session | null => {
-      const id = [...keys].find(([, k]) => k === key)?.[0]
-      const record = list.find((r) => r.id === id)
-      return record ? publicView(record) : null
+    ofKey(key: string): Session | null {
+      const id = [...keys].find(([, k]) => k === key)?.[0];
+      const record = list.find(r => r.id === id);
+      return record ? publicView(record) : null;
     },
 
-    write: (id: string, data: string) => {
-      ptys.get(id)?.write(data)
+    write(id: string, data: string) {
+      ptys.get(id)?.write(data);
       // Also what answers a question counts: it is not told apart from words typed behind it, and costs nothing.
-      drafts.set(id, draftAfter(drafts.get(id) ?? NO_DRAFT, data))
+      drafts.set(id, draftAfter(drafts.get(id) ?? NO_DRAFT, data));
     },
 
-
-    resize: (id: string, cols: number, rows: number) => {
-      if (cols > 0 && rows > 0) ptys.get(id)?.resize(cols, rows)
+    resize(id: string, cols: number, rows: number) {
+      if (cols > 0 && rows > 0) ptys.get(id)?.resize(cols, rows);
     },
 
-    snapshot: (id: string): string => output.get(id) ?? '',
+    snapshot(id: string): string {
+      return output.get(id) ?? "";
+    },
 
     /** The harness's id for the session and the folder it runs in: where its conversation is kept; with its ids before /clear. */
-    where: (id: string): Where => {
-      const record = find(id)
-      return { resumeId: record.resumeId, cwd: folderOf(record), earlier: record.earlier ?? [], lost: record.lost ?? '' }
+    where(id: string): Where {
+      const record = find(id);
+      return { resumeId: record.resumeId, cwd: folderOf(record), earlier: record.earlier ?? [], lost: record.lost ?? "" };
     },
 
     /**
      * Sends a message, as if typed: resumes the session with it when its process is gone, and holds it until the
      * harness is ready when the process is still starting.
      */
-    send: (id: string, text: string, by: Author, from?: string) => {
-      deps.onSay?.(publicView(find(id)), text, by, from)
-      const pty = ptys.get(id)
-      if (!pty) return goOn(id, text)
-      if (booting.has(id) || queued.has(id) || find(id).status === 'needs-you') {
-        queued.set(id, [...(queued.get(id) ?? []), { text, own: by === 'owner' }])
-        return
+    send(id: string, text: string, by: Author, from?: string) {
+      deps.onSay?.(publicView(find(id)), text, by, from);
+      const pty = ptys.get(id);
+      if (!pty) return goOn(id, text);
+      if (booting.has(id) || queued.has(id) || find(id).status === "needs-you") {
+        queued.set(id, [...(queued.get(id) ?? []), { text, own: by === "owner" }]);
+        return;
       }
-      type(id, pty, { text, own: by === 'owner' })
+      type(id, pty, { text, own: by === "owner" });
     },
 
     /** The session goes on in the conversation this event is from. Before anything is told to it, which is about that one. */
-    follow: (id: string, event: HookEvent) => {
-      const record = list.find((r) => r.id === id)
-      if (record && isOther(record, event)) update(id, (r) => follow(r, event))
+    follow(id: string, event: HookEvent) {
+      const record = list.find(r => r.id === id);
+      if (record && isOther(record, event)) update(id, r => follow(r, event));
     },
 
     /** Closes the session: ends its process and hides it. The person's message opens it again. */
-    putAway: (id: string) => {
-      if (isAtWork(id)) deps.onPutAway?.(id, doing(id))
-      void end(id)
-      update(id, (r) => ({ ...r, status: 'closed', background: [], unread: false, hidden: true, ended: undefined, needs: undefined }))
+    putAway(id: string) {
+      if (isAtWork(id)) deps.onPutAway?.(id, doing(id));
+      void end(id);
+      update(id, r => ({ ...r, status: "closed", background: [], unread: false, hidden: true, ended: undefined, needs: undefined }));
     },
 
     /** Ends the session's process and leaves everything else: its row, and that it was not read. A message goes on with it. */
-    rest: (id: string) => {
-      void end(id)
-      update(id, (r) => ({ ...r, status: 'closed', background: [] }))
+    rest(id: string) {
+      void end(id);
+      update(id, r => ({ ...r, status: "closed", background: [] }));
     },
 
     /**
      * Deletes the session: ends its process, lets `discard` do away with its conversation, and takes it off the list.
      * The conversation goes only once nothing writes to it, and stays when another session here goes on with it.
      */
-    remove: async (id: string, discard: (resumeId: string, cwd: string) => Promise<void>) => {
-      const record = find(id)
-      deps.onRemove?.(id, doing(id))
-      await end(id)
-      update(id, (r) => ({ ...r, status: 'closed', background: [] }))
+    async remove(id: string, discard: (resumeId: string, cwd: string) => Promise<void>) {
+      const record = find(id);
+      deps.onRemove?.(id, doing(id));
+      await end(id);
+      update(id, r => ({ ...r, status: "closed", background: [] }));
       for (const own of [record.resumeId, ...(record.earlier ?? [])]) {
-        const shared = list.some((r) => r.id !== id && (r.resumeId === own || r.earlier?.includes(own)))
-        if (!shared) await discard(own, folderOf(record))
+        const shared = list.some(r => r.id !== id && (r.resumeId === own || r.earlier?.includes(own)));
+        if (!shared) await discard(own, folderOf(record));
       }
-      deleted = new Set([...deleted, id])
-      sync()
+      deleted = new Set([...deleted, id]);
+      sync();
     },
 
     /** Into Active for good, also one that has not run here yet. */
-    bringBack: (id: string) => update(id, (r) => ({ ...r, hidden: false, info: r.info ?? EMPTY_INFO })),
+    bringBack(id: string) {
+      return update(id, r => ({ ...r, hidden: false, info: r.info ?? EMPTY_INFO }));
+    },
 
-    rename: (id: string, name: string) => {
-      const next = nameFrom(name)
-      if (name.trim()) update(id, (r) => ({ ...r, name: next, untitled: undefined }))
+    rename(id: string, name: string) {
+      const next = nameFrom(name);
+      if (name.trim()) update(id, r => ({ ...r, name: next, untitled: undefined }));
     },
 
     /** Lists the session under another topic. It goes on in its folder, with the context it already got. */
-    move: (id: string, topic: string) => update(id, (r) => ({ ...r, topic })),
+    move(id: string, topic: string) {
+      return update(id, r => ({ ...r, topic }));
+    },
 
     /** What the session waits for the person with, changed. */
-    setNeeds: (id: string, next: (needs: readonly Need[]) => readonly Need[]) => {
-      const before = list.find((r) => r.id === id)?.needs ?? []
-      const after = next(before)
-      if (list.some((r) => r.id === id) && JSON.stringify(before) !== JSON.stringify(after)) {
-        update(id, (r) => ({ ...r, needs: after.length > 0 ? after : undefined }))
+    setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
+      const before = list.find(r => r.id === id)?.needs ?? [];
+      const after = next(before);
+      if (list.some(r => r.id === id) && JSON.stringify(before) !== JSON.stringify(after)) {
+        update(id, r => ({ ...r, needs: after.length > 0 ? after : undefined }));
       }
     },
 
-    seen: (id: string) => {
-      if (list.some((r) => r.id === id && r.unread)) update(id, (r) => ({ ...r, unread: false }))
+    seen(id: string) {
+      if (list.some(r => r.id === id && r.unread)) update(id, r => ({ ...r, unread: false }));
     },
 
     /** The person went away from it. */
-    left: (id: string) => {
-      if (list.some((r) => r.id === id)) update(id, (r) => ({ ...r, looked: new Date().toISOString() }))
+    left(id: string) {
+      if (list.some(r => r.id === id)) update(id, r => ({ ...r, looked: new Date().toISOString() }));
     },
 
     /**
      * Presses Esc in the session. The turn is the person's once nothing more is heard from it. Says whether the message
      * was taken back: its answer had not begun, and it is no longer in the conversation.
      */
-    interrupt: (id: string): Promise<boolean> => {
-      const pty = ptys.get(id)
-      if (!pty) return Promise.resolve(false)
+    interrupt(id: string): Promise<boolean> {
+      const pty = ptys.get(id);
+      if (!pty) return Promise.resolve(false);
       return new Promise((done) => {
-        stopping.get(id)?.(false)
-        stopping.set(id, done)
+        stopping.get(id)?.(false);
+        stopping.set(id, done);
         setTimeout(() => {
           // Heard by now: what became of the message is told in a moment.
-          if (stopping.get(id) !== done) return
-          stopping.delete(id)
-          done(false)
-        }, INTERRUPT_MS).unref()
-        pty.write('\x1b')
-        freeIfSilent(id, INTERRUPT_MS)
-      })
+          if (stopping.get(id) !== done) return;
+          stopping.delete(id);
+          done(false);
+        }, INTERRUPT_MS).unref();
+        pty.write("\x1b");
+        freeIfSilent(id, INTERRUPT_MS);
+      });
     },
 
     /** The session this one was started from, while it is known. */
-    parentOf: (id: string): Session | null => {
-      const parent = list.find((r) => r.id === find(id).parent)
-      return parent ? publicView(parent) : null
+    parentOf(id: string): Session | null {
+      const parent = list.find(r => r.id === find(id).parent);
+      return parent ? publicView(parent) : null;
     },
 
     /**
      * Switches the permission mode as Shift+Tab does, pressing it until the footer shows the mode or it went round;
      * returns the mode it got to. A mode the session does not offer (bypass, unless allowed) is never reached.
      */
-    mode: async (id: string, target: PermissionMode): Promise<PermissionMode | ''> => {
-      const pty = ptys.get(id)
-      const current = () => list.find((r) => r.id === id)?.info?.mode ?? ''
+    async mode(id: string, target: PermissionMode): Promise<PermissionMode | ""> {
+      const pty = ptys.get(id);
+      const current = () => list.find(r => r.id === id)?.info?.mode ?? "";
       // At a question Shift+Tab is an answer ("allow all edits"), not the mode.
-      if (!pty || booting.has(id) || find(id).status === 'needs-you') return current()
+      if (!pty || booting.has(id) || find(id).status === "needs-you") return current();
       for (let step = 0; step < MODE_STEPS && current() !== target; step++) {
-        pty.write(SHIFT_TAB)
-        await sleep(MODE_STEP_MS)
+        pty.write(SHIFT_TAB);
+        await sleep(MODE_STEP_MS);
       }
-      return current()
+      return current();
     },
 
     /** Sets the status from outside the hooks: a question the chat holds for the person. */
-    setStatus: (id: string, status: Session['status']) => {
-      if (list.some((r) => r.id === id && r.status !== status)) update(id, (r) => ({ ...r, status }))
+    setStatus(id: string, status: Session["status"]) {
+      if (list.some(r => r.id === id && r.status !== status)) update(id, r => ({ ...r, status }));
     },
 
-    topicOf: (id: string): string | null => list.find((r) => r.id === id)?.topic ?? null,
+    topicOf(id: string): string | null {
+      return list.find(r => r.id === id)?.topic ?? null;
+    },
 
     /** `asking`: the session still waits for an answer mag holds, whatever else the event says. */
-    hook: (id: string, event: HookEvent, asking = false) => {
-      const known = list.find((r) => r.id === id)
-      if (known && isMode(event.permission_mode)) saidModes.set(id, event.permission_mode)
-      if (event.hook_event_name === 'UserPromptSubmit' && !event.agent_id) {
-        if (isWake(event.prompt ?? '')) woken.add(id)
-        else woken.delete(id)
+    hook(id: string, event: HookEvent, asking = false) {
+      const known = list.find(r => r.id === id);
+      if (known && isMode(event.permission_mode)) saidModes.set(id, event.permission_mode);
+      if (event.hook_event_name === "UserPromptSubmit" && !event.agent_id) {
+        if (isWake(event.prompt ?? "")) woken.add(id);
+        else woken.delete(id);
       }
       // What the conversation from before /clear still had to say is not about the one that goes on.
-      if (!known || (known.earlier?.includes(event.session_id) && !OPENS.has(event.hook_event_name))) return
-      if (event.hook_event_name === 'SessionEnd' && event.reason === 'other' && AT_WORK.has(known.status)) cutOff.add(id)
-      noteCompaction(id, event)
-      const pending = queued.get(id)
-      if (event.hook_event_name === 'SessionStart') booting.delete(id)
-      const opens = event.hook_event_name === 'SessionStart' && (opening.delete(id) || pending !== undefined)
+      if (!known || (known.earlier?.includes(event.session_id) && !OPENS.has(event.hook_event_name))) return;
+      if (event.hook_event_name === "SessionEnd" && event.reason === "other" && AT_WORK.has(known.status)) cutOff.add(id);
+      noteCompaction(id, event);
+      const pending = queued.get(id);
+      if (event.hook_event_name === "SessionStart") booting.delete(id);
+      const opens = event.hook_event_name === "SessionStart" && (opening.delete(id) || pending !== undefined);
       // The harness reports its start before its prompt is drawn; give it a moment. What is sent meanwhile waits its turn.
-      if (event.hook_event_name === 'SessionStart' && pending) setTimeout(() => flush(id), DRAWN_MS)
-      const background = backgroundAfter(find(id).background ?? [], event)
+      if (event.hook_event_name === "SessionStart" && pending) setTimeout(() => flush(id), DRAWN_MS);
+      const background = backgroundAfter(find(id).background ?? [], event);
       // The first message of a run is its recipe; one after its first answer is someone's.
-      const talked = (r: SessionRecord) => r.schedule !== undefined && event.hook_event_name === 'UserPromptSubmit' && r.lastMessage !== ''
-      update(id, (r) => ({
+      const talked = (r: SessionRecord) => r.schedule !== undefined && event.hook_event_name === "UserPromptSubmit" && r.lastMessage !== "";
+      update(id, r => ({
         ...follow(r, event),
         ...(talked(r) && { talked: true }),
         deaf: undefined,
         background,
         info: infoFromHook(r.info ?? EMPTY_INFO, event),
-        status: asking ? 'needs-you' : nextStatus(r.status, event, opens),
+        status: asking ? "needs-you" : nextStatus(r.status, event, opens),
         unread: unreadAfter(r.unread ?? false, event, background, woken.has(id)),
         failed: failedAfter(r.failed ?? false, event),
         // A reminder that the session waits is not work in it.
-        lastActiveAt: event.hook_event_name === 'Notification' ? r.lastActiveAt : now(),
-        ...(event.last_assistant_message &&
-          !(woken.has(id) && isNothingNeeded(event.last_assistant_message)) && { lastMessage: saidLine(event.last_assistant_message), saidAt: now() }),
-      }))
-      if (opens) freeIfSilent(id, OPENING_MS)
-      const record = find(id)
-      const title = record.untitled ? nameFrom(deps.harnessTitle(record.resumeId, record.cwd ?? '')) : ''
-      if (title) update(id, (r) => ({ ...r, name: title, untitled: undefined }))
-      if (event.hook_event_name === 'Interrupt' && !event.agent_id) stopped(id)
-      if (GOES_ON.has(event.hook_event_name) && record.status !== 'needs-you') flush(id)
+        lastActiveAt: event.hook_event_name === "Notification" ? r.lastActiveAt : now(),
+        ...(event.last_assistant_message
+          && !(woken.has(id) && isNothingNeeded(event.last_assistant_message)) && { lastMessage: saidLine(event.last_assistant_message), saidAt: now() }),
+      }));
+      if (opens) freeIfSilent(id, OPENING_MS);
+      const record = find(id);
+      const title = record.untitled ? nameFrom(deps.harnessTitle(record.resumeId, record.cwd ?? "")) : "";
+      if (title) update(id, r => ({ ...r, name: title, untitled: undefined }));
+      if (event.hook_event_name === "Interrupt" && !event.agent_id) stopped(id);
+      if (GOES_ON.has(event.hook_event_name) && record.status !== "needs-you") flush(id);
     },
 
-    dispose: () => {
-      const ran = [...ptys.keys()]
-      for (const pty of ptys.values()) pty.kill()
-      ptys.clear()
-      keys.clear()
-      if (ran.length === 0) return
-      list = list.map((r) => (ran.includes(r.id) ? withoutMag(r, now()) : r))
-      sync(ran)
+    dispose() {
+      const ran = [...ptys.keys()];
+      for (const pty of ptys.values()) pty.kill();
+      ptys.clear();
+      keys.clear();
+      if (ran.length === 0) return;
+      list = list.map(r => (ran.includes(r.id) ? withoutMag(r, now()) : r));
+      sync(ran);
     },
-  }
-}
+  };
+};

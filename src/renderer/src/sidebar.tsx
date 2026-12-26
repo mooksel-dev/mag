@@ -1,8 +1,9 @@
-import React from 'react'
-import { runTitle } from '../../shared/schedule.ts'
-import { needWords, openNeeds } from '../../shared/needs.ts'
-import { markOf } from '../../shared/status.ts'
-import { ago, clock, shortClock } from '../../shared/time.ts'
+import React from "react";
+import { useHeld, useStored } from "./sidebar-state.ts";
+import { runTitle } from "../../shared/schedule.ts";
+import { needWords, openNeeds } from "../../shared/needs.ts";
+import { markOf } from "../../shared/status.ts";
+import { ago, clock, shortClock } from "../../shared/time.ts";
 import {
   buildTree,
   countMarks,
@@ -15,88 +16,63 @@ import {
   type Filter,
   type SessionRow,
   type TopicNode,
-} from '../../shared/tree.ts'
-import type { Schedule, Session, Topic, Workspace } from '../../shared/types.ts'
-import { freshTopics } from './fresh.ts'
-import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, PlusIcon, SearchIcon, UnfoldAllIcon } from './icons.tsx'
-import { topicOf, type Place } from './place.ts'
-import { ThemePick } from './theme-pick.tsx'
-import { UpdateLine } from './update-line.tsx'
+} from "../../shared/tree.ts";
+import type { Schedule, Session, Topic, Workspace } from "../../shared/types.ts";
+import { freshTopics } from "./fresh.ts";
+import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, PlusIcon, SearchIcon, UnfoldAllIcon } from "./icons.tsx";
+import { topicOf, type Place } from "./place.ts";
+import { ThemePick } from "./theme-pick.tsx";
+import { UpdateLine } from "./update-line.tsx";
 
-export type RowKind = 'topic' | 'session' | 'schedule'
+export type RowKind = "topic" | "session" | "schedule";
 
 type SidebarProps = {
-  readonly workspace: Workspace
-  readonly sessions: readonly Session[]
-  readonly schedules: readonly Schedule[]
-  readonly place: Place
+  readonly workspace: Workspace;
+  readonly sessions: readonly Session[];
+  readonly schedules: readonly Schedule[];
+  readonly place: Place;
   /** The session the person is looking at right now: never unread. */
-  readonly viewed: string | null
+  readonly viewed: string | null;
   /** The session whose name is being edited in its row. */
-  readonly naming: string | null
+  readonly naming: string | null;
   /** The row a menu is open for, as "session:<id>" or "topic:<path>". */
-  readonly menuKey: string | null
-  readonly onPlace: (place: Place) => void
+  readonly menuKey: string | null;
+  onPlace(place: Place): void;
   /** To where a session of the topic is started. */
-  readonly onStartIn: (topic: string) => void
-  readonly onNamed: (id: string, name: string) => void
-  readonly onMenu: (kind: RowKind, id: string, x: number, y: number) => void
-  readonly onPalette: () => void
-  readonly onNextNeeds: () => void
-}
+  onStartIn(topic: string): void;
+  onNamed(id: string, name: string): void;
+  onMenu(kind: RowKind, id: string, x: number, y: number): void;
+  onPalette(): void;
+  onNextNeeds(): void;
+};
 
-const STICKY_DEPTH = 3
+const STICKY_DEPTH = 3;
 
-type Folded = Readonly<Record<string, boolean>>
-
-/** View state that outlives the window, per workspace. */
-const useStored = <T,>(key: string, start: T): readonly [T, (next: T) => void] => {
-  const [value, setValue] = React.useState<T>(() => {
-    const raw = localStorage.getItem(key)
-    return raw === null ? start : (JSON.parse(raw) as T)
-  })
-  return [
-    value,
-    (next) => {
-      localStorage.setItem(key, JSON.stringify(next))
-      setValue(next)
-    },
-  ]
-}
-
-/**
- * The value as it was when the pointer came over the list, so no row moves from under it; the newest again when the
- * pointer leaves, or when `release` says the person's own action needs it.
- */
-const useHeld = <T,>(value: T, over: boolean, release: (held: T) => boolean): T => {
-  const held = React.useRef(value)
-  if (!over || release(held.current)) held.current = value
-  return held.current
-}
+type Folded = Readonly<Record<string, boolean>>;
 
 /** Which topics there are, and in what order: another title moves no row. */
 const pathsIn = (tree: Topic): string =>
   flatten(tree)
-    .map((t) => t.path)
-    .join('\n')
+    .map(t => t.path)
+    .join("\n");
 
 export const Sidebar: React.FC<SidebarProps> = (props) => {
-  const [filter, setFilter] = useStored<Filter>('mag.filter', 'active')
-  const [folded, setFolded] = useStored<Folded>(`mag.folded:${props.workspace.root}`, {})
-  const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(new Set())
-  const [over, setOver] = React.useState(false)
-  const list = React.useRef<HTMLDivElement>(null)
+  const [filter, setFilter] = useStored<Filter>("mag.filter", "active");
+  const [folded, setFolded] = useStored<Folded>(`mag.folded:${props.workspace.root}`, {});
+  const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(new Set());
+  const [over, setOver] = React.useState(false);
+  const list = React.useRef<HTMLDivElement>(null);
 
-  const here = topicOf(props.place, props.sessions)
-  const selected = props.place.kind === 'topic' ? props.place.path : null
-  const sessionId = props.place.kind === 'session' ? props.place.id : null
-  const tree0 = props.workspace.tree
-  const root = useHeld(tree0, over, (held) => findTopic(held, here) === null || pathsIn(held) === pathsIn(tree0))
+  const here = topicOf(props.place, props.sessions);
+  const selected = props.place.kind === "topic" ? props.place.path : null;
+  const sessionId = props.place.kind === "session" ? props.place.id : null;
+  const tree0 = props.workspace.tree;
+  const root = useHeld(tree0, over, held => findTopic(held, here) === null || pathsIn(held) === pathsIn(tree0));
 
-  const needs = props.sessions.filter((s) => markOf(s) === 'needs').length
-  const needsShown = useHeld(needs > 0, over, () => false)
+  const needs = props.sessions.filter(s => markOf(s) === "needs").length;
+  const needsShown = useHeld(needs > 0, over, () => false);
 
-  const fresh = freshTopics(props.workspace.root)
+  const fresh = freshTopics(props.workspace.root);
   const tree = buildTree({
     root,
     sessions: props.sessions,
@@ -107,23 +83,23 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     fresh,
     here,
     selectedTopic: selected,
-    keep: props.place.kind === 'child' ? props.place.parent : sessionId,
-  })
+    keep: props.place.kind === "child" ? props.place.parent : sessionId,
+  });
 
-  const placeKey = JSON.stringify(props.place)
+  const placeKey = JSON.stringify(props.place);
   // Where the person goes is always open in the tree and in sight.
   React.useEffect(() => {
-    const way = pathsTo(here).slice(0, props.place.kind === 'topic' ? -1 : undefined)
-    const closed = way.filter((p) => !isOpen(p, { sessions: props.sessions, schedules: props.schedules, folded, fresh }))
-    if (closed.length > 0) setFolded({ ...folded, ...Object.fromEntries(closed.map((p) => [p, false])) })
-    const frame = requestAnimationFrame(() => list.current?.querySelector('.row.sel')?.scrollIntoView({ block: 'nearest' }))
-    return () => cancelAnimationFrame(frame)
-  }, [placeKey, filter])
+    const way = pathsTo(here).slice(0, props.place.kind === "topic" ? -1 : undefined);
+    const closed = way.filter(p => !isOpen(p, { sessions: props.sessions, schedules: props.schedules, folded, fresh }));
+    if (closed.length > 0) setFolded({ ...folded, ...Object.fromEntries(closed.map(p => [p, false])) });
+    const frame = requestAnimationFrame(() => list.current?.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [placeKey, filter]);
 
-  const fold = (path: string, closed: boolean) => setFolded({ ...folded, [path]: closed })
-  const anyOpen = tree.nodes.some((n) => n.open)
+  const fold = (path: string, closed: boolean) => setFolded({ ...folded, [path]: closed });
+  const anyOpen = tree.nodes.some(n => n.open);
   const foldAll = () =>
-    setFolded(anyOpen ? Object.fromEntries(flatten(root).slice(1).map((t) => [t.path, true])) : {})
+    setFolded(anyOpen ? Object.fromEntries(flatten(root).slice(1).map(t => [t.path, true])) : {});
 
   const row: RowProps = {
     ...props,
@@ -132,23 +108,25 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     sessionId,
     here,
     onFold: fold,
-    onMore: (key) => setExpanded(new Set([...expanded, key])),
-  }
+    onMore(key) {
+      return setExpanded(new Set([...expanded, key]));
+    },
+  };
   const quiet = [
-    tree.quietTopics > 0 ? `${tree.quietTopics} more topic${tree.quietTopics === 1 ? '' : 's'}` : '',
-    tree.putAway > 0 ? `${tree.putAway} closed session${tree.putAway === 1 ? '' : 's'}` : '',
-  ].filter(Boolean)
+    tree.quietTopics > 0 ? `${tree.quietTopics} more topic${tree.quietTopics === 1 ? "" : "s"}` : "",
+    tree.putAway > 0 ? `${tree.putAway} closed session${tree.putAway === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
 
   return (
     <aside className="side">
       <div className="side-head">
         <button
-          className={`ws ${selected === '' ? 'on' : ''}`}
+          className={`ws ${selected === "" ? "on" : ""}`}
           title={props.workspace.root}
-          onClick={() => props.onPlace({ kind: 'topic', path: '' })}
+          onClick={() => props.onPlace({ kind: "topic", path: "" })}
           onContextMenu={(e) => {
-            e.preventDefault()
-            props.onMenu('topic', '', e.clientX, e.clientY)
+            e.preventDefault();
+            props.onMenu("topic", "", e.clientX, e.clientY);
           }}
         >
           {props.workspace.tree.title}
@@ -159,38 +137,47 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         <span>Find anything</span>
         <span className="kbd">⌘K</span>
       </button>
-      {needsShown ? (
-        <button className="needline" style={needs === 0 ? { visibility: 'hidden' } : undefined} onClick={props.onNextNeeds}>
-          <Dot mark="needs" />
-          <span>
-            {needs} need{needs === 1 ? 's' : ''} you
-          </span>
-          <span className="sp" />
-          <span className="kbd">⌘J</span>
-        </button>
-      ) : null}
+      {needsShown
+        ? (
+            <button className="needline" style={needs === 0 ? { visibility: "hidden" } : undefined} onClick={props.onNextNeeds}>
+              <Dot mark="needs" />
+              <span>
+                {needs}
+                {" "}
+                need
+                {needs === 1 ? "s" : ""}
+                {" "}
+                you
+              </span>
+              <span className="sp" />
+              <span className="kbd">⌘J</span>
+            </button>
+          )
+        : null}
       <div className="side-bar">
         <div className="seg">
           <button
-            className={filter === 'active' ? 'on' : ''}
+            className={filter === "active" ? "on" : ""}
             title="Sessions you work with: they run, wait for something or for you, or are done until you close them"
-            onClick={() => setFilter('active')}
+            onClick={() => setFilter("active")}
           >
-            Active <span>{props.sessions.filter(isLive).length}</span>
+            Active
+            {" "}
+            <span>{props.sessions.filter(isLive).length}</span>
           </button>
           <button
-            className={filter === 'all' ? 'on' : ''}
-            title={['Every topic and every session', filter === 'active' ? quiet.join(', ') : ''].filter(Boolean).join('\n')}
-            onClick={() => setFilter('all')}
+            className={filter === "all" ? "on" : ""}
+            title={["Every topic and every session", filter === "active" ? quiet.join(", ") : ""].filter(Boolean).join("\n")}
+            onClick={() => setFilter("all")}
           >
             All
           </button>
         </div>
         <span className="sp" />
-        <button className="iconbtn" title={anyOpen ? 'Fold all' : 'Unfold all'} aria-label={anyOpen ? 'Fold all' : 'Unfold all'} onClick={foldAll}>
+        <button className="iconbtn" title={anyOpen ? "Fold all" : "Unfold all"} aria-label={anyOpen ? "Fold all" : "Unfold all"} onClick={foldAll}>
           {anyOpen ? <FoldAllIcon /> : <UnfoldAllIcon />}
         </button>
-        <button className="iconbtn" title="New topic" aria-label="New topic" onClick={() => props.onPlace({ kind: 'new-topic', parent: '' })}>
+        <button className="iconbtn" title="New topic" aria-label="New topic" onClick={() => props.onPlace({ kind: "new-topic", parent: "" })}>
           <PlusIcon />
         </button>
       </div>
@@ -205,25 +192,27 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         >
           <SessionRows {...row} rows={tree.rows} rest={tree.rest} depth={0} topic="" />
           <div className="tree-root">
-            {tree.nodes.map((node) => (
+            {tree.nodes.map(node => (
               <Node key={node.topic.path} {...row} node={node} />
             ))}
           </div>
-          {filter === 'active' && tree.nodes.length + tree.rows.length === 0 && quiet.length > 0 ? (
-            <button className="hidden-line" title="Every topic and every session" onClick={() => setFilter('all')}>
-              <span>Nothing is active</span>
-              <b>Show all</b>
-            </button>
-          ) : null}
+          {filter === "active" && tree.nodes.length + tree.rows.length === 0 && quiet.length > 0
+            ? (
+                <button className="hidden-line" title="Every topic and every session" onClick={() => setFilter("all")}>
+                  <span>Nothing is active</span>
+                  <b>Show all</b>
+                </button>
+              )
+            : null}
         </div>
         <Edges list={list} />
       </div>
       <UpdateLine />
       <div className="side-foot">
         <button
-          className={`chip ${props.place.kind === 'connectors' ? 'on' : ''}`}
+          className={`chip ${props.place.kind === "connectors" ? "on" : ""}`}
           title="Services and plugins your sessions can use"
-          onClick={() => props.onPlace({ kind: 'connectors' })}
+          onClick={() => props.onPlace({ kind: "connectors" })}
         >
           <ConnectorsIcon />
           Connectors
@@ -232,32 +221,32 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         <ThemePick />
       </div>
     </aside>
-  )
-}
+  );
+};
 
 type RowProps = SidebarProps & {
-  readonly root: Topic
-  readonly selected: string | null
-  readonly sessionId: string | null
-  readonly here: string
-  readonly onFold: (path: string, closed: boolean) => void
+  readonly root: Topic;
+  readonly selected: string | null;
+  readonly sessionId: string | null;
+  readonly here: string;
+  onFold(path: string, closed: boolean): void;
   /** Lists every closed session of a topic. */
-  readonly onMore: (key: string) => void
-}
+  onMore(key: string): void;
+};
 
 const wayTo = (root: Topic, path: string): string =>
   titlesTo(root, path)
-    .map((t) => t.title)
-    .join(' › ')
+    .map(t => t.title)
+    .join(" › ");
 
 type ActionsProps = {
-  readonly add: string
-  readonly onAdd: () => void
-  readonly onMenu: (x: number, y: number) => void
-}
+  readonly add: string;
+  onAdd(): void;
+  onMenu(x: number, y: number): void;
+};
 
 /** The buttons a row shows under the pointer. */
-const RowActions: React.FC<ActionsProps> = (props) => (
+const RowActions: React.FC<ActionsProps> = props => (
   <>
     <button
       className="rowbtn"
@@ -265,8 +254,8 @@ const RowActions: React.FC<ActionsProps> = (props) => (
       title={props.add}
       aria-label={props.add}
       onClick={(e) => {
-        e.stopPropagation()
-        props.onAdd()
+        e.stopPropagation();
+        props.onAdd();
       }}
     >
       <PlusIcon size={14} />
@@ -277,335 +266,367 @@ const RowActions: React.FC<ActionsProps> = (props) => (
       title="Actions"
       aria-label="Actions"
       onClick={(e) => {
-        e.stopPropagation()
-        const box = e.currentTarget.getBoundingClientRect()
-        props.onMenu(box.left, box.bottom + 4)
+        e.stopPropagation();
+        const box = e.currentTarget.getBoundingClientRect();
+        props.onMenu(box.left, box.bottom + 4);
       }}
     >
       <DotsIcon size={14} />
     </button>
   </>
-)
+);
 
 type SessionRowsProps = RowProps & {
-  readonly rows: readonly SessionRow[]
-  readonly rest: number
-  readonly depth: number
-  readonly topic: string
-}
+  readonly rows: readonly SessionRow[];
+  readonly rest: number;
+  readonly depth: number;
+  readonly topic: string;
+};
 
 const SessionRows: React.FC<SessionRowsProps> = (props) => {
-  const parent = props.place.kind === 'child' ? props.place.parent : null
-  const at = props.rows.findIndex((r) => r.session.id === parent)
-  const depth = props.rows[at]?.depth ?? 0
+  const parent = props.place.kind === "child" ? props.place.parent : null;
+  const at = props.rows.findIndex(r => r.session.id === parent);
+  const depth = props.rows[at]?.depth ?? 0;
   // A child not started yet stands where it will be: after its parent's other children.
-  const next = at < 0 ? -1 : props.rows.findIndex((r, i) => i > at && r.depth <= depth)
-  const draftAfter = at < 0 ? -1 : next < 0 ? props.rows.length - 1 : next - 1
+  const next = at < 0 ? -1 : props.rows.findIndex((r, i) => i > at && r.depth <= depth);
+  const draftAfter = at < 0 ? -1 : next < 0 ? props.rows.length - 1 : next - 1;
   return (
     <>
       {props.rows.map((r, i) => (
         <React.Fragment key={r.session.id}>
           <SessionLine {...props} row={r} />
-          {i === draftAfter ? (
-            <div className="row session new sel" style={{ '--d': props.depth, '--c': depth + 1 } as React.CSSProperties}>
-              <Dot mark="quiet" />
-              <span className="name">New child session</span>
-            </div>
-          ) : null}
+          {i === draftAfter
+            ? (
+                <div className="row session new sel" style={{ "--d": props.depth, "--c": depth + 1 } as React.CSSProperties}>
+                  <Dot mark="quiet" />
+                  <span className="name">New child session</span>
+                </div>
+              )
+            : null}
         </React.Fragment>
       ))}
-      {props.rest > 0 ? (
-        <button
-          className="row more"
-          style={{ '--d': props.depth } as React.CSSProperties}
-          onClick={() => props.onMore(props.topic)}
-        >
-          {props.rest} more…
-        </button>
-      ) : null}
+      {props.rest > 0
+        ? (
+            <button
+              className="row more"
+              style={{ "--d": props.depth } as React.CSSProperties}
+              onClick={() => props.onMore(props.topic)}
+            >
+              {props.rest}
+              {" "}
+              more…
+            </button>
+          )
+        : null}
     </>
-  )
-}
+  );
+};
 
 type SessionLineProps = RowProps & {
-  readonly row: SessionRow
-  readonly depth: number
-}
+  readonly row: SessionRow;
+  readonly depth: number;
+};
 
 /** What a session's row says under the pointer: where it is, what it waits for, what it said last. */
 const aboutSession = (root: Topic, session: Session): string =>
   [
     wayTo(root, session.topic),
     session.name,
-    ...openNeeds(session).map((n) => `Waits for you: ${needWords(n)}`),
-    session.waits?.length ? `Goes on by itself after ${session.waits.map((w) => `“${w.name}”`).join(', ')}` : '',
+    ...openNeeds(session).map(n => `Waits for you: ${needWords(n)}`),
+    session.waits?.length ? `Goes on by itself after ${session.waits.map(w => `“${w.name}”`).join(", ")}` : "",
     session.lastMessage,
   ]
     .filter(Boolean)
-    .join('\n')
+    .join("\n");
 
 const SessionLine: React.FC<SessionLineProps> = (props) => {
-  const { session, run } = props.row
-  const mark = markOf(session, props.viewed === session.id)
-  const selected = session.id === props.sessionId
-  const menu = (x: number, y: number) => props.onMenu('session', session.id, x, y)
+  const { session, run } = props.row;
+  const mark = markOf(session, props.viewed === session.id);
+  const selected = session.id === props.sessionId;
+  const menu = (x: number, y: number) => props.onMenu("session", session.id, x, y);
   const classes = [
-    'row session',
+    "row session",
     mark,
-    session.hidden ? 'old' : '',
-    selected ? 'sel' : '',
-    props.menuKey === `session:${session.id}` ? 'menu-on' : '',
-  ]
+    session.hidden ? "old" : "",
+    selected ? "sel" : "",
+    props.menuKey === `session:${session.id}` ? "menu-on" : "",
+  ];
   return (
     <div
-      className={classes.filter(Boolean).join(' ')}
-      style={{ '--d': props.depth, '--c': props.row.depth } as React.CSSProperties}
+      className={classes.filter(Boolean).join(" ")}
+      style={{ "--d": props.depth, "--c": props.row.depth } as React.CSSProperties}
       role="treeitem"
       aria-selected={selected}
       tabIndex={selected ? 0 : -1}
       data-session={session.id}
       title={aboutSession(props.root, session)}
-      onClick={() => props.onPlace({ kind: 'session', id: session.id })}
+      onClick={() => props.onPlace({ kind: "session", id: session.id })}
       onContextMenu={(e) => {
-        e.preventDefault()
-        menu(e.clientX, e.clientY)
+        e.preventDefault();
+        menu(e.clientX, e.clientY);
       }}
     >
       <Dot mark={mark} />
-      {props.naming === session.id ? (
-        <NameField name={session.name} onDone={(name) => props.onNamed(session.id, name)} />
-      ) : (
-        <>
-          <span className="name">{run ? runTitle(run.schedule, session) : session.name}</span>
-          {run ? (
-            <button
-              className="of-schedule"
-              tabIndex={-1}
-              title={[`A run of the schedule, started ${clock(session.createdAt)}${session.hand ? ' by hand' : ''}. Go to the schedule`, run.more > 0 ? `${run.more} older not read yet` : ''].filter(Boolean).join('\n')}
-              onClick={(e) => {
-                e.stopPropagation()
-                props.onPlace({ kind: 'schedule', id: run.schedule.id })
-              }}
-            >
-              {run.more > 0 ? <b>+{run.more}</b> : null}
-              <ClockIcon size={12} />
-              {shortClock(session.createdAt)}
-            </button>
-          ) : session.hidden ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
-          <RowActions
-            add="New child session"
-            onAdd={() => props.onPlace({ kind: 'child', parent: session.id, fork: false })}
-            onMenu={menu}
-          />
-        </>
-      )}
+      {props.naming === session.id
+        ? (
+            <NameField name={session.name} onDone={name => props.onNamed(session.id, name)} />
+          )
+        : (
+            <>
+              <span className="name">{run ? runTitle(run.schedule, session) : session.name}</span>
+              {run
+                ? (
+                    <button
+                      className="of-schedule"
+                      tabIndex={-1}
+                      title={[`A run of the schedule, started ${clock(session.createdAt)}${session.hand ? " by hand" : ""}. Go to the schedule`, run.more > 0 ? `${run.more} older not read yet` : ""].filter(Boolean).join("\n")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        props.onPlace({ kind: "schedule", id: run.schedule.id });
+                      }}
+                    >
+                      {run.more > 0
+                        ? (
+                            <b>
+                              +
+                              {run.more}
+                            </b>
+                          )
+                        : null}
+                      <ClockIcon size={12} />
+                      {shortClock(session.createdAt)}
+                    </button>
+                  )
+                : session.hidden ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
+              <RowActions
+                add="New child session"
+                onAdd={() => props.onPlace({ kind: "child", parent: session.id, fork: false })}
+                onMenu={menu}
+              />
+            </>
+          )}
     </div>
-  )
-}
+  );
+};
 
 /** Enter or a click elsewhere takes the name; Esc leaves the old one. */
-const NameField: React.FC<{ readonly name: string; readonly onDone: (name: string) => void }> = (props) => {
-  const [name, setName] = React.useState(props.name)
-  const cancelled = React.useRef(false)
+const NameField: React.FC<{ readonly name: string; onDone(name: string): void }> = (props) => {
+  const [name, setName] = React.useState(props.name);
+  const cancelled = React.useRef(false);
   return (
     <input
       autoFocus
       value={name}
       aria-label="Session name"
-      onFocus={(e) => e.currentTarget.select()}
-      onClick={(e) => e.stopPropagation()}
-      onChange={(e) => setName(e.target.value)}
+      onFocus={e => e.currentTarget.select()}
+      onClick={e => e.stopPropagation()}
+      onChange={e => setName(e.target.value)}
       onBlur={() => props.onDone(cancelled.current ? props.name : name)}
       onKeyDown={(e) => {
-        e.stopPropagation()
-        if (e.key === 'Escape') cancelled.current = true
-        if (e.key !== 'Enter' && e.key !== 'Escape') return
+        e.stopPropagation();
+        if (e.key === "Escape") cancelled.current = true;
+        if (e.key !== "Enter" && e.key !== "Escape") return;
         // The key is spent here: what gets the focus next must not see it.
-        e.preventDefault()
-        e.currentTarget.blur()
+        e.preventDefault();
+        e.currentTarget.blur();
       }}
     />
-  )
-}
+  );
+};
 
 const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
-  const node = props.node
-  const path = node.topic.path
-  const selected = props.selected === path
+  const node = props.node;
+  const path = node.topic.path;
+  const selected = props.selected === path;
   // The way to where the person is, when no row under it can say so.
-  const inside = !selected && ((!node.open && pathsTo(props.here).includes(path)) || (props.place.kind === 'schedule' && props.here === path))
-  const marks = countMarks(node.live)
-  const needing = node.live.find((s) => markOf(s) === 'needs')
-  const menu = (x: number, y: number) => props.onMenu('topic', path, x, y)
+  const inside = !selected && ((!node.open && pathsTo(props.here).includes(path)) || (props.place.kind === "schedule" && props.here === path));
+  const marks = countMarks(node.live);
+  const needing = node.live.find(s => markOf(s) === "needs");
+  const menu = (x: number, y: number) => props.onMenu("topic", path, x, y);
   const classes = [
-    'row topic',
-    node.depth < STICKY_DEPTH ? 'stick' : '',
-    selected ? 'sel' : '',
-    inside ? 'has-sel' : '',
-    node.live.length === 0 ? 'empty' : '',
-    props.menuKey === `topic:${path}` ? 'menu-on' : '',
-  ]
+    "row topic",
+    node.depth < STICKY_DEPTH ? "stick" : "",
+    selected ? "sel" : "",
+    inside ? "has-sel" : "",
+    node.live.length === 0 ? "empty" : "",
+    props.menuKey === `topic:${path}` ? "menu-on" : "",
+  ];
   return (
-    <div className="node" style={{ '--d': node.depth } as React.CSSProperties}>
+    <div className="node" style={{ "--d": node.depth } as React.CSSProperties}>
       <div
-        className={classes.filter(Boolean).join(' ')}
+        className={classes.filter(Boolean).join(" ")}
         role="treeitem"
         aria-selected={selected}
         aria-expanded={node.foldable ? node.open : undefined}
         tabIndex={selected ? 0 : -1}
         data-topic={path}
-        title={[wayTo(props.root, path), node.topic.summary].filter(Boolean).join('\n')}
-        onClick={() => props.onPlace({ kind: 'topic', path })}
+        title={[wayTo(props.root, path), node.topic.summary].filter(Boolean).join("\n")}
+        onClick={() => props.onPlace({ kind: "topic", path })}
         onContextMenu={(e) => {
-          e.preventDefault()
-          menu(e.clientX, e.clientY)
+          e.preventDefault();
+          menu(e.clientX, e.clientY);
         }}
       >
         <span
-          className={`tw ${node.foldable ? 'can' : ''} ${node.open ? 'open' : ''}`}
-          title={node.foldable ? (node.open ? 'Fold' : 'Unfold') : undefined}
+          className={`tw ${node.foldable ? "can" : ""} ${node.open ? "open" : ""}`}
+          title={node.foldable ? (node.open ? "Fold" : "Unfold") : undefined}
           onClick={(e) => {
-            if (!node.foldable) return
-            e.stopPropagation()
-            props.onFold(path, node.open)
+            if (!node.foldable) return;
+            e.stopPropagation();
+            props.onFold(path, node.open);
           }}
         >
           {node.foldable ? <ChevronIcon /> : null}
         </span>
         <span className="name">
-          {node.lead.length > 0 ? (
-            <>
-              <span className="pre">
-                {node.lead.map((t, i) => (
-                  <React.Fragment key={t.path}>
-                    {i > 0 ? ' › ' : ''}
-                    <span
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        props.onPlace({ kind: 'topic', path: t.path })
-                      }}
-                    >
-                      {t.title}
-                    </span>
-                  </React.Fragment>
-                ))}
-              </span>
-              <span className="gt">›</span>
-            </>
-          ) : null}
+          {node.lead.length > 0
+            ? (
+                <>
+                  <span className="pre">
+                    {node.lead.map((t, i) => (
+                      <React.Fragment key={t.path}>
+                        {i > 0 ? " › " : ""}
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            props.onPlace({ kind: "topic", path: t.path });
+                          }}
+                        >
+                          {t.title}
+                        </span>
+                      </React.Fragment>
+                    ))}
+                  </span>
+                  <span className="gt">›</span>
+                </>
+              )
+            : null}
           <span className="leaf">{node.topic.title}</span>
         </span>
-        {!node.open && node.live.length > 0 ? (
-          <>
-            <span className="marks">
-              {needing ? (
-                <span
-                  title="Go to the one that needs you"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    props.onPlace({ kind: 'session', id: needing.id })
-                  }}
-                >
-                  <Dot mark="needs" />
+        {!node.open && node.live.length > 0
+          ? (
+              <>
+                <span className="marks">
+                  {needing
+                    ? (
+                        <span
+                          title="Go to the one that needs you"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            props.onPlace({ kind: "session", id: needing.id });
+                          }}
+                        >
+                          <Dot mark="needs" />
+                        </span>
+                      )
+                    : null}
+                  {marks.needs > 1 ? <b>{marks.needs}</b> : null}
+                  {marks.failed > 0 ? <Dot mark="failed" /> : null}
+                  {marks.unread > 0 ? <Dot mark="unread" /> : null}
+                  {marks.working > 0 ? <Dot mark="working" /> : null}
                 </span>
-              ) : null}
-              {marks.needs > 1 ? <b>{marks.needs}</b> : null}
-              {marks.failed > 0 ? <Dot mark="failed" /> : null}
-              {marks.unread > 0 ? <Dot mark="unread" /> : null}
-              {marks.working > 0 ? <Dot mark="working" /> : null}
-            </span>
-            <span className="meta">{node.live.length}</span>
-          </>
-        ) : null}
+                <span className="meta">{node.live.length}</span>
+              </>
+            )
+          : null}
         <RowActions add={`New session in ${node.topic.title}`} onAdd={() => props.onStartIn(path)} onMenu={menu} />
       </div>
-      {node.open ? (
-        <div className="kids">
-          <SessionRows {...props} rows={node.rows} rest={node.rest} depth={node.depth} topic={path} />
-          {node.kids.map((kid) => (
-            <Node key={kid.topic.path} {...props} node={kid} />
-          ))}
-        </div>
-      ) : null}
+      {node.open
+        ? (
+            <div className="kids">
+              <SessionRows {...props} rows={node.rows} rest={node.rest} depth={node.depth} topic={path} />
+              {node.kids.map(kid => (
+                <Node key={kid.topic.path} {...props} node={kid} />
+              ))}
+            </div>
+          )
+        : null}
     </div>
-  )
-}
+  );
+};
 
 /** Up and down walk the rows, left and right fold and open a topic, Enter goes to the row. */
 const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
-  const row = (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')
-  if (!row || e.target !== row) return
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault()
-    row.click()
-    return
+  const row = (e.target as HTMLElement).closest<HTMLElement>("[role=\"treeitem\"]");
+  if (!row || e.target !== row) return;
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    row.click();
+    return;
   }
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')]
-    rows[rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
-    return
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=\"treeitem\"]")];
+    rows[rows.indexOf(row) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+    return;
   }
-  const open = row.getAttribute('aria-expanded')
-  if ((e.key === 'ArrowLeft' && open === 'true') || (e.key === 'ArrowRight' && open === 'false')) {
-    e.preventDefault()
-    row.querySelector<HTMLElement>('.tw')?.click()
+  const open = row.getAttribute("aria-expanded");
+  if ((e.key === "ArrowLeft" && open === "true") || (e.key === "ArrowRight" && open === "false")) {
+    e.preventDefault();
+    row.querySelector<HTMLElement>(".tw")?.click();
   }
-}
+};
 
-type Beyond = { readonly up: number; readonly down: number }
+type Beyond = { readonly up: number; readonly down: number };
 
 /** What needs the person and is scrolled out of sight is named at the edge it left by. */
 const Edges: React.FC<{ readonly list: React.RefObject<HTMLDivElement | null> }> = (props) => {
-  const [beyond, setBeyond] = React.useState<Beyond>({ up: 0, down: 0 })
+  const [beyond, setBeyond] = React.useState<Beyond>({ up: 0, down: 0 });
 
   const find = (): { readonly up: readonly Element[]; readonly down: readonly Element[] } => {
-    const list = props.list.current
-    if (!list) return { up: [], down: [] }
-    const box = list.getBoundingClientRect()
-    const rows = [...list.querySelectorAll('.dot.needs')].map((d) => d.closest('.row')).filter((r): r is Element => r !== null)
+    const list = props.list.current;
+    if (!list) return { up: [], down: [] };
+    const box = list.getBoundingClientRect();
+    const rows = [...list.querySelectorAll(".dot.needs")].map(d => d.closest(".row")).filter((r): r is Element => r !== null);
     return {
-      up: rows.filter((r) => r.getBoundingClientRect().bottom < box.top + 20),
-      down: rows.filter((r) => r.getBoundingClientRect().top > box.bottom - 14),
-    }
-  }
+      up: rows.filter(r => r.getBoundingClientRect().bottom < box.top + 20),
+      down: rows.filter(r => r.getBoundingClientRect().top > box.bottom - 14),
+    };
+  };
 
   const measure = () => {
-    const found = find()
-    setBeyond((was) =>
-      was.up === found.up.length && was.down === found.down.length ? was : { up: found.up.length, down: found.down.length },
-    )
-  }
+    const found = find();
+    setBeyond(was =>
+      was.up === found.up.length && was.down === found.down.length ? was : { up: found.up.length, down: found.down.length });
+  };
 
   // After every render of the tree, on its scroll and on a resize.
-  React.useLayoutEffect(measure)
+  React.useLayoutEffect(measure);
   React.useEffect(() => {
-    const list = props.list.current
-    if (!list) return
-    const observer = new ResizeObserver(measure)
-    observer.observe(list)
-    list.addEventListener('scroll', measure, { passive: true })
+    const list = props.list.current;
+    if (!list) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    list.addEventListener("scroll", measure, { passive: true });
     return () => {
-      observer.disconnect()
-      list.removeEventListener('scroll', measure)
-    }
-  }, [])
+      observer.disconnect();
+      list.removeEventListener("scroll", measure);
+    };
+  }, []);
 
-  const go = (row: Element | undefined) => row?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  const go = (row: Element | undefined) => row?.scrollIntoView({ block: "center", behavior: "smooth" });
   return (
     <>
-      {beyond.up > 0 ? (
-        <button className="edge up" onClick={() => go(find().up.at(-1))}>
-          <Dot mark="needs" />
-          {beyond.up} above ↑
-        </button>
-      ) : null}
-      {beyond.down > 0 ? (
-        <button className="edge down" onClick={() => go(find().down[0])}>
-          <Dot mark="needs" />
-          {beyond.down} below ↓
-        </button>
-      ) : null}
+      {beyond.up > 0
+        ? (
+            <button className="edge up" onClick={() => go(find().up.at(-1))}>
+              <Dot mark="needs" />
+              {beyond.up}
+              {" "}
+              above ↑
+            </button>
+          )
+        : null}
+      {beyond.down > 0
+        ? (
+            <button className="edge down" onClick={() => go(find().down[0])}>
+              <Dot mark="needs" />
+              {beyond.down}
+              {" "}
+              below ↓
+            </button>
+          )
+        : null}
     </>
-  )
-}
+  );
+};

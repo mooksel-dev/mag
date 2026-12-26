@@ -3,8 +3,8 @@
 mag is an Electron app over Claude Code; [docs/how-it-works.md](docs/how-it-works.md) says how it is built,
 [CONTRIBUTING.md](CONTRIBUTING.md) what a pull request needs.
 
-- Check with `pnpm typecheck` and `pnpm test`. When the change touches how the app starts, runs sessions or is packed, also
-  `pnpm run app` and `pnpm smoke`.
+- Check with `pnpm lint`, `pnpm typecheck` and `pnpm test`. When the change touches how the app starts, runs sessions or is
+  packed, also `pnpm run app` and `pnpm smoke`.
 - Never start the app on the person's own workspace or data: `pnpm dev` with `MAG_WORKSPACE` and `MAG_USER_DATA` set to
   folders made for it, and `MAG_BACKGROUND=1` when nobody has to see the window.
 - Tests use the stand-in for `claude` in `src/main/stand-in`, never the real one.

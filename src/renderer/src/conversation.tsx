@@ -1,306 +1,320 @@
-import React from 'react'
-import { api } from '../../preload/api.ts'
-import { endsIn, type EndNote } from '../../shared/ends.ts'
-import { picturesIn } from '../../shared/pictures.ts'
-import { dayLabel, shortClock } from '../../shared/time.ts'
-import type { ChatCommand, ChatItem } from '../../shared/transcript.ts'
-import { holds, rowAt, rowId, rowsOf, type Row } from '../../shared/turns.ts'
-import type { Catalog, Chat, Disagreement, MessageNote, Topic } from '../../shared/types.ts'
-import type { Away } from './around.ts'
-import { Clamp } from './clamp.tsx'
-import { Drawing } from './drawing.tsx'
-import { Dot } from './icons.tsx'
-import { Pictures } from './pictures.tsx'
-import { Prose } from './prose.tsx'
-import { useReadAgain } from './read-again.ts'
-import { Receipts } from './receipts.tsx'
-import { Steps } from './steps.tsx'
-import { Trace } from './trace.tsx'
-import { WhichCard } from './which-card.tsx'
-import { Aside, Work } from './work.tsx'
+import React from "react";
+import { api } from "../../preload/api.ts";
+import { endsIn, type EndNote } from "../../shared/ends.ts";
+import { picturesIn } from "../../shared/pictures.ts";
+import { dayLabel, shortClock } from "../../shared/time.ts";
+import type { ChatCommand, ChatItem } from "../../shared/transcript.ts";
+import { holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
+import type { Catalog, Chat, Disagreement, MessageNote, Topic } from "../../shared/types.ts";
+import type { Away } from "./around.ts";
+import { Clamp } from "./clamp.tsx";
+import { Drawing } from "./drawing.tsx";
+import { Dot } from "./icons.tsx";
+import { Pictures } from "./pictures.tsx";
+import { Prose } from "./prose.tsx";
+import { useReadAgain } from "./read-again.ts";
+import { Receipts } from "./receipts.tsx";
+import { Steps } from "./steps.tsx";
+import { Trace } from "./trace.tsx";
+import { WhichCard } from "./which-card.tsx";
+import { Aside, Work } from "./work.tsx";
 
-const POLL_MS = 1000
-export const PAGE = 200
+const POLL_MS = 1000;
+export const PAGE = 200;
 /** So many steps of a finished turn are listed when it is opened; a longer one keeps its runs folded. */
-const LISTED_INSIDE = 16
+const LISTED_INSIDE = 16;
 
-export const EMPTY_CHAT: Chat = { stamp: '', items: [], tokens: 0, model: '' }
-const EMPTY_CATALOG: Catalog = { models: [], commands: [] }
+export const EMPTY_CHAT: Chat = { stamp: "", items: [], tokens: 0, model: "" };
+const EMPTY_CATALOG: Catalog = { models: [], commands: [] };
 
-type Kept = { readonly id: string; readonly chat: Chat }
+type Kept = { readonly id: string; readonly chat: Chat };
 
 /** The harness writes the end of a turn a moment after it says the turn ended. */
-const SETTLE_MS = 250
+const SETTLE_MS = 250;
 
 /** A session's chat, read from its transcript again and again while it can change, and at once when its status does. */
 export const useChat = (id: string, live: boolean, status: string): Chat => {
-  const [kept, setKept] = React.useState<Kept>({ id, chat: EMPTY_CHAT })
-  const reload = React.useRef<() => void>(() => undefined)
-  useReadAgain(reload)
+  const [kept, setKept] = React.useState<Kept>({ id, chat: EMPTY_CHAT });
+  const reload = React.useRef<() => void>(() => undefined);
+  useReadAgain(reload);
   React.useEffect(() => {
-    let alive = true
-    let stamp: string | undefined
+    let alive = true;
+    let stamp: string | undefined;
     const load = async () => {
-      const next = await api().invoke('session:chat', id, stamp)
-      if (!alive || !next) return
-      stamp = next.stamp
-      setKept({ id, chat: next })
-    }
-    void load()
-    reload.current = () => void load()
-    if (!live) return () => void (alive = false)
-    const timer = setInterval(() => void load(), POLL_MS)
+      const next = await api().invoke("session:chat", id, stamp);
+      if (!alive || !next) return;
+      stamp = next.stamp;
+      setKept({ id, chat: next });
+    };
+    void load();
+    reload.current = () => void load();
+    if (!live) return () => void (alive = false);
+    const timer = setInterval(() => void load(), POLL_MS);
     return () => {
-      alive = false
-      clearInterval(timer)
-    }
-  }, [id, live])
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [id, live]);
   React.useEffect(() => {
-    reload.current()
-    const timer = setTimeout(() => reload.current(), SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [status])
-  return kept.id === id ? kept.chat : EMPTY_CHAT
-}
+    reload.current();
+    const timer = setTimeout(() => reload.current(), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [status]);
+  return kept.id === id ? kept.chat : EMPTY_CHAT;
+};
 
 /** The models and commands for a session, or for a new one in a topic. */
-export const useCatalog = (of: 'session' | 'topic', key: string): Catalog => {
-  const [catalog, setCatalog] = React.useState<Catalog>(EMPTY_CATALOG)
+export const useCatalog = (of: "session" | "topic", key: string): Catalog => {
+  const [catalog, setCatalog] = React.useState<Catalog>(EMPTY_CATALOG);
   React.useEffect(() => {
-    let alive = true
-    setCatalog(EMPTY_CATALOG)
+    let alive = true;
+    setCatalog(EMPTY_CATALOG);
     api()
-      .invoke(of === 'session' ? 'session:catalog' : 'topic:catalog', key)
-      .then((next) => alive && setCatalog(next))
-      .catch(() => undefined)
-    return () => void (alive = false)
-  }, [of, key])
-  return catalog
-}
+      .invoke(of === "session" ? "session:catalog" : "topic:catalog", key)
+      .then(next => alive && setCatalog(next))
+      .catch(() => undefined);
+    return () => void (alive = false);
+  }, [of, key]);
+  return catalog;
+};
 
 /** What there is to say of the messages beyond their text. */
 export type Marks = {
-  readonly notes: Readonly<Record<string, MessageNote>>
-  readonly questions: Readonly<Record<string, Disagreement>>
+  readonly notes: Readonly<Record<string, MessageNote>>;
+  readonly questions: Readonly<Record<string, Disagreement>>;
   /** The topic of the session, and the workspace's tree to pick another from. */
-  readonly topic: string
-  readonly tree: Topic
+  readonly topic: string;
+  readonly tree: Topic;
   /** The message the session works on now: nobody can have sorted it yet. */
-  readonly current: string
-}
+  readonly current: string;
+};
 
 type RowViewProps = {
-  readonly row: Row
-  readonly session: string
-  readonly marks?: Marks
+  readonly row: Row;
+  readonly session: string;
+  readonly marks?: Marks;
   /** The message the person goes to: what holds it is open. */
-  readonly found?: string
+  readonly found?: string;
   /** Nothing came after it yet. */
-  readonly last?: boolean
-  readonly onFile: (path: string) => void
-  readonly onSession?: (id: string) => void
-}
+  readonly last?: boolean;
+  onFile(path: string): void;
+  onSession?(id: string): void;
+};
 
 /** A line of so many characters has room in the chat. */
-const LINE_FITS = 80
+const LINE_FITS = 80;
 
 /** A command the person ran and what it printed: in the line when that is short, folded under it when it is not. */
-const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean; readonly onFile: (path: string) => void }> = (props) => {
-  const { id, text, output } = props.command
-  const lines = output && !output.markdown ? output.text.split('\n').length : 0
-  const beside = lines === 1 ? output?.text : lines > 1 ? `${lines} lines` : ''
-  const isLong = text.includes('\n') || text.length + (beside?.length ?? 0) > LINE_FITS
+const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean; onFile(path: string): void }> = (props) => {
+  const { id, text, output } = props.command;
+  const lines = output && !output.markdown ? output.text.split("\n").length : 0;
+  const beside = lines === 1 ? output?.text : lines > 1 ? `${lines} lines` : "";
+  const isLong = text.includes("\n") || text.length + (beside?.length ?? 0) > LINE_FITS;
   return (
     <Trace
       id={id}
       long={isLong}
       open={props.open && lines !== 1}
-      line={
+      line={(
         <>
-          <code>{text}</code> {beside}
+          <code>{text}</code>
+          {" "}
+          {beside}
         </>
-      }
+      )}
     >
-      {output && lines !== 1 ? (
-        <div className="output">{output.markdown ? <Prose text={output.text} onFile={props.onFile} /> : <pre>{output.text}</pre>}</div>
-      ) : null}
+      {output && lines !== 1
+        ? (
+            <div className="output">{output.markdown ? <Prose text={output.text} onFile={props.onFile} /> : <pre>{output.text}</pre>}</div>
+          )
+        : null}
     </Trace>
-  )
-}
+  );
+};
 
 /** The message mag wakes a session with, as the person needs it: which work ended. */
-const Ends: React.FC<{ readonly ends: readonly EndNote[]; readonly onSession?: (id: string) => void }> = (props) => (
+const Ends: React.FC<{ readonly ends: readonly EndNote[]; onSession?(id: string): void }> = props => (
   <div className="note ends">
-    {props.ends.map((e) => (
-      <span key={e.session} className={e.failed ? 'bad' : ''}>
+    {props.ends.map(e => (
+      <span key={e.session} className={e.failed ? "bad" : ""}>
         <button className="link" disabled={!props.onSession} onClick={() => props.onSession?.(e.session)}>
           {e.name}
-        </button>{' '}
-        {e.failed ? 'stopped before it was done' : e.still ? `answered, and still has “${e.still}” going` : 'finished'}
+        </button>
+        {" "}
+        {e.failed ? "stopped before it was done" : e.still ? `answered, and still has “${e.still}” going` : "finished"}
       </span>
     ))}
   </div>
-)
+);
 
-const AGENT_WROTE = /^\[Written by the agent of the session "(.*?)", not by the person\]\s*/
+const AGENT_WROTE = /^\[Written by the agent of the session "(.*?)", not by the person\]\s*/;
 
 /** Whose words these are, when they are not the person's; and the words without the line that says so. */
 const authorOf = (text: string, note: MessageNote | undefined): { readonly from: string; readonly text: string } => {
-  const agent = AGENT_WROTE.exec(text)
-  if (agent) return { from: `From the agent of “${agent[1]}”`, text: text.slice(agent[0].length) }
-  if (note?.by === 'agent') return { from: 'From another session', text }
-  if (note?.by === 'schedule') return { from: 'From the schedule', text }
-  return { from: note?.by === 'mag' ? 'From mag' : '', text }
-}
+  const agent = AGENT_WROTE.exec(text);
+  if (agent) return { from: `From the agent of “${agent[1]}”`, text: text.slice(agent[0].length) };
+  if (note?.by === "agent") return { from: "From another session", text };
+  if (note?.by === "schedule") return { from: "From the schedule", text };
+  return { from: note?.by === "mag" ? "From mag" : "", text };
+};
 
 const RowView: React.FC<RowViewProps> = (props) => {
-  const notes = props.marks?.notes ?? {}
+  const notes = props.marks?.notes ?? {};
   const receipts = (id: string) =>
-    props.marks && notes[id] ? <Receipts receipts={notes[id].receipts} briefs={notes[id].briefs} topic={props.marks.topic} tree={props.marks.tree} onFile={props.onFile} /> : null
-  const { row } = props
-  if (row.kind === 'work' || row.kind === 'aside') {
-    const found = props.found !== undefined && holds(row, props.found)
+    props.marks && notes[id] ? <Receipts receipts={notes[id].receipts} briefs={notes[id].briefs} topic={props.marks.topic} tree={props.marks.tree} onFile={props.onFile} /> : null;
+  const { row } = props;
+  if (row.kind === "work" || row.kind === "aside") {
+    const found = props.found !== undefined && holds(row, props.found);
     // The line above folds them already: what is not long is listed at once.
-    const listed = row.kind === 'work' && (row.rows.length === 1 || row.tools.length <= LISTED_INSIDE)
-    const inside = row.rows.map((r) => (r.kind === 'tools' && listed ? <Steps key={rowId(r)} tools={r.tools} all /> : <RowView key={rowId(r)} {...props} row={r} />))
-    return row.kind === 'work' ? (
-      <>
-        <Work row={row} found={found} onSession={props.onSession}>
-          {inside}
-        </Work>
-        {row.tools.map((t) => (
-          <React.Fragment key={t.id}>{receipts(t.id)}</React.Fragment>
-        ))}
-      </>
-    ) : (
-      <Aside row={row} found={found}>
-        {inside}
-      </Aside>
-    )
+    const listed = row.kind === "work" && (row.rows.length === 1 || row.tools.length <= LISTED_INSIDE);
+    const inside = row.rows.map(r => (r.kind === "tools" && listed ? <Steps key={rowId(r)} tools={r.tools} all /> : <RowView key={rowId(r)} {...props} row={r} />));
+    return row.kind === "work"
+      ? (
+          <>
+            <Work row={row} found={found} onSession={props.onSession}>
+              {inside}
+            </Work>
+            {row.tools.map(t => (
+              <React.Fragment key={t.id}>{receipts(t.id)}</React.Fragment>
+            ))}
+          </>
+        )
+      : (
+          <Aside row={row} found={found}>
+            {inside}
+          </Aside>
+        );
   }
-  if (row.kind === 'tools') {
+  if (row.kind === "tools") {
     return (
       <>
         <Steps tools={row.tools} />
-        {row.tools.map((t) => (
+        {row.tools.map(t => (
           <React.Fragment key={t.id}>{receipts(t.id)}</React.Fragment>
         ))}
       </>
-    )
+    );
   }
-  if (row.kind === 'drawing') return <Drawing session={props.session} tool={row.tool} />
-  if (row.kind === 'which') {
-    const question = props.marks?.questions[row.question]
-    return question ? <WhichCard question={question} /> : null
+  if (row.kind === "drawing") return <Drawing session={props.session} tool={row.tool} />;
+  if (row.kind === "which") {
+    const question = props.marks?.questions[row.question];
+    return question ? <WhichCard question={question} /> : null;
   }
-  if (row.kind === 'settings') {
-    const set = [row.model && `Model ${row.model}`, row.effort && `Effort ${row.effort}`].filter(Boolean).join(' · ')
-    return <Trace id={row.id} title={shortClock(row.at)} line={set} />
+  if (row.kind === "settings") {
+    const set = [row.model && `Model ${row.model}`, row.effort && `Effort ${row.effort}`].filter(Boolean).join(" · ");
+    return <Trace id={row.id} title={shortClock(row.at)} line={set} />;
   }
-  const item = row.item
-  if (item.kind === 'user') {
-    const ends = endsIn(item.text)
-    if (ends) return <Ends ends={ends} onSession={props.onSession} />
-    const note = notes[item.id]
-    const { text, pictures } = picturesIn(item.text)
-    const said = authorOf(text, note)
-    const open = note?.by === 'owner' && !note.sorted && item.id !== props.marks?.current
+  const item = row.item;
+  if (item.kind === "user") {
+    const ends = endsIn(item.text);
+    if (ends) return <Ends ends={ends} onSession={props.onSession} />;
+    const note = notes[item.id];
+    const { text, pictures } = picturesIn(item.text);
+    const said = authorOf(text, note);
+    const open = note?.by === "owner" && !note.sorted && item.id !== props.marks?.current;
     return (
       <>
-        <div className={`msg-user ${said.from ? 'other' : ''}`} data-item={item.id}>
+        <div className={`msg-user ${said.from ? "other" : ""}`} data-item={item.id}>
           {said.from ? <small>{said.from}</small> : null}
           <Pictures paths={pictures} />
           {said.text ? <Clamp text={said.text} /> : null}
-          {item.images > 0 ? (
-            <small>
-              {item.images} image{item.images === 1 ? '' : 's'}
-            </small>
-          ) : null}
+          {item.images > 0
+            ? (
+                <small>
+                  {item.images}
+                  {" "}
+                  image
+                  {item.images === 1 ? "" : "s"}
+                </small>
+              )
+            : null}
           {open ? <i className="unsorted" title="Not sorted yet: with your next message mag asks whether something in it is a decision" /> : null}
         </div>
         {receipts(item.id)}
       </>
-    )
+    );
   }
-  if (item.kind === 'assistant') {
+  if (item.kind === "assistant") {
     return (
       <div className="msg-ai" data-item={item.id}>
         <Prose text={item.text} onFile={props.onFile} />
       </div>
-    )
+    );
   }
-  if (item.kind === 'command') {
+  if (item.kind === "command") {
     // A skill, or a prompt of the person's own: they said it, in fewer words.
     if (item.prompt) {
       return (
         <div className="msg-user" data-item={item.id}>
           <Clamp text={item.text} />
         </div>
-      )
+      );
     }
-    return <Command command={item} open={props.last === true || props.found === item.id} onFile={props.onFile} />
+    return <Command command={item} open={props.last === true || props.found === item.id} onFile={props.onFile} />;
   }
-  if (item.cut) return <div className="fromline">{item.text}</div>
+  if (item.cut) return <div className="fromline">{item.text}</div>;
   if (item.failed) {
     return (
       <div className="note failed" data-item={item.id}>
         <Dot mark="failed" />
         <span>{item.text}</span>
       </div>
-    )
+    );
   }
-  return <Trace id={item.id} long={item.text.length > LINE_FITS} line={item.text} />
-}
+  return <Trace id={item.id} long={item.text.length > LINE_FITS} line={item.text} />;
+};
 
 /** What the person wrote or set themself is not new to them. */
 const isOwn = (row: Row): boolean =>
-  row.kind === 'settings' || (row.kind === 'item' && (row.item.kind === 'command' || (row.item.kind === 'user' && !endsIn(row.item.text))))
+  row.kind === "settings" || (row.kind === "item" && (row.item.kind === "command" || (row.item.kind === "user" && !endsIn(row.item.text))));
 
 type ConversationProps = {
   /** The session whose conversation it is. */
-  readonly session: string
-  readonly items: readonly ChatItem[]
+  readonly session: string;
+  readonly items: readonly ChatItem[];
   /** How many rows from the end are drawn. */
-  readonly limit: number
+  readonly limit: number;
   /** Its last turn still goes on: that one is shown as it comes. */
-  readonly live?: boolean
+  readonly live?: boolean;
   /** What came while the person was away stands under a line. */
-  readonly away?: Away
-  readonly found?: string
-  readonly marks?: Marks
-  readonly onEarlier: () => void
-  readonly onFile: (path: string) => void
-  readonly onSession?: (id: string) => void
+  readonly away?: Away;
+  readonly found?: string;
+  readonly marks?: Marks;
+  onEarlier(): void;
+  onFile(path: string): void;
+  onSession?(id: string): void;
   /** Where a fork begins: what was said before this moment is its parent's. */
-  readonly from?: string
+  readonly from?: string;
   /** The line drawn at that place, or at the top when nothing is before it. */
-  readonly origin?: React.ReactNode
-}
+  readonly origin?: React.ReactNode;
+};
 
 export const Conversation: React.FC<ConversationProps> = (props) => {
-  const rows = React.useMemo(() => rowsOf(props.items, props.live), [props.items, props.live])
-  const shown = rows.slice(-props.limit)
-  const from = props.from
+  const rows = React.useMemo(() => rowsOf(props.items, props.live), [props.items, props.live]);
+  const shown = rows.slice(-props.limit);
+  const from = props.from;
   // A row without a time of its own stands with the one before it.
-  let last = ''
+  let last = "";
   const dated = shown.map((row) => {
-    const at = rowAt(row)
-    const newDay = at !== '' && (last === '' || dayLabel(at) !== dayLabel(last))
-    last = at || last
-    return { day: newDay ? dayLabel(at) : '', past: from !== undefined && last !== '' && last < from }
-  })
-  const { from: left, until } = props.away ?? { from: '', until: '' }
-  const isNew = (row: Row): boolean => left !== '' && rowAt(row) > left && rowAt(row) <= until && !isOwn(row)
-  const firstNew = shown.findIndex(isNew)
-  const begins = dated.map((d) => d.past).lastIndexOf(true) + 1
-  const origin = props.origin ? <div className="fromline">{props.origin}</div> : null
+    const at = rowAt(row);
+    const newDay = at !== "" && (last === "" || dayLabel(at) !== dayLabel(last));
+    last = at || last;
+    return { day: newDay ? dayLabel(at) : "", past: from !== undefined && last !== "" && last < from };
+  });
+  const { from: left, until } = props.away ?? { from: "", until: "" };
+  const isNew = (row: Row): boolean => left !== "" && rowAt(row) > left && rowAt(row) <= until && !isOwn(row);
+  const firstNew = shown.findIndex(isNew);
+  const begins = dated.map(d => d.past).lastIndexOf(true) + 1;
+  const origin = props.origin ? <div className="fromline">{props.origin}</div> : null;
   return (
     <>
-      {rows.length > shown.length ? (
-        <button className="earlier" onClick={props.onEarlier}>
-          Show earlier
-        </button>
-      ) : null}
+      {rows.length > shown.length
+        ? (
+            <button className="earlier" onClick={props.onEarlier}>
+              Show earlier
+            </button>
+          )
+        : null}
       {shown.map((row, i) => {
         const view = (
           <RowView
@@ -312,17 +326,25 @@ export const Conversation: React.FC<ConversationProps> = (props) => {
             onFile={props.onFile}
             onSession={props.onSession}
           />
-        )
+        );
         return (
           <React.Fragment key={rowId(row)}>
             {i === begins ? origin : null}
             {dated[i]?.day ? <div className="day">{dated[i].day}</div> : null}
-            {i === firstNew && i > 0 ? <div className="since">New since you last looked · {shortClock(left)}</div> : null}
+            {i === firstNew && i > 0
+              ? (
+                  <div className="since">
+                    New since you last looked ·
+                    {" "}
+                    {shortClock(left)}
+                  </div>
+                )
+              : null}
             {dated[i]?.past ? <div className="past">{view}</div> : view}
           </React.Fragment>
-        )
+        );
       })}
       {begins >= shown.length ? origin : null}
     </>
-  )
-}
+  );
+};

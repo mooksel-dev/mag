@@ -1,18 +1,18 @@
-import React from 'react'
-import { endedWords, type Ended } from '../../shared/ended.ts'
-import { Dot } from './icons.tsx'
+import React from "react";
+import { endedWords, type Ended } from "../../shared/ended.ts";
+import { Dot } from "./icons.tsx";
 
 type EndedCardProps = {
-  readonly ended: Ended
+  readonly ended: Ended;
   /** Its last words are on the screen beside it. */
-  readonly brief?: boolean
+  readonly brief?: boolean;
   /** The one thing to do about it from here, when there is one. */
-  readonly action?: { readonly label: string; readonly run: () => void }
-}
+  readonly action?: { readonly label: string; run(): void };
+};
 
 /** Why the session's process is gone although it was not done: what happened, what it said, what to do. */
 export const EndedCard: React.FC<EndedCardProps> = (props) => {
-  const words = endedWords(props.ended)
+  const words = endedWords(props.ended);
   return (
     <div className="stopped" role="status">
       <Dot mark="failed" />
@@ -21,14 +21,16 @@ export const EndedCard: React.FC<EndedCardProps> = (props) => {
         {props.ended.said && !props.brief ? <pre>{props.ended.said}</pre> : null}
         <span>{words.hint}</span>
       </div>
-      {props.action ? (
-        <button className="btn" onClick={props.action.run}>
-          {props.action.label}
-        </button>
-      ) : null}
+      {props.action
+        ? (
+            <button className="btn" onClick={props.action.run}>
+              {props.action.label}
+            </button>
+          )
+        : null}
     </div>
-  )
-}
+  );
+};
 
 /** Its process runs and mag hears nothing of it. */
 export const DeafNote: React.FC = () => (
@@ -42,4 +44,4 @@ export const DeafNote: React.FC = () => (
       </span>
     </div>
   </div>
-)
+);

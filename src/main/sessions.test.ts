@@ -1,157 +1,188 @@
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { EMPTY_INFO } from '../shared/session-info.ts'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import type { HookEvent, Session, StoredSession } from '../shared/types.ts'
-import { lesserMode } from '../shared/schedule.ts'
-import { asText, createSessions, launchArgs, sessionEnv, startsHidden } from './sessions.ts'
-import { magDir } from './workspace.ts'
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EMPTY_INFO } from "../shared/session-info.ts";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { HookEvent, Session, StoredSession } from "../shared/types.ts";
+import { lesserMode } from "../shared/schedule.ts";
+import { asText, createSessions, launchArgs, sessionEnv, startsHidden } from "./sessions.ts";
+import { magDir } from "./workspace.ts";
 
-test('a session started from inside a harness session drops what that session set', () => {
+test("a session started from inside a harness session drops what that session set", () => {
   const env = sessionEnv(
-    { PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', MCP_SERVER_CONNECTION_BATCH_SIZE: '3', HOME: '/h' },
-    { MAG_SESSION: 'id' },
-  )
-  assert.deepEqual(env, { PATH: '/bin', HOME: '/h', MAG_SESSION: 'id' })
-})
+    { PATH: "/bin", CLAUDECODE: "1", CLAUDE_CODE_CHILD_SESSION: "1", MCP_SERVER_CONNECTION_BATCH_SIZE: "3", HOME: "/h" },
+    { MAG_SESSION: "id" },
+  );
+  assert.deepEqual(env, { PATH: "/bin", HOME: "/h", MAG_SESSION: "id" });
+});
 
-test('a gateway stays with its key, also when mag was started from inside a harness session', () => {
-  const own = { ANTHROPIC_BASE_URL: 'https://gateway', ANTHROPIC_AUTH_TOKEN: 'key', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_SKIP_BEDROCK_AUTH: '1', CLAUDE_CONFIG_DIR: '/c' }
-  assert.deepEqual(sessionEnv({ ...own, CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'parent' }, {}), own)
-})
+test("a gateway stays with its key, also when mag was started from inside a harness session", () => {
+  const own = { ANTHROPIC_BASE_URL: "https://gateway", ANTHROPIC_AUTH_TOKEN: "key", CLAUDE_CODE_USE_BEDROCK: "1", CLAUDE_CODE_SKIP_BEDROCK_AUTH: "1", CLAUDE_CONFIG_DIR: "/c" };
+  assert.deepEqual(sessionEnv({ ...own, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "parent" }, {}), own);
+});
 
-test('outside a harness session the person\'s own settings stay', () => {
-  const env = sessionEnv({ PATH: '/bin', CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_BASE_URL: 'http://proxy' }, {})
-  assert.deepEqual(env, { PATH: '/bin', CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_BASE_URL: 'http://proxy' })
-})
+test("outside a harness session the person's own settings stay", () => {
+  const env = sessionEnv({ PATH: "/bin", CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_BASE_URL: "http://proxy" }, {});
+  assert.deepEqual(env, { PATH: "/bin", CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_BASE_URL: "http://proxy" });
+});
 
-test('a session is named by its first message', async () => {
-  const { nameFrom } = await import('./sessions.ts')
-  assert.equal(nameFrom('\n  Fix the login bug\nmore'), 'Fix the login bug')
-  assert.equal(nameFrom('x'.repeat(80)).length, 60)
-})
+test("a session is named by its first message", async () => {
+  const { nameFrom } = await import("./sessions.ts");
+  assert.equal(nameFrom("\n  Fix the login bug\nmore"), "Fix the login bug");
+  assert.equal(nameFrom("x".repeat(80)).length, 60);
+});
 
-test('how a session starts: new, on with its own conversation, or with a copy of the parent\'s', () => {
-  const record = { name: 'Name', resumeId: 'me' }
-  assert.deepEqual(launchArgs(record, { kind: 'new' }, { model: 'opus', effort: 'high', mode: 'default' }), [
-    '--session-id', 'me', '--name', 'Name', '--model', 'opus', '--effort', 'high', '--permission-mode', 'manual',
-  ])
-  assert.deepEqual(launchArgs(record, { kind: 'resume' }), ['--resume', 'me', '--name', 'Name'])
-  assert.deepEqual(launchArgs({ ...record, untitled: true }, { kind: 'new' }), ['--session-id', 'me'])
-  assert.deepEqual(launchArgs(record, { kind: 'fork', from: 'them' }), ['--resume', 'them', '--fork-session', '--session-id', 'me', '--name', 'Name'])
-})
+test("how a session starts: new, on with its own conversation, or with a copy of the parent's", () => {
+  const record = { name: "Name", resumeId: "me" };
+  assert.deepEqual(launchArgs(record, { kind: "new" }, { model: "opus", effort: "high", mode: "default" }), [
+    "--session-id",
+    "me",
+    "--name",
+    "Name",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--permission-mode",
+    "manual",
+  ]);
+  assert.deepEqual(launchArgs(record, { kind: "resume" }), ["--resume", "me", "--name", "Name"]);
+  assert.deepEqual(launchArgs({ ...record, untitled: true }, { kind: "new" }), ["--session-id", "me"]);
+  assert.deepEqual(launchArgs(record, { kind: "fork", from: "them" }), ["--resume", "them", "--fork-session", "--session-id", "me", "--name", "Name"]);
+});
 
-test('an imported session is not active until it runs here or is brought back; one put away stays away', () => {
-  const old = { id: 's', topic: '', name: 's', createdAt: '', lastActiveAt: '2026-12-01T00:00:00Z', status: 'closed' as const, lastMessage: '' }
-  const info = EMPTY_INFO
-  assert.equal(startsHidden(old), true)
-  assert.equal(startsHidden({ ...old, hidden: false }), true)
-  assert.equal(startsHidden({ ...old, info }), false)
-  assert.equal(startsHidden({ ...old, info, hidden: true }), true)
-})
+test("an imported session is not active until it runs here or is brought back; one put away stays away", () => {
+  const old = { id: "s", topic: "", name: "s", createdAt: "", lastActiveAt: "2026-12-01T00:00:00Z", status: "closed" as const, lastMessage: "" };
+  const info = EMPTY_INFO;
+  assert.equal(startsHidden(old), true);
+  assert.equal(startsHidden({ ...old, hidden: false }), true);
+  assert.equal(startsHidden({ ...old, info }), false);
+  assert.equal(startsHidden({ ...old, info, hidden: true }), true);
+});
 
 const stored = (rows: readonly Partial<StoredSession>[], more: Partial<Parameters<typeof createSessions>[0]> = {}) => {
-  const root = mkdtempSync(join(tmpdir(), 'mag-sessions-'))
-  mkdirSync(magDir(root))
-  const base = { topic: 't', name: 's', lastActiveAt: '2026-12-24T10:00:00Z', status: 'closed', lastMessage: '', cwd: root, info: EMPTY_INFO }
-  writeFileSync(join(magDir(root), 'sessions.json'), JSON.stringify(rows.map((r) => ({ ...base, createdAt: `2026-12-24T10:00:0${r.id}Z`, resumeId: `h${r.id}`, ...r }))))
+  const root = mkdtempSync(join(tmpdir(), "mag-sessions-"));
+  mkdirSync(magDir(root));
+  const base = { topic: "t", name: "s", lastActiveAt: "2026-12-24T10:00:00Z", status: "closed", lastMessage: "", cwd: root, info: EMPTY_INFO };
+  writeFileSync(join(magDir(root), "sessions.json"), JSON.stringify(rows.map(r => ({ ...base, createdAt: `2026-12-24T10:00:0${r.id}Z`, resumeId: `h${r.id}`, ...r }))));
   return createSessions({
-    root, settings: '{}', tools: '{}', cwdOf: () => root, titleOf: () => 't', harnessTitle: () => '', onData: () => undefined, onChange: () => undefined, ...more,
-  })
-}
-const event = (hook_event_name: string, session_id: string, extra: Partial<HookEvent> = {}): HookEvent => ({ hook_event_name, session_id, ...extra })
+    root,
+    settings: "{}",
+    tools: "{}",
+    cwdOf() {
+      return root;
+    },
+    titleOf() {
+      return "t";
+    },
+    harnessTitle() {
+      return "";
+    },
+    onData() {
+      return undefined;
+    },
+    onChange() {
+      return undefined;
+    },
+    ...more,
+  });
+};
+const event = (hook_event_name: string, session_id: string, extra: Partial<HookEvent> = {}): HookEvent => ({ hook_event_name, session_id, ...extra });
 
-test('/clear opens another conversation of the same session, and late words of the old one change nothing', () => {
-  const sessions = stored([{ id: '1' }])
-  sessions.hook('1', event('SessionStart', 'h1', { source: 'resume' }))
-  sessions.hook('1', event('Stop', 'h1', { background_tasks: [{ id: 'b', type: 'shell', command: 'pnpm dev' }] }))
-  sessions.hook('1', event('SessionEnd', 'h1', { reason: 'clear' }))
-  assert.equal(sessions.list()[0]?.status, 'your-turn')
-  sessions.hook('1', event('SessionStart', 'h2', { source: 'clear' }))
-  assert.equal(sessions.list()[0]?.background?.length, 1)
-  assert.deepEqual([sessions.where('1').resumeId, sessions.where('1').earlier], ['h2', ['h1']])
-  sessions.hook('1', event('UserPromptSubmit', 'h2'))
-  sessions.hook('1', event('Stop', 'h1', { last_assistant_message: 'late' }))
-  assert.deepEqual([sessions.where('1').resumeId, sessions.list()[0]?.status, sessions.list()[0]?.lastMessage], ['h2', 'working', ''])
+test("/clear opens another conversation of the same session, and late words of the old one change nothing", () => {
+  const sessions = stored([{ id: "1" }]);
+  sessions.hook("1", event("SessionStart", "h1", { source: "resume" }));
+  sessions.hook("1", event("Stop", "h1", { background_tasks: [{ id: "b", type: "shell", command: "pnpm dev" }] }));
+  sessions.hook("1", event("SessionEnd", "h1", { reason: "clear" }));
+  assert.equal(sessions.list()[0]?.status, "your-turn");
+  sessions.hook("1", event("SessionStart", "h2", { source: "clear" }));
+  assert.equal(sessions.list()[0]?.background?.length, 1);
+  assert.deepEqual([sessions.where("1").resumeId, sessions.where("1").earlier], ["h2", ["h1"]]);
+  sessions.hook("1", event("UserPromptSubmit", "h2"));
+  sessions.hook("1", event("Stop", "h1", { last_assistant_message: "late" }));
+  assert.deepEqual([sessions.where("1").resumeId, sessions.list()[0]?.status, sessions.list()[0]?.lastMessage], ["h2", "working", ""]);
   // The person went back to it with /resume.
-  sessions.hook('1', event('SessionStart', 'h1', { source: 'resume' }))
-  assert.deepEqual([sessions.where('1').resumeId, sessions.where('1').earlier], ['h1', ['h2']])
-})
+  sessions.hook("1", event("SessionStart", "h1", { source: "resume" }));
+  assert.deepEqual([sessions.where("1").resumeId, sessions.where("1").earlier], ["h1", ["h2"]]);
+});
 
-test('an event that is no start of anything does not change which conversation the session is on', () => {
-  const sessions = stored([{ id: '1' }])
-  sessions.hook('1', event('PostToolUse', 'other'))
-  sessions.hook('1', event('UserPromptSubmit', 'sub', { agent_id: 'a' }))
-  assert.equal(sessions.where('1').resumeId, 'h1')
-})
+test("an event that is no start of anything does not change which conversation the session is on", () => {
+  const sessions = stored([{ id: "1" }]);
+  sessions.hook("1", event("PostToolUse", "other"));
+  sessions.hook("1", event("UserPromptSubmit", "sub", { agent_id: "a" }));
+  assert.equal(sessions.where("1").resumeId, "h1");
+});
 
-test('what was a topic\'s own chat is a session like any other, with a name that says what it was', () => {
-  const chat = { id: '1', name: 'Payments', chat: true }
-  const sessions = stored([chat, { id: '2', name: 'Payments' }])
-  assert.deepEqual(sessions.list().map((s) => [s.name, 'chat' in s]), [['Topic chat', false], ['Payments', false]])
-  sessions.move('1', 'other')
-  sessions.rename('1', 'How we take money')
-  assert.deepEqual(sessions.list().map((s) => [s.topic, s.name])[0], ['other', 'How we take money'])
-})
+test("what was a topic's own chat is a session like any other, with a name that says what it was", () => {
+  const chat = { id: "1", name: "Payments", chat: true };
+  const sessions = stored([chat, { id: "2", name: "Payments" }]);
+  assert.deepEqual(sessions.list().map(s => [s.name, "chat" in s]), [["Topic chat", false], ["Payments", false]]);
+  sessions.move("1", "other");
+  sessions.rename("1", "How we take money");
+  assert.deepEqual(sessions.list().map(s => [s.topic, s.name])[0], ["other", "How we take money"]);
+});
 
-test('when a session said something is kept apart from when it was last active', () => {
-  const sessions = stored([{ id: '1', lastMessage: 'before mag kept the time' }])
-  const said = () => sessions.list()[0]?.saidAt
-  sessions.hook('1', event('SessionStart', 'h1', { source: 'resume' }))
-  assert.equal(said(), undefined)
-  sessions.hook('1', event('Stop', 'h1', { last_assistant_message: 'Done' }))
-  const at = said()
-  assert.ok(at)
-  sessions.hook('1', event('SessionEnd', 'h1', { reason: 'other' }))
-  assert.deepEqual([said(), sessions.list()[0]?.lastMessage], [at, 'Done'])
-})
+test("when a session said something is kept apart from when it was last active", () => {
+  const sessions = stored([{ id: "1", lastMessage: "before mag kept the time" }]);
+  const said = () => sessions.list()[0]?.saidAt;
+  sessions.hook("1", event("SessionStart", "h1", { source: "resume" }));
+  assert.equal(said(), undefined);
+  sessions.hook("1", event("Stop", "h1", { last_assistant_message: "Done" }));
+  const at = said();
+  assert.ok(at);
+  sessions.hook("1", event("SessionEnd", "h1", { reason: "other" }));
+  assert.deepEqual([said(), sessions.list()[0]?.lastMessage], [at, "Done"]);
+});
 
-test('a compaction keeps what the session runs in the background', () => {
-  const sessions = stored([{ id: '1' }])
-  sessions.hook('1', event('Stop', 'h1', { background_tasks: [{ id: 'b', type: 'shell', command: 'pnpm dev' }] }))
-  sessions.hook('1', event('SessionStart', 'h1', { source: 'compact' }))
-  assert.equal(sessions.list()[0]?.background?.length, 1)
-  sessions.hook('1', event('SessionStart', 'h1', { source: 'resume' }))
-  assert.equal(sessions.list()[0]?.background?.length, 0)
-})
+test("a compaction keeps what the session runs in the background", () => {
+  const sessions = stored([{ id: "1" }]);
+  sessions.hook("1", event("Stop", "h1", { background_tasks: [{ id: "b", type: "shell", command: "pnpm dev" }] }));
+  sessions.hook("1", event("SessionStart", "h1", { source: "compact" }));
+  assert.equal(sessions.list()[0]?.background?.length, 1);
+  sessions.hook("1", event("SessionStart", "h1", { source: "resume" }));
+  assert.equal(sessions.list()[0]?.background?.length, 0);
+});
 
-test('a compaction shows while it runs, also when the harness says nothing of its end', async () => {
-  let ended = 0
-  let list: readonly Session[] = []
-  const sessions = stored([{ id: '1' }], { compactions: () => ended, onChange: (now) => void (list = now) })
-  const seen = () => [list[0]?.status, list[0]?.compacting !== undefined]
-  const compact = (trigger: string) => sessions.hook('1', event('PreCompact', 'h1', { trigger }))
-  sessions.hook('1', event('SessionStart', 'h1', { source: 'resume' }))
-  compact('manual')
-  assert.deepEqual(seen(), ['working', true])
-  sessions.hook('1', event('SessionStart', 'h1', { source: 'compact' }))
-  assert.deepEqual(seen(), ['working', true])
-  sessions.hook('1', event('PostCompact', 'h1', { trigger: 'manual' }))
-  assert.deepEqual(seen(), ['your-turn', false])
+test("a compaction shows while it runs, also when the harness says nothing of its end", async () => {
+  let ended = 0;
+  let list: readonly Session[] = [];
+  const sessions = stored([{ id: "1" }], { compactions() {
+    return ended;
+  }, onChange(now) {
+    (list = now);
+  } });
+  const seen = () => [list[0]?.status, list[0]?.compacting !== undefined];
+  const compact = (trigger: string) => sessions.hook("1", event("PreCompact", "h1", { trigger }));
+  sessions.hook("1", event("SessionStart", "h1", { source: "resume" }));
+  compact("manual");
+  assert.deepEqual(seen(), ["working", true]);
+  sessions.hook("1", event("SessionStart", "h1", { source: "compact" }));
+  assert.deepEqual(seen(), ["working", true]);
+  sessions.hook("1", event("PostCompact", "h1", { trigger: "manual" }));
+  assert.deepEqual(seen(), ["your-turn", false]);
   // Cancelled with Esc in the terminal: only the transcript has that.
-  compact('manual')
-  ended = 1
-  await new Promise((done) => setTimeout(done, 1200))
-  assert.deepEqual(seen(), ['your-turn', false])
+  compact("manual");
+  ended = 1;
+  await new Promise(done => setTimeout(done, 1200));
+  assert.deepEqual(seen(), ["your-turn", false]);
   // One the harness begins by itself only writes its summary in the background: the turn goes on.
-  sessions.hook('1', event('UserPromptSubmit', 'h1', { prompt: 'Go on' }))
-  compact('auto')
-  assert.deepEqual(seen(), ['working', false])
-  sessions.hook('1', event('PostCompact', 'h1', { trigger: 'auto' }))
-  assert.deepEqual(seen(), ['working', false])
-})
+  sessions.hook("1", event("UserPromptSubmit", "h1", { prompt: "Go on" }));
+  compact("auto");
+  assert.deepEqual(seen(), ["working", false]);
+  sessions.hook("1", event("PostCompact", "h1", { trigger: "auto" }));
+  assert.deepEqual(seen(), ["working", false]);
+});
 
-test('a session passes on no more than its hooks said, whatever its terminal showed', () => {
+test("a session passes on no more than its hooks said, whatever its terminal showed", () => {
   // The mode in its info may be read from the footer: text that anything the session ran can print.
-  const sessions = stored([{ id: '1', info: { ...EMPTY_INFO, mode: 'bypassPermissions' } }])
-  assert.equal(sessions.modeOf('1'), 'default')
-  sessions.hook('1', event('UserPromptSubmit', 'h1', { permission_mode: 'acceptEdits' }))
-  assert.equal(sessions.modeOf('1'), 'acceptEdits')
-  assert.equal(lesserMode('auto', 'plan'), 'plan')
-})
+  const sessions = stored([{ id: "1", info: { ...EMPTY_INFO, mode: "bypassPermissions" } }]);
+  assert.equal(sessions.modeOf("1"), "default");
+  sessions.hook("1", event("UserPromptSubmit", "h1", { permission_mode: "acceptEdits" }));
+  assert.equal(sessions.modeOf("1"), "acceptEdits");
+  assert.equal(lesserMode("auto", "plan"), "plan");
+});
 
-test('a message goes to the harness as text: no key of the terminal and no end of the paste in it', () => {
-  assert.equal(asText('one\r\ntwo\x1b[201~\x03 three\x7f\ttab'), 'one\ntwo[201~ three\ttab')
-})
+test("a message goes to the harness as text: no key of the terminal and no end of the paste in it", () => {
+  assert.equal(asText("one\r\ntwo\x1b[201~\x03 three\x7f\ttab"), "one\ntwo[201~ three\ttab");
+});

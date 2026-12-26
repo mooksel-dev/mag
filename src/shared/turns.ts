@@ -1,263 +1,263 @@
-import { endsIn, isNothingNeeded, isWake, type EndNote } from './ends.ts'
-import { outsideOf } from './outside-steps.ts'
-import { modelLabel } from './session-info.ts'
-import { isProposed, type ChatCommand, type ChatItem, type ChatTool } from './transcript.ts'
+import { endsIn, isNothingNeeded, isWake, type EndNote } from "./ends.ts";
+import { outsideOf } from "./outside-steps.ts";
+import { modelLabel } from "./session-info.ts";
+import { isProposed, type ChatCommand, type ChatItem, type ChatTool } from "./transcript.ts";
 
 // The rows a conversation is drawn as. A turn that is over is one line of what was done and the answer; the turn that
 // goes on is shown as it comes. Of the turns nobody asked for, only the last one in a row stands whole.
 
 export type Row =
-  | { readonly kind: 'item'; readonly item: Exclude<ChatItem, ChatTool> }
+  | { readonly kind: "item"; readonly item: Exclude<ChatItem, ChatTool> }
   /** The model or the effort was switched, once or several times in a row: only what holds at the end. */
-  | { readonly kind: 'settings'; readonly id: string; readonly at: string; readonly model: string; readonly effort: string; readonly items: readonly ChatCommand[] }
-  | { readonly kind: 'tools'; readonly id: string; readonly tools: readonly ChatTool[] }
-  | { readonly kind: 'drawing'; readonly id: string; readonly tool: ChatTool }
+  | { readonly kind: "settings"; readonly id: string; readonly at: string; readonly model: string; readonly effort: string; readonly items: readonly ChatCommand[] }
+  | { readonly kind: "tools"; readonly id: string; readonly tools: readonly ChatTool[] }
+  | { readonly kind: "drawing"; readonly id: string; readonly tool: ChatTool }
   /** The session put two statements before the person; `question` is mag's id of it. */
-  | { readonly kind: 'which'; readonly id: string; readonly question: string; readonly at: string }
+  | { readonly kind: "which"; readonly id: string; readonly question: string; readonly at: string }
   /** What was done on the way to an answer, folded to a line. */
-  | { readonly kind: 'work'; readonly id: string; readonly at: string; readonly ms: number; readonly rows: readonly Row[]; readonly tools: readonly ChatTool[] }
+  | { readonly kind: "work"; readonly id: string; readonly at: string; readonly ms: number; readonly rows: readonly Row[]; readonly tools: readonly ChatTool[] }
   /** A turn nobody asked for, with a later one after it: what began it, and the first words of its answer. */
-  | { readonly kind: 'aside'; readonly id: string; readonly at: string; readonly by: string; readonly said: string; readonly rows: readonly Row[] }
+  | { readonly kind: "aside"; readonly id: string; readonly at: string; readonly by: string; readonly said: string; readonly rows: readonly Row[] };
 
 /** What these did shows under the message it is about; the call itself says nothing more. */
-const SILENT: ReadonlySet<string> = new Set(['mcp__mag__record_decision', 'mcp__mag__no_decision'])
+const SILENT: ReadonlySet<string> = new Set(["mcp__mag__record_decision", "mcp__mag__no_decision"]);
 
 /** The person answered these, so they are a part of the talk. */
-const TALK: ReadonlySet<string> = new Set(['AskUserQuestion', 'ExitPlanMode'])
+const TALK: ReadonlySet<string> = new Set(["AskUserQuestion", "ExitPlanMode"]);
 
 /** Keeping of notes: what was said before such a call is still the answer. */
 const KEEPING: ReadonlySet<string> = new Set([
   ...SILENT,
-  'mcp__mag__write_state',
-  'mcp__mag__write_context',
-  'mcp__mag__needs_person',
-  'mcp__mag__ask_which_holds',
-  'TodoWrite',
-  'TaskCreate',
-  'TaskUpdate',
-])
+  "mcp__mag__write_state",
+  "mcp__mag__write_context",
+  "mcp__mag__needs_person",
+  "mcp__mag__ask_which_holds",
+  "TodoWrite",
+  "TaskCreate",
+  "TaskUpdate",
+]);
 
 /** What was said on the way and is longer than this was said to the person, not to oneself. */
-const LONG_SAID = 500
+const LONG_SAID = 500;
 
-const WHICH_TOOL = 'mcp__mag__ask_which_holds'
+const WHICH_TOOL = "mcp__mag__ask_which_holds";
 /** The question a call of that tool put to the person; "" when they were asked already. */
-const questionOf = (tool: ChatTool): string => /\bas (q[0-9a-f]{6})\b/.exec(tool.result)?.[1] ?? ''
+const questionOf = (tool: ChatTool): string => /\bas (q[0-9a-f]{6})\b/.exec(tool.result)?.[1] ?? "";
 
-const isDrawn = (item: ChatTool): boolean => item.drawing !== undefined && item.done && !item.failed
+const isDrawn = (item: ChatTool): boolean => item.drawing !== undefined && item.done && !item.failed;
 
 /** The items as they came: tool calls in a row are one row of steps, a drawing that came out stands by itself. */
 const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
-  const rows: Row[] = []
+  const rows: Row[] = [];
   for (const item of items) {
-    const last = rows.at(-1)
-    if (item.kind !== 'tool') {
-      rows.push({ kind: 'item', item })
-      continue
+    const last = rows.at(-1);
+    if (item.kind !== "tool") {
+      rows.push({ kind: "item", item });
+      continue;
     }
-    if (SILENT.has(item.name)) continue
+    if (SILENT.has(item.name)) continue;
     if (item.name === WHICH_TOOL && item.done && !item.failed) {
-      const question = questionOf(item)
-      if (question) rows.push({ kind: 'which', id: item.id, question, at: item.startedAt })
-    } else if (isDrawn(item)) rows.push({ kind: 'drawing', id: item.id, tool: item })
-    else if (last?.kind === 'tools') rows[rows.length - 1] = { ...last, tools: [...last.tools, item] }
-    else rows.push({ kind: 'tools', id: item.id, tools: [item] })
+      const question = questionOf(item);
+      if (question) rows.push({ kind: "which", id: item.id, question, at: item.startedAt });
+    } else if (isDrawn(item)) rows.push({ kind: "drawing", id: item.id, tool: item });
+    else if (last?.kind === "tools") rows[rows.length - 1] = { ...last, tools: [...last.tools, item] };
+    else rows.push({ kind: "tools", id: item.id, tools: [item] });
   }
-  return rows
-}
+  return rows;
+};
 
 /** Whether an item begins a turn: the person wrote, mag did, or something in the background ended. */
 const begins = (item: ChatItem): boolean =>
-  (item.kind === 'user' && !item.midTurn) || item.kind === 'command' || (item.kind === 'note' && item.task === true && !item.midTurn)
+  (item.kind === "user" && !item.midTurn) || item.kind === "command" || (item.kind === "note" && item.task === true && !item.midTurn);
 
 const turnsIn = (items: readonly ChatItem[]): readonly (readonly ChatItem[])[] => {
-  const turns: ChatItem[][] = []
+  const turns: ChatItem[][] = [];
   for (const item of items) {
-    const now = turns.at(-1)
-    if (!now || begins(item)) turns.push([item])
-    else now.push(item)
+    const now = turns.at(-1);
+    if (!now || begins(item)) turns.push([item]);
+    else now.push(item);
   }
-  return turns
-}
+  return turns;
+};
 
 const isUnasked = (turn: readonly ChatItem[]): boolean => {
-  const first = turn[0]
-  return first?.kind === 'note' ? first.task === true : first?.kind === 'user' && isWake(first.text)
-}
+  const first = turn[0];
+  return first?.kind === "note" ? first.task === true : first?.kind === "user" && isWake(first.text);
+};
 
-const timeOf = (item: ChatItem | undefined): string => (item?.kind === 'tool' ? item.startedAt : item && 'at' in item ? item.at ?? '' : '')
+const timeOf = (item: ChatItem | undefined): string => (item?.kind === "tool" ? item.startedAt : item && "at" in item ? item.at ?? "" : "");
 
 const endOf = (item: ChatItem): number => {
-  const at = Date.parse(timeOf(item))
-  return Number.isNaN(at) ? 0 : at + (item.kind === 'tool' ? item.tookMs : 0)
-}
+  const at = Date.parse(timeOf(item));
+  return Number.isNaN(at) ? 0 : at + (item.kind === "tool" ? item.tookMs : 0);
+};
 
 /** What of a finished turn is said to the person; the rest of it is work. */
 const isShown = (item: ChatItem, i: number, answer: number): boolean => {
-  if (item.kind === 'user' || item.kind === 'command') return true
-  if (item.kind === 'note') return item.stopped === true || item.failed === true
-  if (item.kind === 'assistant') return i > answer || item.text.length >= LONG_SAID
-  return isDrawn(item) || TALK.has(item.name) || item.name === WHICH_TOOL
-}
+  if (item.kind === "user" || item.kind === "command") return true;
+  if (item.kind === "note") return item.stopped === true || item.failed === true;
+  if (item.kind === "assistant") return i > answer || item.text.length >= LONG_SAID;
+  return isDrawn(item) || TALK.has(item.name) || item.name === WHICH_TOOL;
+};
 
 /** A turn that is over. */
 const finishedRows = (turn: readonly ChatItem[]): readonly Row[] => {
-  const unasked = isUnasked(turn)
+  const unasked = isUnasked(turn);
   // mag, or something that ended, asked whether the person has to know; they have not.
-  const items = unasked ? turn.filter((i) => i.kind !== 'assistant' || !isNothingNeeded(i.text)) : turn
-  const answer = items.reduce((last, item, i) => (item.kind === 'tool' && !KEEPING.has(item.name) ? i : last), -1)
-  const isSilent = unasked && items.length < turn.length && !items.some((i) => i.kind === 'assistant')
-  const rows: Row[] = []
-  let work: ChatItem[] = []
-  let since = timeOf(turn[0])
+  const items = unasked ? turn.filter(i => i.kind !== "assistant" || !isNothingNeeded(i.text)) : turn;
+  const answer = items.reduce((last, item, i) => (item.kind === "tool" && !KEEPING.has(item.name) ? i : last), -1);
+  const isSilent = unasked && items.length < turn.length && !items.some(i => i.kind === "assistant");
+  const rows: Row[] = [];
+  let work: ChatItem[] = [];
+  let since = timeOf(turn[0]);
   const flush = () => {
-    const tools = work.filter((i) => i.kind === 'tool').filter((t) => !SILENT.has(t.name))
-    const said = work.some((i) => i.kind !== 'tool')
-    const first = work[0]
+    const tools = work.filter(i => i.kind === "tool").filter(t => !SILENT.has(t.name));
+    const said = work.some(i => i.kind !== "tool");
+    const first = work[0];
     if (first && tools.length + (said ? 1 : 0) > 0) {
-      const inside = plainRows(work)
-      const from = Date.parse(since || timeOf(first))
-      const to = Math.max(...work.map(endOf))
-      if (tools.length === 1 && !said) rows.push(...inside)
-      else if (tools.length === 0) rows.push(...inside)
-      else rows.push({ kind: 'work', id: `work:${first.id}`, at: timeOf(first), ms: Math.max(0, to - from) || 0, rows: inside, tools })
+      const inside = plainRows(work);
+      const from = Date.parse(since || timeOf(first));
+      const to = Math.max(...work.map(endOf));
+      if (tools.length === 1 && !said) rows.push(...inside);
+      else if (tools.length === 0) rows.push(...inside);
+      else rows.push({ kind: "work", id: `work:${first.id}`, at: timeOf(first), ms: Math.max(0, to - from) || 0, rows: inside, tools });
     }
-    work = []
-  }
+    work = [];
+  };
   items.forEach((item, i) => {
     // What began the turn stands before it; when nothing came of it, nobody has to know.
-    if (i === 0 && item.kind === 'note' && item.task) {
-      if (!isSilent) rows.push({ kind: 'item', item })
-      return
+    if (i === 0 && item.kind === "note" && item.task) {
+      if (!isSilent) rows.push({ kind: "item", item });
+      return;
     }
-    if (!isShown(item, i, answer)) return void work.push(item)
-    flush()
-    since = timeOf(item)
-    rows.push(...plainRows([item]))
-  })
-  flush()
-  return rows
-}
+    if (!isShown(item, i, answer)) return void work.push(item);
+    flush();
+    since = timeOf(item);
+    rows.push(...plainRows([item]));
+  });
+  flush();
+  return rows;
+};
 
-const LINE_MAX = 160
+const LINE_MAX = 160;
 /** The first line of an answer, without its markdown. */
 const saidIn = (turn: readonly ChatItem[]): string => {
-  const said = turn.flatMap((i) => (i.kind === 'assistant' && !isNothingNeeded(i.text) ? [i.text] : [])).at(-1) ?? ''
-  const line = said.split('\n').map((l) => l.trim()).find(Boolean) ?? ''
-  const bare = line.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`|^#{1,6}\s+/g, '')
-  return bare.length > LINE_MAX ? `${bare.slice(0, LINE_MAX - 1)}…` : bare
-}
+  const said = turn.flatMap(i => (i.kind === "assistant" && !isNothingNeeded(i.text) ? [i.text] : [])).at(-1) ?? "";
+  const line = said.split("\n").map(l => l.trim()).find(Boolean) ?? "";
+  const bare = line.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|`|^#{1,6}\s+/g, "");
+  return bare.length > LINE_MAX ? `${bare.slice(0, LINE_MAX - 1)}…` : bare;
+};
 
-const endedWords = (e: EndNote): string => `“${e.name}” ${e.failed ? 'stopped before it was done' : 'finished'}`
+const endedWords = (e: EndNote): string => `“${e.name}” ${e.failed ? "stopped before it was done" : "finished"}`;
 
 const beganBy = (turn: readonly ChatItem[]): string => {
-  const first = turn[0]
-  if (first?.kind === 'user') return (endsIn(first.text) ?? []).map(endedWords).join(', ')
-  return first?.kind === 'note' ? first.text : ''
-}
+  const first = turn[0];
+  if (first?.kind === "user") return (endsIn(first.text) ?? []).map(endedWords).join(", ");
+  return first?.kind === "note" ? first.text : "";
+};
 
 /** What a command set, by what it printed; null for any other, and for one that changed nothing. */
 const settingIn = (command: ChatCommand): { readonly model?: string; readonly effort?: string } | null => {
-  const said = command.output?.text ?? ''
-  const [, name = ''] = /^Set model to (`[^`]+`|\S+(?: [\d.]+)?)/.exec(said) ?? []
-  if (name) return { model: modelLabel(/claude-[a-z]+-\d[\w-]*/.exec(name)?.[0] ?? name.replaceAll('`', '')) }
-  const [, effort = ''] = /^Set effort level to (\w+)/.exec(said) ?? []
-  return effort ? { effort } : null
-}
+  const said = command.output?.text ?? "";
+  const [, name = ""] = /^Set model to (`[^`]+`|\S+(?: [\d.]+)?)/.exec(said) ?? [];
+  if (name) return { model: modelLabel(/claude-[a-z]+-\d[\w-]*/.exec(name)?.[0] ?? name.replaceAll("`", "")) };
+  const [, effort = ""] = /^Set effort level to (\w+)/.exec(said) ?? [];
+  return effort ? { effort } : null;
+};
 
 /** Settings switched one after the other, with nothing said in between, are one row. */
 const withSettings = (rows: readonly Row[]): readonly Row[] => {
-  const out: Row[] = []
+  const out: Row[] = [];
   for (const row of rows) {
-    const command = row.kind === 'item' && row.item.kind === 'command' ? row.item : null
-    const set = command && settingIn(command)
-    const last = out.at(-1)
-    if (!command || !set) out.push(row)
-    else if (last?.kind === 'settings') out[out.length - 1] = { ...last, ...set, at: command.at, items: [...last.items, command] }
-    else out.push({ kind: 'settings', id: command.id, at: command.at, model: '', effort: '', ...set, items: [command] })
+    const command = row.kind === "item" && row.item.kind === "command" ? row.item : null;
+    const set = command && settingIn(command);
+    const last = out.at(-1);
+    if (!command || !set) out.push(row);
+    else if (last?.kind === "settings") out[out.length - 1] = { ...last, ...set, at: command.at, items: [...last.items, command] };
+    else out.push({ kind: "settings", id: command.id, at: command.at, model: "", effort: "", ...set, items: [command] });
   }
-  return out
-}
+  return out;
+};
 
 /** The rows of a conversation. `live`: its last turn still goes on. */
-export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(items, live))
+export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(items, live));
 
 const turnRows = (items: readonly ChatItem[], live: boolean): readonly Row[] => {
-  const turns = turnsIn(items)
+  const turns = turnsIn(items);
   return turns.flatMap((turn, i): readonly Row[] => {
-    if (live && i === turns.length - 1) return plainRows(turn)
-    const rows = finishedRows(turn)
-    const next = turns[i + 1]
-    const said = saidIn(turn)
+    if (live && i === turns.length - 1) return plainRows(turn);
+    const rows = finishedRows(turn);
+    const next = turns[i + 1];
+    const said = saidIn(turn);
     // The person may have answered the last one: what they answered has to stand above their words.
-    if (!isUnasked(turn) || !next || !isUnasked(next) || !said) return rows
-    return [{ kind: 'aside', id: `aside:${turn[0]?.id ?? i}`, at: timeOf(turn[0]), by: beganBy(turn), said, rows }]
-  })
-}
+    if (!isUnasked(turn) || !next || !isUnasked(next) || !said) return rows;
+    return [{ kind: "aside", id: `aside:${turn[0]?.id ?? i}`, at: timeOf(turn[0]), by: beganBy(turn), said, rows }];
+  });
+};
 
-export const rowId = (row: Row): string => (row.kind === 'item' ? row.item.id : row.id)
+export const rowId = (row: Row): string => (row.kind === "item" ? row.item.id : row.id);
 
 export const rowAt = (row: Row): string => {
-  if (row.kind === 'tools') return row.tools[0]?.startedAt ?? ''
-  if (row.kind === 'drawing') return row.tool.startedAt
-  return row.kind === 'item' ? timeOf(row.item) : row.at
-}
+  if (row.kind === "tools") return row.tools[0]?.startedAt ?? "";
+  if (row.kind === "drawing") return row.tool.startedAt;
+  return row.kind === "item" ? timeOf(row.item) : row.at;
+};
 
 /** Whether the row has the message somewhere inside. */
 export const holds = (row: Row, id: string): boolean =>
-  rowId(row) === id || (row.kind === 'settings' && row.items.some((i) => i.id === id)) || ((row.kind === 'work' || row.kind === 'aside') && row.rows.some((r) => holds(r, id)))
+  rowId(row) === id || (row.kind === "settings" && row.items.some(i => i.id === id)) || ((row.kind === "work" || row.kind === "aside") && row.rows.some(r => holds(r, id)));
 
 /** Something a finished turn did, in words; `session`: the one it is about. */
-export type Did = { readonly text: string; readonly session?: string; readonly name?: string }
+export type Did = { readonly text: string; readonly session?: string; readonly name?: string };
 
-const MINUTE = 60_000
+const MINUTE = 60_000;
 /** "40 sec", "2 min", "1 h 5 min"; "" for a moment. */
 export const workTime = (ms: number): string => {
-  if (ms < 10_000) return ''
-  if (ms < MINUTE) return `${Math.round(ms / 1000)} sec`
-  const min = Math.round(ms / MINUTE)
-  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 > 0 ? ` ${min % 60} min` : ''}`
-}
+  if (ms < 10_000) return "";
+  if (ms < MINUTE) return `${Math.round(ms / 1000)} sec`;
+  const min = Math.round(ms / MINUTE);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 > 0 ? ` ${min % 60} min` : ""}`;
+};
 
-const times = (n: number, one: string, many: string): readonly Did[] => (n === 0 ? [] : [{ text: n === 1 ? one : many.replace('#', String(n)) }])
+const times = (n: number, one: string, many: string): readonly Did[] => (n === 0 ? [] : [{ text: n === 1 ? one : many.replace("#", String(n)) }]);
 
-const isDone = (t: ChatTool, name: string): boolean => t.name === name && t.done && !t.failed
+const isDone = (t: ChatTool, name: string): boolean => t.name === name && t.done && !t.failed;
 
 /** The session a call of mag's tools was about: from what it was given, or what it answered. */
-const sessionIn = (tool: ChatTool): string => /"session":\s*"([\w-]+)"/.exec(tool.input)?.[1] ?? /\bStarted ([\w-]{8,})\b/.exec(tool.result)?.[1] ?? ''
+const sessionIn = (tool: ChatTool): string => /"session":\s*"([\w-]+)"/.exec(tool.input)?.[1] ?? /\bStarted ([\w-]{8,})\b/.exec(tool.result)?.[1] ?? "";
 
 /** What of the work is worth a word: the sessions it started and spoke to, what it wrote down, what it changed. */
 export const didOf = (tools: readonly ChatTool[]): readonly Did[] => {
-  const about = (name: string): readonly string[] => [...new Set(tools.filter((t) => isDone(t, name)).map(sessionIn).filter(Boolean))]
-  const files = new Set(tools.filter((t) => ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(t.name) && t.done && !t.failed).map((t) => t.path))
+  const about = (name: string): readonly string[] => [...new Set(tools.filter(t => isDone(t, name)).map(sessionIn).filter(Boolean))];
+  const files = new Set(tools.filter(t => ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(t.name) && t.done && !t.failed).map(t => t.path));
   return [
     ...tools
-      .filter((t) => isDone(t, 'mcp__mag__start_session'))
-      .map((t): Did => (isProposed(t.name, t.done, t.result) ? { text: 'proposed', name: t.summary } : { text: 'started', name: t.summary, ...(sessionIn(t) && { session: sessionIn(t) }) })),
-    ...about('mcp__mag__send_message').map((session): Did => ({ text: 'wrote to', session })),
-    ...about('mcp__mag__read_session').map((session): Did => ({ text: 'read', session })),
-    ...times(tools.filter((t) => t.name === 'Agent' || t.name === 'Task').length, 'sent an agent', 'sent # agents'),
-    ...times(files.size, 'changed a file', 'changed # files'),
-    ...times(tools.filter((t) => t.name === 'WebSearch').length, 'searched the web', 'searched the web # times'),
-    ...(tools.some((t) => isDone(t, 'mcp__mag__write_context')) ? [{ text: 'wrote the description' }] : []),
-    ...(tools.some((t) => isDone(t, 'mcp__mag__write_state')) ? [{ text: 'wrote the state' }] : []),
-  ]
-}
+      .filter(t => isDone(t, "mcp__mag__start_session"))
+      .map((t): Did => (isProposed(t.name, t.done, t.result) ? { text: "proposed", name: t.summary } : { text: "started", name: t.summary, ...(sessionIn(t) && { session: sessionIn(t) }) })),
+    ...about("mcp__mag__send_message").map((session): Did => ({ text: "wrote to", session })),
+    ...about("mcp__mag__read_session").map((session): Did => ({ text: "read", session })),
+    ...times(tools.filter(t => t.name === "Agent" || t.name === "Task").length, "sent an agent", "sent # agents"),
+    ...times(files.size, "changed a file", "changed # files"),
+    ...times(tools.filter(t => t.name === "WebSearch").length, "searched the web", "searched the web # times"),
+    ...(tools.some(t => isDone(t, "mcp__mag__write_context")) ? [{ text: "wrote the description" }] : []),
+    ...(tools.some(t => isDone(t, "mcp__mag__write_state")) ? [{ text: "wrote the state" }] : []),
+  ];
+};
 
 /** The same, with the sessions nobody can name any more counted: "read 2 sessions". */
 export const knownDids = (dids: readonly Did[], nameOf: (session: string) => string | undefined): readonly Did[] => {
-  const isNameless = (did: Did): boolean => did.session !== undefined && !did.name && !nameOf(did.session)
+  const isNameless = (did: Did): boolean => did.session !== undefined && !did.name && !nameOf(did.session);
   return dids.flatMap((did, i): readonly Did[] => {
-    if (!isNameless(did)) return [did]
-    const alike = dids.filter((d) => isNameless(d) && d.text === did.text)
-    if (alike[0] !== dids[i]) return []
-    return [{ text: alike.length === 1 ? `${did.text} a session` : `${did.text} ${alike.length} sessions` }]
-  })
-}
+    if (!isNameless(did)) return [did];
+    const alike = dids.filter(d => isNameless(d) && d.text === did.text);
+    if (alike[0] !== dids[i]) return [];
+    return [{ text: alike.length === 1 ? `${did.text} a session` : `${did.text} ${alike.length} sessions` }];
+  });
+};
 
 /** What it changed outside this computer, each once, with how often. */
 export const outsideIn = (tools: readonly ChatTool[]): readonly string[] => {
-  const count = new Map<string, number>()
-  for (const label of tools.filter((t) => t.done && !t.failed).flatMap(outsideOf)) count.set(label, (count.get(label) ?? 0) + 1)
-  return [...count].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label))
-}
+  const count = new Map<string, number>();
+  for (const label of tools.filter(t => t.done && !t.failed).flatMap(outsideOf)) count.set(label, (count.get(label) ?? 0) + 1);
+  return [...count].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label));
+};

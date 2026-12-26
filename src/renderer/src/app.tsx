@@ -1,546 +1,603 @@
-import { PaneHandle, usePaneWidth } from './ui/PaneHandle.tsx'
-import React from 'react'
-import { api } from '../../preload/api.ts'
-import { findTopic, flatten } from '../../shared/tree.ts'
-import { isTimer, markOf } from '../../shared/status.ts'
-import type { Ask, BackgroundTask, Schedule, Session, StartOptions, Workspace } from '../../shared/types.ts'
-import { Around } from './around.ts'
-import { ChildView, type Target as Message } from './chat-view.tsx'
-import { ConnectorsPage } from './connectors-page.tsx'
-import { ContextMenu, type MenuItem, type MenuState } from './context-menu.tsx'
-import { Crumbs } from './crumbs.tsx'
-import { focusComposer, giveBack } from './drafts.ts'
-import { readAgain } from './read-again.ts'
-import { FirstScreen } from './first-screen.tsx'
-import { addFresh } from './fresh.ts'
-import { Palette, type Picked } from './palette.tsx'
-import { reasonOf } from './reason.ts'
-import { topicOf, type Place } from './place.ts'
-import { SchedulePage } from './schedule-page.tsx'
-import { SessionView, type View } from './session-view.tsx'
-import { Sidebar, type RowKind } from './sidebar.tsx'
-import { createTerminals } from './terminals.ts'
-import { NewTopicPage, TopicView } from './topic-view.tsx'
-import { Viewer, type Doc } from './viewer.tsx'
+import { PaneHandle, usePaneWidth } from "./ui/PaneHandle.tsx";
+import React from "react";
+import { api } from "../../preload/api.ts";
+import { findTopic, flatten } from "../../shared/tree.ts";
+import { isTimer, markOf } from "../../shared/status.ts";
+import type { Ask, BackgroundTask, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
+import { Around } from "./around.ts";
+import { ChildView, type Target as Message } from "./chat-view.tsx";
+import { ConnectorsPage } from "./connectors-page.tsx";
+import { ContextMenu, type MenuItem, type MenuState } from "./context-menu.tsx";
+import { Crumbs } from "./crumbs.tsx";
+import { focusComposer, giveBack } from "./drafts.ts";
+import { readAgain } from "./read-again.ts";
+import { FirstScreen } from "./first-screen.tsx";
+import { addFresh } from "./fresh.ts";
+import { Palette, type Picked } from "./palette.tsx";
+import { reasonOf } from "./reason.ts";
+import { topicOf, type Place } from "./place.ts";
+import { SchedulePage } from "./schedule-page.tsx";
+import { SessionView, type View } from "./session-view.tsx";
+import { Sidebar, type RowKind } from "./sidebar.tsx";
+import { createTerminals } from "./terminals.ts";
+import { NewTopicPage, TopicView } from "./topic-view.tsx";
+import { Viewer, type Doc } from "./viewer.tsx";
 
-const TERMINALS = createTerminals(api())
-const VIEW_KEY = 'mag.view'
-const PLACE_KEY = 'mag.place'
-const TOAST_MS = 7000
-const MINUTE_MS = 60_000
+const TERMINALS = createTerminals(api());
+const VIEW_KEY = "mag.view";
+const PLACE_KEY = "mag.place";
+const TOAST_MS = 7000;
+const MINUTE_MS = 60_000;
 /** A second press this soon is a double click, not a second run. */
-const DOUBLE_MS = 1000
-const ROOT_PLACE: Place = { kind: 'topic', path: '' }
+const DOUBLE_MS = 1000;
+const ROOT_PLACE: Place = { kind: "topic", path: "" };
 
-const savedView = (): View => (localStorage.getItem(VIEW_KEY) === 'terminal' ? 'terminal' : 'chat')
+const savedView = (): View => (localStorage.getItem(VIEW_KEY) === "terminal" ? "terminal" : "chat");
 
 const savedPlace = (): Place => {
-  const raw = localStorage.getItem(PLACE_KEY)
-  return raw ? (JSON.parse(raw) as Place) : ROOT_PLACE
-}
+  const raw = localStorage.getItem(PLACE_KEY);
+  return raw ? (JSON.parse(raw) as Place) : ROOT_PLACE;
+};
 
 type Toast = {
-  readonly text: string
-  readonly action?: { readonly label: string; readonly run: () => void }
-}
+  readonly text: string;
+  readonly action?: { readonly label: string; run(): void };
+};
 
 /** What the palette is open for: to go somewhere, or to pick a topic for a session. */
-type Jump = { readonly kind: 'go' } | { readonly kind: 'move'; readonly session: string }
+type Jump = { readonly kind: "go" } | { readonly kind: "move"; readonly session: string };
 
 /** What is being renamed: a session in its row, a topic in its page's title. */
-type Naming = { readonly kind: RowKind; readonly id: string }
+type Naming = { readonly kind: RowKind; readonly id: string };
 
-const isLooking = (): boolean => document.hasFocus() && document.visibilityState === 'visible'
+const isLooking = (): boolean => document.hasFocus() && document.visibilityState === "visible";
 
 /** The person looks at the window: not at another app, and the window is not closed to the background. */
 const useLooking = (): boolean => {
-  const [looking, setLooking] = React.useState(isLooking)
+  const [looking, setLooking] = React.useState(isLooking);
   React.useEffect(() => {
-    const look = () => setLooking(isLooking())
-    window.addEventListener('focus', look)
-    window.addEventListener('blur', look)
-    document.addEventListener('visibilitychange', look)
+    const look = () => setLooking(isLooking());
+    window.addEventListener("focus", look);
+    window.addEventListener("blur", look);
+    document.addEventListener("visibilitychange", look);
     return () => {
-      window.removeEventListener('focus', look)
-      window.removeEventListener('blur', look)
-      document.removeEventListener('visibilitychange', look)
-    }
-  }, [])
-  return looking
-}
+      window.removeEventListener("focus", look);
+      window.removeEventListener("blur", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, []);
+  return looking;
+};
 
 /** What would stop with the session: "still runs “dev server” and has a timer “check the oven”". */
 const behindOf = (tasks: readonly BackgroundTask[]): string => {
-  const names = (list: readonly BackgroundTask[]) => list.map((t) => `“${t.label}”`).join(', ')
-  const runs = tasks.filter((t) => !isTimer(t))
-  const timers = tasks.filter(isTimer)
-  return [runs.length > 0 ? `still runs ${names(runs)}` : '', timers.length > 0 ? `has a timer ${names(timers)}` : ''].filter(Boolean).join(' and ')
-}
+  const names = (list: readonly BackgroundTask[]) => list.map(t => `“${t.label}”`).join(", ");
+  const runs = tasks.filter(t => !isTimer(t));
+  const timers = tasks.filter(isTimer);
+  return [runs.length > 0 ? `still runs ${names(runs)}` : "", timers.length > 0 ? `has a timer ${names(timers)}` : ""].filter(Boolean).join(" and ");
+};
 
 export const App: React.FC = () => {
-  const [workspace, setWorkspace] = React.useState<Workspace | null>(null)
-  const [loaded, setLoaded] = React.useState(false)
-  const [sessions, setSessions] = React.useState<readonly Session[]>([])
-  const [schedules, setSchedules] = React.useState<readonly Schedule[]>([])
+  const [workspace, setWorkspace] = React.useState<Workspace | null>(null);
+  const [loaded, setLoaded] = React.useState(false);
+  const [sessions, setSessions] = React.useState<readonly Session[]>([]);
+  const [schedules, setSchedules] = React.useState<readonly Schedule[]>([]);
   /** The schedule run last from here, and when. */
-  const pressed = React.useRef({ id: '', at: 0 })
-  const [asks, setAsks] = React.useState<readonly Ask[]>([])
-  const [place, setPlace] = React.useState<Place>(savedPlace)
-  const [view, setView] = React.useState<View>(savedView)
-  const [doc, setDoc] = React.useState<Doc | null>(null)
-  const [menu, setMenu] = React.useState<MenuState | null>(null)
-  const [jump, setJump] = React.useState<Jump | null>(null)
-  const [naming, setNaming] = React.useState<Naming | null>(null)
-  const [toast, setToast] = React.useState<Toast | null>(null)
-  const [started, setStarted] = React.useState<{ readonly id: string; readonly text: string } | null>(null)
+  const pressed = React.useRef({ id: "", at: 0 });
+  const [asks, setAsks] = React.useState<readonly Ask[]>([]);
+  const [place, setPlace] = React.useState<Place>(savedPlace);
+  const [view, setView] = React.useState<View>(savedView);
+  const [doc, setDoc] = React.useState<Doc | null>(null);
+  const [menu, setMenu] = React.useState<MenuState | null>(null);
+  const [jump, setJump] = React.useState<Jump | null>(null);
+  const [naming, setNaming] = React.useState<Naming | null>(null);
+  const [toast, setToast] = React.useState<Toast | null>(null);
+  const [started, setStarted] = React.useState<{ readonly id: string; readonly text: string } | null>(null);
   /** A message, or a decision of a topic, to bring into sight where the person goes next. */
-  const [found, setFound] = React.useState<Message | null>(null)
-  const looking = useLooking()
-  const rail = usePaneWidth('rail')
+  const [found, setFound] = React.useState<Message | null>(null);
+  const looking = useLooking();
+  const rail = usePaneWidth("rail");
 
   React.useEffect(() => {
     void (async () => {
-      const ws = await api().invoke('workspace:get')
-      setWorkspace(ws)
+      const ws = await api().invoke("workspace:get");
+      setWorkspace(ws);
       if (ws) {
-        setSessions(await api().invoke('session:list'))
-        setSchedules(await api().invoke('schedule:list'))
+        setSessions(await api().invoke("session:list"));
+        setSchedules(await api().invoke("schedule:list"));
       }
-      setAsks(await api().invoke('ask:list'))
-      setLoaded(true)
-    })()
-    const offs = [api().onSessions(setSessions), api().onTree(setWorkspace), api().onSchedules(setSchedules), api().onAsks(setAsks)]
-    return () => offs.forEach((off) => off())
-  }, [])
+      setAsks(await api().invoke("ask:list"));
+      setLoaded(true);
+    })();
+    const offs = [api().onSessions(setSessions), api().onTree(setWorkspace), api().onSchedules(setSchedules), api().onAsks(setAsks)];
+    return () => offs.forEach(off => off());
+  }, []);
 
   // A call nobody waited for that failed, and what mag has to say of itself: neither may pass in silence.
   React.useEffect(() => {
     const failed = (event: PromiseRejectionEvent) => {
-      event.preventDefault()
-      setToast({ text: reasonOf(event.reason) })
-    }
+      event.preventDefault();
+      setToast({ text: reasonOf(event.reason) });
+    };
     const take = async () => {
-      const notices = await api().invoke('notices:take')
-      if (notices.length > 0) setToast({ text: notices.join(' ') })
-    }
-    void take()
-    window.addEventListener('unhandledrejection', failed)
-    const off = api().onNotice(() => void take())
+      const notices = await api().invoke("notices:take");
+      if (notices.length > 0) setToast({ text: notices.join(" ") });
+    };
+    void take();
+    window.addEventListener("unhandledrejection", failed);
+    const off = api().onNotice(() => void take());
     return () => {
-      window.removeEventListener('unhandledrejection', failed)
-      off()
-    }
-  }, [])
+      window.removeEventListener("unhandledrejection", failed);
+      off();
+    };
+  }, []);
 
   // "Tomorrow 09:00" is another day's word after midnight.
-  const [, turnMinute] = React.useReducer((n: number) => n + 1, 0)
+  const [, turnMinute] = React.useReducer((n: number) => n + 1, 0);
   React.useEffect(() => {
-    const timer = setInterval(turnMinute, MINUTE_MS)
-    return () => clearInterval(timer)
-  }, [])
+    const timer = setInterval(turnMinute, MINUTE_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   React.useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), TOAST_MS)
-    return () => clearTimeout(timer)
-  }, [toast])
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const go = (to: Place, message?: string) => {
-    setDoc(null)
-    setNaming(null)
-    setFound(message ? { id: message } : null)
-    setPlace(to)
-    if (to.kind === 'topic' || to.kind === 'session') localStorage.setItem(PLACE_KEY, JSON.stringify(to))
-  }
+    setDoc(null);
+    setNaming(null);
+    setFound(message ? { id: message } : null);
+    setPlace(to);
+    if (to.kind === "topic" || to.kind === "session") localStorage.setItem(PLACE_KEY, JSON.stringify(to));
+  };
 
-  const session = place.kind === 'session' ? sessions.find((s) => s.id === place.id) ?? null : null
-  const viewed = looking && session ? session.id : null
+  const session = place.kind === "session" ? sessions.find(s => s.id === place.id) ?? null : null;
+  const viewed = looking && session ? session.id : null;
 
   // When they went away from it, for the line above what came since.
-  React.useEffect(() => (viewed ? () => void api().invoke('session:left', viewed) : undefined), [viewed])
-  const around = React.useMemo(() => ({ viewed, nameOf: (id: string) => sessions.find((s) => s.id === id)?.name ?? '' }), [viewed, sessions])
+  React.useEffect(() => (viewed ? () => void api().invoke("session:left", viewed) : undefined), [viewed]);
+  const around = React.useMemo(() => ({ viewed, nameOf(id: string) {
+    return sessions.find(s => s.id === id)?.name ?? "";
+  } }), [viewed, sessions]);
 
   // What the person is looking at is read.
   React.useEffect(() => {
-    if (viewed && session?.unread) void api().invoke('session:seen', viewed)
-  }, [viewed, session?.unread])
+    if (viewed && session?.unread) void api().invoke("session:seen", viewed);
+  }, [viewed, session?.unread]);
 
   const nextNeeds = () => {
-    if (!workspace) return
-    const order = flatten(workspace.tree).map((t) => t.path)
+    if (!workspace) return;
+    const order = flatten(workspace.tree).map(t => t.path);
     const waiting = sessions
-      .filter((s) => markOf(s) === 'needs')
-      .sort((a, b) => order.indexOf(a.topic) - order.indexOf(b.topic))
-    const at = waiting.findIndex((s) => s.id === session?.id)
-    const next = waiting[(at + 1) % Math.max(1, waiting.length)]
-    if (next) go({ kind: 'session', id: next.id })
-  }
+      .filter(s => markOf(s) === "needs")
+      .sort((a, b) => order.indexOf(a.topic) - order.indexOf(b.topic));
+    const at = waiting.findIndex(s => s.id === session?.id);
+    const next = waiting[(at + 1) % Math.max(1, waiting.length)];
+    if (next) go({ kind: "session", id: next.id });
+  };
 
   /** Stops the turn. A message Claude had not begun to answer is no longer in the conversation: it is in the box again. */
   const stop = async (id: string) => {
-    const message = await api().invoke('session:interrupt', id)
-    if (!message) return
-    setStarted((now) => (now?.id === id ? null : now))
-    giveBack(id, message)
-    readAgain()
-    focusComposer()
-  }
+    const message = await api().invoke("session:interrupt", id);
+    if (!message) return;
+    setStarted(now => (now?.id === id ? null : now));
+    giveBack(id, message);
+    readAgain();
+    focusComposer();
+  };
 
-  const keys = React.useRef<(e: KeyboardEvent) => void>(() => undefined)
+  const keys = React.useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e) => {
-    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
-      e.preventDefault()
-      setJump(jump ? null : { kind: 'go' })
-      return
+    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      setJump(jump ? null : { kind: "go" });
+      return;
     }
-    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'j') {
-      e.preventDefault()
-      nextNeeds()
-      return
+    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "j") {
+      e.preventDefault();
+      nextNeeds();
+      return;
     }
-    if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('.terminal-host')) return
-    if (doc) setDoc(null)
-    else if (view === 'chat' && session?.status === 'working') void stop(session.id)
-  }
+    if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).closest(".terminal-host")) return;
+    if (doc) setDoc(null);
+    else if (view === "chat" && session?.status === "working") void stop(session.id);
+  };
   React.useEffect(() => {
-    const key = (e: KeyboardEvent) => keys.current(e)
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [])
+    const key = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
 
   const choose = async () => {
-    const ws = await api().invoke('workspace:choose')
-    if (!ws) return
-    setWorkspace(ws)
-    setSessions(await api().invoke('session:list'))
-    setSchedules(await api().invoke('schedule:list'))
-    go(ROOT_PLACE)
-  }
+    const ws = await api().invoke("workspace:choose");
+    if (!ws) return;
+    setWorkspace(ws);
+    setSessions(await api().invoke("session:list"));
+    setSchedules(await api().invoke("schedule:list"));
+    go(ROOT_PLACE);
+  };
 
-  const toasted = toast ? (
-    <div className="toast" role="status">
-      {toast.text}
-      {toast.action ? (
-        <button
-          className="link"
-          onClick={() => {
-            toast.action?.run()
-            setToast(null)
-          }}
-        >
-          {toast.action.label}
-        </button>
-      ) : null}
-    </div>
-  ) : null
+  const toasted = toast
+    ? (
+        <div className="toast" role="status">
+          {toast.text}
+          {toast.action
+            ? (
+                <button
+                  className="link"
+                  onClick={() => {
+                    toast.action?.run();
+                    setToast(null);
+                  }}
+                >
+                  {toast.action.label}
+                </button>
+              )
+            : null}
+        </div>
+      )
+    : null;
 
-  if (!loaded) return null
+  if (!loaded) return null;
   if (!workspace) {
     return (
       <>
         <FirstScreen onChoose={() => void choose()} />
         {toasted}
       </>
-    )
+    );
   }
 
-  const here = findTopic(workspace.tree, topicOf(place, sessions)) ?? workspace.tree
+  const here = findTopic(workspace.tree, topicOf(place, sessions)) ?? workspace.tree;
 
   const chooseView = (next: View) => {
-    localStorage.setItem(VIEW_KEY, next)
-    setView(next)
-  }
+    localStorage.setItem(VIEW_KEY, next);
+    setView(next);
+  };
 
   const start = async (topic: string, text: string, options: StartOptions) => {
-    const next = await api().invoke('session:start', topic, text, options)
-    setStarted({ id: next.id, text })
-    chooseView('chat')
-    go({ kind: 'session', id: next.id })
-  }
+    const next = await api().invoke("session:start", topic, text, options);
+    setStarted({ id: next.id, text });
+    chooseView("chat");
+    go({ kind: "session", id: next.id });
+  };
 
   /** Where a session of the topic is started: its page, ready to be written in. */
   const startIn = (topic: string) => {
-    go({ kind: 'topic', path: topic })
-    focusComposer()
-  }
+    go({ kind: "topic", path: topic });
+    focusComposer();
+  };
 
   /** What ending the session would stop; "" when nothing goes on in it. */
   const goesOn = (target: Session): string => {
-    const behind = target.background ?? []
-    if (behind.length > 0 && target.status !== 'working') return behindOf(behind)
-    return target.status === 'working' || target.status === 'needs-you' ? 'is working' : ''
-  }
+    const behind = target.background ?? [];
+    if (behind.length > 0 && target.status !== "working") return behindOf(behind);
+    return target.status === "working" || target.status === "needs-you" ? "is working" : "";
+  };
 
   const putAway = async (target: Session) => {
-    const what = goesOn(target)
-    if (what && !window.confirm(`“${target.name}” ${what}.\n\nClosing it stops that. The conversation is kept.`)) return
-    TERMINALS.dispose(target.id)
-    await api().invoke('session:put-away', target.id)
-    if (place.kind === 'session' && place.id === target.id) go({ kind: 'topic', path: target.topic })
+    const what = goesOn(target);
+    if (what && !window.confirm(`“${target.name}” ${what}.\n\nClosing it stops that. The conversation is kept.`)) return;
+    TERMINALS.dispose(target.id);
+    await api().invoke("session:put-away", target.id);
+    if (place.kind === "session" && place.id === target.id) go({ kind: "topic", path: target.topic });
     setToast({
       text: `“${target.name}” is closed`,
-      action: { label: 'Undo', run: () => void api().invoke('session:bring-back', target.id) },
-    })
-  }
+      action: { label: "Undo", run() {
+        api().invoke("session:bring-back", target.id);
+      } },
+    });
+  };
 
   const remove = async (target: Session) => {
-    const what = goesOn(target)
-    const stops = what ? `It ${what}: that stops.\n\n` : ''
-    const ok = window.confirm(`Delete “${target.name}”?\n\n${stops}Its conversation goes to the Trash, and Claude Code cannot resume it either.`)
-    if (!ok) return
-    TERMINALS.dispose(target.id)
-    const open = (place.kind === 'session' && place.id === target.id) || (place.kind === 'child' && place.parent === target.id)
-    if (open) go({ kind: 'topic', path: target.topic })
+    const what = goesOn(target);
+    const stops = what ? `It ${what}: that stops.\n\n` : "";
+    const ok = window.confirm(`Delete “${target.name}”?\n\n${stops}Its conversation goes to the Trash, and Claude Code cannot resume it either.`);
+    if (!ok) return;
+    TERMINALS.dispose(target.id);
+    const open = (place.kind === "session" && place.id === target.id) || (place.kind === "child" && place.parent === target.id);
+    if (open) go({ kind: "topic", path: target.topic });
     try {
-      await api().invoke('session:delete', target.id)
-      setToast({ text: `“${target.name}” is deleted` })
+      await api().invoke("session:delete", target.id);
+      setToast({ text: `“${target.name}” is deleted` });
     } catch {
-      setToast({ text: `“${target.name}” is not deleted: its conversation could not go to the Trash` })
+      setToast({ text: `“${target.name}” is not deleted: its conversation could not go to the Trash` });
     }
-  }
+  };
 
   const sessionItems = (target: Session): readonly MenuItem[] => [
-    ...(target.schedule && schedules.some((s) => s.id === target.schedule)
-      ? ([{ label: 'Go to its schedule', onPick: () => go({ kind: 'schedule', id: target.schedule ?? '' }) }, 'line'] as const)
+    ...(target.schedule && schedules.some(s => s.id === target.schedule)
+      ? ([{ label: "Go to its schedule", onPick() {
+          return go({ kind: "schedule", id: target.schedule ?? "" });
+        } }, "line"] as const)
       : []),
-    { label: 'New child session', onPick: () => go({ kind: 'child', parent: target.id, fork: false }) },
-    { label: 'Fork', onPick: () => go({ kind: 'child', parent: target.id, fork: true }) },
-    'line',
-    { label: 'Rename', onPick: () => setNaming({ kind: 'session', id: target.id }) },
-    { label: 'Move to topic…', onPick: () => setJump({ kind: 'move', session: target.id }) },
-    'line',
-    { label: 'Show transcript in Finder', onPick: () => void api().invoke('session:reveal', target.id) },
+    { label: "New child session", onPick() {
+      return go({ kind: "child", parent: target.id, fork: false });
+    } },
+    { label: "Fork", onPick() {
+      return go({ kind: "child", parent: target.id, fork: true });
+    } },
+    "line",
+    { label: "Rename", onPick() {
+      return setNaming({ kind: "session", id: target.id });
+    } },
+    { label: "Move to topic…", onPick() {
+      return setJump({ kind: "move", session: target.id });
+    } },
+    "line",
+    { label: "Show transcript in Finder", onPick() {
+      api().invoke("session:reveal", target.id);
+    } },
     {
-      label: 'Copy session id',
-      onPick: () => {
-        void api().invoke('session:copy-id', target.id)
-        setToast({ text: 'Copied. claude --resume <id> opens it in any terminal.' })
+      label: "Copy session id",
+      onPick() {
+        void api().invoke("session:copy-id", target.id);
+        setToast({ text: "Copied. claude --resume <id> opens it in any terminal." });
       },
     },
-    'line',
+    "line",
     target.hidden
-      ? { label: 'Open again', onPick: () => void api().invoke('session:bring-back', target.id) }
-      : { label: 'Close', onPick: () => void putAway(target) },
-    { label: 'Delete…', danger: true, onPick: () => void remove(target) },
-  ]
+      ? { label: "Open again", onPick() {
+          api().invoke("session:bring-back", target.id);
+        } }
+      : { label: "Close", onPick() {
+          putAway(target);
+        } },
+    { label: "Delete…", danger: true, onPick() {
+      remove(target);
+    } },
+  ];
 
   const runSchedule = async (id: string) => {
-    const again = pressed.current.id === id && Date.now() - pressed.current.at < DOUBLE_MS
-    pressed.current = { id, at: Date.now() }
-    if (again) return
+    const again = pressed.current.id === id && Date.now() - pressed.current.at < DOUBLE_MS;
+    pressed.current = { id, at: Date.now() };
+    if (again) return;
     try {
-      const run = await api().invoke('schedule:run', id)
-      chooseView('chat')
-      go({ kind: 'session', id: run.id })
+      const run = await api().invoke("schedule:run", id);
+      chooseView("chat");
+      go({ kind: "session", id: run.id });
     } catch {
-      go({ kind: 'schedule', id })
-      setToast({ text: 'It did not start: it has no recipe yet' })
+      go({ kind: "schedule", id });
+      setToast({ text: "It did not start: it has no recipe yet" });
     }
-  }
+  };
 
   const removeSchedule = async (target: Schedule) => {
-    if (!window.confirm(`Delete the schedule “${target.title}”?\n\nIts file goes to the Trash. The sessions it started stay.`)) return
-    if (place.kind === 'schedule' && place.id === target.id) go({ kind: 'topic', path: target.topic })
+    if (!window.confirm(`Delete the schedule “${target.title}”?\n\nIts file goes to the Trash. The sessions it started stay.`)) return;
+    if (place.kind === "schedule" && place.id === target.id) go({ kind: "topic", path: target.topic });
     try {
-      await api().invoke('schedule:delete', target.id)
-      setToast({ text: `“${target.title}” is deleted` })
+      await api().invoke("schedule:delete", target.id);
+      setToast({ text: `“${target.title}” is deleted` });
     } catch {
-      setToast({ text: `“${target.title}” is not deleted: its file could not go to the Trash` })
+      setToast({ text: `“${target.title}” is not deleted: its file could not go to the Trash` });
     }
-  }
+  };
 
   const scheduleItems = (target: Schedule): readonly MenuItem[] => [
-    { label: 'Run now', onPick: () => void runSchedule(target.id) },
+    { label: "Run now", onPick() {
+      runSchedule(target.id);
+    } },
     {
-      label: target.on ? 'Turn off' : 'Turn on',
-      onPick: () =>
-        void api()
-          .invoke('schedule:turn', target.id, !target.on)
-          .catch(() => go({ kind: 'schedule', id: target.id })),
+      label: target.on ? "Turn off" : "Turn on",
+      onPick() {
+        api()
+          .invoke("schedule:turn", target.id, !target.on)
+          .catch(() => go({ kind: "schedule", id: target.id }));
+      },
     },
-    'line',
-    { label: 'Show in Finder', onPick: () => void api().invoke('path:reveal', target.file) },
-    { label: 'Open the file', onPick: () => void api().invoke('path:open', target.file) },
-    'line',
-    { label: 'Delete…', danger: true, onPick: () => void removeSchedule(target) },
-  ]
+    "line",
+    { label: "Show in Finder", onPick() {
+      api().invoke("path:reveal", target.file);
+    } },
+    { label: "Open the file", onPick() {
+      api().invoke("path:open", target.file);
+    } },
+    "line",
+    { label: "Delete…", danger: true, onPick() {
+      removeSchedule(target);
+    } },
+  ];
 
   const topicItems = (path: string): readonly MenuItem[] => [
-    { label: 'New session here', onPick: () => startIn(path) },
-    { label: 'New schedule', onPick: () => go({ kind: 'new-schedule', topic: path }) },
-    { label: path === '' ? 'New topic' : 'New subtopic', onPick: () => go({ kind: 'new-topic', parent: path }) },
-    'line',
+    { label: "New session here", onPick() {
+      return startIn(path);
+    } },
+    { label: "New schedule", onPick() {
+      return go({ kind: "new-schedule", topic: path });
+    } },
+    { label: path === "" ? "New topic" : "New subtopic", onPick() {
+      return go({ kind: "new-topic", parent: path });
+    } },
+    "line",
     {
-      label: 'Rename',
-      onPick: () => {
-        go({ kind: 'topic', path })
-        setNaming({ kind: 'topic', id: path })
+      label: "Rename",
+      onPick() {
+        go({ kind: "topic", path });
+        setNaming({ kind: "topic", id: path });
       },
     },
     {
-      label: 'Show in Finder',
-      onPick: async () => {
-        const page = await api().invoke('topic:page', path)
-        if (page) void api().invoke('path:open', page.dir)
+      label: "Show in Finder",
+      async onPick() {
+        const page = await api().invoke("topic:page", path);
+        if (page) void api().invoke("path:open", page.dir);
       },
     },
-    ...(path === '' ? (['line', { label: 'Open another workspace…', onPick: () => void choose() }] as const) : []),
-  ]
+    ...(path === ""
+      ? (["line", { label: "Open another workspace…", onPick() {
+          choose();
+        } }] as const)
+      : []),
+  ];
 
   const openMenu = (kind: RowKind, id: string, x: number, y: number) => {
     const itemsOf = (): readonly MenuItem[] | null => {
-      if (kind === 'topic') return topicItems(id)
-      if (kind === 'schedule') {
-        const schedule = schedules.find((s) => s.id === id)
-        return schedule ? scheduleItems(schedule) : null
+      if (kind === "topic") return topicItems(id);
+      if (kind === "schedule") {
+        const schedule = schedules.find(s => s.id === id);
+        return schedule ? scheduleItems(schedule) : null;
       }
-      const target = sessions.find((s) => s.id === id)
-      return target ? sessionItems(target) : null
-    }
-    const items = itemsOf()
-    if (items) setMenu({ key: `${kind}:${id}`, x, y, items })
-  }
+      const target = sessions.find(s => s.id === id);
+      return target ? sessionItems(target) : null;
+    };
+    const items = itemsOf();
+    if (items) setMenu({ key: `${kind}:${id}`, x, y, items });
+  };
 
   const picked = (target: Picked, query: string) => {
-    if (target.kind === 'said') return go({ kind: 'session', id: target.session }, target.item)
-    if (target.kind === 'decision') return go({ kind: 'topic', path: target.topic }, target.entry)
-    if (target.kind === 'note') return setDoc({ kind: 'file', path: target.path, find: query })
-    if (target.kind === 'connectors') return go({ kind: 'connectors' })
-    if (target.kind === 'schedule') return go({ kind: 'schedule', id: target.schedule.id })
-    if (jump?.kind === 'move') {
-      if (target.kind === 'topic') void api().invoke('session:move', jump.session, target.topic.path)
-      return
+    if (target.kind === "said") return go({ kind: "session", id: target.session }, target.item);
+    if (target.kind === "decision") return go({ kind: "topic", path: target.topic }, target.entry);
+    if (target.kind === "note") return setDoc({ kind: "file", path: target.path, find: query });
+    if (target.kind === "connectors") return go({ kind: "connectors" });
+    if (target.kind === "schedule") return go({ kind: "schedule", id: target.schedule.id });
+    if (jump?.kind === "move") {
+      if (target.kind === "topic") void api().invoke("session:move", jump.session, target.topic.path);
+      return;
     }
-    if (target.kind === 'file') return setDoc({ kind: 'file', path: target.file.path })
-    go(target.kind === 'session' ? { kind: 'session', id: target.session.id } : { kind: 'topic', path: target.topic.path })
-  }
+    if (target.kind === "file") return setDoc({ kind: "file", path: target.file.path });
+    go(target.kind === "session" ? { kind: "session", id: target.session.id } : { kind: "topic", path: target.topic.path });
+  };
 
-  const toTopic = (path: string) => go({ kind: 'topic', path })
-  const toSession = (id: string, message?: string) => go({ kind: 'session', id }, message)
-  const schedule = place.kind === 'schedule' ? schedules.find((s) => s.id === place.id) ?? null : null
-  const childOf = place.kind === 'child' ? sessions.find((s) => s.id === place.parent) ?? null : null
+  const toTopic = (path: string) => go({ kind: "topic", path });
+  const toSession = (id: string, message?: string) => go({ kind: "session", id }, message);
+  const schedule = place.kind === "schedule" ? schedules.find(s => s.id === place.id) ?? null : null;
+  const childOf = place.kind === "child" ? sessions.find(s => s.id === place.parent) ?? null : null;
 
   return (
     <Around.Provider value={around}>
-    <div className={`app ${doc ? 'viewing' : ''}`} style={rail.style}>
-      <Sidebar
-        workspace={workspace}
-        sessions={sessions}
-        schedules={schedules}
-        place={session === null && place.kind === 'session' ? ROOT_PLACE : place}
-        viewed={viewed}
-        naming={naming?.kind === 'session' ? naming.id : null}
-        menuKey={menu?.key ?? null}
-        onPlace={go}
-        onStartIn={startIn}
-        onNamed={(id, name) => {
-          setNaming(null)
-          void api().invoke('session:rename', id, name)
-        }}
-        onMenu={openMenu}
-        onPalette={() => setJump({ kind: 'go' })}
-        onNextNeeds={nextNeeds}
-      />
-      <PaneHandle pane="rail" label="Sidebar width" onResize={rail.set} />
-      <main className="sheet">
-        {session && place.kind === 'session' ? (
-          <SessionView
-            session={session}
-            parent={sessions.find((s) => s.id === session.parent) ?? null}
-            by={sessions.find((s) => s.id === session.by) ?? null}
-            schedule={schedules.find((s) => s.id === session.schedule) ?? null}
-            tree={workspace.tree}
-            asks={asks.filter((a) => a.session === session.id)}
-            first={started?.id === session.id ? started.text : null}
-            onStop={() => void stop(session.id)}
-            goTo={found}
-            view={view}
-            terminals={TERMINALS}
-            onView={chooseView}
-            onTopic={toTopic}
-            onSession={toSession}
-            onSchedule={() => session.schedule && go({ kind: 'schedule', id: session.schedule })}
-            onFile={(path) => setDoc({ kind: 'file', path, session: session.id })}
-          />
-        ) : childOf && place.kind === 'child' ? (
-          <>
-            <header className="head">
-              <Crumbs tree={workspace.tree} topic={childOf.topic} current="New child session" onTopic={toTopic} />
-            </header>
-            <ChildView
-              parent={childOf}
-              fork={place.fork}
-              root={workspace.root}
-              tree={workspace.tree}
-              onFork={(fork) => setPlace({ ...place, fork })}
-              onStart={(text, options) => void start(childOf.topic, text, { ...options, parent: childOf.id, fork: place.fork })}
-              onFile={(path) => setDoc({ kind: 'file', path, session: childOf.id })}
-            />
-          </>
-        ) : place.kind === 'connectors' ? (
-          <ConnectorsPage sessions={sessions} menuKey={menu?.key ?? null} onMenu={setMenu} onToast={(text) => setToast({ text })} />
-        ) : schedule || place.kind === 'new-schedule' ? (
-          <SchedulePage
-            key={schedule?.id ?? `new:${here.path}`}
-            schedule={schedule}
-            topic={here}
-            tree={workspace.tree}
-            sessions={sessions}
-            onTopic={toTopic}
-            onSession={toSession}
-            onSaved={(id) => go({ kind: 'schedule', id })}
-            onRun={(id) => void runSchedule(id)}
-            onMenu={(x, y) => schedule && openMenu('schedule', schedule.id, x, y)}
-          />
-        ) : place.kind === 'new-topic' ? (
-          <NewTopicPage
-            key={place.parent}
-            parent={here}
-            tree={workspace.tree}
-            onTopic={toTopic}
-            onDone={async (name) => {
-              if (!name) return toTopic(here.path)
-              const made = await api().invoke('topic:create', here.path, name)
-              addFresh(workspace.root, made)
-              startIn(made)
-            }}
-          />
-        ) : (
-          <TopicView
-            topic={here}
-            goTo={found}
-            workspace={workspace}
-            sessions={sessions}
-            schedules={schedules}
-            naming={naming?.kind === 'topic' && naming.id === here.path}
-            onNamed={(title) => {
-              setNaming(null)
-              if (title && title !== here.title) void api().invoke('topic:rename', here.path, title)
-            }}
-            onTopic={toTopic}
-            onSession={toSession}
-            onSchedule={(id) => go({ kind: 'schedule', id })}
-            onMenu={(x, y) => openMenu('topic', here.path, x, y)}
-            onDoc={setDoc}
-            onStart={(text, options) => void start(here.path, text, options)}
-          />
-        )}
-      </main>
-      {doc ? <Viewer doc={doc} workspace={workspace} onClose={() => setDoc(null)} /> : null}
-      {menu ? <ContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}
-      {jump ? (
-        <Palette
-          tree={workspace.tree}
+      <div className={`app ${doc ? "viewing" : ""}`} style={rail.style}>
+        <Sidebar
+          workspace={workspace}
           sessions={sessions}
           schedules={schedules}
-          topicsOnly={jump.kind === 'move'}
-          placeholder={jump.kind === 'move' ? 'Move to which topic?' : 'Find a topic, a session, or what was said or written'}
-          onPick={picked}
-          onClose={() => setJump(null)}
+          place={session === null && place.kind === "session" ? ROOT_PLACE : place}
+          viewed={viewed}
+          naming={naming?.kind === "session" ? naming.id : null}
+          menuKey={menu?.key ?? null}
+          onPlace={go}
+          onStartIn={startIn}
+          onNamed={(id, name) => {
+            setNaming(null);
+            void api().invoke("session:rename", id, name);
+          }}
+          onMenu={openMenu}
+          onPalette={() => setJump({ kind: "go" })}
+          onNextNeeds={nextNeeds}
         />
-      ) : null}
-      {toasted}
-    </div>
+        <PaneHandle pane="rail" label="Sidebar width" onResize={rail.set} />
+        <main className="sheet">
+          {session && place.kind === "session"
+            ? (
+                <SessionView
+                  session={session}
+                  parent={sessions.find(s => s.id === session.parent) ?? null}
+                  by={sessions.find(s => s.id === session.by) ?? null}
+                  schedule={schedules.find(s => s.id === session.schedule) ?? null}
+                  tree={workspace.tree}
+                  asks={asks.filter(a => a.session === session.id)}
+                  first={started?.id === session.id ? started.text : null}
+                  onStop={() => void stop(session.id)}
+                  goTo={found}
+                  view={view}
+                  terminals={TERMINALS}
+                  onView={chooseView}
+                  onTopic={toTopic}
+                  onSession={toSession}
+                  onSchedule={() => session.schedule && go({ kind: "schedule", id: session.schedule })}
+                  onFile={path => setDoc({ kind: "file", path, session: session.id })}
+                />
+              )
+            : childOf && place.kind === "child"
+              ? (
+                  <>
+                    <header className="head">
+                      <Crumbs tree={workspace.tree} topic={childOf.topic} current="New child session" onTopic={toTopic} />
+                    </header>
+                    <ChildView
+                      parent={childOf}
+                      fork={place.fork}
+                      root={workspace.root}
+                      tree={workspace.tree}
+                      onFork={fork => setPlace({ ...place, fork })}
+                      onStart={(text, options) => void start(childOf.topic, text, { ...options, parent: childOf.id, fork: place.fork })}
+                      onFile={path => setDoc({ kind: "file", path, session: childOf.id })}
+                    />
+                  </>
+                )
+              : place.kind === "connectors"
+                ? (
+                    <ConnectorsPage sessions={sessions} menuKey={menu?.key ?? null} onMenu={setMenu} onToast={text => setToast({ text })} />
+                  )
+                : schedule || place.kind === "new-schedule"
+                  ? (
+                      <SchedulePage
+                        key={schedule?.id ?? `new:${here.path}`}
+                        schedule={schedule}
+                        topic={here}
+                        tree={workspace.tree}
+                        sessions={sessions}
+                        onTopic={toTopic}
+                        onSession={toSession}
+                        onSaved={id => go({ kind: "schedule", id })}
+                        onRun={id => void runSchedule(id)}
+                        onMenu={(x, y) => schedule && openMenu("schedule", schedule.id, x, y)}
+                      />
+                    )
+                  : place.kind === "new-topic"
+                    ? (
+                        <NewTopicPage
+                          key={place.parent}
+                          parent={here}
+                          tree={workspace.tree}
+                          onTopic={toTopic}
+                          onDone={async (name) => {
+                            if (!name) return toTopic(here.path);
+                            const made = await api().invoke("topic:create", here.path, name);
+                            addFresh(workspace.root, made);
+                            startIn(made);
+                          }}
+                        />
+                      )
+                    : (
+                        <TopicView
+                          topic={here}
+                          goTo={found}
+                          workspace={workspace}
+                          sessions={sessions}
+                          schedules={schedules}
+                          naming={naming?.kind === "topic" && naming.id === here.path}
+                          onNamed={(title) => {
+                            setNaming(null);
+                            if (title && title !== here.title) void api().invoke("topic:rename", here.path, title);
+                          }}
+                          onTopic={toTopic}
+                          onSession={toSession}
+                          onSchedule={id => go({ kind: "schedule", id })}
+                          onMenu={(x, y) => openMenu("topic", here.path, x, y)}
+                          onDoc={setDoc}
+                          onStart={(text, options) => void start(here.path, text, options)}
+                        />
+                      )}
+        </main>
+        {doc ? <Viewer doc={doc} workspace={workspace} onClose={() => setDoc(null)} /> : null}
+        {menu ? <ContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}
+        {jump
+          ? (
+              <Palette
+                tree={workspace.tree}
+                sessions={sessions}
+                schedules={schedules}
+                topicsOnly={jump.kind === "move"}
+                placeholder={jump.kind === "move" ? "Move to which topic?" : "Find a topic, a session, or what was said or written"}
+                onPick={picked}
+                onClose={() => setJump(null)}
+              />
+            )
+          : null}
+        {toasted}
+      </div>
     </Around.Provider>
-  )
-}
+  );
+};
