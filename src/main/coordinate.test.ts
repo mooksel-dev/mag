@@ -142,7 +142,7 @@ test('ends: work an agent gave wakes the idle chat once for all that end togethe
   assert.equal(told.length, 1)
 })
 
-test('ends: a chat at work gets them with its next step, and what the person did themself wakes nobody', async () => {
+test('ends: one at work gets them with its next step, also what the person asked for there later; their own session tells nobody', async () => {
   const { memory, told, handled, set, say } = setUp([CHAT, session('a', { by: 'chat' }), session('mine')])
   set('chat', { status: 'working' })
   say('a', 'Fix the webhook', 'agent', 'chat')
@@ -159,8 +159,22 @@ test('ends: a chat at work gets them with its next step, and what the person did
   assert.equal(told.length, 0)
   assert.deepEqual(handled, ['a'])
   const along = memory.told('chat', event('UserPromptSubmit', { prompt: 'How is it going?' }))
-  assert.match(along, /They are fine\./)
   assert.match(along, /Also fixed\./)
+  assert.doesNotMatch(along, /They are fine\./)
+})
+
+test('ends: they go to the session that gave the work, not to another one of the topic', async () => {
+  const { memory, told, say } = setUp([CHAT, session('lead'), session('a', { by: 'lead' })])
+  say('a', 'Fix the webhook', 'agent', 'lead')
+  memory.told('a', said('Fixed.'))
+  await wait(GATHER * 3)
+  assert.deepEqual(told.map(([to]) => to), ['lead'])
+  say('a', 'And the other one?')
+  memory.told('a', said('Also fixed.'))
+  await wait(GATHER * 3)
+  assert.equal(told.length, 1)
+  assert.equal(memory.told('chat', event('UserPromptSubmit', { prompt: 'Well?' })), '')
+  assert.match(memory.told('lead', event('UserPromptSubmit', { prompt: 'Well?' })), /Also fixed\./)
 })
 
 test('ends: "nothing needed" goes no further, a chain reports when all of it is done, a dead process is told', async () => {
