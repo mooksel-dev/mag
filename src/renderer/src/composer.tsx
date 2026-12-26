@@ -2,7 +2,7 @@ import React from 'react'
 import type { CommandChoice } from '../../shared/types.ts'
 import { withPictures } from '../../shared/pictures.ts'
 import { setPictures, useDraft, usePictures } from './drafts.ts'
-import { ArrowUpIcon } from './icons.tsx'
+import { ArrowUpIcon, StopIcon } from './icons.tsx'
 import { keep, Pictures, picturesOf } from './pictures.tsx'
 
 // Where a message is written: Enter sends, Shift+Enter makes a new line. A "/" at the start offers the session's slash
@@ -174,11 +174,11 @@ export const Composer: React.FC<ComposerProps> = (props) => {
         <div className="cfoot">
           {props.children}
           {props.onInterrupt && !text.trim() && pictures.length === 0 ? (
-            <button className="stop" title="Stop what it is doing  esc" onClick={props.onInterrupt}>
-              Stop <small>esc</small>
+            <button className="send" title="Stop  esc" aria-label="Stop" onClick={props.onInterrupt}>
+              <StopIcon size={16} />
             </button>
           ) : (
-            <button className="send" title="Send  ⏎" disabled={(!text.trim() && pictures.length === 0) || keeping > 0} onClick={() => send()}>
+            <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length === 0) || keeping > 0} onClick={() => send()}>
               <ArrowUpIcon />
             </button>
           )}

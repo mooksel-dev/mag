@@ -1,5 +1,4 @@
 import React from 'react'
-import { isNearlyFull } from '../../shared/fullness.ts'
 import { EMPTY_INFO, modeLabel, modelLabel, tokensLabel } from '../../shared/session-info.ts'
 import type { Catalog, ModelChoice, PermissionMode, Session, StartOptions } from '../../shared/types.ts'
 import { Pick, Popover } from './popover.tsx'
@@ -136,17 +135,22 @@ const Chips: React.FC<ChipsProps> = (props) => {
   )
 }
 
+/** From this share of the window the ring stands out: little room is left. No colour, as nothing here waits for the person. */
+const TIGHT_SHARE = 80
+/** Less than this would not be seen. */
+const DRAWN_SHARE = 3
+
 const Ring: React.FC<{ readonly share: number }> = (props) => (
   <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-    <circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-2)" strokeWidth="2.2" />
+    <circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-2)" strokeWidth="2" />
     <circle
       cx="8"
       cy="8"
       r="6"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.2"
-      strokeDasharray={`${(props.share / 100) * 37.7} 37.7`}
+      strokeWidth="2"
+      strokeDasharray={`${(Math.max(DRAWN_SHARE, props.share) / 100) * 37.7} 37.7`}
       transform="rotate(-90 8 8)"
     />
   </svg>
@@ -161,8 +165,8 @@ type RunBarProps = {
   readonly model: string
   readonly onCommand: (text: string) => void
   readonly onMode: (mode: PermissionMode) => void
-  /** Compacts the chat; left out while that button stands elsewhere, null while the session is busy. */
-  readonly onCompact?: (() => void) | null
+  /** Compacts the chat; null while the session is busy. */
+  readonly onCompact: (() => void) | null
 }
 
 export const RunBar: React.FC<RunBarProps> = (props) => {
@@ -190,7 +194,7 @@ export const RunBar: React.FC<RunBarProps> = (props) => {
       <span className="sp" />
       {props.tokens > 0 ? (
         <Popover
-          className={`ring ${isNearlyFull(props.tokens, info.contextSize) ? 'high' : ''}`}
+          className={`ring ${share !== null && share >= TIGHT_SHARE ? 'tight' : ''}`}
           title="Context used"
           align="right"
           face={
@@ -225,19 +229,23 @@ export const RunBar: React.FC<RunBarProps> = (props) => {
                 What fills it
                 <span className="k">/context</span>
               </button>
+              <button
+                className="pi"
+                disabled={props.onCompact === null}
+                onClick={() => {
+                  close()
+                  props.onCompact?.()
+                }}
+              >
+                <span>
+                  Compact
+                  <small>{props.onCompact ? 'Sums up what was said' : 'After this turn'}</small>
+                </span>
+                <span className="k">/compact</span>
+              </button>
             </>
           )}
         </Popover>
-      ) : null}
-      {props.tokens > 0 && props.onCompact !== undefined ? (
-        <button
-          className="ring"
-          disabled={props.onCompact === null}
-          title={props.onCompact ? 'Summarise what was said and go on in this chat with room to spare. It takes up to half a minute.' : 'Once the session is done with its turn'}
-          onClick={() => props.onCompact?.()}
-        >
-          Compact
-        </button>
       ) : null}
     </>
   )

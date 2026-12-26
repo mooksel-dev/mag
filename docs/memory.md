@@ -49,7 +49,7 @@ again, so what was decided does not depend on the summary. And the session is to
 (`read_session` with `find`, also from before a compaction or a `/clear`), and to look there before it says that it does
 not know or asks you again. By itself it does not think of that.
 
-*You decide when.* Claude Code compacts in the middle of a message, which then waits about a minute. **Compact**, beside
+*You decide when.* Claude Code compacts in the middle of a message, which then waits about a minute. **Compact**, under
 the context ring, does it when it suits you; the chat says that it is being compacted, Stop breaks it off, and what you
 send meanwhile goes in after it. From 200k tokens on (120k with a 200k window), once the last turn is over and nothing
 is asked or still to come back, a line over the composer offers it. "Later" puts it away until the chat has taken 100k
