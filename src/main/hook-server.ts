@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { HookEvent } from '../shared/types.ts'
-import { CONTEXT_PARTS, type ContextName } from './context.ts'
+import { CONTEXT_PARTS, WHAT_TO_KEEP, type ContextName } from './context.ts'
 
 // The harness's hooks call mag here, on 127.0.0.1 only. SessionStart comes through a command hook (curl), since the
 // harness runs only command hooks on it, and gets the topic's context back, a part from each hook (context.ts says why);
-// every other event comes as an HTTP hook, and its answer can tell the session something.
+// every other event comes as an HTTP hook, and its answer can tell the session something. Before a compaction it cannot:
+// what the summary has to keep is taken only from what a command hook prints.
 // Each request carries mag's own id of the session in a header, so a session keeps its row after /clear gives it a
 // new harness id.
 //
@@ -126,7 +127,6 @@ const STATUS_EVENTS = [
   'StopFailure',
   'Interrupt',
   'Notification',
-  'PreCompact',
   'PostCompact',
   'SessionEnd',
 ] as const
@@ -163,6 +163,7 @@ export const hookSettings = (port: number, free: readonly string[] = []): string
     hooks: {
       SessionStart: [{ hooks: CONTEXT_PARTS.map((part) => ({ type: 'command', command: curl(part), timeout: 10 })) }],
       ...Object.fromEntries(STATUS_EVENTS.map((name) => [name, [{ hooks: [http] }]])),
+      PreCompact: [{ hooks: [http, { type: 'command', command: `echo '${WHAT_TO_KEEP}'`, timeout: 5 }] }],
       PermissionRequest: [{ hooks: [{ ...http, url: `${base}/permission`, timeout: PERMISSION_TIMEOUT_S }] }],
     },
   })

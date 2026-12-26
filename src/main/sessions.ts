@@ -317,7 +317,7 @@ export const createSessions = (deps: SessionsDeps) => {
   /** When the next message may be typed there. */
   const freeAt = new Map<string, number>()
 
-  /** Sessions whose harness compacts the conversation now, and since when. */
+  /** Sessions that compact their conversation now because the person asked, and since when. */
   const compacting = new Map<string, string>()
   /** Sessions whose harness said in the middle of its work that it ends: somebody killed it, or it broke. */
   const cutOff = new Set<string>()
@@ -529,12 +529,15 @@ export const createSessions = (deps: SessionsDeps) => {
     }, ms).unref()
   }
 
-  /** Notes that a compaction runs, until the harness goes on with anything else or the transcript has its end. */
+  /**
+   * Notes that a compaction the person asked for runs, until the harness goes on with anything else or the transcript
+   * has its end. One the harness begins by itself is no news: it writes the summary in the background, and the turn goes on.
+   */
   const noteCompaction = (id: string, event: HookEvent) => {
     const { hook_event_name: name } = event
     // It starts the conversation again just before it says that it is done.
     if (event.agent_id || name === 'Notification' || (name === 'SessionStart' && event.source === 'compact')) return
-    if (name !== 'PreCompact') return void compacting.delete(id)
+    if (name !== 'PreCompact' || event.trigger !== 'manual') return void compacting.delete(id)
     const since = now()
     const before = deps.compactions?.(id) ?? 0
     compacting.set(id, since)
@@ -543,7 +546,7 @@ export const createSessions = (deps: SessionsDeps) => {
       if ((deps.compactions?.(id) ?? 0) <= before) return
       clearInterval(timer)
       compacting.delete(id)
-      update(id, (r) => ({ ...r, status: event.trigger === 'manual' && r.status === 'working' ? 'your-turn' : r.status }))
+      update(id, (r) => ({ ...r, status: r.status === 'working' ? 'your-turn' : r.status }))
     }, COMPACT_LOOK_MS)
   }
 

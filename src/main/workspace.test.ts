@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { contextText, CONTEXT_PARTS, PART_MAX, relationNote } from './context.ts'
+import { buildCompacted, contextText, CONTEXT_PARTS, PART_MAX, relationNote } from './context.ts'
 import { readFileView } from './files.ts'
 import { firstProse, parseContext, withTitle } from './frontmatter.ts'
 import { createTopic, ensureWorkspace, folderName, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicContext, topicPaths } from './workspace.ts'
@@ -93,6 +93,7 @@ test('no part goes over the hook\'s cap, whatever the files hold, and no decisio
     assert.ok(`${context.above}${context['above-2']}`.includes(`Above number ${i}.`), `above ${i}`)
     assert.ok(`${context.decisions}${context['decisions-2']}`.includes(`Own number ${i}.`), `own ${i}`)
   }
+  assert.ok(buildCompacted('a', unsorted).length <= PART_MAX)
 })
 
 test('a topic can name files a project has already', () => {

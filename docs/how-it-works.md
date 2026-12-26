@@ -3,8 +3,9 @@
 - The main process runs an HTTP server on `127.0.0.1` (a random port). Each session gets `claude --session-id <id>
   --settings '<hooks>'`: the hooks are merged by the harness with your own. Those of `SessionStart` are command hooks
   (the harness runs only command hooks there) that post their input to mag with `curl` and print the context mag
-  answers; the others are HTTP hooks. Every call carries `x-mag-session`, so a session keeps its row in mag when
-  `/clear` gives it a new harness id.
+  answers; the others are HTTP hooks. `PreCompact` has one of each: only what a command prints tells the harness what
+  its summary has to keep. Every call carries `x-mag-session`, so a session keeps its row in mag when `/clear` gives it
+  a new harness id.
 - Sessions run in a pseudo-terminal (node-pty) through your login shell, so they get your PATH and environment. When
   mag itself was started from inside a Claude Code session, the variables that session set for its children are
   dropped first.

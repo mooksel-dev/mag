@@ -260,7 +260,6 @@ body.resizing { cursor: col-resize; user-select: none }
 .kin { max-width: 704px; margin: 0 auto 8px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px }
 .kin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 } .kin b { color: var(--text); font-weight: 600 }
 .kin :is(.seg, .btns) { flex: none; margin-left: auto }
-.kin.offer { gap: 14px } .kin.offer span { white-space: normal }
 .gline { max-width: 736px; margin: 8px auto 0; padding: 0 6px; display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: 12px; white-space: nowrap }
 .gline > * { overflow: hidden; text-overflow: ellipsis }
 .gline button:hover { color: var(--text); text-decoration: underline }

@@ -173,7 +173,7 @@ export type Session = {
   readonly waits?: readonly { readonly id: string; readonly name: string }[]
   /** What the session runs with, as its hooks and its terminal last showed it. */
   readonly info?: SessionInfo
-  /** Since when the harness compacts its conversation; it says nothing else for up to a minute then. */
+  /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
   readonly compacting?: string
 }
 
@@ -355,7 +355,7 @@ export type HookEvent = {
   readonly notification_type?: string
   readonly last_assistant_message?: string
   readonly source?: string
-  /** Who began a compaction: "manual" is /compact, "auto" the harness, in the middle of a turn. */
+  /** Who began a compaction: "manual" is /compact, "auto" the harness, mostly in the background of a turn. */
   readonly trigger?: string
   /** Why a session ended: "clear" and "resume" go on in another conversation. */
   readonly reason?: string

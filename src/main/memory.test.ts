@@ -185,6 +185,21 @@ test('a session the harness compacted is told that what was said is a look away'
   assert.match(later.memory.context('a', 'said', () => '', 'a', true), /was compacted[\s\S]*read_session \(session "a", `find`/)
 })
 
+test('after a compaction the messages that are not sorted come back whole, however often they were shown', () => {
+  const { memory, talks } = setUp([session('a')])
+  const quoted = `> ${'We could keep the old price list for a week. '.repeat(20)}Shall I remove it?\n\nYes, remove all of it`
+  talks.a = [user('u1', quoted, 1), said('a1', 'Done.', 2), user('u2', 'go on', 3)]
+  // While it has the conversation, both ends of a long one are enough to know it by.
+  const first = memory.told('a', prompt('go on'))
+  assert.match(first, /"> We could keep [^"]* … [^"]*Yes, remove all of it"/)
+  assert.ok(first.length < 700)
+  for (const _ of [1, 2, 3]) memory.told('a', prompt('go on'))
+  assert.equal(memory.told('a', prompt('go on')), '')
+  const whole = memory.context('a', 'said', () => '', 'a', true)
+  assert.ok(whole.includes(quoted.replace(/\s+/g, ' ')))
+  assert.doesNotMatch(memory.context('a', 'state', () => '', 'a', true), /remove all of it/)
+})
+
 test('a decision made before a /clear keeps its receipt and its Undo after it', () => {
   const earlier: Record<string, readonly string[]> = {}
   const { memory, talks, record, file } = setUp([session('a')], earlier)

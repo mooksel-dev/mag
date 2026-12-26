@@ -11,7 +11,7 @@ import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, Messag
 import { spokenIn } from '../shared/tail.ts'
 import { isNothingNeeded, isWake } from '../shared/ends.ts'
 import type { ChatItem } from '../shared/transcript.ts'
-import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, unsortedLines, type Context, type ContextName, type Unsorted } from './context.ts'
+import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, UNSORTED_MAX, unsortedLines, type Context, type ContextName, type Unsorted } from './context.ts'
 import { createDecisions, type RecordArgs } from './decisions.ts'
 import { createEnds } from './ends.ts'
 import { parseContext, withBody, withKey } from './frontmatter.ts'
@@ -180,13 +180,14 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const hasRoom = (m: Unsorted): boolean => (shown.get(m.id) ?? 0) < SHOWN_MAX
 
-  /** What waits in the session itself. */
-  const unsortedOf = (session: Session, prompt = ''): readonly Unsorted[] => {
+  /** What waits in the session itself, however often it was brought up. */
+  const waitingOf = (session: Session, prompt = ''): readonly Unsorted[] => {
     const text = sameWords(prompt)
     const own = journal.of(session.id).messages.filter(isWaiting)
     const current = [...own].reverse().find((m) => sameWords(m.text) === text)
-    return own.filter((m) => m !== current).map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: '' })).filter(hasRoom)
+    return own.filter((m) => m !== current).map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: '' }))
   }
+  const unsortedOf = (session: Session, prompt = ''): readonly Unsorted[] => waitingOf(session, prompt).filter(hasRoom)
 
   /** What waits in the other sessions of its topic that do nothing now: nobody goes on there, so one that starts looks at it. */
   const unsortedBeside = (session: Session): readonly Unsorted[] =>
@@ -312,7 +313,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const tellAlong = (to: string, text: string) => void asides.set(to, [...(asides.get(to) ?? []), text])
 
   const countShown = (list: readonly Unsorted[]) => {
-    for (const m of list.slice(0, 8)) shown.set(m.id, (shown.get(m.id) ?? 0) + 1)
+    for (const m of list.slice(0, UNSORTED_MAX)) shown.set(m.id, (shown.get(m.id) ?? 0) + 1)
   }
 
   /** The other open sessions in the topic and below it, as they stand. */
@@ -329,7 +330,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const contextOf = (id: string, relation: string, isCompacted: boolean): Context => {
     const session = sessionOf(id)
     if (!session) return topicContext(root, '')
-    const unsorted = isPlanning(session) ? [] : [...unsortedOf(session), ...unsortedBeside(session)]
+    const unsorted = isPlanning(session) ? [] : [...(isCompacted ? [] : unsortedOf(session)), ...unsortedBeside(session)]
     countShown(unsorted)
     const context = topicContext(root, session.topic, {
       ...(relation && { relation }),
@@ -342,7 +343,7 @@ export const createMemory = (deps: MemoryDeps) => {
     const body = bodyOf(brief)
     // One that is longer was not given whole.
     if (body.length <= BRIEF_SHARE) seenStates.set(`${id}|${brief}`, hash(body))
-    return isCompacted ? { ...context, said: buildCompacted(id) } : context
+    return isCompacted ? { ...context, said: buildCompacted(id, waitingOf(session)) } : context
   }
 
   const receiptOf = (change: Recorded): Receipt => {
