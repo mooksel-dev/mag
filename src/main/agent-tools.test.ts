@@ -1,3 +1,4 @@
+import { request } from 'node:http'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync } from 'node:fs'
@@ -32,6 +33,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
   const write = (what: string) => (...args: readonly unknown[]) => void log.push([what, ...args])
   const sessions = {
     list: () => [me, ...others],
+    modeOf: () => mode,
     start: (topic: string, prompt: string, options: StartOptions, from: StartedBy) => {
       log.push(['start', topic, prompt, options, from])
       return session('new', { topic })
@@ -259,6 +261,17 @@ test('the server: only with a key of a session, never for a page in a browser', 
     assert.equal(await post({ [KEY_HEADER]: 'bad' }, { id: 1, method: 'ping' }), 403)
     assert.equal(await post({ [KEY_HEADER]: 'good', origin: 'http://evil.example' }, { id: 1, method: 'ping' }), 403)
     assert.equal((await fetch(`http://127.0.0.1:${hooks.port}/mcp`, { headers: { [KEY_HEADER]: 'good' } })).status, 405)
+    // A hook's event from a page: it says where it is from, or it reached mag under another name.
+    const event = (headers: Record<string, string>, host: string) =>
+      new Promise<number>((done, fail) => {
+        const req = request({ host: '127.0.0.1', port: hooks.port, path: '/event', method: 'POST', headers: { 'x-mag-session': 'me', ...headers }, setHost: false }, (res) => done(res.statusCode ?? 0))
+        req.on('error', fail)
+        req.setHeader('host', host)
+        req.end(JSON.stringify({ hook_event_name: 'Stop', session_id: 'h' }))
+      })
+    assert.equal(await event({}, `127.0.0.1:${hooks.port}`), 200)
+    assert.equal(await event({}, `evil.example:${hooks.port}`), 403)
+    assert.equal(await event({ origin: 'http://evil.example' }, `127.0.0.1:${hooks.port}`), 403)
   } finally {
     hooks.close()
   }

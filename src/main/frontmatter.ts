@@ -29,11 +29,14 @@ const unquote = (value: string): string => {
   return quoted ? quoted[2] : value
 }
 
+/** A value of the front matter is one line: a new line in it would begin another key. */
+const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim()
+
 /** The same document with this key set; everything else in it stays as it was. */
 export const withKey = (text: string, key: string, value: string): string => {
   const lines = text.split('\n')
   const end = lines[0]?.trim() === FENCE ? lines.findIndex((line, i) => i > 0 && line.trim() === FENCE) : -1
-  const entry = `${key}: ${value}`
+  const entry = `${key}: ${oneLine(value)}`
   if (end < 0) return [FENCE, entry, FENCE, '', text].join('\n')
   const at = lines.findIndex((line, i) => i > 0 && i < end && new RegExp(`^\\s*${key}\\s*:`, 'i').test(line))
   if (at >= 0) return lines.map((line, i) => (i === at ? entry : line)).join('\n')
@@ -56,7 +59,7 @@ export const withDoc = (text: string, meta: Readonly<Record<string, string | und
     const key = /^\s*([A-Za-z_][\w-]*)\s*:/.exec(line)?.[1]?.toLowerCase()
     return key === undefined || !(key in meta)
   })
-  const own = Object.entries(meta).flatMap(([key, value]) => (value === undefined ? [] : [`${key}: ${value.replace(/\s+/g, ' ').trim()}`]))
+  const own = Object.entries(meta).flatMap(([key, value]) => (value === undefined ? [] : [`${key}: ${oneLine(value)}`]))
   return [FENCE, ...own, ...kept, FENCE, '', body.trim(), ''].join('\n')
 }
 
@@ -64,7 +67,10 @@ export const withDoc = (text: string, meta: Readonly<Record<string, string | und
 export const withBody = (text: string, body: string): string => {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   const end = lines[0]?.trim() === FENCE ? lines.findIndex((line, i) => i > 0 && line.trim() === FENCE) : -1
-  return [...(end < 0 ? [] : [...lines.slice(0, end + 1), '']), body.trim(), ''].join('\n')
+  // A body that opens with the fence would be read as front matter: then an empty one goes before it.
+  const opens = end < 0 && body.trim().split('\n')[0]?.trim() === FENCE
+  const head = end < 0 ? (opens ? [FENCE, FENCE, ''] : []) : [...lines.slice(0, end + 1), '']
+  return [...head, body.trim(), ''].join('\n')
 }
 
 /** The first line of prose in a body: no heading, list marker or blank. */
@@ -77,7 +83,7 @@ export const firstProse = (body: string): string =>
 export const contextTemplate = (title: string): string =>
   [
     FENCE,
-    `title: ${title}`,
+    `title: ${oneLine(title)}`,
     'summary: ',
     '# cwd: my-repo   (where this topic\'s sessions run, from the workspace folder or absolute; inherited by subtopics)',
     '# Below: what this topic is about, its goal and its limits. Every session here and in subtopics starts with it.',

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import type { FileKey, Topic, TopicFile, TopicFiles } from '../shared/types.ts'
 import { buildContext, type Context, type ContextInput, type ContextTopic, type Neighbour } from './context.ts'
 import { contextTemplate, firstProse, parseContext, withKey, withTitle } from './frontmatter.ts'
@@ -132,16 +132,29 @@ export type TopicPaths = {
 /** What was replaced in a list stands beside it. */
 export const historyOf = (file: string): string => `${file.slice(0, -extname(file).length || undefined)}-history.md`
 
+const isInside = (folder: string, file: string): boolean => file.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`)
+
+/**
+ * Whether a context.md may name this file as the topic's: a markdown file in the workspace folder or in the folder the
+ * topic's sessions run in. mag's tools read and write these files without asking, so a line in a context.md must not
+ * point them anywhere else.
+ */
+export const mayKeepAt = (root: string, cwd: string, file: string): boolean =>
+  extname(file).toLowerCase() === '.md' && (isInside(resolve(root), file) || isInside(resolve(cwd), file))
+
 /**
  * Where the topic's files are. A context.md can name others than its own, from the workspace folder as its cwd is
- * ("decisions: shop/docs/decisions.md"): a project that keeps such files already goes on with them.
+ * ("decisions: shop/docs/decisions.md"): a project that keeps such files already goes on with them. A name that
+ * mayKeepAt refuses counts as none.
  */
 export const topicPaths = (root: string, topic: string): TopicPaths => {
   const dir = dirOf(root, topic)
   const { meta } = parseContext(read(join(dir, CONTEXT_FILE)))
   const at = (key: string, own: string): string => {
     const named = expandHome(meta[key] ?? '')
-    return named === '' ? join(dir, own) : isAbsolute(named) ? named : resolve(root, named)
+    if (named === '') return join(dir, own)
+    const file = isAbsolute(named) ? resolve(named) : resolve(root, named)
+    return mayKeepAt(root, resolveCwd(root, topic), file) ? file : join(dir, own)
   }
   const decisions = at('decisions', DECISIONS_FILE)
   const ownDecisions = join(dir, DECISIONS_FILE)
@@ -266,10 +279,8 @@ export const createTopic = (root: string, parent: string, title: string): string
 
 /** Gives the topic another title in its context.md. The folder keeps its name: sessions and links point at it. */
 export const renameTopic = (root: string, topic: string, title: string) => {
-  const name = title.replace(/\s+/g, ' ').trim()
-  if (!name) return
-  const file = join(dirOf(root, topic), CONTEXT_FILE)
-  writeFileSync(file, withTitle(read(file), name))
+  if (!title.trim()) return
+  changeFile(join(dirOf(root, topic), CONTEXT_FILE), (text) => withTitle(text, title))
 }
 
 /** Where a project tends to keep such a file already. */

@@ -688,6 +688,7 @@ const start = async () => {
   hooks = await startHookServer({
     context: (magId, event, part) => {
       const state = need()
+      if (!state.sessions.list().some((s) => s.id === magId)) return ''
       // The parts come side by side, and each is about the conversation that starts with them.
       state.sessions.follow(magId, event)
       return state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === 'compact')
@@ -705,6 +706,7 @@ const start = async () => {
       return asks.ask(magId, event, gone)
     },
     tools: answerAgent,
+    failed: unexpected,
   })
   // Awake again: what was missed is due now, not at the next tick.
   powerMonitor.on('resume', () => current?.schedules.tick())

@@ -39,6 +39,9 @@ export const noteLabel = (note: string, now = new Date()): string => {
 /** From the least a session may do without asking to the most. */
 const ORDER: readonly PermissionMode[] = ['plan', 'default', 'acceptEdits', 'auto', 'bypassPermissions']
 
+/** The one of the two that lets a session do less without asking. */
+export const lesserMode = (a: PermissionMode, b: PermissionMode): PermissionMode => (ORDER.indexOf(a) <= ORDER.indexOf(b) ? a : b)
+
 /**
  * Whether a session in the mode `own` may give another one the mode: never more than it has itself. None given is what
  * Claude Code's settings say, which may be anything: it counts as the most.
