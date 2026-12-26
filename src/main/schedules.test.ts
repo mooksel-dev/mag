@@ -179,3 +179,15 @@ test('a schedule whose file is gone runs nothing, and two with one name have two
   assert.deepEqual(world.runs, [])
   assert.equal(schedules.list().length, 1)
 })
+
+test('a state file that cannot be read is put aside and turns every schedule off; a folder named like a schedule is none', () => {
+  const { put, open, stateFile } = setUp()
+  put('pay/schedules/morning-digest.md', '---\ntitle: Morning digest\nwhen: 0 9 * * *\n---\nWhat is new?')
+  mkdirSync(join(dirname(stateFile), '..', '.mag', 'topics', 'pay', 'schedules', 'folder.md'))
+  mkdirSync(dirname(stateFile), { recursive: true })
+  writeFileSync(stateFile, '{"cut off')
+  const schedules = open()
+  assert.deepEqual(schedules.list().map((s) => [s.title, s.on]), [['Morning digest', false]])
+  assert.equal(readFileSync(`${stateFile}.broken`, 'utf8'), '{"cut off')
+  assert.equal(existsSync(stateFile), false)
+})

@@ -22,7 +22,8 @@ const isDeleted = (row: Row): row is Deleted => 'deleted' in row
 const parse = <T extends Row>(text: string): readonly (T | Deleted)[] | null => {
   try {
     const value: unknown = JSON.parse(text)
-    return Array.isArray(value) ? value : null
+    // A row that is no session (a null, a number) is left out, not a reason to lose the rest.
+    return Array.isArray(value) ? value.filter((row) => typeof row === 'object' && row !== null && typeof (row as Row).id === 'string') : null
   } catch {
     return null
   }

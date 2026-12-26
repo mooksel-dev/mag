@@ -17,7 +17,7 @@ import { createCatalogs } from './catalog.ts'
 import { createConnectors, type ConnectorsHub } from './connectors.ts'
 import { relationNote, runNote, startedByNote } from './context.ts'
 import { allowDrawings, lookAtDrawing, pictureOf, serveDrawings } from './drawings.ts'
-import { readFileView } from './files.ts'
+import { readFileView, runsWhenOpened } from './files.ts'
 import { findClaude } from './find-claude.ts'
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from './hook-server.ts'
 import { loginEnv } from './login-env.ts'
@@ -495,7 +495,9 @@ const registerIpc = () => {
     savePrefs({ theme: choice })
   })
   handle('path:open', (path) => {
-    void shell.openPath(path)
+    // A path can come from a plan or an answer of Claude: what would run when opened is shown in its folder instead.
+    if (runsWhenOpened(path)) shell.showItemInFolder(path)
+    else void shell.openPath(path)
   })
   handle('session:list', () => withWaits(need().sessions.shown()))
   handle('need:answer', answerNeeds)

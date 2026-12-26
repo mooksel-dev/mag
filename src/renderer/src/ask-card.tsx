@@ -169,12 +169,15 @@ const ToolCard: React.FC<AskCardProps> = (props) => {
   const always = alwaysOf(props.ask.suggestions)
   const latest = React.useRef(props.onAnswer)
   latest.current = props.onAnswer
+  const card = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
     if (denying) return
     const since = Date.now()
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.isComposing || e.shiftKey || !isFree(e.target)) return
+      // One Enter answers one question: the first that waits.
+      if (document.querySelector('[data-enter-allows]') !== card.current) return
       if (Date.now() - since < KEY_GUARD_MS) return
       if (e.metaKey && !always) return
       e.preventDefault()
@@ -186,7 +189,7 @@ const ToolCard: React.FC<AskCardProps> = (props) => {
   }, [denying, always === null, props.ask.id])
 
   return (
-    <div className="ask-card">
+    <div className="ask-card" ref={card} data-enter-allows="">
       <div className="q">
         <Dot mark="needs" />
         Allow {toolTitle(props.ask.tool)}?

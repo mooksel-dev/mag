@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import type { FileView } from '../shared/types.ts'
 
 // A file for the viewer: text up to a limit; anything else is only named, to be opened in its own app.
@@ -26,4 +26,22 @@ export const readFileView = (path: string, bases: readonly string[]): FileView =
   const bytes = readFileSync(file)
   if (bytes.subarray(0, SNIFF_BYTES).includes(0)) return { ...view, kind: 'binary', text: '' }
   return { ...view, kind: 'text', text: bytes.toString('utf8') }
+}
+
+/** What macOS runs, mounts or sends elsewhere when it is opened, by its name. */
+const RUNS: ReadonlySet<string> = new Set([
+  '.app', '.command', '.tool', '.terminal', '.workflow', '.action', '.scpt', '.scptd', '.applescript', '.pkg', '.mpkg', '.dmg', '.jar',
+  '.webloc', '.inetloc', '.fileloc', '.url',
+])
+
+/** Whether opening the path would run something: by its name, or a program without one (the Terminal runs those). */
+export const runsWhenOpened = (path: string): boolean => {
+  const kind = extname(path.replace(/\/+$/, '')).toLowerCase()
+  if (RUNS.has(kind)) return true
+  try {
+    const stat = statSync(path)
+    return kind === '' && stat.isFile() && (stat.mode & 0o111) !== 0
+  } catch {
+    return false
+  }
 }

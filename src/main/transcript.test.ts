@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { createTranscripts, projectFolder } from './transcript.ts'
+import { createTranscripts, harnessTitle, projectFolder } from './transcript.ts'
 
 const user = (uuid: string, text: string) => JSON.stringify({ type: 'user', uuid, timestamp: '2026-12-24T10:00:00Z', message: { content: text } })
 
@@ -44,4 +44,12 @@ test('a transcript written anew is read from the start', () => {
 test('no transcript, no chat', () => {
   const { cwd } = setUp()
   assert.deepEqual(createTranscripts().read('none', cwd).items, [])
+})
+
+test('a title line that is still being written is no title yet', () => {
+  const { cwd, file } = setUp()
+  writeFileSync(file, `${user('u1', 'Hello')}\n{"type":"ai-title","aiTitle":"Car`)
+  assert.equal(harnessTitle('one', cwd), '')
+  writeFileSync(file, `${user('u1', 'Hello')}\n{"type":"ai-title","aiTitle":"Cart total"}\n`)
+  assert.equal(harnessTitle('one', cwd), 'Cart total')
 })

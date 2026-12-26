@@ -227,7 +227,7 @@ const Runs: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly 
             .map((run) => {
               const mark = markOf({ ...run, hidden: false })
               return (
-                <button key={run.id} className={`prow ${mark}`} title={run.lastMessage || run.name} onClick={() => props.onSession(run.id)}>
+                <button key={run.id} type="button" className={`prow ${mark}`} title={run.lastMessage || run.name} onClick={() => props.onSession(run.id)}>
                   <Dot mark={mark} />
                   <span className="x">{outcomeOf(props.schedule, run)}</span>
                   <span className="m">
@@ -240,7 +240,7 @@ const Runs: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly 
         </React.Fragment>
       ))}
       {runs.length > shown.length ? (
-        <button className="link" onClick={() => setAll(true)}>
+        <button type="button" className="link" onClick={() => setAll(true)}>
           {runs.length - shown.length} earlier run{runs.length - shown.length === 1 ? '' : 's'}
         </button>
       ) : null}

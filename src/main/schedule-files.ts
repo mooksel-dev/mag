@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isMode } from '../shared/session-info.ts'
 import { flatten } from '../shared/tree.ts'
@@ -29,6 +29,8 @@ const modeOf = (text: string | undefined): PermissionMode | undefined =>
 const readOne = (root: string, topic: string, name: string): ScheduleFile | null => {
   const id = [...(topic ? [topic] : []), SCHEDULES_FOLDER, name].join('/')
   const file = join(topicsDir(root), ...id.split('/'))
+  // A folder called like a file, or one that went away meanwhile: no schedule.
+  if (!existsSync(file) || !statSync(file).isFile()) return null
   const doc = parseContext(readFileSync(file, 'utf8'))
   // Any other markdown there is not a schedule: a topic may be called "schedules" too.
   if (doc.meta.when === undefined) return null

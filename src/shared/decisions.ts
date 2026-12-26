@@ -48,9 +48,10 @@ const DAY_MONTH = /(?<![\d.])(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?(?![\d.]*\d)/g
 const OWN_ID = /\s\^([a-z0-9]{4})\s*$/
 const LEAD_MAX = 180
 
-const DROPPED = /відкин|відхил|не робимо|reject|dropped|declin|discard|ruled out|turned down|not doing|отклон|отказ/i
-const LEANING = /схиля|leaning|tends? to|склоня/i
-const OTHER = /порад|пропоз|питанн|числа|цифр|історі|замінен|advice|advis|suggest|propos|recommend|question|numbers|figures|history|superseded|replaced|совет|предлож|вопрос|истори/i
+// From the start of a word: "reject" is not in "project", nor "history" in "prehistory".
+const DROPPED = /(?<!\p{L})(?:відкин|відхил|не робимо|reject|dropped|declin|discard|ruled out|turned down|not doing|отклон|отказ)/iu
+const LEANING = /(?<!\p{L})(?:схиля|leaning|tends? to|склоня)/iu
+const OTHER = /(?<!\p{L})(?:порад|пропоз|питанн|числа|цифр|історі|замінен|advice|advis|suggest|propos|recommend|question|numbers|figures|history|superseded|replaced|совет|предлож|вопрос|истори)/iu
 
 /** The words of a line of markdown. */
 export const plain = (text: string): string =>
