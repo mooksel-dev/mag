@@ -142,6 +142,8 @@ export type Session = {
   readonly status: SessionStatus
   /** The last thing the agent said, from its Stop hook, cut to a line. */
   readonly lastMessage: string
+  /** When it said that; a session that is closed or opened again was active since, and said nothing. */
+  readonly saidAt?: string
   /** Not active: the person closed it, or it was imported and has not run here yet. Listed only under All; its conversation is kept. */
   readonly hidden?: boolean
   /** The session this one was started from. */

@@ -2,11 +2,12 @@ import React from 'react'
 import { api } from '../../preload/api.ts'
 import { inWords } from '../../shared/pictures.ts'
 import { pastLead, type Entry } from '../../shared/decisions.ts'
-import { nextLabel, runsOf } from '../../shared/schedule.ts'
+import { nextLabel, runsOf, runTitle } from '../../shared/schedule.ts'
+import { isStuck, resultsOf, saidAt } from '../../shared/results.ts'
 import { firstLine, markOf, saidLine } from '../../shared/status.ts'
-import { clock, dayLabel, since } from '../../shared/time.ts'
+import { clock, dayLabel, since, timeOf } from '../../shared/time.ts'
 import { parseBacklog, plainText, type BacklogItem } from '../../shared/topic-files.ts'
-import { countMarks, isLive, isWithin, nested, withoutRuns } from '../../shared/tree.ts'
+import { countMarks, isLive, isWithin } from '../../shared/tree.ts'
 import type { Above, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, TopicPage, Workspace } from '../../shared/types.ts'
 import { whenLabel } from '../../shared/when.ts'
 import { useLastVisit } from './around.ts'
@@ -25,6 +26,8 @@ const DECISIONS_SHOWN = 6
 const TASKS_SHOWN = 4
 const RULES_SHOWN = 4
 const FILES_SHOWN = 4
+const RESULTS_SHOWN = 8
+const RESULTS_MORE = 20
 /** The state is cut at this height, unless it is only a little taller. */
 const STATE_MAX_PX = 400
 const STATE_SPARE_PX = 120
@@ -229,7 +232,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const tasks = parseBacklog(page.backlog)
   const mine = tasks.filter((t) => WAITS_ON_YOU.test(t.group))
   const next = tasks.filter((t) => !WAITS_ON_YOU.test(t.group))
-  const stuck = sessions.filter((s) => isWithin(topic.path, s.topic) && ['needs', 'failed'].includes(markOf(s)))
+  const stuck = sessions.filter((s) => isWithin(topic.path, s.topic) && isStuck(s))
   const asked = stuck
     .flatMap((session) => (session.needs ?? []).map((need) => ({ session, need })))
     .sort((a, b) => b.need.at.localeCompare(a.need.at))
@@ -282,7 +285,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               ))}
             </Section>
           ) : null}
-          <Work {...props} stuck={stuck} />
+          <Work {...props} placeOf={placeOf} />
           {schedules.length > 0 ? (
             <Section title="Schedules">
               {schedules.map((s) => (
@@ -438,75 +441,75 @@ const MARK_WORDS: Readonly<Record<string, string>> = { failed: 'stopped', workin
 
 type WorkRowProps = {
   readonly session: Session
-  /** The subtopic it is in, when it is not this one. */
-  readonly place?: string
-  /** How many sessions it stands under. */
-  readonly depth?: number
+  /** The schedule it is a run of: its day and time stand beside it already. */
+  readonly schedule?: Schedule
+  /** The topic it is in, when it is not this one. */
+  readonly place: string
   readonly onOpen: () => void
 }
 
-/** A session of work; one that has something new also says what. */
+/** A session by what it came to; one that came to nothing yet, or stopped, by its name. */
 const WorkRow: React.FC<WorkRowProps> = (props) => {
   const { session } = props
   const mark = markOf(session)
+  const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(' › ')
+  const said = saidLine(session.lastMessage, 160)
+  const isOver = !isStuck(session) && mark !== 'working' && said !== ''
   // What it asks in the middle of its work is not in its last words.
-  const news = mark === 'needs' ? 'Asks for a permission or an answer' : ['failed', 'unread'].includes(mark) ? saidLine(session.lastMessage, 160) : ''
+  const note = mark === 'needs' ? 'Asks for a permission or an answer' : mark === 'failed' ? said : ''
+  const under = isOver ? name : note
   return (
     <button
-      className={`prow ${mark} ${session.hidden ? 'old' : ''} ${news ? 'two' : ''}`}
-      style={{ '--c': props.depth ?? 0 } as React.CSSProperties}
-      title={session.lastMessage || session.name}
+      className={`prow ${mark} ${session.hidden ? 'old' : ''} ${isOver ? 'result' : ''} ${under ? 'two' : ''}`}
+      title={[name, session.lastMessage].filter(Boolean).join('\n\n')}
       onClick={props.onOpen}
     >
       <Dot mark={mark} />
       <span className="x">
-        {props.place ? `${props.place} › ` : ''}
-        {session.name}
-        {news ? <small>{news}</small> : null}
+        <span>{isOver ? said : name}</span>
+        {under ? <small>{under}</small> : null}
       </span>
-      <span className="m">{MARK_WORDS[mark] ?? since(session.lastActiveAt)}</span>
+      <span className="m">{MARK_WORDS[mark] ?? timeOf(saidAt(session))}</span>
     </button>
   )
 }
 
-/** The sessions of work in the topic, and its subtopics with how they stand: read off the sessions, never written down. */
-const Work: React.FC<TopicSectionsProps & { readonly stuck: readonly Session[] }> = (props) => {
+/** What the work here and in the topics under it came to, by the day; read off the sessions, never written down. */
+const Work: React.FC<TopicSectionsProps & { readonly placeOf: (session: Session) => string }> = (props) => {
   const { topic, sessions } = props
-  const mine = withoutRuns(sessions, props.schedules).filter((s) => s.topic === topic.path)
-  const live = mine.filter((s) => isLive(s) && !props.stuck.includes(s))
-  const old = mine.filter((s) => !isLive(s)).sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
-  if (live.length + old.length + topic.children.length === 0) return null
+  const [shown, setShown] = React.useState(RESULTS_SHOWN)
+  const { now, days, rest } = resultsOf(topic.path, sessions, props.schedules, shown)
+  if (now.length + days.length + topic.children.length === 0) return null
   return (
     <Section title="Work">
-      {nested(live).map((r) => (
-        <WorkRow key={r.session.id} session={r.session} depth={r.depth} onOpen={() => props.onSession(r.session.id)} />
-      ))}
-      {topic.children.map((kid) => {
-        const inside = sessions.filter((s) => isLive(s) && isWithin(kid.path, s.topic))
-        const last = [...inside].sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))[0]
-        const said = last ? saidLine(last.lastMessage, 160) : ''
-        return (
-          <button
-            key={kid.path}
-            className={`prow topic ${inside.length > 0 ? '' : 'dim'} ${said ? 'two' : ''}`}
-            title={[kid.summary, last ? `${last.name}: ${last.lastMessage}` : ''].filter(Boolean).join('\n\n') || undefined}
-            onClick={() => props.onTopic(kid.path)}
-          >
-            <TopicIcon />
-            <span className="x">
-              {kid.title}
-              {said ? <small>{said}</small> : null}
-            </span>
-            <Marks sessions={inside} />
-            {last ? <span className="m">{since(last.lastActiveAt)}</span> : null}
-          </button>
-        )
-      })}
-      {old.length > 0 ? (
-        <Folded title={`${old.length} closed`}>
-          {old.map((s) => (
-            <WorkRow key={s.id} session={s} onOpen={() => props.onSession(s.id)} />
+      {[...(now.length > 0 ? [{ day: 'Now', rows: now }] : []), ...days].map(({ day, rows }) => (
+        <React.Fragment key={day}>
+          <div className="grp">{day}</div>
+          {rows.map((s) => (
+            <WorkRow key={s.id} session={s} schedule={props.schedules.find((of) => of.id === s.schedule)} place={props.placeOf(s)} onOpen={() => props.onSession(s.id)} />
           ))}
+        </React.Fragment>
+      ))}
+      {rest > 0 ? (
+        <button className="fold" onClick={() => setShown(shown + RESULTS_MORE)}>
+          {rest} earlier
+        </button>
+      ) : null}
+      {topic.children.length > 0 ? (
+        <Folded title={`${topic.children.length} ${topic.path === '' ? '' : 'sub'}topic${topic.children.length === 1 ? '' : 's'}`}>
+          {topic.children.map((kid) => {
+            const inside = sessions.filter((s) => isLive(s) && isWithin(kid.path, s.topic))
+            return (
+              <button key={kid.path} className={`prow topic ${inside.length > 0 ? '' : 'dim'} ${kid.summary ? 'two' : ''}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
+                <TopicIcon />
+                <span className="x">
+                  {kid.title}
+                  {kid.summary ? <small>{kid.summary}</small> : null}
+                </span>
+                <Marks sessions={inside} />
+              </button>
+            )
+          })}
         </Folded>
       ) : null}
     </Section>
