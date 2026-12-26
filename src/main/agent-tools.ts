@@ -8,7 +8,7 @@ import { modeLabel } from "../shared/session-info.ts";
 import { foundText, spokenIn } from "../shared/tail.ts";
 import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
 import { NEED_MAX, needWords, NEEDS_MAX, OPTION_MAX, OPTIONS_MAX } from "../shared/needs.ts";
-import type { Ask, Chat, Need, PermissionMode, Schedule, ScheduleDraft, Session } from "../shared/types.ts";
+import { PERMISSION_MODES, type Ask, type Chat, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
 import type { ConnectorsHub } from "./connectors.ts";
 import type { Args, Tool, ToolServer } from "./mcp.ts";
@@ -50,7 +50,6 @@ const INSTRUCTIONS = [
   "Another session's permission requests and questions are the person's to answer.",
 ].join(" ");
 
-const MODES: readonly PermissionMode[] = ["default", "acceptEdits", "plan", "auto", "bypassPermissions"];
 /** Sessions that agents started and that work at the same time: a loop of agents starting agents ends here. */
 const AGENT_STARTED_MAX = 10;
 /** The harness gives up on a call after a while: a slow one is left to finish by itself. */
@@ -65,7 +64,7 @@ const count = (description: string) => ({ type: "number", description });
 const texts = (description: string) => ({ type: "array", items: { type: "string" }, description });
 const TOPIC = text("A topic's path from list_topics, e.g. \"payments/refunds\"; \"\" is the workspace itself");
 const SESSION = text("A session id from list_sessions");
-const MODE = { type: "string", enum: MODES, description: "Permission mode; not more than this session has itself. Left out: the one this session has" };
+const MODE = { type: "string", enum: PERMISSION_MODES, description: "Permission mode; not more than this session has itself. Left out: the one this session has" };
 const MODEL = text("A model as /model takes it, e.g. \"opus\"; left out: the default one");
 const EFFORT = text("low, medium, high, xhigh or max; left out: the default");
 

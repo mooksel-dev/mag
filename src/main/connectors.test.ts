@@ -9,6 +9,8 @@ import { fixSpawnHelper } from "./sessions.ts";
 
 // As the app does when it starts: these tests may run before it ever has.
 fixSpawnHelper();
+// The harness's own files are read from here, not from the home of whoever runs the tests.
+process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), "mag-claude-"));
 
 /** Stands in for the harness: it answers as `claude` does, and keeps what was added in a file of its own. */
 const FAKE = `#!/usr/bin/env node

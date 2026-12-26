@@ -185,7 +185,10 @@ export type Session = {
 };
 
 /** The harness's permission modes, as its hooks name them. */
-export type PermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
+/** Every permission mode of the harness that mag knows, in the order its own menu has them. */
+export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "auto", "bypassPermissions"] as const;
+
+export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
 export type SessionInfo = {
   readonly model: string;
