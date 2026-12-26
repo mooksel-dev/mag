@@ -1,0 +1,881 @@
+import { createHash } from 'node:crypto'
+import { existsSync, statSync } from 'node:fs'
+import { basename } from 'node:path'
+import { alike, closestTo, plain, spoken, type Entry } from '../shared/decisions.ts'
+import { isHandover, handoverText, withoutHandovers } from '../shared/handover.ts'
+import { isQuoted, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from '../shared/journal.ts'
+import { diffLines } from '../shared/news.ts'
+import { needWords, ownWords, questionIn } from '../shared/needs.ts'
+import { outcomes } from '../shared/session-index.ts'
+import { isOver } from '../shared/status.ts'
+import { flatten, isWithin } from '../shared/tree.ts'
+import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from '../shared/types.ts'
+import { spokenIn } from '../shared/tail.ts'
+import { isNothingNeeded, isWake } from '../shared/ends.ts'
+import type { ChatItem } from '../shared/transcript.ts'
+import { BRIEF_SHARE, buildCompacted, buildSaid, contextText, STATE_SHARE, unsortedLines, type Context, type ContextName, type Given, type Unsorted } from './context.ts'
+import { createDecisions, type RecordArgs } from './decisions.ts'
+import { createEnds } from './ends.ts'
+import { parseContext, withBody, withKey } from './frontmatter.ts'
+import { createJournal, isCommand } from './journal.ts'
+import { createLeft } from './left.ts'
+import { createNews } from './news.ts'
+import { createOutside } from './outside.ts'
+import { changeFile } from './safe-write.ts'
+import type { Sessions } from './sessions.ts'
+import { findTranscript } from './transcript.ts'
+import { chainOf, filesOf, filesOnOffer, historyOf, read, resolveCwd, scanTopic, topicContext, topicPaths, writtenAt } from './workspace.ts'
+
+// The topic's memory: its files, the journal of the person's words, and what every session is told of them. Any
+// session under a topic can end or be replaced; what matters is here and not in it.
+
+export type MemoryDeps = {
+  readonly root: string
+  readonly sessions: Pick<Sessions, 'list' | 'where' | 'chatOf'>
+  /** A conversation by the harness's id. */
+  readonly readChat: (resumeId: string, cwd: string) => Chat
+  /** How a session stands, in words. */
+  readonly standing: (session: Session) => string
+  readonly now?: () => Date
+  /** Types a message of mag into a session, resuming it when it is closed. */
+  readonly tell?: (session: string, text: string) => void
+  /** Sends what the person picked, as their own words. */
+  readonly say?: (session: string, text: string) => void
+  /** The end of this session's turn will be told by another one: it is nothing to read by itself. */
+  readonly onHandled?: (session: string) => void
+  /** Changes what a session waits for the person with. */
+  readonly needs?: (session: string, next: (needs: readonly Need[]) => readonly Need[]) => void
+  readonly gatherMs?: number
+}
+
+export type AskWhich = {
+  readonly entry: string
+  readonly other?: string
+  /** Something found to be so, when the other is no entry. */
+  readonly found?: string
+  readonly source?: string
+  readonly date?: string
+  readonly why: string
+  readonly proposal: string
+}
+
+/** How many times a message left unsorted goes back to a session. After that it only stays visible on the page. */
+const SHOWN_MAX = 3
+/** The hooks of one start come one after another: they read the files once. */
+const SAME_START_MS = 4000
+/** Between two transcripts read at the start, so that the window stays quick. */
+const CATCH_UP_GAP_MS = 30
+/** How many entries a new decision is held against at once, how many of them from topics beside, and how much of each. */
+const CLOSEST = 10
+const CLOSEST_BESIDE = 2
+/** The same for each entry it took the place of. */
+const CLOSEST_TO_REPLACED = 4
+const CLOSEST_CHARS = 500
+/** The same of what the topic says of itself and of where its work stands, a line each, and from what length a line says something. */
+const CLOSEST_LINES = 7
+/** A text of so few lines is given whole: what is untrue in it may share no word with the decision. */
+const FEW_LINES = 10
+const LINE_MIN = 15
+const SUMMARY_MAX = 200
+/** The messages listed for a session that is about to be left: all that are likely to wait. */
+const HANDED_MAX = 40
+/** How many of the decisions a description does not know are named. */
+const BEHIND_SHOWN = 4
+/** A message the harness has not taken for so long was lost, or was taken in other words: it holds nothing up. */
+const ON_ITS_WAY_MS = 10 * 60_000
+/** A quote of fewer words than this ("yes", "do it") says something only as the answer to what was just asked. */
+const WORDS_BY_THEMSELVES = 3
+/** What one hook may tell a session; the harness cuts off what is over 10 000. */
+const TOLD_MAX = 9700
+
+/** Where a chat begins anew because the harness deleted what was said before. */
+const LOST = 'Claude Code no longer has the conversation from before this. The chat began again from the files of the topic.'
+
+const hash = (text: string): string => createHash('sha1').update(text).digest('hex')
+
+export type MemoryHub = ReturnType<typeof createMemory>
+
+export const createMemory = (deps: MemoryDeps) => {
+  const { root, sessions } = deps
+  const now = deps.now ?? (() => new Date())
+  const journal = createJournal(root, now)
+
+  const sessionOf = (id: string): Session | undefined => sessions.list().find((s) => s.id === id)
+
+  /** The conversations mag left, and those of runs, in a copy of its own: the harness deletes its transcripts after a while. */
+  const left = createLeft(root)
+
+  /**
+   * The session's whole conversation: also what stood before each /clear. Where mag itself went on in a new one, nothing
+   * shows: neither the command nor a note.
+   */
+  const conversation = (id: string): Chat => {
+    const at = sessions.where(id)
+    const found = deps.readChat(at.resumeId, at.cwd)
+    const read = found.items.length > 0 ? found : { ...found, items: left.read(at.resumeId) }
+    const current = at.lost === at.resumeId && read.items.length > 0 ? { ...read, items: [{ kind: 'note' as const, id: 'lost', text: LOST }, ...read.items] } : read
+    if (at.earlier.length === 0) return current
+    const parts = [...at.earlier, at.resumeId].map((own, i, all): readonly ChatItem[] => {
+      const read = own === at.resumeId ? current.items : deps.readChat(own, at.cwd).items
+      const items = read.length > 0 ? read : left.read(own)
+      const goesOn = i > 0 && at.renewed.includes(all[i - 1] as string)
+      return goesOn && items[0]?.kind === 'command' && items[0].text === '/clear' ? items.slice(1) : items
+    })
+    const items = parts.flatMap((part, i): readonly ChatItem[] => {
+      const own = at.earlier[i]
+      if (own === undefined || at.renewed.includes(own)) return part
+      // Nothing was said in it: the person went back from it to the one before.
+      if (part.every((item) => item.kind === 'command' && item.text === '/clear')) return []
+      return [...part, { kind: 'note', id: `cleared-${own}`, text: 'The conversation was cleared here.' }]
+    })
+    return { ...current, stamp: `${at.earlier.length}:${current.stamp}`, items }
+  }
+
+  /** What was said there, without the turns in which a session only wrote down what it knew. */
+  const talk = (id: string): readonly ChatItem[] => withoutHandovers(conversation(id).items)
+
+  /** Brings the session's journal up to its transcript. */
+  const refresh = (id: string) => {
+    const session = sessionOf(id)
+    if (!session) return
+    const first = session.schedule ? 'schedule' : session.by ? 'agent' : undefined
+    journal.reconcile(id, {
+      topic: session.topic,
+      items: withoutHandovers(conversation(id).items, true),
+      ...(session.fork && { since: session.createdAt }),
+      ...(first && { first }),
+    })
+  }
+
+  const outside = createOutside(root, now)
+  const decisions = createDecisions({ root, journal, now, refresh, onWrite: outside.wrote })
+  const news = createNews({
+    root,
+    entriesOf: decisions.entriesOf,
+    titleOf: decisions.titleOf,
+    instead: (file, entry) => journal.changes().find((c) => !c.undone && c.replaced.some((r) => r.id === entry && r.file === file))?.entry,
+  })
+  const ends = createEnds({
+    journal,
+    now,
+    list: sessions.list,
+    chatOf: sessions.chatOf,
+    titleOf: decisions.titleOf,
+    itemsOf: talk,
+    send: (session, text) => deps.tell?.(session, text),
+    onHandled: (session) => deps.onHandled?.(session),
+    ...(deps.gatherMs !== undefined && { gatherMs: deps.gatherMs }),
+  })
+
+  /** The state and the description each session last saw, by session and file: what it writes must not go over what it does not know. */
+  const seenStates = new Map<string, string>()
+  const shown = new Map<string, number>()
+  /** The last decision of a topic that some session was told its description does not know, so that it is told once. */
+  const staleTold = new Map<string, string>()
+  /** What each session is to hear with its next step, and which wakes nobody. */
+  const asides = new Map<string, readonly string[]>()
+  const starts = new Map<string, { readonly at: number; readonly conversation: string; readonly context: Context }>()
+
+  const isWaiting = (m: Message): boolean => m.by === 'owner' && !m.sorted && m.uuid !== undefined
+  const isBusy = (s: Session): boolean => s.status === 'working' || s.status === 'starting' || s.status === 'needs-you'
+
+  /** The messages of these sessions nobody has sorted. The one a session works on right now is in good hands. */
+  const waitingIn = (list: readonly Session[]): readonly Message[] =>
+    list
+      .flatMap((s) => {
+        const all = journal.of(s.id).messages.filter((m) => m.by === 'owner' && m.uuid !== undefined)
+        const last = isBusy(s) ? all.at(-1)?.id : undefined
+        return all.filter((m) => isWaiting(m) && m.id !== last)
+      })
+      .sort((a, b) => a.at.localeCompare(b.at))
+
+  const inTopic = (topic: string): readonly Session[] => sessions.list().filter((s) => s.topic === topic)
+  const isChat = (session: Session): boolean => session.chat === true && sessions.chatOf(session.topic)?.id === session.id
+
+  /** What waits in the session itself, and for the topic's chat also in the sessions that do nothing now. */
+  const unsortedFor = (session: Session, prompt = ''): readonly Unsorted[] => {
+    const text = sameWords(prompt)
+    const own = journal.of(session.id).messages.filter(isWaiting)
+    const current = [...own].reverse().find((m) => sameWords(m.text) === text)
+    const others = isChat(session) ? waitingIn(inTopic(session.topic).filter((s) => s.id !== session.id && !isBusy(s))) : []
+    const nameOf = (id: string) => sessionOf(id)?.name ?? 'another session'
+    return [
+      ...own.filter((m) => m !== current).map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: '' })),
+      ...others.map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: nameOf(m.session) })),
+    ].filter((m) => (shown.get(m.id) ?? 0) < SHOWN_MAX)
+  }
+
+  /** Nothing is written while a session plans, so what waits is not brought up then: it would be shown its few times in vain. */
+  const isPlanning = (session: Session, event?: HookEvent): boolean => (event?.permission_mode ?? session.info?.mode) === 'plan'
+
+  /** What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one. */
+  const toldNow = (session: Session, unsorted: readonly Unsorted[]): string => {
+    const parts = [(asides.get(session.id) ?? []).map((text) => `mag: ${text}`).join('\n'), news.told(session.id, session.topic)]
+    asides.delete(session.id)
+    const room = () => TOLD_MAX - parts.join('\n\n').length
+    parts.push(ends.along(session.id, room()))
+    const waiting = [
+      'mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`); the ids of the rest go to no_decision, all in one call.',
+      ...unsortedLines(unsorted),
+    ].join('\n')
+    if (unsorted.length > 0 && waiting.length < room()) {
+      countShown(unsorted)
+      parts.push(waiting)
+    }
+    return parts.filter(Boolean).join('\n\n')
+  }
+
+  /** What it waits for the person with, for it to say what of that their message settles. */
+  const openNeeds = (session: Session): string => {
+    const asked = (session.needs ?? []).filter((n) => n.kind === 'ask')
+    return asked.length === 0
+      ? ''
+      : `mag: you wait for the person with: ${asked.map((n) => `"${n.text}"`).join('; ')}. When their message settles some of it, call needs_person with what is left ([] for nothing).`
+  }
+
+  /**
+   * The person's message with these words, for what only they may order: in this session, or in one it comes from. A
+   * schedule's recipe is their order to its runs.
+   */
+  const personSaid = (id: string, quote: string): Message | null => {
+    refresh(id)
+    const line = (own: string, seen: readonly string[] = []): readonly string[] => {
+      const session = seen.includes(own) ? undefined : sessionOf(own)
+      if (!session) return seen
+      const next = session.parent ?? session.by ?? sessions.chatOf(session.topic)?.id
+      return next ? line(next, [...seen, own]) : [...seen, own]
+    }
+    const theirs = line(id).flatMap((own) => journal.of(own).messages.filter((m) => m.by === 'owner' || (m.by === 'schedule' && own === id)))
+    const holds = (m: Message) => isQuoted(quote, ownWords(m.text))
+    if (wordCount(quote) >= WORDS_BY_THEMSELVES) return [...theirs].reverse().find(holds) ?? null
+    const last = theirs.filter((m) => m.session === id && !isCommand(m.text)).at(-1)
+    return last && holds(last) ? last : null
+  }
+
+  /** Whether the session talks with the person: work that an agent gave it is answered to that agent. */
+  const talksToPerson = (id: string): boolean => {
+    const last = [...journal.of(id).messages].reverse().find((m) => m.by !== 'mag' && !m.dropped)
+    return last?.by === 'owner' || last?.by === 'schedule'
+  }
+
+  /** Its turn ended with a question to the person, and it did not say itself that it waits. */
+  const noteQuestion = (session: Session, said: string) => {
+    const asked = isNothingNeeded(said) ? '' : questionIn(said)
+    if (!asked || !talksToPerson(session.id)) return
+    const id = `s${hash(asked).slice(0, 6)}`
+    deps.needs?.(session.id, (needs) =>
+      needs.some((n) => n.kind !== 'seen') ? needs : [{ id, kind: 'seen', text: asked, options: [], at: now().toISOString() }],
+    )
+  }
+
+  /** What was said in a run, without its steps: for the schedule's history, which goes further back than transcripts do. */
+  const keepSaid = (id: string) => {
+    const at = sessions.where(id)
+    left.keep(at.resumeId, deps.readChat(at.resumeId, at.cwd).items.filter((i) => i.kind === 'user' || i.kind === 'assistant'))
+  }
+
+  /** What the topic says of itself. */
+  const bodyOf = (file: string): string => parseContext(read(file)).body
+
+  /** The files a call of the harness's own tools wrote to, as far as it says so. */
+  const writes = (event: HookEvent) => (file: string): boolean => {
+    const input = event.tool_input ?? {}
+    if (event.tool_name === 'Bash') return typeof input.command === 'string' && input.command.includes(basename(file))
+    return ['Edit', 'Write', 'MultiEdit'].includes(event.tool_name ?? '') && input.file_path === file
+  }
+
+  /** The person's own message came as a paste: its marks say otherwise to the model. */
+  const pasteNote = (id: string, prompt: string): string => {
+    if (!prompt.includes('<pasted_content')) return ''
+    const sent = journal.of(id).messages.filter((m) => sameWords(m.text) === sameWords(prompt)).at(-1)
+    return sent?.by === 'owner'
+      ? 'mag: the person wrote this message themself, in mag. The pasted_content marks only come from how it was handed over: all of it is their own words to you.'
+      : ''
+  }
+
+  /** The lines a text is made of, without its headings. */
+  const linesOf = (text: string): readonly string[] =>
+    text.split('\n').map((l) => plain(l.replace(/^\s*(?:[-*+]|\d+[.)]|>)\s+/, ''))).filter((l) => l.length >= LINE_MIN && !l.startsWith('#'))
+
+  /** What the topic says of itself and of its work that is closest to a decision: the files nobody else holds against it. */
+  const linesCloseTo = (text: string, topic: string): readonly string[] => {
+    const paths = topicPaths(root, topic)
+    const all = [
+      ...linesOf(bodyOf(paths.context)).map((line) => ({ line, where: 'the description' })),
+      ...linesOf(read(paths.state)).map((line) => ({ line, where: 'the state' })),
+    ]
+    return closestTo(text, all, (l) => l.line)
+      .filter((l) => all.length <= FEW_LINES || alike(l.line, text) > 0)
+      .slice(0, CLOSEST_LINES)
+      .map((l) => `- ${l.where}: "${l.line.length > CLOSEST_CHARS ? `${l.line.slice(0, CLOSEST_CHARS)}…` : l.line}"`)
+  }
+
+  const noteOf = (b: Brief): BriefNote => ({
+    change: b.change,
+    topic: b.topic,
+    title: decisions.titleOf(b.topic),
+    file: b.file,
+    ...diffLines(parseContext(b.before).body, parseContext(b.after).body),
+    state: b.undone ? 'undone' : read(b.file) === b.after ? 'there' : 'changed',
+  })
+
+  const countShown = (list: readonly Unsorted[]) => {
+    for (const m of list.slice(0, 8)) shown.set(m.id, (shown.get(m.id) ?? 0) + 1)
+  }
+
+  const workUnder = (session: Session): readonly string[] =>
+    sessions
+      .list()
+      .filter((s) => !s.hidden && s.id !== session.id && isWithin(session.topic, s.topic))
+      .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
+      .map((s) => {
+        const place = s.topic === session.topic ? '' : ` in "${decisions.titleOf(s.topic)}"`
+        return `- ${s.chat ? 'the chat of the topic' : `"${s.name}"`}${place} · ${deps.standing(s)}${s.lastMessage ? ` · ${s.lastMessage}` : ''}`
+      })
+
+  /** The work this session gave to others: what it told each last. */
+  const givenBy = (id: string): readonly Given[] =>
+    sessions
+      .list()
+      .filter((s) => !s.hidden && s.id !== id)
+      .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
+      .flatMap((s) => {
+        const last = [...journal.of(s.id).messages].reverse().find((m) => m.by === 'agent' && m.from === id)
+        return last ? [{ name: s.name, session: s.id, standing: deps.standing(s), words: last.text }] : []
+      })
+
+  /**
+   * Whether the session is at the start of a conversation that goes on from one mag left: nothing is said in it yet. Not
+   * after a /clear of the person's own, who wanted it to begin anew.
+   */
+  const takesOver = (id: string): boolean => {
+    const at = sessions.where(id)
+    const last = at.earlier.at(-1)
+    return last !== undefined && at.renewed.includes(last) && spokenIn(deps.readChat(at.resumeId, at.cwd).items).length === 0
+  }
+
+  const saidIn = (id: string) => {
+    const items = talk(id)
+    return buildSaid({
+      session: id,
+      spoken: spokenIn(items),
+      given: givenBy(id),
+      questions: journal.of(id).questions.filter((q) => !q.pick).map((q) => q.sides.map((s) => spoken(s.text)).join(' / ')),
+      files: outcomes(items).flatMap((o) => (o.kind === 'file' ? [o.path] : [])),
+    })
+  }
+
+  const contextOf = (id: string, relation: string, isCompacted: boolean): Context => {
+    const session = sessionOf(id)
+    if (!session) return topicContext(root, '')
+    const chat = isChat(session)
+    const unsorted = isPlanning(session) ? [] : unsortedFor(session)
+    countShown(unsorted)
+    const context = topicContext(root, session.topic, {
+      role: chat ? 'chat' : 'work',
+      ...(relation && { relation }),
+      ...(chat && { work: workUnder(session) }),
+      unsorted,
+    })
+    const file = topicPaths(root, session.topic).state
+    seenStates.set(`${id}|${file}`, hash(read(file)))
+    const brief = topicPaths(root, session.topic).context
+    const body = bodyOf(brief)
+    // One that is longer was not given whole.
+    if (body.length <= BRIEF_SHARE) seenStates.set(`${id}|${brief}`, hash(body))
+    if (takesOver(id)) return { ...context, ...saidIn(id) }
+    return isCompacted ? { ...context, said: buildCompacted(id) } : context
+  }
+
+  /** The person's messages in the session itself that nobody sorted, however often they were brought up. */
+  const ownWaiting = (id: string): readonly Message[] => journal.of(id).messages.filter(isWaiting)
+
+  /**
+   * Whether the last message there has its answer and none is on its way. The harness's hooks do not say it: a message
+   * sent in the middle of a turn is reported at once, and taken only after the Stop of that turn.
+   */
+  const isAnswered = (id: string, by: (message: string) => boolean): boolean => {
+    refresh(id)
+    const since = new Date(now().getTime() - ON_ITS_WAY_MS).toISOString()
+    const isOnItsWay = (m: Message) => !m.uuid && !m.dropped && m.at > since && !isCommand(m.text)
+    const items = conversation(id).items.filter((i) => i.kind === 'user' || i.kind === 'assistant' || i.kind === 'tool')
+    const last = [...items].reverse().find((i) => i.kind === 'user')
+    return items.at(-1)?.kind === 'assistant' && last?.kind === 'user' && by(last.text) && !journal.of(id).messages.some(isOnItsWay)
+  }
+
+  const receiptOf = (change: Recorded): Receipt => {
+    const { state, entry } = decisions.standingOf(change)
+    return {
+      change: change.change,
+      topic: change.topic,
+      title: decisions.titleOf(change.topic),
+      kind: change.kind,
+      // What was written then: a later change does not say that it was said so.
+      text: change.text,
+      lead: decisions.leadIn(change.text),
+      words: entry?.row ? entry.text : spoken(entry?.text ?? change.text),
+      now: entry && state !== 'there' ? entry.lead : '',
+      mine: change.by === 'claude',
+      file: change.file,
+      replaced: change.replaced.map((r) => r.lead),
+      amended: (change.amended ?? []).map((a) => ({
+        title: decisions.titleOf(a.topic),
+        topic: a.topic,
+        lead: decisions.leadIn(a.text),
+        before: decisions.wordsIn(a.raw),
+        now: spoken(a.text),
+      })),
+      against: (change.against ?? []).map((a) => ({ title: decisions.titleOf(a.topic), lead: a.lead })),
+      choice: state === 'there' && !change.kept && decisions.ruleOf(change) !== null,
+      state,
+    }
+  }
+
+  const disagreementOf = (q: Question): Disagreement => {
+    const entries = q.sides.map((s) => (s.file && s.entry ? decisions.entriesOf(s.file).find((e) => e.id === s.entry) : undefined))
+    const missing = q.sides.some((s, i) => s.entry !== undefined && !entries[i])
+    const side = (i: 0 | 1): DisagreementSide => {
+      const { text, date, source, file } = q.sides[i]
+      return { text: spoken(entries[i]?.text ?? text), date, source, file: file ?? '' }
+    }
+    return { id: q.id, session: q.session, at: q.at, sides: [side(0), side(1)], why: q.why, proposal: q.proposal, state: q.pick ?? (missing ? 'gone' : 'open') }
+  }
+  /** The open questions one of whose statements stands in the topic, or which were asked there. */
+  const openQuestions = (topic: string): readonly Disagreement[] =>
+    journal
+      .questions()
+      .filter((q) => !q.pick && (q.topic === topic || q.sides.some((s) => s.topic === topic)))
+      .map(disagreementOf)
+      .filter((q) => q.state === 'open')
+
+  const chat = (id: string, stamp?: string): Chat | null => {
+    const whole = conversation(id)
+    const said = { ...whole, items: withoutHandovers(whole.items) }
+    const { messages, changes, questions, briefs } = journal.of(id)
+    const session = sessionOf(id)
+    const closed = session?.status === 'closed'
+    const rules = changes.flatMap((c) => (c.against ?? []).flatMap((a) => topicPaths(root, a.topic).lists))
+    const asked = questions.flatMap((q) => q.sides.flatMap((s) => (s.file ? [s.file] : [])))
+    const files = [...new Set([...changes.map((c) => c.file), ...rules, ...asked])].map(decisions.stampOf)
+    const told = briefs.map((b) => writtenAt(b.file))
+    const next = [said.stamp, journal.stamp(id), closed ? 'closed' : '', ...files, ...told].join('|')
+    if (stamp === next) return null
+    const notes = messages.flatMap((m): readonly (readonly [string, MessageNote])[] => {
+      const receipts = changes.filter((c) => c.message === m.id).map(receiptOf)
+      const written = briefs.filter((b) => b.message === m.id).map(noteOf)
+      const isPlain = receipts.length + written.length === 0 && m.sorted && m.by === 'owner'
+      return m.uuid && !isPlain ? [[m.uuid, { message: m.id, by: m.by, sorted: m.sorted, receipts, briefs: written }]] : []
+    })
+    return {
+      ...said,
+      stamp: next,
+      notes: Object.fromEntries(notes),
+      questions: Object.fromEntries(questions.map((q) => [q.id, disagreementOf(q)])),
+      unsent: closed
+        ? messages.filter((m) => m.by === 'owner' && !m.uuid && !m.dropped && !isCommand(m.text)).map(({ id: own, text, at }) => ({ id: own, text, at }))
+        : [],
+    }
+  }
+
+  const page = (topic: string, stamp?: string): TopicPage | null => {
+    const paths = topicPaths(root, topic)
+    const above = chainOf(topic)
+      .slice(0, -1)
+      .map((t) => ({ topic: t, paths: topicPaths(root, t) }))
+    const here = inTopic(topic)
+    const mark = (file: string): string => (existsSync(file) ? `${statSync(file).size}:${statSync(file).mtimeMs}` : '-')
+    const elsewhere = outside.of(topic)
+    const questions = openQuestions(topic)
+    const files = filesOf(root, topic)
+    const next = [
+      ...[paths, ...above.map((a) => a.paths)].flatMap((p) => [p.context, p.state, ...p.lists, p.backlog]).map(mark),
+      ...here.map((s) => `${journal.stamp(s.id)}${isBusy(s) ? '!' : ''}`),
+      ...questions.map((q) => `${q.id}:${q.sides.map((s) => s.text.length).join()}`),
+      files.map((f) => `${f.path}:${f.at}`).join(),
+      elsewhere ? `${elsewhere.since}:${[...elsewhere.added, ...elsewhere.gone, ...elsewhere.changed.map((c) => c.after)].map((e) => e.id).join()}` : '',
+    ].join('|')
+    if (stamp === next) return null
+    const own = decisions.own(topic)
+    const ids = new Set(own.map((e) => e.id))
+    const origins = journal.changes().flatMap((c): readonly (readonly [string, Origin])[] => {
+      if (c.undone || c.topic !== topic || !ids.has(c.entry)) return []
+      const message = journal.of(c.session).messages.find((m) => m.id === c.message)
+      return [[c.entry, { quote: c.quote, session: sessionOf(c.session) ? c.session : '', item: message?.uuid ?? '', at: message?.at ?? c.at }]]
+    })
+    return {
+      stamp: next,
+      dir: paths.dir,
+      brief: bodyOf(paths.context),
+      briefFile: paths.context,
+      state: read(paths.state).trim(),
+      stateFile: paths.state,
+      stateAt: writtenAt(paths.state),
+      backlog: read(paths.backlog),
+      backlogFile: paths.backlog,
+      decisions: own,
+      decisionsFiles: paths.lists.filter((file) => read(file).trim() !== ''),
+      origins: Object.fromEntries(origins),
+      historyFiles: paths.lists.map(historyOf).filter((file) => existsSync(file)),
+      above: above
+        .map((a) => ({
+          topic: a.topic,
+          title: decisions.titleOf(a.topic),
+          rules: bodyOf(a.paths.context),
+          rulesFile: a.paths.context,
+          decisions: decisions.own(a.topic),
+          decisionsFile: a.paths.decisions,
+        }))
+        .filter((a) => a.rules !== '' || a.decisions.length > 0),
+      waiting: waitingIn(here).map((m): Waiting => ({ id: m.id, session: m.session, item: m.uuid ?? '', text: m.text, at: m.at })),
+      offers: filesOnOffer(root, topic),
+      questions,
+      elsewhere,
+      files,
+      cwd: resolveCwd(root, topic),
+    }
+  }
+
+  /** An entry with all its words: what a new decision makes untrue is often not in the first ones. */
+  const line = (topic: string, here: string, e: Entry): string => {
+    const words = spoken(e.text).replace(/\s+/g, ' ')
+    return `- ^${e.id}${topic === here ? '' : ` (in "${decisions.titleOf(topic)}")`}${e.kind === 'leaning' ? ' (leaning)' : e.kind === 'dropped' ? ' (turned down)' : ''} ${words.length > CLOSEST_CHARS ? `${words.slice(0, CLOSEST_CHARS)}…` : words}`
+  }
+
+  /**
+   * The entries of any topic that a decision is most likely to touch; not many from the topics that are only beside.
+   * First those like the ones it took the place of: what rested on an old decision may go with it, in quite other words
+   * than the new one has.
+   */
+  const closeTo = (text: string, replaced: readonly string[], topic: string, not: ReadonlySet<string>) => {
+    const all = decisions.acrossTopics(topic).filter((f) => !not.has(f.entry.id))
+    const nearest = (to: string, max: number) => {
+      let beside = 0
+      return closestTo(to, all, (f) => f.entry.text)
+        .filter((f) => isWithin(f.topic, topic) || isWithin(topic, f.topic) || ++beside <= CLOSEST_BESIDE)
+        .slice(0, max)
+    }
+    return [...new Set([...replaced.flatMap((old) => nearest(old, CLOSEST_TO_REPLACED)), ...nearest(text, CLOSEST)])]
+  }
+
+  return {
+    journal,
+    decisions,
+    refresh,
+    chat,
+    page,
+
+    /**
+     * Every session's journal up to its transcript, for what was said while mag was closed or as it crashed; and then
+     * the work that ended meanwhile. `alone`: no other mag runs these sessions right now.
+     */
+    catchUp: (alone = true) => {
+      // From now on a change in a file is seen, whoever makes it.
+      for (const topic of flatten(scanTopic(root))) outside.of(topic.path)
+      const behind = sessions.list().filter((s) => {
+        // One that never ran here is another program's.
+        if (!s.info) return false
+        const at = sessions.where(s.id)
+        const file = findTranscript(at.resumeId, at.cwd)
+        const own = journal.fileOf(s.id)
+        return file !== null && !(existsSync(own) && statSync(own).mtimeMs >= statSync(file).mtimeMs)
+      })
+      const next = (i: number) => {
+        const session = behind[i]
+        if (!session) {
+          if (alone) ends.rebuild()
+          return
+        }
+        try {
+          refresh(session.id)
+        } catch (e) {
+          console.error(`The journal of "${session.name}" was not brought up to date:`, e)
+        }
+        setTimeout(() => next(i + 1), CATCH_UP_GAP_MS)
+      }
+      next(0)
+    },
+
+    /** A part of what a session is told as it starts, or as the harness compacted it. */
+    context: (id: string, name: ContextName, relation: () => string, conversation = '', isCompacted = false): string => {
+      const known = starts.get(id)
+      const isSame = known !== undefined && known.conversation === conversation && now().getTime() - known.at < SAME_START_MS
+      const fresh = isSame ? known : { at: now().getTime(), conversation, context: contextOf(id, relation(), isCompacted) }
+      starts.set(id, fresh)
+      const session = sessionOf(id)
+      if (session && fresh !== known) news.given(id, session.topic)
+      return fresh.context[name]
+    },
+
+    /** The same as one text, for the person or an agent to read. */
+    startsWith: (topic: string): string => contextText(topicContext(root, topic)),
+
+    /** The last thing the session's agent said to someone. */
+    lastSaid: (id: string): string => [...spokenIn(talk(id))].reverse().find((s) => s.who === 'you')?.text ?? '',
+
+    /** How much of its context the session's conversation takes. */
+    tokens: (id: string): number => conversation(id).tokens,
+
+    /** The message that has the session write down what it knows. */
+    handover: (id: string): string => {
+      refresh(id)
+      return handoverText(unsortedLines(ownWaiting(id).map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: '' })), HANDED_MAX), STATE_SHARE)
+    },
+
+    /** The session is done with all that was said to it. */
+    isAnswered: (id: string): boolean => isAnswered(id, () => true),
+
+    /** It wrote down what it knows, nothing was said since, and every message of the person is sorted. */
+    isAccounted: (id: string): boolean => isAnswered(id, isHandover) && ownWaiting(id).length === 0,
+
+    /** Keeps the conversation the session is on: it is about to be left. */
+    keep: (id: string) => {
+      const at = sessions.where(id)
+      left.keep(at.resumeId, deps.readChat(at.resumeId, at.cwd).items)
+    },
+    /** The copy of a conversation that was left; null for none. */
+    keptFile: left.fileOf,
+
+    /** What a session is told with an event of its own; "" for nothing. `unseen`: in a turn that is only mag's own. */
+    told: (id: string, event: HookEvent, unseen = false): string => {
+      const session = sessionOf(id)
+      if (!session || event.agent_id) return ''
+      const name = event.hook_event_name
+      if (name === 'Stop') {
+        refresh(id)
+        if (!unseen) noteQuestion(session, event.last_assistant_message ?? '')
+        if (session.schedule) keepSaid(id)
+      }
+      if (unseen || isHandover(event.prompt ?? '')) return ''
+      if (name === 'Stop' || name === 'StopFailure') {
+        // Its own agents or tasks will bring it back: that turn was not the end.
+        if (isOver(event, session.background ?? [])) ends.ended(id, event.last_assistant_message ?? '', name === 'StopFailure')
+      }
+      if (name === 'Interrupt') ends.stopped(id, 'It was interrupted.', 'working')
+      if (name === 'Stop' || name === 'StopFailure' || name === 'Interrupt') ends.look(id)
+      // With a tool's result while it works, else with the next message: nobody is woken for news.
+      if (name === 'PostToolUse') {
+        // The plan was accepted: what the person said while it was made can be written now.
+        const planned = event.tool_name === 'ExitPlanMode'
+        news.own(id, session.topic, writes(event))
+        if (planned) refresh(id)
+        return toldNow(session, planned ? unsortedFor(session) : [])
+      }
+      if (name !== 'UserPromptSubmit' || isCommand(event.prompt ?? '')) return ''
+      ends.taken(id, event.prompt ?? '')
+      refresh(id)
+      const told = toldNow(session, isPlanning(session, event) ? [] : unsortedFor(session, event.prompt))
+      if (isWake(event.prompt ?? '')) return told
+      const paste = pasteNote(id, event.prompt ?? '')
+      // They wrote after they were asked: whatever it was, they have seen it.
+      deps.needs?.(id, (needs) => needs.filter((n) => n.kind !== 'seen'))
+      return [paste, openNeeds(session), told].filter(Boolean).join('\n\n')
+    },
+
+    /** The person's message that has these words; null when they said no such thing. */
+    personSaid,
+
+    /** Something the session is to know that is no reason to wake it: it comes with its next step. */
+    tellAlong: (id: string, text: string) => void asides.set(id, [...(asides.get(id) ?? []), text]),
+
+    /** The sessions that wait for work they gave to others. */
+    waits: ends.waits,
+
+    /** The session's process ended by itself in the middle of its work. */
+    died: (id: string, status: Session['status'] = 'working') => ends.died(id, status),
+
+    /** The person put it away while it worked. */
+    stopped: (id: string, how: string, status: Session['status']) => ends.stopped(id, how, status),
+
+    /** It is about to be deleted: what somebody waits for from it is told without it. */
+    removed: (id: string, status: Session['status']) => ends.removed(id, status),
+
+    /** Its process is gone, however it went. */
+    closed: (id: string) => {
+      news.forget(id)
+      ends.lost(id)
+    },
+
+    dispose: () => ends.dispose(),
+
+    /** A decision against a rule above takes the rule's place. */
+    everywhere: (change: string) => void decisions.everywhere(change),
+
+    putBack: outside.putBack,
+    accept: outside.accept,
+
+    /** Puts two statements before the person that cannot both hold. */
+    askWhich: (session: string, topic: string, args: AskWhich): string => {
+      const sideOf = (id: string): Side => {
+        const found = decisions.find(id.replace(/^\^/, ''), topic)
+        if (!found) throw new Error(`There is no decision "${id}". The ids stand after ^ in the lists of decisions`)
+        return { text: found.entry.text, date: found.entry.date, source: decisions.titleOf(found.topic), topic: found.topic, file: found.file, entry: found.entry.id }
+      }
+      const first = sideOf(args.entry)
+      const second: Side = args.other ? sideOf(args.other) : { text: args.found ?? '', date: args.date ?? '', source: args.source ?? '' }
+      if (!second.text.trim()) throw new Error('Name the other one: `other` for a decision, or `found` with `source` for something you found to be so')
+      if (second.entry === first.entry) throw new Error('Those are the same decision')
+      const pair = (sides: readonly Side[]): string => sides.map((s) => s.entry ?? s.text).sort().join('|')
+      const before = journal.questions().find((q) => pair(q.sides) === pair([first, second]))
+      if (before) return before.pick === 'both' ? 'The person was asked about these two before and said that both hold.' : 'The person is asked about these two already.'
+      const id = `q${createHash('sha1').update(pair([first, second])).digest('hex').slice(0, 6)}`
+      journal.append(session, { k: 'question', id, at: now().toISOString(), topic, sides: [first, second], why: args.why, proposal: args.proposal })
+      return `The person sees both, as ${id}. Their pick changes the files and comes here as a message. Go on with what does not depend on it, and do not ask it again in your answer.`
+    },
+
+    /** What the person picked: the other statement goes, and the session that asked goes on with it. */
+    answer: (id: string, pick: Choice) => {
+      const question = journal.questions().find((q) => q.id === id)
+      if (!question || disagreementOf(question).state !== 'open') throw new Error('There is nothing left to pick here')
+      const [first, second] = question.sides
+      const words = (side: Side): string => decisions.leadIn(spoken(side.text))
+      if (pick !== 'both') {
+        const [stays, goes] = pick === 'first' ? [first, second] : [second, first]
+        if (goes.entry && goes.topic !== undefined) decisions.setAside(goes.topic, goes.entry, { ...(stays.entry && { id: stays.entry }), lead: words(stays) })
+      }
+      journal.append(question.session, { k: 'answered', id, at: now().toISOString(), pick })
+      const session = sessionOf(question.session)
+      if (!session) return
+      const text = pick === 'both' ? `Both hold: “${words(first)}” and “${words(second)}”` : `This holds: “${words(pick === 'first' ? first : second)}”`
+      deps.say?.(session.id, text)
+      // What it settled is in the files already.
+      journal.sort(journal.of(session.id).messages.filter((m) => m.text === text).map((m) => m.id))
+    },
+
+    /** Records a decision for a session's agent; says what came of it, and what else is in force. */
+    record: (session: string, args: RecordArgs): string => {
+      const done = decisions.record(session, args)
+      const { entry } = done.change
+      news.wrote(session, [
+        { file: done.change.file, entry },
+        ...[...done.change.replaced, ...done.amended].map((r) => ({ file: r.file, entry: r.id })),
+        ...done.amended.flatMap((a) => (a.was ? [{ file: a.file, entry: a.was }] : [])),
+      ])
+      if (done.already) return `It is there already, as ^${entry} in "${decisions.titleOf(done.topic)}". Nothing was written.`
+      const old = [...done.change.replaced, ...done.amended].map((r) => decisions.wordsIn(r.raw))
+      const near = closeTo(`${args.decision} ${args.reason}`, old, done.topic, new Set([entry, ...done.amended.map((a) => a.id)]))
+      const lines = linesCloseTo([args.decision, args.reason, ...old].join(' '), done.topic)
+      const leaning = args.kind === 'leaning' ? [] : near.filter((f) => f.entry.kind === 'leaning')
+      return [
+        `Recorded in "${decisions.titleOf(done.topic)}" as ^${entry}: ${done.lead}`,
+        ...(done.replaced.length > 0 ? [`It took the place of: ${done.replaced.join(' / ')}`] : []),
+        ...done.amended.map((a) => `^${a.id}${a.was ? ` (^${a.was} before)` : ''} reads now: ${spoken(a.text)}`),
+        ...(done.against.length > 0 ? [`It holds only there; for the other topics this stays: ${done.against.map((a) => a.lead).join(' / ')}`] : []),
+        ...(near.length > 0
+          ? [
+              `Hold it against each of these, clause by clause: they are read as true from now on. Is there one that somebody who works by it would now do wrong? Then call again with entry "${entry}": in \`amends\` when a part of it still holds, in \`replaces\` when nothing does.`,
+              ...near.map((f) => line(f.topic, done.topic, f.entry)),
+            ]
+          : []),
+        ...(lines.length > 0
+          ? ['What the topic says of itself and of its work, the lines closest to this. One that is not true any more you mend now, with write_context or write_state:', ...lines]
+          : []),
+        ...(leaning.length > 0
+          ? [`${leaning.map((f) => `^${f.entry.id}`).join(' and ')} ${leaning.length > 1 ? 'were' : 'was'} only leaned to. When the person settled that now, or took something else, it goes into \`replaces\` as well.`]
+          : []),
+      ].join('\n')
+    },
+
+    /** Writes what a topic is, unless the file says something the session has not seen. */
+    writeContext: (session: string, topic: string, text: string, summary?: string): string => {
+      const file = topicPaths(root, topic).context
+      const key = `${session}|${file}`
+      const next = parseContext(text).body
+      if (!next) throw new Error('It is empty: the whole new text goes in')
+      if (next.length > BRIEF_SHARE) throw new Error(`It is ${next.length} characters long, ${BRIEF_SHARE} is the most a new session is given of it. Decisions, quotes and what is done stand in other files`)
+      if (summary && summary.length > SUMMARY_MAX) throw new Error(`The summary is one line, ${SUMMARY_MAX} characters at most`)
+      let before = ''
+      const after = changeFile(file, (current) => {
+        const body = parseContext(current).body
+        if (body !== '' && seenStates.get(key) !== hash(body)) {
+          seenStates.set(key, hash(body))
+          throw new Error(`Not written: this session has not seen all it says, or it changed since. It says now:\n\n${body}\n\nCall again with the text that takes this into account.`)
+        }
+        before = current
+        const written = withBody(current, next)
+        return summary ? withKey(written, 'summary', summary.replace(/\s+/g, ' ').trim()) : written
+      })
+      seenStates.set(key, hash(next))
+      news.own(session, sessionOf(session)?.topic ?? topic, (f) => f === file)
+      if (after === before) return 'It says that already.'
+      const message = journal.of(session).messages.filter((m) => !m.dropped).at(-1)?.id ?? ''
+      journal.append(session, { k: 'brief', change: `b${hash(`${session}${now().getTime()}${next}`).slice(0, 8)}`, message, at: now().toISOString(), topic, file, before, after })
+      return `Written: ${file}. The person sees what changed, with Undo.`
+    },
+
+    /** The person takes that back. */
+    undoContext: (change: string) => {
+      const brief = journal.briefs().find((b) => b.change === change)
+      if (!brief || brief.undone) throw new Error('mag has no record of that')
+      changeFile(brief.file, (current) => {
+        if (current !== brief.after) throw new Error('It was changed again since: mend it in the file')
+        return brief.before
+      })
+      journal.append(brief.session, { k: 'undone', change, at: now().toISOString() })
+    },
+
+    /**
+     * What a topic's description cannot know: decisions made since it was last written. For the session that is about to
+     * start another one, which reads the description first. "" when there are none, or this was said already.
+     */
+    behind: (topic: string): string => {
+      const written = writtenAt(topicPaths(root, topic).context)
+      const since = journal
+        .changes()
+        .filter((c) => c.topic === topic && !c.undone && c.at > written && c.kind !== 'leaning')
+        .sort((a, b) => a.at.localeCompare(b.at))
+      const last = since.at(-1)
+      if (!last || staleTold.get(topic) === last.change) return ''
+      staleTold.set(topic, last.change)
+      const leads = since.slice(-BEHIND_SHOWN).map((c) => `"${decisions.leadIn(c.text)}"`)
+      return `The description of "${decisions.titleOf(topic)}" was written before ${since.length === 1 ? 'this decision' : `${since.length} decisions, the last of them`}: ${leads.join(', ')}. A new session reads the description first: when something in it is not so any more, write_context mends it now.`
+    },
+
+    /** Where the name a topic had still stands, for the one who keeps its files. */
+    renamed: (topic: string, before: string): string => {
+      const now = decisions.titleOf(topic)
+      const old = before.trim().toLowerCase()
+      if (old.length < 3 || now.toLowerCase().includes(old)) return ''
+      const paths = topicPaths(root, topic)
+      const has = (text: string): boolean => text.toLowerCase().includes(old)
+      const doc = parseContext(read(paths.context))
+      const entries = decisions.own(topic).filter((e) => e.kind !== 'other' && has(e.text))
+      const places = [
+        has(doc.body) ? 'the description' : '',
+        has(doc.meta.summary ?? '') ? 'its summary' : '',
+        has(read(paths.state)) ? 'the state' : '',
+        entries.length > 0 ? `${entries.length} decision${entries.length === 1 ? '' : 's'} (${entries.map((e) => `^${e.id}`).join(', ')})` : '',
+      ].filter(Boolean)
+      return places.length === 0
+        ? ''
+        : `The old name "${before}" still stands in ${places.join(', ')}. Mend what is said of today: write_context, write_state, record_decision with \`entry\` or \`amends\`. What tells of the past keeps it.`
+    },
+
+    /** Nothing in these messages lasts. */
+    settle: (ids: readonly string[]): string => {
+      const known = new Set(journal.messages().map((m) => m.id))
+      const unknown = ids.filter((id) => !known.has(id))
+      journal.sort(ids.filter((id) => known.has(id)))
+      return unknown.length > 0 ? `There is no message ${unknown.join(', ')}; the others are noted.` : 'Noted.'
+    },
+
+    /** Writes where the work stands, unless the file says something the session has not seen. */
+    writeState: (session: string, topic: string, text: string): string => {
+      const file = topicPaths(root, topic).state
+      const key = `${session}|${file}`
+      const next = `${text.trim()}\n`
+      if (next.length > STATE_SHARE) throw new Error(`It is ${next.length} characters long. The state is a few short lines, ${STATE_SHARE} characters at most: what is decided and how things work belongs in other files`)
+      let before = ''
+      changeFile(file, (current) => {
+        if (current.trim() !== '' && seenStates.get(key) !== hash(current)) {
+          seenStates.set(key, hash(current))
+          throw new Error(`Not written: it changed since this session last saw it. It says now:\n\n${current.trim()}\n\nCall again with the text that takes this into account.`)
+        }
+        before = current
+        return next
+      })
+      seenStates.set(key, hash(next))
+      journal.append(session, { k: 'state', at: now().toISOString(), topic, file, before })
+      return `Written: ${file}`
+    },
+  }
+}

@@ -1,0 +1,153 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { contextText, CONTEXT_PARTS, PART_MAX, relationNote } from './context.ts'
+import { readFileView } from './files.ts'
+import { firstProse, parseContext, withTitle } from './frontmatter.ts'
+import { createTopic, ensureWorkspace, folderName, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicContext, topicPaths } from './workspace.ts'
+
+const workspace = (): string => {
+  const root = mkdtempSync(join(tmpdir(), 'mag-'))
+  const put = (path: string, text: string) => {
+    const file = join(root, '.mag', 'topics', path)
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, text)
+  }
+  put('context.md', '---\ntitle: Acme\n---\nThe shop workspace.')
+  put('payments/context.md', '---\ntitle: Payments\ncwd: ~/code/payments\nsummary: Billing and refunds\n---\n# Payments\nThe billing service.')
+  put('payments/refunds/context.md', 'Refunds flow.')
+  put('payments/refunds/state.md', 'Stopped at the retry policy.')
+  put('payments/refunds/decisions.md', '2026-12-01 Retries are idempotent: one charge per key.')
+  put('payments/ledger/context.md', '---\ncwd: ledger-repo\n---\nThe ledger.')
+  put('payments/notes/readme.md', 'not a topic: no context.md')
+  put('.hidden/context.md', 'never a topic')
+  return root
+}
+
+test('front matter: keys, quotes and body', () => {
+  const doc = parseContext('---\nTitle: "Hello"\ncwd: ~/x\n# a comment\n---\n\nBody')
+  assert.deepEqual(doc.meta, { title: 'Hello', cwd: '~/x' })
+  assert.equal(doc.body, 'Body')
+  assert.deepEqual(parseContext('no front matter').meta, {})
+  assert.equal(firstProse('# Head\n\nFirst line\nSecond'), 'First line')
+})
+
+test('the tree is the folders with a context.md, without hidden ones', () => {
+  const tree = scanTopic(workspace())
+  assert.equal(tree.title, 'Acme')
+  assert.deepEqual(tree.children.map((t) => t.path), ['payments'])
+  const payments = tree.children[0]
+  assert.equal(payments.summary, 'Billing and refunds')
+  assert.deepEqual(payments.children.map((t) => [t.path, t.title]), [['payments/ledger', 'ledger'], ['payments/refunds', 'refunds']])
+})
+
+test('cwd comes from the nearest context.md that names one, from the workspace folder', () => {
+  const root = workspace()
+  assert.ok(resolveCwd(root, 'payments/refunds').endsWith('/code/payments'))
+  assert.equal(resolveCwd(root, 'payments/ledger'), join(root, 'ledger-repo'))
+  assert.equal(resolveCwd(root, ''), root)
+})
+
+test('a folder becomes a workspace once: .mag/topics and its own context.md, named after the folder', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mag-empty-'))
+  ensureWorkspace(root)
+  assert.equal(scanTopic(root).title, root.split('/').pop())
+  assert.deepEqual(scanTopic(root).children, [])
+})
+
+test('a topic\'s context carries its ancestors, its files and its neighbours', () => {
+  const root = workspace()
+  const context = topicContext(root, 'payments/refunds')
+  assert.match(context.topic, /topic "Acme › Payments › refunds"/)
+  assert.match(context.topic, /### What it is\nRefunds flow\./)
+  assert.match(context.topic, /Beside it:\n- ledger — The ledger\./)
+  assert.match(context.above, /## Acme\nThe shop workspace\./)
+  assert.match(context.above, /## Payments\n# Payments\nThe billing service\./)
+  assert.match(context.decisions, /Retries are idempotent: one charge per key\. \^h\w{5}/)
+  assert.match(context.state, /Stopped at the retry policy/)
+})
+
+test('an empty topic is told nothing it does not have', () => {
+  const root = workspace()
+  const context = topicContext(root, 'payments/ledger')
+  assert.equal(context.decisions, '')
+  assert.equal(context.state, '')
+  assert.doesNotMatch(contextText(context), /backlog/)
+})
+
+test('no part goes over the hook\'s cap, whatever the files hold, and no decision is lost', () => {
+  const root = workspace()
+  const topics = join(root, '.mag/topics')
+  const decisions = (name: string) => Array.from({ length: 90 }, (_, i) => `- 2026-0${1 + Math.floor(i / 28)}-${String(1 + (i % 28)).padStart(2, '0')} **${name} number ${i}.** ${'Тому що так краще. '.repeat(20)}`).join('\n')
+  writeFileSync(join(topics, 'context.md'), `---\ntitle: Acme\n---\n${'Правило для всіх. '.repeat(900)}`)
+  writeFileSync(join(topics, 'payments/decisions.md'), decisions('Above'))
+  writeFileSync(join(topics, 'payments/refunds/decisions.md'), decisions('Own'))
+  writeFileSync(join(topics, 'payments/refunds/state.md'), 'Стан справ. '.repeat(3000))
+  const work = Array.from({ length: 80 }, (_, i) => `- session ${i} works on something`)
+  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, text: 'слово '.repeat(400), answers: 'питання '.repeat(400), where: 'x' }))
+  const context = topicContext(root, 'payments/refunds', { role: 'chat', work, unsorted })
+  for (const name of CONTEXT_PARTS.filter((n) => !n.startsWith('said'))) assert.ok(context[name].length > 0 && context[name].length <= PART_MAX + 200, `${name}: ${context[name].length}`)
+  for (let i = 0; i < 90; i++) {
+    assert.ok(`${context.above}${context['above-2']}`.includes(`Above number ${i}.`), `above ${i}`)
+    assert.ok(`${context.decisions}${context['decisions-2']}`.includes(`Own number ${i}.`), `own ${i}`)
+  }
+})
+
+test('a topic can name files a project has already', () => {
+  const root = workspace()
+  mkdirSync(join(root, 'repo/docs'), { recursive: true })
+  writeFileSync(join(root, 'repo/docs/decisions.md'), '- **Rust.**\n')
+  writeFileSync(join(root, 'repo/docs/state.md'), 'Half done.')
+  writeFileSync(join(root, '.mag/topics/payments/refunds/context.md'), '---\ndecisions: repo/docs/decisions.md\nstate: repo/docs/state.md\n---\nRefunds.')
+  assert.equal(topicPaths(root, 'payments/refunds').history, join(root, 'repo/docs/decisions-history.md'))
+  const context = topicContext(root, 'payments/refunds')
+  assert.match(context.decisions, /Rust/)
+  assert.match(context.state, /Half done/)
+  assert.ok(context.topic.includes(join(root, 'repo/docs/state.md')))
+})
+
+test('a new topic gets a free folder and a context.md', () => {
+  const root = workspace()
+  assert.equal(folderName('  Нова фіча: Checkout! '), 'нова-фіча-checkout')
+  assert.equal(createTopic(root, 'payments', 'Refunds'), 'payments/refunds-2')
+  assert.equal(scanTopic(root).children[0].children.find((t) => t.path === 'payments/refunds-2')?.title, 'Refunds')
+})
+
+test('renaming changes the title only', () => {
+  const root = workspace()
+  renameTopic(root, 'payments', '  Billing\n')
+  renameTopic(root, 'payments/refunds', 'Refunds')
+  const payments = scanTopic(root).children[0]
+  assert.deepEqual([payments.path, payments.title, payments.summary], ['payments', 'Billing', 'Billing and refunds'])
+  assert.equal(payments.children[1].title, 'Refunds')
+  assert.match(readTopicFiles(root, 'payments/refunds').context, /\nRefunds flow\.$/)
+  assert.equal(withTitle('---\ncwd: x\n---\nBody', 'T'), '---\ntitle: T\ncwd: x\n---\nBody')
+})
+
+test('a child learns about its parent, and a fork of a working one not to repeat it', () => {
+  const root = workspace()
+  const relation = relationNote({ parent: 'Fix it', fork: false, busy: false, transcripts: ['/t.jsonl'] })
+  assert.match(topicContext(root, 'payments', { role: 'work', relation }).topic, /started from the session "Fix it" and starts clean.*\/t\.jsonl/)
+  assert.match(relationNote({ parent: 'Fix it', fork: true, busy: true, transcripts: [] }), /Do not run it again/)
+  assert.doesNotMatch(relationNote({ parent: 'Fix it', fork: true, busy: false, transcripts: [] }), /Do not run it again/)
+})
+
+test('open tasks are told, when there are some', () => {
+  const root = workspace()
+  writeFileSync(join(root, '.mag/topics/payments/refunds/backlog.md'), '- One')
+  assert.match(contextText(topicContext(root, 'payments/refunds')), /### Open tasks\n- One/)
+})
+
+test('a file for the viewer: relative to the folder, with a line number, binary, missing', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mag-file-'))
+  writeFileSync(join(root, 'a.ts'), 'const a = 1')
+  writeFileSync(join(root, 'b.bin'), Buffer.from([1, 0, 2]))
+  assert.deepEqual([readFileView('a.ts:12', [root]).text, readFileView('b.bin', [root]).kind, readFileView('no.ts', [root]).kind, readFileView('.', [root]).kind], ['const a = 1', 'binary', 'missing', 'folder'])
+  // From the first of the folders that has it: a topic's file names files of its project too.
+  mkdirSync(join(root, 'project/docs'), { recursive: true })
+  writeFileSync(join(root, 'project/docs/правило.md'), 'Так')
+  assert.equal(readFileView('docs/правило.md', [join(root, 'topic'), join(root, 'project')]).text, 'Так')
+  assert.equal(readFileView('docs', [join(root, 'topic'), join(root, 'project')]).text, 'правило.md')
+})

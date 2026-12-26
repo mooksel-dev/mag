@@ -1,0 +1,16 @@
+# One package; this file only holds pnpm's settings.
+packages:
+  - .
+
+# The only packages that may run a script when they are installed.
+onlyBuiltDependencies:
+  - electron
+  - esbuild
+
+# A version has to be out for three days before it is taken: a hijacked one is usually found by then.
+minimumReleaseAge: 4320
+
+# node-pty brings its builds for macOS; the other one is for Windows installers.
+ignoredBuiltDependencies:
+  - electron-winstaller
+  - node-pty

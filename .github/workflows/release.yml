@@ -1,0 +1,114 @@
+name: Release
+
+# A tag v<version> on main builds mag for both kinds of Mac, signs and notarises it, looks at the result and publishes it
+# as a GitHub Release, where installed copies find it. docs/releasing.md says how it is done and what the secrets are.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # The team that signs mag. An installed copy takes an update only from the team that signed it.
+  APPLE_TEAM_ID: 3KY447W6HL
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tag is the version, and stands on main
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag $GITHUB_REF_NAME is not the version $version"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tag is not on main"; exit 1; }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  build:
+    needs: check
+    runs-on: macos-latest
+    timeout-minutes: 60
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No cache: what is signed is installed from the registry, by the lockfile.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Pack, sign and notarise
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          # Without a certificate electron-builder would make an unsigned app and say nothing.
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            [ -n "${!name}" ] || { echo "::error::A secret of the environment release is missing (it goes in as $name)"; exit 1; }
+          done
+          export APPLE_API_KEY="$RUNNER_TEMP/apple-api-key.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
+          pnpm exec electron-builder --mac --publish never
+      - name: Signed by the right team, notarised and stapled
+        run: scripts/check-signature.sh "$APPLE_TEAM_ID" dist/mac-arm64/mag.app dist/mac/mag.app
+      - name: Both start and run a session
+        run: |
+          pnpm smoke dist/mac-arm64/mag.app
+          arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+          pnpm smoke dist/mac/mag.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/mag-mac-arm64.dmg
+            dist/mag-mac-x64.dmg
+            dist/*.zip
+            dist/*.blockmap
+            dist/latest-mac.yml
+            out/THIRD-PARTY-LICENSES.txt
+
+  publish:
+    # The only job that can write to the repository; it runs nothing but gh.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: files
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # gh keeps the release a draft until every file is there.
+          flags=()
+          [[ "$GITHUB_REF_NAME" == *-* ]] && flags+=(--prerelease)
+          find files -type f -print0 | xargs -0 gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "${flags[@]}"

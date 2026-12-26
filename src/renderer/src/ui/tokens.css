@@ -1,0 +1,113 @@
+/* The base under theme.css: tokens, resets, scrollbars, and the styles of the markdown and of the pane handles. Dark is
+   the base; light follows the app's native theme. */
+:root {
+  /* surfaces */
+  --desk: #17181b; --side: #141518; --page: #1f2125; --block: #272a2f; --block-2: #2f3238; --inset: #1a1c1f;
+  --line: rgba(255, 255, 255, .07); --line-2: rgba(255, 255, 255, .12);
+  /* text */
+  --text: #e9eaec; --text-2: #a4a8af; --text-3: #6f747c;
+  /* block kinds: solid + tint; sun is only what waits on you */
+  --sun: #f5c33b; --sun-bg: rgba(245, 195, 59, .11); --sun-line: rgba(245, 195, 59, .42);
+  --mint: #4fd1a5; --mint-bg: rgba(79, 209, 165, .11);
+  --sky: #6cb6ff; --sky-bg: rgba(108, 182, 255, .12);
+  --coral: #ff8a73; --coral-bg: rgba(255, 138, 115, .12);
+  --lilac: #b9a2ff; --lilac-bg: rgba(185, 162, 255, .12);
+  --grey: #8d929a; --grey-bg: rgba(141, 146, 154, .13);
+  /* change marks */
+  --add: #63d391; --add-bg: rgba(99, 211, 145, .12); --del: #ff7d74; --del-bg: rgba(255, 125, 116, .11);
+  /* actions: the one primary action of a block is never a hue */
+  --primary: #eceded; --primary-text: #17181b; --on-hue: #17181b;
+  --shadow-page: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 18px 48px -18px rgba(0, 0, 0, .6);
+  --shadow-pop: 0 12px 36px -8px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .07);
+  /* type */
+  --f-head: "SF Pro Rounded", system-ui, sans-serif;
+  --f-body: system-ui, -apple-system, "SF Pro Text", sans-serif;
+  --f-mono: Menlo, Monaco, monospace;
+  /* shape */
+  --r-page: 14px; --r-block: 10px; --r-ctl: 8px;
+  /* a count pill: its number in its hue (mixed with --text so it reads at 4.5:1 or better) on a tint of that hue */
+  --pill-tint: 20%;
+  color-scheme: dark;
+  /* motion */
+  --t: 180ms ease; --spring: 240ms cubic-bezier(.2, .9, .3, 1.15); --travel: 300ms cubic-bezier(.3, 0, .1, 1);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --desk: #f4f5f7; --side: #eef0f3; --page: #ffffff; --block: #f5f6f8; --block-2: #eceef1; --inset: #f0f2f5;
+    --line: rgba(15, 20, 30, .08); --line-2: rgba(15, 20, 30, .14);
+    --text: #191b1f; --text-2: #5a5f68; --text-3: #8e939c;
+    --sun: #9a6700; --sun-bg: #fff4cf; --sun-line: rgba(214, 158, 0, .6);
+    --mint: #0c8663; --mint-bg: #dcf4eb;
+    --sky: #1f6bcb; --sky-bg: #e3eeff;
+    --coral: #c4472f; --coral-bg: #ffe9e4;
+    --lilac: #6548d0; --lilac-bg: #ece8ff;
+    --grey: #6b717a; --grey-bg: #eaecef;
+    --add: #18794a; --add-bg: #def3e6; --del: #c23b32; --del-bg: #fde7e4;
+    --primary: #191b1f; --primary-text: #ffffff; --on-hue: #ffffff;
+    --shadow-page: 0 0 0 1px rgba(15, 20, 30, .06), 0 14px 40px -18px rgba(20, 25, 40, .2);
+    --shadow-pop: 0 12px 36px -10px rgba(20, 25, 40, .24), 0 0 0 1px rgba(15, 20, 30, .08);
+    --pill-tint: 14%;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box }
+/* Scrollbars are mag's own, thin, on a clear track: without them Chromium follows macOS's "Show scroll bars", which
+   turns to wide grey ones while a mouse is connected or after a wheel scroll. The thumb darkens under the pointer. */
+::-webkit-scrollbar { width: 8px; height: 8px }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-3) 45%, transparent) padding-box; border: 2px solid transparent; border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--text-3) }
+html, body { margin: 0; height: 100% }
+body {
+  font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  color: var(--text); background: var(--desk); -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit }
+.mono { font-family: var(--f-mono); font-size: 12.5px }
+kbd {
+  font: 500 11px/1 var(--f-mono); padding: 2px 5px; border: 1px solid var(--line-2); border-bottom-width: 2px;
+  border-radius: 5px; color: var(--text-2); background: var(--page); display: inline-block; min-width: 16px; text-align: center;
+}
+
+.mag-md { line-height: 1.55 }
+.mag-md > :first-child { margin-top: 0 }
+.mag-md > :last-child { margin-bottom: 0 }
+.mag-md p, .mag-md ul, .mag-md ol, .mag-md pre, .mag-md blockquote { margin: 0 0 8px }
+.mag-md p { white-space: pre-wrap }
+.mag-md h3, .mag-md h4, .mag-md h5, .mag-md h6 { margin: 12px 0 6px; font-size: 14.5px }
+.mag-md ul, .mag-md ol { padding-left: 20px }
+.mag-md code { font-family: var(--f-mono); font-size: 12.5px; background: var(--block-2); padding: 1px 4px; border-radius: var(--r-ctl) }
+.mag-md pre { background: var(--block-2); padding: 8px 10px; border-radius: var(--r-ctl); overflow: auto }
+.mag-md pre code { background: none; padding: 0 }
+.mag-md .mag-code { position: relative; isolation: isolate; margin: 0 0 8px }
+.mag-md .mag-code pre { margin: 0 }
+/* No height, sticky at the top: Copy stays in the block's corner while a long block scrolls by. */
+.mag-code-bar { position: sticky; top: 0; z-index: 1; height: 0; display: flex; justify-content: flex-end }
+.mag-copy {
+  margin: 4px 4px 0 0; height: 20px; padding: 0 7px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--page);
+  color: var(--text-2); font: inherit; font-size: 11px; line-height: 18px; cursor: pointer; opacity: 0; transition: opacity .12s
+}
+.mag-code:hover .mag-copy, .mag-copy:focus-visible, .mag-copy.copied, .mag-copy.failed { opacity: 1 }
+.mag-copy:hover { color: var(--text); border-color: var(--text-3) }
+.mag-copy:focus-visible { outline: 2px solid var(--text-2); outline-offset: 1px }
+.mag-copy.copied { color: var(--add) }
+.mag-copy.failed { color: var(--coral) }
+.mag-md blockquote { border-left: 3px solid var(--line-2); padding-left: 10px; color: var(--text-2) }
+.mag-md a { color: var(--sky) }
+.mag-md .mag-table { overflow-x: auto; margin: 0 0 8px }
+.mag-md table { border-collapse: collapse; font-size: 0.93em }
+.mag-md th, .mag-md td { text-align: left; vertical-align: top; padding: 5px 10px; border: 1px solid var(--line) }
+.mag-md th { font-weight: 600; background: var(--block-2) }
+.mag-md hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0 }
+
+/* A pane's drag handle (PaneHandle): zero width, an invisible 8px grip over the pane's edge; on hover or drag only a
+   1px line on the edge itself shows, after a short delay so passing over it does not flash. */
+.pane-handle { position: relative; z-index: 5; width: 0; min-width: 0 }
+.pane-handle::before { content: ''; position: absolute; top: 0; bottom: 0; left: -6px; width: 12px; cursor: col-resize }
+.pane-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--text); opacity: 0; pointer-events: none; transition: opacity .12s }
+.pane-handle:hover::after { opacity: .7; transition-delay: .15s }
+.pane-handle.on::after { opacity: 1; transition-delay: 0s }
+body.resizing { cursor: col-resize; user-select: none }
+body.resizing iframe { pointer-events: none }

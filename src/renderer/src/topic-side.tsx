@@ -1,0 +1,596 @@
+import React from 'react'
+import { api } from '../../preload/api.ts'
+import { inWords } from '../../shared/pictures.ts'
+import type { Entry } from '../../shared/decisions.ts'
+import { nextLabel, runsOf } from '../../shared/schedule.ts'
+import { needWords } from '../../shared/needs.ts'
+import { firstLine, markOf, saidLine } from '../../shared/status.ts'
+import { clock, dayLabel, since } from '../../shared/time.ts'
+import { parseBacklog, plainText, type BacklogItem } from '../../shared/topic-files.ts'
+import { countMarks, isLive, isTopicChat, isWithin, nested, withoutRuns } from '../../shared/tree.ts'
+import type { Above, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, TopicPage, Workspace } from '../../shared/types.ts'
+import { whenLabel } from '../../shared/when.ts'
+import type { Away } from './around.ts'
+import { ClockIcon, Dot, LayersIcon } from './icons.tsx'
+import { Prose } from './prose.tsx'
+import { readAgain, useReadAgain } from './read-again.ts'
+import type { Doc } from './viewer.tsx'
+import { WhichCard } from './which-card.tsx'
+
+// The topic's page: what the topic knows and what goes on in it, beside its chat. All of it is read as it is now, from
+// the files and the sessions; an empty part is not shown. Nothing here changes a file by itself.
+
+const POLL_MS = 2000
+const DECISIONS_SHOWN = 6
+const TASKS_SHOWN = 4
+const RULES_SHOWN = 4
+const FILES_SHOWN = 4
+/** The state is cut at this height, unless it is only a little taller. */
+const STATE_MAX_PX = 400
+const STATE_SPARE_PX = 120
+
+/** The topic's page, read again and again: a session or an editor changes the files at any time. */
+export const useTopicPage = (topic: string, workspace: Workspace): TopicPage | null => {
+  const [read, setRead] = React.useState<{ readonly topic: string; readonly page: TopicPage } | null>(null)
+  const reload = React.useRef<() => void>(() => undefined)
+  useReadAgain(reload)
+  React.useEffect(() => {
+    let alive = true
+    let stamp: string | undefined
+    const load = async () => {
+      const page = await api().invoke('topic:page', topic, stamp)
+      if (!alive || !page) return
+      stamp = page.stamp
+      setRead({ topic, page })
+    }
+    reload.current = () => void load().catch(() => undefined)
+    reload.current()
+    const timer = setInterval(() => reload.current(), POLL_MS)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [topic, workspace])
+  return read?.topic === topic ? read.page : null
+}
+
+const WAITS_ON_YOU = /waiting on (you|me)|needs you|чекає на (вас|тебе|мене)/i
+
+/** The brief's first words: its first paragraph that is no heading and no list. The rest is for the file. */
+const briefLine = (brief: string): string => {
+  const words = (paragraph: string): string => {
+    const lines = paragraph.split('\n').filter((line) => !/^\s*#{1,6}\s/.test(line))
+    const list = lines.findIndex((line) => /^\s*([-*+]|\d+\.)\s/.test(line))
+    return (list === -1 ? lines : lines.slice(0, list)).join(' ').replace(/\s+/g, ' ').trim()
+  }
+  return plainText(brief.split(/\n\s*\n/).map(words).find((text) => text !== '') ?? '')
+}
+
+/** What the page has of the topic's own. A small topic has none, and then its chat is just a chat. */
+export const isWorthShowing = (page: TopicPage | null, topic: Topic, sessions: readonly Session[], schedules: readonly Schedule[]): boolean =>
+  page !== null &&
+  (page.brief.trim() !== '' ||
+    page.state !== '' ||
+    page.decisions.length > 0 ||
+    page.elsewhere !== null ||
+    page.questions.length > 0 ||
+    page.backlog.trim() !== '' ||
+    page.offers.length > 0 ||
+    topic.children.length > 0 ||
+    schedules.some((s) => s.topic === topic.path) ||
+    sessions.some((s) => s.topic === topic.path && isLive(s) && !isTopicChat(s, sessions)))
+
+type SectionProps = {
+  readonly title: string
+  readonly note?: string
+  readonly children: React.ReactNode
+  readonly action?: React.ReactNode
+}
+
+const Section: React.FC<SectionProps> = (props) => (
+  <section>
+    <h3>
+      {props.title}
+      {props.note ? <small>{props.note}</small> : null}
+      <span className="sp" />
+      {props.action}
+    </h3>
+    {props.children}
+  </section>
+)
+
+const Link: React.FC<{ readonly onClick: () => void; readonly title?: string; readonly children: React.ReactNode }> = (props) => (
+  <button className="link" title={props.title} onClick={props.onClick}>
+    {props.children}
+  </button>
+)
+
+/** The state cut at a height, faded when there is more. */
+const State: React.FC<{ readonly text: string; readonly onFile: (path: string) => void }> = (props) => {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [long, setLong] = React.useState(false)
+  const [open, setOpen] = React.useState(false)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    // A few lines over the height are shown too: a fold that hides two lines only costs a click.
+    if (el) setLong(!open && el.scrollHeight > STATE_MAX_PX + STATE_SPARE_PX)
+  }, [props.text, open])
+  return (
+    <>
+      <div className={`state ${long ? 'long' : ''}`} style={long ? { maxHeight: STATE_MAX_PX } : undefined} ref={ref}>
+        <Prose text={props.text} onFile={props.onFile} />
+      </div>
+      {long ? (
+        <button className="fold" onClick={() => setOpen(true)}>
+          Show all of it
+        </button>
+      ) : null}
+    </>
+  )
+}
+
+type EntriesProps = {
+  readonly entries: readonly Entry[]
+  readonly shown: number
+  readonly origins?: Readonly<Record<string, Origin>>
+  /** From when a decision is new to the person; "" for none. */
+  readonly newFrom?: string
+  readonly onSession?: (id: string, message?: string) => void
+  readonly onFile: (path: string) => void
+}
+
+/** The latest first; without a date, the order of the file stands. */
+const newestFirst = (entries: readonly Entry[]): readonly Entry[] =>
+  entries
+    .map((entry, i) => ({ entry, i }))
+    .sort((a, b) => b.entry.date.localeCompare(a.entry.date) || b.i - a.i)
+    .map(({ entry }) => entry)
+
+/** When it was decided, on which words of the person, and the way to them. */
+const From: React.FC<{ readonly entry: Entry; readonly origin?: Origin; readonly onSession?: EntriesProps['onSession'] }> = (props) => {
+  const { origin } = props
+  const day = props.entry.date ? dayLabel(`${props.entry.date}T12:00:00`) : ''
+  if (!origin) return day ? <small>{day}</small> : null
+  return (
+    <small>
+      {origin.quote ? `“${origin.quote}” · ` : ''}
+      {origin.session && origin.item && props.onSession ? (
+        <button className="link" title="Go to the message" onClick={() => props.onSession?.(origin.session, origin.item)}>
+          {day || dayLabel(origin.at)}
+        </button>
+      ) : (
+        day
+      )}
+    </small>
+  )
+}
+
+/** Decisions, a line each; one opens to all its words. */
+const Entries: React.FC<EntriesProps> = (props) => {
+  const [open, setOpen] = React.useState('')
+  const [all, setAll] = React.useState(false)
+  const list = newestFirst(props.entries)
+  const rest = all ? 0 : list.length - props.shown
+  return (
+    <>
+      {(rest > 0 ? list.slice(0, props.shown) : list).map((e) => (
+        <div key={e.id} className={`dec ${open === e.id ? 'open' : ''}`}>
+          <button onClick={() => setOpen(open === e.id ? '' : e.id)} aria-expanded={open === e.id}>
+            {props.newFrom && (props.origins?.[e.id]?.at ?? '') > props.newFrom ? <em>New</em> : null}
+            {e.lead}
+            {e.kind === 'leaning' ? <i> leaning</i> : null}
+            {e.by ? <i title={e.by === 'Claude' ? 'Claude decided this itself; your word goes before it' : `${e.by} decided this`}> {e.by}</i> : null}
+          </button>
+          {open === e.id ? (
+            <div className="whole">
+              <Prose text={e.text} onFile={props.onFile} />
+              <From entry={e} origin={props.origins?.[e.id]} onSession={props.onSession} />
+            </div>
+          ) : null}
+        </div>
+      ))}
+      {rest > 0 ? (
+        <button className="fold" onClick={() => setAll(true)}>
+          {rest} more
+        </button>
+      ) : null}
+    </>
+  )
+}
+
+/** A list folded to one line until it is asked for. */
+const Folded: React.FC<{ readonly title: string; readonly hint?: string; readonly children: React.ReactNode }> = (props) => {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <>
+      <button className={`fold ${open ? 'open' : ''}`} title={props.hint} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {props.title}
+      </button>
+      {open ? <div className="inside">{props.children}</div> : null}
+    </>
+  )
+}
+
+export type TopicSideProps = {
+  readonly page: TopicPage
+  /** Decisions made while the person was away are new to them. */
+  readonly away: Away
+  readonly topic: Topic
+  readonly workspace: Workspace
+  readonly sessions: readonly Session[]
+  readonly schedules: readonly Schedule[]
+  readonly onTopic: (path: string) => void
+  readonly onSession: (id: string, message?: string) => void
+  readonly onSchedule: (id: string) => void
+  readonly onDoc: (doc: Doc) => void
+  /** Puts words into the chat's box. */
+  readonly onWrite: (text: string) => void
+}
+
+export const TopicSide: React.FC<TopicSideProps> = (props) => {
+  const { page, topic, sessions } = props
+  const open = (path: string) => props.onDoc({ kind: 'file', path })
+  const onFile = (path: string) => props.onDoc({ kind: 'file', path, topic: topic.path })
+  const brief = briefLine(page.brief)
+  const tasks = parseBacklog(page.backlog)
+  const mine = tasks.filter((t) => WAITS_ON_YOU.test(t.group))
+  const next = tasks.filter((t) => !WAITS_ON_YOU.test(t.group))
+  const stuck = sessions.filter(
+    (s) => isWithin(topic.path, s.topic) && !(s.topic === topic.path && isTopicChat(s, sessions)) && ['needs', 'failed'].includes(markOf(s)),
+  )
+  const chat = sessions.find((s) => s.topic === topic.path && isTopicChat(s, sessions))
+  const force = page.decisions.filter((e) => e.kind === 'force' || e.kind === 'leaning')
+  const dropped = page.decisions.filter((e) => e.kind === 'dropped')
+  const other = page.decisions.filter((e) => e.kind === 'other')
+  const schedules = props.schedules.filter((s) => s.topic === topic.path)
+
+  return (
+    <aside className="page" aria-label={`The page of ${topic.title}`}>
+      {brief ? (
+        <button className="brief" title="Open context.md" onClick={() => open(page.briefFile)}>
+          <span className="clamp">{brief}</span>
+        </button>
+      ) : null}
+      {stuck.length + mine.length + page.questions.length > 0 ? (
+        <Section title="Needs you">
+          {page.questions.map((q) =>
+            // The chat beside asked it: the whole card is there.
+            q.session === chat?.id ? (
+              <Folded key={q.id} title="Two statements do not agree">
+                <WhichCard question={q} />
+              </Folded>
+            ) : (
+              <WhichCard key={q.id} question={q} />
+            ),
+          )}
+          {stuck.map((s) => (
+            <WorkRow key={s.id} session={s} place={s.topic === topic.path ? '' : titleOf(props.workspace.tree, s.topic)} onOpen={() => props.onSession(s.id)} />
+          ))}
+          {mine.map((item) => (
+            <Task key={item.text} item={item} onFile={onFile} onWrite={props.onWrite} />
+          ))}
+        </Section>
+      ) : null}
+      {page.state ? (
+        <Section title="State" note={`written ${since(page.stateAt)}`} action={<Link onClick={() => open(page.stateFile)}>Open</Link>}>
+          <State key={topic.path} text={page.state.replace(/^# .*\n+/, '')} onFile={onFile} />
+        </Section>
+      ) : null}
+      {next.length > 0 ? (
+        <Section title="Open tasks" action={<Link onClick={() => open(page.backlogFile)}>{next.length > TASKS_SHOWN ? `All ${next.length}` : 'Open'}</Link>}>
+          {next.slice(0, TASKS_SHOWN).map((item, i, shown) => (
+            <React.Fragment key={i}>
+              {item.group && shown[i - 1]?.group !== item.group ? <div className="grp">{item.group}</div> : null}
+              <Task item={item} onFile={onFile} onWrite={props.onWrite} />
+            </React.Fragment>
+          ))}
+        </Section>
+      ) : null}
+      <Work {...props} stuck={stuck} />
+      {page.decisions.length + page.waiting.length > 0 || page.elsewhere ? (
+        <Section
+          title="Decisions"
+          note={force.length > 0 ? String(force.length) : ''}
+          action={page.decisionsFiles.map((file, i, all) => (
+            <Link key={file} title={file} onClick={() => open(file)}>
+              {all.length === 1 ? 'Open' : i === 0 ? 'In the project' : 'In mag'}
+            </Link>
+          ))}
+        >
+          {page.elsewhere ? <ChangedElsewhere topic={topic.path} change={page.elsewhere} /> : null}
+          <Entries key={topic.path} entries={force} shown={DECISIONS_SHOWN} origins={page.origins} newFrom={props.away.from} onSession={props.onSession} onFile={onFile} />
+          {dropped.length > 0 ? (
+            <Folded title={`${dropped.length} turned down`}>
+              <Entries entries={dropped} shown={dropped.length} origins={page.origins} onSession={props.onSession} onFile={onFile} />
+            </Folded>
+          ) : null}
+          {other.length > 0 ? (
+            <Folded title={`${other.length} more in the file`} hint="Advice, numbers and open questions the file keeps beside the decisions">
+              <Entries entries={other} shown={other.length} onFile={onFile} />
+            </Folded>
+          ) : null}
+          {page.historyFiles.map((file) => (
+            <button key={file} className="fold" title={file} onClick={() => open(file)}>
+              What was replaced
+            </button>
+          ))}
+          {page.waiting.length > 0 ? <Unsorted {...props} /> : null}
+        </Section>
+      ) : null}
+      {page.files.length > 0 ? <Files files={page.files} onOpen={open} /> : null}
+      {page.offers.map((offer) => (
+        <p key={offer.key} className="offer">
+          This project keeps <code title={offer.path}>{offer.path.split('/').slice(-2).join('/')}</code>.{' '}
+          <Link
+            title={`The topic goes on with that file as it is, instead of one of its own`}
+            onClick={() => void api().invoke('topic:use-file', topic.path, offer.key, offer.path).then(readAgain)}
+          >
+            Use it as the topic&apos;s {offer.key}
+          </Link>
+        </p>
+      ))}
+      {page.above.length > 0 ? (
+        <Section title="Holds from above">
+          {[...page.above].reverse().map((a) => (
+            <FromAbove key={a.topic} above={a} onTopic={props.onTopic} onOpen={open} onFile={onFile} />
+          ))}
+        </Section>
+      ) : null}
+      {schedules.length > 0 ? (
+        <Section title="Schedules">
+          {schedules.map((s) => (
+            <ScheduleLine key={s.id} schedule={s} sessions={sessions} onOpen={() => props.onSchedule(s.id)} />
+          ))}
+        </Section>
+      ) : null}
+      <p className="foot">
+        {brief ? null : (
+          <Link title="What the topic is about: every session here and in its subtopics starts with it" onClick={() => void api().invoke('path:open', page.briefFile)}>
+            Write a brief
+          </Link>
+        )}
+        <Link title="The text every session here starts with" onClick={() => props.onDoc({ kind: 'gets', topic: topic.path })}>
+          What its sessions are told
+        </Link>
+      </p>
+    </aside>
+  )
+}
+
+/** A schedule: when it runs next, and what its last run came to. */
+const ScheduleLine: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly Session[]; readonly onOpen: () => void }> = (props) => {
+  const { schedule } = props
+  const runs = runsOf(schedule, props.sessions)
+  const last = runs[0]
+  const said = last ? [clock(last.createdAt), saidLine(last.lastMessage, 160)].filter(Boolean).join(' · ') : ''
+  return (
+    <button
+      className={`prow ${schedule.on ? '' : 'dim'} ${schedule.held || schedule.problem ? 'odd' : ''} ${said ? 'two' : ''}`}
+      title={[schedule.problem || whenLabel(schedule.when), last?.lastMessage].filter(Boolean).join('\n')}
+      onClick={props.onOpen}
+    >
+      <ClockIcon />
+      <span className="x">
+        {schedule.title}
+        {said ? <small>{said}</small> : null}
+      </span>
+      <Marks sessions={runs.filter(isLive)} />
+      <span className="m">{nextLabel(schedule)}</span>
+    </button>
+  )
+}
+
+/** Reports and notes that stand in the topic's folder. */
+const Files: React.FC<{ readonly files: readonly TopicFile[]; readonly onOpen: (path: string) => void }> = (props) => {
+  const [all, setAll] = React.useState(false)
+  const rest = all ? 0 : props.files.length - FILES_SHOWN
+  return (
+    <Section title="Files">
+      {(rest > 0 ? props.files.slice(0, FILES_SHOWN) : props.files).map((f) => (
+        <button key={f.path} className="prow dim" title={f.path} onClick={() => props.onOpen(f.path)}>
+          <span className="x">{f.name}</span>
+          <span className="m">{since(f.at)}</span>
+        </button>
+      ))}
+      {rest > 0 ? (
+        <button className="fold" onClick={() => setAll(true)}>
+          {rest} more
+        </button>
+      ) : null}
+    </Section>
+  )
+}
+
+const titleOf = (tree: Topic, path: string): string => {
+  const find = (t: Topic): string | undefined => (t.path === path ? t.title : t.children.map(find).find((x) => x !== undefined))
+  return find(tree) ?? path
+}
+
+const Task: React.FC<{ readonly item: BacklogItem; readonly onFile: (path: string) => void; readonly onWrite: (text: string) => void }> = (props) => (
+  <div className="todo">
+    <span className="x">
+      <Prose text={props.item.text} onFile={props.onFile} />
+    </span>
+    <Link title="Puts it in the message" onClick={() => props.onWrite(plainText(props.item.text))}>
+      Start
+    </Link>
+  </div>
+)
+
+const Marks: React.FC<{ readonly sessions: readonly Session[] }> = (props) => {
+  const marks = countMarks(props.sessions)
+  return (
+    <span className="marks">
+      {marks.needs > 0 ? <Dot mark="needs" /> : null}
+      {marks.failed > 0 ? <Dot mark="failed" /> : null}
+      {marks.unread > 0 ? <Dot mark="unread" /> : null}
+      {marks.working > 0 ? <Dot mark="working" /> : null}
+    </span>
+  )
+}
+
+const MARK_WORDS: Readonly<Record<string, string>> = { needs: 'needs you', failed: 'stopped', working: 'working' }
+
+type WorkRowProps = {
+  readonly session: Session
+  /** The subtopic it is in, when it is not this one. */
+  readonly place?: string
+  /** How many sessions it stands under. */
+  readonly depth?: number
+  readonly onOpen: () => void
+}
+
+/** A session of work; one that has something new also says what. */
+const WorkRow: React.FC<WorkRowProps> = (props) => {
+  const { session } = props
+  const mark = markOf(session)
+  const asked = mark === 'needs' ? session.needs?.[0] : undefined
+  const news = asked ? needWords(asked) : ['needs', 'failed', 'unread'].includes(mark) ? saidLine(session.lastMessage, 160) : ''
+  return (
+    <button
+      className={`prow ${mark} ${session.hidden ? 'old' : ''} ${news ? 'two' : ''}`}
+      style={{ '--c': props.depth ?? 0 } as React.CSSProperties}
+      title={session.lastMessage || session.name}
+      onClick={props.onOpen}
+    >
+      <Dot mark={mark} />
+      <span className="x">
+        {props.place ? `${props.place} › ` : ''}
+        {session.chat ? 'chat' : session.name}
+        {news ? <small>{news}</small> : null}
+      </span>
+      <span className="m">{MARK_WORDS[mark] ?? since(session.lastActiveAt)}</span>
+    </button>
+  )
+}
+
+/** The sessions of work in the topic, and its subtopics with how they stand: read off the sessions, never written down. */
+const Work: React.FC<TopicSideProps & { readonly stuck: readonly Session[] }> = (props) => {
+  const { topic, sessions } = props
+  const mine = withoutRuns(sessions, props.schedules).filter((s) => s.topic === topic.path && !isTopicChat(s, sessions))
+  const live = mine.filter((s) => isLive(s) && !props.stuck.includes(s))
+  const old = mine.filter((s) => !isLive(s)).sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
+  if (live.length + old.length + topic.children.length === 0) return null
+  return (
+    <Section title="Work">
+      {nested(live).map((r) => (
+        <WorkRow key={r.session.id} session={r.session} depth={r.depth} onOpen={() => props.onSession(r.session.id)} />
+      ))}
+      {topic.children.map((kid) => {
+        const inside = sessions.filter((s) => isLive(s) && isWithin(kid.path, s.topic))
+        const last = [...inside].sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))[0]
+        const said = last ? saidLine(last.lastMessage, 160) : ''
+        return (
+          <button
+            key={kid.path}
+            className={`prow topic ${inside.length > 0 ? '' : 'dim'} ${said ? 'two' : ''}`}
+            title={[kid.summary, last ? `${last.name}: ${last.lastMessage}` : ''].filter(Boolean).join('\n\n') || undefined}
+            onClick={() => props.onTopic(kid.path)}
+          >
+            <LayersIcon />
+            <span className="x">
+              {kid.title}
+              {said ? <small>{said}</small> : null}
+            </span>
+            <Marks sessions={inside} />
+            {last ? <span className="m">{since(last.lastActiveAt)}</span> : null}
+          </button>
+        )
+      })}
+      {old.length > 0 ? (
+        <Folded title={`${old.length} closed`}>
+          {old.map((s) => (
+            <WorkRow key={s.id} session={s} onOpen={() => props.onSession(s.id)} />
+          ))}
+        </Folded>
+      ) : null}
+    </Section>
+  )
+}
+
+const elsewhereTitle = (change: Elsewhere): string => {
+  const parts = [
+    change.added.length > 0 ? `${change.added.length} added` : '',
+    change.gone.length > 0 ? `${change.gone.length} gone` : '',
+    change.changed.length > 0 ? `${change.changed.length} reworded` : '',
+  ].filter(Boolean)
+  return `Changed in the file, not through mag: ${parts.join(', ')}`
+}
+
+/** What became different in the file without mag. It holds as it is; the person can put any of it back. */
+const ChangedElsewhere: React.FC<{ readonly topic: string; readonly change: Elsewhere }> = (props) => {
+  const { change } = props
+  const back = (entry: string) => void api().invoke('elsewhere:put-back', props.topic, entry).then(readAgain)
+  const row = (sign: string, entry: Entry, word: string, hint: string, text = entry.lead) => (
+    <div key={entry.id} className="todo">
+      <span className="x" title={plainText(entry.text)}>
+        <i>{sign}</i> {text}
+      </span>
+      <Link title={hint} onClick={() => back(entry.id)}>
+        {word}
+      </Link>
+    </div>
+  )
+  return (
+    <div className="elsewhere">
+      <Folded title={elsewhereTitle(change)} hint={`Since ${dayLabel(change.since)}: in an editor, by another app or by a session itself`}>
+        {change.added.map((e) => row('+', e, 'Take out', 'Takes it out of the file'))}
+        {change.gone.map((e) => row('−', e, 'Put back', 'Puts it back into the file'))}
+        {change.changed.map((c) => row('~', c.after, 'Put back', `It read: ${plainText(c.before.text)}`))}
+        <Link title="It stays as it is, and this line goes" onClick={() => void api().invoke('elsewhere:seen', props.topic).then(readAgain)}>
+          Keep all of it
+        </Link>
+      </Folded>
+    </div>
+  )
+}
+
+/** Messages no session has looked at for a decision: they come back to one with its next message. */
+const Unsorted: React.FC<TopicSideProps> = (props) => {
+  const { waiting } = props.page
+  return (
+    <Folded
+      title={`mag has yet to look for decisions in ${waiting.length} message${waiting.length === 1 ? '' : 's'}`}
+      hint="You need not do anything: the topic's chat goes through them with your next message there"
+    >
+      {waiting.map((m) => (
+        <div key={m.id} className="todo">
+          <button className="x" title={inWords(m.text)} onClick={() => props.onSession(m.session, m.item)}>
+            {firstLine(inWords(m.text), 120)}
+          </button>
+          <Link title="There is no decision in it" onClick={() => void api().invoke('message:settle', m.id).then(readAgain)}>
+            Nothing here
+          </Link>
+        </div>
+      ))}
+    </Folded>
+  )
+}
+
+type FromAboveProps = {
+  readonly above: Above
+  readonly onTopic: (path: string) => void
+  readonly onOpen: (path: string) => void
+  readonly onFile: (path: string) => void
+}
+
+/** What a topic above says that holds here too: its rules as they are, its decisions by their leads. */
+const FromAbove: React.FC<FromAboveProps> = (props) => {
+  const { above } = props
+  const force = above.decisions.filter((e) => e.kind === 'force' || e.kind === 'leaning')
+  const rules = plainText(above.rules.replace(/^#{1,6}\s+.*$/gm, '').trim().replace(/\s*\n\s*(?:[-*+]|\d+\.)\s+/g, ' · ').replace(/\s+/g, ' ')).replace(/^[-*+·]\s+/, '')
+  return (
+    <div className="above">
+      <button className="t" title="Go to the topic" onClick={() => props.onTopic(above.topic)}>
+        <LayersIcon size={13} />
+        {above.title}
+      </button>
+      {rules ? (
+        <button className="rules" title="Open its context.md" onClick={() => props.onOpen(above.rulesFile)}>
+          {rules}
+        </button>
+      ) : null}
+      <Entries entries={force} shown={RULES_SHOWN} onFile={props.onFile} />
+    </div>
+  )
+}

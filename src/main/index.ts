@@ -1,0 +1,756 @@
+import { appendFileSync, existsSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { basename, join } from 'node:path'
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, shell } from 'electron'
+import electronUpdater from 'electron-updater'
+import { drawingFile, drawingFileName, isSvg } from '../shared/drawing.ts'
+import { endedWords } from '../shared/ended.ts'
+import { answerText, needWords } from '../shared/needs.ts'
+import { badgeOf, cutOffByQuit } from '../shared/quit.ts'
+import { isGoing, runName, runsOf } from '../shared/schedule.ts'
+import { markOf } from '../shared/status.ts'
+import { compactionsIn } from '../shared/transcript.ts'
+import { titlesTo } from '../shared/tree.ts'
+import type { ApiChannels, Chat, HookEvent, Schedule, Session, StartOptions, Workspace } from '../shared/types.ts'
+import { agentTools, FREE, standing } from './agent-tools.ts'
+import { createAsks, denied } from './asks.ts'
+import { createCatalogs } from './catalog.ts'
+import { createConnectors, type ConnectorsHub } from './connectors.ts'
+import { relationNote, runNote, startedByNote } from './context.ts'
+import { allowDrawings, lookAtDrawing, pictureOf, serveDrawings } from './drawings.ts'
+import { readFileView } from './files.ts'
+import { findClaude } from './find-claude.ts'
+import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from './hook-server.ts'
+import { loginEnv } from './login-env.ts'
+import { answerMcp } from './mcp.ts'
+import { createMemory, type MemoryHub } from './memory.ts'
+import { openedBy } from './one-mag.ts'
+import { keepPicture, readPicture } from './pictures.ts'
+import { createRenewal, RENEWS, type Renewal } from './renewal.ts'
+import { setMenu } from './menu.ts'
+import { createSchedules, type Schedules } from './schedules.ts'
+import { CLAUDE_BIN, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from './sessions.ts'
+import { readSettings, saveSettings, takeOver, type Settings } from './settings.ts'
+import { conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from './transcript.ts'
+import { createUpdates, updateWords } from './updates.ts'
+import {
+  createTopic,
+  ensureWorkspace,
+  filesOfTopics,
+  keepFileAt,
+  magDir,
+  readTopicFiles,
+  renameTopic,
+  resolveCwd,
+  scanTopic,
+  sessionsFile,
+  topicPaths,
+  topicsDir,
+} from './workspace.ts'
+
+// One window over one workspace folder. The workspace's topics are folders of context files in .mag/topics; a topic's
+// sessions are the harness's own interactive sessions (claude) in a terminal, started with the topic's context by a
+// SessionStart hook and followed by its other hooks. What the person can do in the window, a session's agent can do
+// through mag's tools (agent-tools.ts). mag adds nothing else to the harness. Sessions and schedules live in this process,
+// not in the window: closing the window only hides it, and they go on until mag is quit.
+
+// Another data folder: for tests and a second instance, and for a build that is being worked on, which must not touch the
+// workspace the person has open in the app they use.
+if (process.env.MAG_USER_DATA) app.setPath('userData', process.env.MAG_USER_DATA)
+else if (!app.isPackaged) app.setPath('userData', `${app.getPath('userData')}-dev`)
+else takeOver(join(app.getPath('appData'), 'mag v3'), app.getPath('userData'))
+
+allowDrawings()
+
+/** What went wrong and was caught by nothing else: so that it can be looked at later. */
+const ERRORS_FILE = (): string => join(app.getPath('userData'), 'errors.log')
+/** What is turned on on this computer (schedules.ts). */
+const SCHEDULES_FILE = (): string => join(app.getPath('userData'), 'schedules.json')
+const SCHEDULES_TICK_MS = 15_000
+/** The runs before it that a new run is told about. */
+const RUNS_TOLD = 3
+const TREE_DEBOUNCE_MS = 250
+const LIST_DEBOUNCE_MS = 100
+/** A test may have it on or off, and small numbers: MAG_RENEW=1 or 0, MAG_RENEW_AT (tokens), MAG_RENEW_QUIET_MS. */
+const RENEW = { ...(process.env.MAG_RENEW_AT && { fullAt: Number(process.env.MAG_RENEW_AT) }), ...(process.env.MAG_RENEW_QUIET_MS && { quietMs: Number(process.env.MAG_RENEW_QUIET_MS), lookMs: 1000 }) }
+const isRenewing = process.env.MAG_RENEW ? process.env.MAG_RENEW === '1' : RENEWS
+/** Between two commands typed in a session: the first one works before the next is read. */
+const CATCH_UP_GAP_MS = 4000
+const transcripts = createTranscripts()
+const catalogs = createCatalogs(CLAUDE_BIN, () => sessionEnv(process.env, {}))
+const asks = createAsks({
+  waitMs: PERMISSION_WAIT_MS,
+  onChange: (list) => send('asks:changed', list),
+  onSession: (id, waiting) => current?.sessions.setStatus(id, waiting ? 'needs-you' : 'working'),
+})
+
+type State = {
+  readonly root: string
+  readonly sessions: Sessions
+  readonly memory: MemoryHub
+  readonly connectors: ConnectorsHub
+  readonly schedules: Schedules
+  readonly clock: NodeJS.Timeout
+  /** Goes on in a fresh session when a topic's chat fills up; null while that is off. */
+  readonly renewal: Renewal | null
+  readonly watchers: readonly FSWatcher[]
+  /** Takes back the note that this mag has the workspace open. */
+  readonly left: () => void
+}
+
+let window: BrowserWindow | null = null
+/** mag is on its way out: the window closes for real. */
+let quitting = false
+let hooks: HookServer | null = null
+let current: State | null = null
+
+const send = (channel: string, ...args: readonly unknown[]) => {
+  if (window && !window.isDestroyed()) window.webContents.send(channel, ...args)
+}
+
+/** Things the person has to know, until a window takes them. */
+let notices: readonly string[] = []
+const notice = (text: string) => {
+  notices = [...notices, text]
+  send('notice')
+}
+
+/** An error nobody was ready for. mag goes on: a session's work must not end because of a mistake beside it. */
+const unexpected = (error: unknown) => {
+  const text = error instanceof Error ? (error.stack ?? error.message) : String(error)
+  console.error(text)
+  try {
+    appendFileSync(ERRORS_FILE(), `${new Date().toISOString()} ${text}\n`)
+  } catch {
+    // Nowhere to write it: it was said in the console.
+  }
+  notice(`Something went wrong in mag: ${error instanceof Error ? error.message : String(error)}`)
+}
+
+const workspaceOf = (root: string): Workspace => ({ root, tree: scanTopic(root) })
+
+const readPrefs = (): Settings =>
+  readSettings(app.getPath('userData'), () => notice('mag could not read its settings and begins with new ones. Choose your workspace folder again.'))
+
+const savePrefs = (patch: Settings) => saveSettings(app.getPath('userData'), { ...readPrefs(), ...patch })
+
+const rememberedRoot = (): string | null => {
+  if (process.env.MAG_WORKSPACE) return process.env.MAG_WORKSPACE
+  const root = readPrefs().root
+  return root && existsSync(root) ? root : null
+}
+
+/** A schedule's earlier runs make room: one that is read is closed, one that is not stays without a process. */
+const tidyRuns = (sessions: Sessions, schedule: Schedule) => {
+  for (const run of runsOf(schedule, sessions.list())) {
+    const mark = markOf(run)
+    if (run.talked || run.hidden || isGoing(run) || mark === 'timer') continue
+    if (mark === 'done') sessions.putAway(run.id)
+    else sessions.rest(run.id)
+  }
+}
+
+const startRun = (sessions: Sessions, schedule: Schedule, hand = false): Session => {
+  tidyRuns(sessions, schedule)
+  const { model, effort, mode } = schedule
+  return sessions.start(
+    schedule.topic,
+    schedule.recipe,
+    { ...(model && { model }), ...(effort && { effort }), ...(mode && { mode }) },
+    { name: runName(schedule.title, new Date()), schedule: schedule.id, hand },
+  )
+}
+
+const closeWorkspace = () => {
+  if (current) clearInterval(current.clock)
+  current?.memory.dispose()
+  current?.renewal?.dispose()
+  current?.left()
+  current?.sessions.dispose()
+  current?.connectors.dispose()
+  for (const watcher of current?.watchers ?? []) watcher.close()
+  current = null
+}
+
+const openWorkspace = (root: string): Workspace => {
+  closeWorkspace()
+  if (!hooks) throw new Error('The hook server is not up')
+  ensureWorkspace(root)
+  const opened = openedBy(root)
+  const settings = hookSettings(hooks.port, FREE)
+  const sessions = createSessions({
+    root,
+    settings,
+    tools: toolsConfig(hooks.port),
+    cwdOf: (topic) => readTopicFiles(root, topic).cwd,
+    titleOf: (topic) => {
+      const find = (t: Workspace['tree']): string | null =>
+        t.path === topic ? t.title : t.children.map(find).find((x) => x !== null) ?? null
+      return find(scanTopic(root)) ?? topic
+    },
+    harnessTitle,
+    writtenAt: conversationAt,
+    alone: opened.alone,
+    onNotice: notice,
+    compactions: (id) => {
+      const at = sessions.where(id)
+      return compactionsIn(transcripts.read(at.resumeId, at.cwd).items)
+    },
+    onData: (id, data) => send('pty:data', id, data),
+    onChange: (list) => {
+      send('sessions:changed', withWaits(list))
+      app.dock?.setBadge(badgeOf(list))
+    },
+    onExit: (id) => {
+      asks.drop(id)
+      connectors.gone(id)
+      memory.closed(id)
+    },
+    onDied: (id, status) => memory.died(id, status),
+    onPutAway: (id, status) => memory.stopped(id, 'The person closed it before it was done.', status),
+    onRemove: (id, status) => memory.removed(id, status),
+    onSay: (session, text, by, from) => {
+      const heard = session.status === 'starting' && !sessions.running(session.id) ? '' : memory.lastSaid(session.id)
+      memory.journal.said(session.id, { topic: session.topic, by, text, answers: heard, ...(from && { from }) })
+    },
+  })
+  const memory = createMemory({
+    root,
+    sessions,
+    readChat: transcripts.read,
+    standing: (session) => standing(session, asks.list()),
+    tell: (id, text) => sessions.send(id, text, 'mag'),
+    say: (id, text) => sessions.send(id, text, 'owner'),
+    onHandled: (id) => sessions.seen(id),
+    needs: sessions.setNeeds,
+    ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
+  })
+  const connectors = createConnectors({
+    bin: CLAUDE_BIN,
+    root,
+    env: () => sessionEnv(process.env, {}),
+    onChange: (state) => send('connectors:changed', state),
+    running: () => sessions.list().filter((s) => sessions.running(s.id)).map((s) => s.id),
+  })
+  const schedules = createSchedules({
+    root,
+    stateFile: SCHEDULES_FILE(),
+    now: () => new Date(),
+    start: (schedule) => void startRun(sessions, schedule),
+    isGoing: (id) => sessions.list().some((s) => s.schedule === id && isGoing(s)),
+    onChange: (list) => send('schedules:changed', list),
+  })
+  let timer: NodeJS.Timeout | null = null
+  // Only the topics: the workspace folder holds whole repositories.
+  const watcher = watch(topicsDir(root), { recursive: true }, () => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (current?.root !== root) return
+      send('tree:changed', workspaceOf(root))
+      schedules.publish()
+    }, TREE_DEBOUNCE_MS)
+  })
+  // Another mag on this workspace writes the same list of sessions.
+  let reread: NodeJS.Timeout | null = null
+  const list = watch(magDir(root), (_, name) => {
+    if (name !== basename(sessionsFile(root))) return
+    if (reread) clearTimeout(reread)
+    reread = setTimeout(() => current?.sessions === sessions && sessions.reread(), LIST_DEBOUNCE_MS)
+  })
+  const clock = setInterval(schedules.tick, SCHEDULES_TICK_MS)
+  const renewal = isRenewing ? createRenewal({ sessions, memory, isAsked: asks.pending, ...RENEW }) : null
+  current = { root, sessions, memory, connectors, schedules, clock, renewal, watchers: [watcher, list], left: opened.gone }
+  memory.catchUp(opened.alone)
+  savePrefs({ root })
+  app.dock?.setBadge(badgeOf(sessions.shown()))
+  return workspaceOf(root)
+}
+
+/** With what each waits for of the work it gave to others, which only the journal knows. */
+const withWaits = (list: readonly Session[]): readonly Session[] => {
+  const waits = current?.memory.waits()
+  return waits?.size ? list.map((s) => (waits.has(s.id) ? { ...s, waits: waits.get(s.id) } : s)) : list
+}
+
+const need = (): State => {
+  if (!current) throw new Error('No workspace is open')
+  return current
+}
+
+const LOST_NOTE =
+  "This chat was held before in another conversation, which Claude Code has deleted since: you have only the topic's files. When the person refers to something said there and it is not in the files, say that you do not have it."
+
+/** What a session is to the ones around it: the one it was started from, the schedule it is a run of. */
+const relationOf = (state: State, id: string, event: HookEvent): string => {
+  const session = state.sessions.list().find((s) => s.id === id)
+  if (!session) return ''
+  const parent = state.sessions.parentOf(id)
+  const schedule = session.schedule ? state.schedules.list().find((s) => s.id === session.schedule) : undefined
+  if (schedule) return runNote(schedule, runsBefore(state, schedule, session))
+  // The chat goes on where another one was: it must not act as if it knew that one.
+  if (state.sessions.where(id).lost === event.session_id && !parent) return LOST_NOTE
+  const by = session.by ? state.sessions.list().find((s) => s.id === session.by) : undefined
+  const started = session.by ? startedByNote(by?.name ?? 'another session') : ''
+  if (!parent) return started
+  const at = state.sessions.where(parent.id)
+  const busy = event.source === 'fork' && (parent.status === 'working' || parent.status === 'needs-you')
+  const relation = relationNote({
+    parent: parent.name,
+    fork: session.fork === true,
+    busy,
+    transcripts: [...at.earlier, at.resumeId].flatMap((own) => findTranscript(own, at.cwd) ?? []),
+  })
+  return [relation, started].filter(Boolean).join(' ')
+}
+
+/** What the runs before this one came to, for it to go on from there. */
+const runsBefore = (state: State, schedule: Schedule, run: Session) =>
+  runsOf(schedule, state.sessions.list())
+    .filter((s) => s.createdAt < run.createdAt)
+    .slice(0, RUNS_TOLD)
+    .map((s) => {
+      const at = state.sessions.where(s.id)
+      return { at: s.createdAt, said: s.lastMessage, transcript: findTranscript(at.resumeId, at.cwd) }
+    })
+
+const deleteSession = (id: string): Promise<void> =>
+  need().sessions.remove(id, async (resumeId, cwd) => {
+    const kept = need().memory.keptFile(resumeId)
+    for (const file of [...conversationFiles(resumeId, cwd), ...(kept ? [kept] : [])]) await shell.trashItem(file)
+  }).then(async () => {
+    const file = need().memory.journal.fileOf(id)
+    if (existsSync(file)) await shell.trashItem(file)
+  })
+
+const runSchedule = (id: string): Session => {
+  const { sessions, schedules } = need()
+  const schedule = schedules.find(id)
+  if (!schedule.recipe.trim()) throw new Error(schedule.problem)
+  return startRun(sessions, schedule, true)
+}
+
+const deleteSchedule = async (id: string) => {
+  const { schedules } = need()
+  await shell.trashItem(schedules.find(id).file)
+  schedules.forget(id)
+}
+
+/** Has the open sessions that do nothing now load what changed in the connectors; returns how many. */
+const reloadConnectors = (): number => {
+  const { connectors, sessions } = need()
+  const idle = (id: string) => sessions.running(id) && sessions.list().some((s) => s.id === id && s.status === 'your-turn')
+  const behind = connectors.state().stale.filter(idle)
+  for (const id of behind) {
+    connectors.catchUp(id).forEach((command, i) => setTimeout(() => idle(id) && sessions.send(id, command, 'mag'), i * CATCH_UP_GAP_MS))
+  }
+  return behind.length
+}
+
+const chatOf = (id: string): Chat => {
+  const chat = need().memory.chat(id)
+  if (!chat) throw new Error(`No session ${id}`)
+  return chat
+}
+
+/** A message to a topic goes into its permanent chat; the first one starts it. */
+const sayToTopic = (topic: string, text: string, options: StartOptions = {}): Session => {
+  const { root, sessions } = need()
+  const chat = sessions.chatOf(topic)
+  if (chat) {
+    sessions.send(chat.id, text, 'owner')
+    return sessions.chatOf(topic) ?? chat
+  }
+  const title = titlesTo(scanTopic(root), topic).at(-1)?.title ?? scanTopic(root).title
+  return sessions.start(topic, text, options, { name: title, chat: true })
+}
+
+const resend = (id: string) => {
+  const { memory, sessions } = need()
+  const message = memory.journal.find(id)
+  if (!message) return
+  memory.journal.drop(id)
+  sessions.send(message.session, message.text, 'owner')
+}
+
+/**
+ * The person's answer to what a session waits for. A session to start, close or open is mag's to do, and the agent is
+ * told of it with its next step; the answer to a question is a message of theirs.
+ */
+const answerNeed = async (session: string, id: string, option: string) => {
+  await environment
+  const { sessions, memory } = need()
+  const asked = sessions.list().find((s) => s.id === session)?.needs?.find((n) => n.id === id)
+  if (!asked) return
+  if (option !== '') {
+    if (asked.kind === 'start' && asked.start) {
+      const { topic, message, options } = asked.start
+      const started = sessions.start(topic, message, options, { name: asked.text, by: session })
+      memory.tellAlong(session, `The person had the session "${asked.text}" started: it is ${started.id}. mag tells you here when its turn ends.`)
+    }
+    if (asked.kind === 'close' && asked.target) sessions.putAway(asked.target)
+    if (asked.kind === 'open' && asked.target) sessions.bringBack(asked.target)
+    if (asked.kind === 'close' || asked.kind === 'open') memory.tellAlong(session, `The person ${asked.kind === 'close' ? 'closed' : 'opened'} the session "${asked.text}", as you proposed.`)
+  }
+  // After it is done: what could not be done is still asked.
+  sessions.setNeeds(session, (needs) => needs.filter((n) => n.id !== id))
+  if (asked.kind === 'ask' && option !== '') sessions.send(session, answerText(asked, option), 'owner')
+  if (option === '') memory.tellAlong(session, `The person took this off what you wait for: "${needWords(asked)}". Do not bring it up again by yourself.`)
+}
+
+/** What a call of the draw tool drew; null when the session has no such call. */
+const drawingOf = (id: string, call: string): string | null => {
+  if (!current?.sessions.list().some((s) => s.id === id)) return null
+  const item = chatOf(id).items.find((i) => i.kind === 'tool' && i.id === call)
+  return item?.kind === 'tool' ? item.drawing ?? null : null
+}
+
+/** Asks where to, and writes the drawing there: as a picture, or as what it was drawn with. */
+const saveDrawing = async (title: string, code: string) => {
+  const source = isSvg(code) ? { name: 'SVG', extensions: ['svg'] } : { name: 'Web page', extensions: ['html'] }
+  const options = { defaultPath: `${drawingFileName(title)}.png`, filters: [{ name: 'PNG', extensions: ['png'] }, source] }
+  const { filePath } = await (window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options))
+  if (!filePath) return
+  const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  writeFileSync(filePath, filePath.toLowerCase().endsWith('.png') ? await pictureOf(code, theme) : drawingFile(title, code, theme))
+}
+
+/** A message to mag's tools from the agent whose process has the key. */
+const answerAgent = (key: string, message: unknown): Promise<unknown> => {
+  const me = current?.sessions.ofKey(key)
+  if (!current || !me) return Promise.resolve(undefined)
+  const { root, sessions, memory, schedules, connectors } = current
+  const deps = { root, sessions, memory, schedules, connectors, asks: asks.list, chatOf, deleteSession, runSchedule, deleteSchedule, reloadConnectors, lookAtDrawing }
+  return answerMcp(agentTools(deps, me), message)
+}
+
+const handle = <K extends keyof ApiChannels>(
+  channel: K,
+  fn: (...args: Parameters<ApiChannels[K]>) => ReturnType<ApiChannels[K]> | Promise<ReturnType<ApiChannels[K]>>,
+) =>
+  ipcMain.handle(channel, (_event, ...args) => fn(...(args as Parameters<ApiChannels[K]>)))
+
+const registerIpc = () => {
+  handle('workspace:get', () => (current ? workspaceOf(current.root) : null))
+  handle('workspace:choose', async () => {
+    const options = { title: 'Choose a workspace folder', properties: ['openDirectory' as const, 'createDirectory' as const] }
+    const { filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options))
+    const root = filePaths[0]
+    if (!root || root === current?.root || !(await mayLeave())) return null
+    return openWorkspace(root)
+  })
+  handle('notices:take', () => {
+    const taken = notices
+    notices = []
+    return taken
+  })
+  handle('topic:create', (parent, name) => createTopic(need().root, parent, name))
+  handle('topic:rename', (topic, title) => {
+    const { root, memory, sessions } = need()
+    const before = memory.decisions.titleOf(topic)
+    renameTopic(root, topic, title)
+    const chat = sessions.chatOf(topic)
+    const after = memory.decisions.titleOf(topic)
+    if (chat && before !== after) memory.tellAlong(chat.id, [`The person renamed this topic: "${before}" is "${after}" now.`, memory.renamed(topic, before)].filter(Boolean).join(' '))
+  })
+  handle('topic:page', (topic, stamp) => current?.memory.page(topic, stamp) ?? null)
+  handle('topic:say', async (topic, text, options) => {
+    await environment
+    return sayToTopic(topic, text, options)
+  })
+  handle('topic:use-file', (topic, key, path) => keepFileAt(need().root, topic, key, path))
+  handle('topic:gets', (topic) => need().memory.startsWith(topic))
+  handle('decision:undo', (change) => need().memory.decisions.undo(change))
+  handle('brief:undo', (change) => need().memory.undoContext(change))
+  handle('decision:everywhere', (change) => need().memory.everywhere(change))
+  handle('decision:only-here', (change) => need().memory.decisions.keep(change))
+  handle('question:answer', (id, pick) => need().memory.answer(id, pick))
+  handle('elsewhere:put-back', (topic, entry) => need().memory.putBack(topic, entry))
+  handle('elsewhere:seen', (topic) => need().memory.accept(topic))
+  handle('decision:edit', (change, words, topic) => need().memory.decisions.edit(change, words, topic))
+  handle('message:resend', async (id) => {
+    await environment
+    resend(id)
+  })
+  handle('message:drop', (id) => need().memory.journal.drop(id))
+  handle('message:settle', (id) => need().memory.journal.sort([id]))
+  handle('topic:catalog', async (topic) => {
+    await environment
+    return catalogs.of(resolveCwd(need().root, topic))
+  })
+  handle('file:read', (path, from) => {
+    const { root, sessions } = need()
+    const session = from?.session ? sessions.list().find((s) => s.id === from.session) : undefined
+    const topic = from?.topic ?? session?.topic
+    // A session names files from its own folder, a topic's file from the topic's or from the project's.
+    return readFileView(path, [
+      ...(session ? [sessions.where(session.id).cwd] : []),
+      ...(topic === undefined ? [] : session ? [resolveCwd(root, topic), topicPaths(root, topic).dir] : [topicPaths(root, topic).dir, resolveCwd(root, topic)]),
+      root,
+    ])
+  })
+  handle('file:list', () => filesOfTopics(need().root))
+  handle('path:reveal', (path) => shell.showItemInFolder(path))
+  handle('claude:find', async () => {
+    await environment
+    return findClaude(CLAUDE_BIN, sessionEnv(process.env, {}))
+  })
+  handle('update:get', () => updates.state())
+  handle('update:install', askToRestart)
+  handle('theme:get', () => readPrefs().theme ?? 'system')
+  handle('theme:set', (choice) => {
+    nativeTheme.themeSource = choice
+    savePrefs({ theme: choice })
+  })
+  handle('path:open', (path) => {
+    void shell.openPath(path)
+  })
+  handle('session:list', () => withWaits(need().sessions.shown()))
+  handle('need:answer', answerNeed)
+  handle('session:start', async (topic, prompt, options) => {
+    await environment
+    return need().sessions.start(topic, prompt, options)
+  })
+  handle('session:open', async (id) => {
+    await environment
+    return need().sessions.open(id)
+  })
+  handle('session:put-away', (id) => need().sessions.putAway(id))
+  handle('session:delete', deleteSession)
+  handle('session:bring-back', (id) => need().sessions.bringBack(id))
+  handle('session:rename', (id, name) => need().sessions.rename(id, name))
+  handle('session:move', (id, topic) => need().sessions.move(id, topic))
+  handle('session:seen', (id) => need().sessions.seen(id))
+  // Also as the window lets go of a workspace that is closed already.
+  handle('session:left', (id) => current?.sessions.left(id))
+  handle('session:go-on', async (id) => {
+    await environment
+    const { sessions } = need()
+    const ended = sessions.list().find((s) => s.id === id)?.ended
+    if (ended) sessions.send(id, endedWords(ended).goOn, 'mag')
+  })
+  handle('session:interrupt', (id) => need().sessions.interrupt(id))
+  handle('session:copy-id', (id) => clipboard.writeText(need().sessions.where(id).resumeId))
+  handle('session:reveal', (id) => {
+    const at = need().sessions.where(id)
+    const file = findTranscript(at.resumeId, at.cwd)
+    if (file) shell.showItemInFolder(file)
+  })
+  handle('pty:snapshot', (id) => need().sessions.snapshot(id))
+  // The window asks again and again, also while mag quits.
+  handle('session:chat', (id, stamp) => current?.memory.chat(id, stamp) ?? null)
+  handle('drawing:save', saveDrawing)
+  handle('picture:keep', (type, bytes) => keepPicture(need().root, type, bytes))
+  handle('picture:read', (path) => readPicture(need().root, path))
+  handle('session:send', async (id, text) => {
+    await environment
+    need().sessions.send(id, text, 'owner')
+  })
+  handle('session:catalog', async (id) => {
+    await environment
+    return catalogs.of(need().sessions.where(id).cwd)
+  })
+  handle('session:mode', (id, mode) => need().sessions.mode(id, mode))
+  handle('schedule:list', () => need().schedules.list())
+  handle('schedule:save', (topic, draft, id, on) => {
+    const { schedules } = need()
+    const saved = schedules.save(topic, draft, id, true)
+    if (on !== undefined) schedules.turn(saved, on)
+    return saved
+  })
+  handle('schedule:turn', (id, on) => need().schedules.turn(id, on))
+  handle('schedule:run', runSchedule)
+  handle('schedule:delete', deleteSchedule)
+  handle('ask:list', () => asks.list())
+  handle('ask:answer', (id, answer) => asks.answer(id, answer))
+  handle('connectors:get', () => need().connectors.state())
+  handle('connectors:refresh', () => need().connectors.refresh())
+  handle('connectors:search', (query) => need().connectors.search(query))
+  handle('connectors:add', (id) => need().connectors.add(id))
+  handle('connectors:add-own', (draft) => need().connectors.addOwn(draft))
+  handle('connectors:remove', (key) => need().connectors.remove(key))
+  handle('connectors:turn', (key, on) => need().connectors.turn(key, on))
+  handle('connectors:options', (id) => need().connectors.options(id))
+  handle('connectors:configure', (id, values) => need().connectors.configure(id, values))
+  handle('connectors:sign-in', (server) => need().connectors.signIn(server))
+  handle('connectors:cancel-sign-in', (server) => need().connectors.cancelSignIn(server))
+  handle('connectors:sign-out', (server) => need().connectors.signOut(server))
+  handle('connectors:catch-up', () => void reloadConnectors())
+  ipcMain.on('pty:input', (_event, id: string, data: string) => current?.sessions.write(id, data))
+  ipcMain.on('pty:resize', (_event, id: string, cols: number, rows: number) => current?.sessions.resize(id, cols, rows))
+}
+
+const createWindow = () => {
+  window = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    title: 'mag',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#121116' : '#ededf0',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 18, y: 20 },
+    show: process.env.MAG_BACKGROUND !== '1',
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false },
+  })
+  if (process.env.ELECTRON_RENDERER_URL) void window.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else void window.loadFile(join(__dirname, '../renderer/index.html'))
+  // A link in a message opens in the person's browser; the window itself never leaves mag.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^(https?|mailto):/.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  window.webContents.on('will-navigate', (event, url) => {
+    if (url !== window?.webContents.getURL()) event.preventDefault()
+  })
+  const own = window
+  own.on('close', (event) => {
+    if (quitting) return
+    // Hidden, not closed: it comes back as it was, with what was typed and not sent.
+    event.preventDefault()
+    if (!own.isFullScreen()) return own.hide()
+    // A full-screen window that hides leaves its empty black space behind.
+    own.once('leave-full-screen', () => own.hide())
+    own.setFullScreen(false)
+  })
+  own.on('closed', () => {
+    window = null
+  })
+}
+
+const showWindow = () => {
+  if (!window) return createWindow()
+  if (window.isMinimized()) window.restore()
+  window.show()
+}
+
+/** Going to another workspace ends what goes on in this one: asked first, as before quitting. */
+const mayLeave = async (): Promise<boolean> => {
+  const cutOff = current ? cutOffByQuit(current.sessions.shown(), current.schedules.list(), 'you open this workspace again') : ''
+  if (!cutOff) return true
+  const question = { type: 'question' as const, message: 'Open another workspace?', detail: cutOff, buttons: ['Stay Here', 'Open It'], defaultId: 0, cancelId: 0 }
+  const { response } = await (window ? dialog.showMessageBox(window, question) : dialog.showMessageBox(question))
+  return response === 1
+}
+
+/** Quit from the menu or ⌘Q. Quitting from the Dock or with the computer asks nothing: it must not hold up a shutdown. */
+const askToQuit = async () => {
+  const cutOff = current ? cutOffByQuit(current.sessions.shown(), current.schedules.list()) : ''
+  if (!cutOff) return app.quit()
+  const open = window?.isVisible() ? window : null
+  const question = {
+    type: 'question' as const,
+    message: 'Quit mag?',
+    detail: open ? `${cutOff} With only the window closed, mag goes on in the background.` : cutOff,
+    buttons: open ? ['Close the Window', 'Quit', 'Cancel'] : ['Keep Running', 'Quit'],
+    defaultId: 0,
+    cancelId: open ? 2 : 0,
+  }
+  const { response } = await (open ? dialog.showMessageBox(open, question) : dialog.showMessageBox(question))
+  if (response === 1) app.quit()
+  else if (response === 0) open?.close()
+}
+
+/** Only a released app has the address of its updates in it; one built from the sources takes none. */
+const updates = createUpdates(
+  existsSync(join(process.resourcesPath, 'app-update.yml')) ? { feed: electronUpdater.autoUpdater, mac: autoUpdater } : null,
+  (state) => send('update:changed', state),
+)
+
+/** Goes on with the version that was downloaded; what would stop with mag is asked first, as before quitting. */
+const askToRestart = async () => {
+  if (updates.state().kind !== 'ready') return
+  const cutOff = current ? cutOffByQuit(current.sessions.shown(), []) : ''
+  if (cutOff) {
+    const question = { type: 'question' as const, message: 'Restart mag to update it?', detail: `${cutOff} The update also goes in by itself when you quit mag.`, buttons: ['Later', 'Restart'], defaultId: 0, cancelId: 0 }
+    const { response } = await (window ? dialog.showMessageBox(window, question) : dialog.showMessageBox(question))
+    if (response !== 1) return
+  }
+  // The updater closes the window before it quits: for real this time.
+  quitting = true
+  updates.install()
+}
+
+/** From the menu: whatever comes of it is said. */
+const lookForUpdates = async () => {
+  const state = await updates.look()
+  const words = updateWords(state, app.getVersion())
+  const { response } = await dialog.showMessageBox({ type: state.kind === 'failed' ? 'warning' : 'info', ...words, buttons: state.kind === 'ready' ? ['Restart', 'Later'] : ['OK'] })
+  if (state.kind === 'ready' && response === 0) await askToRestart()
+}
+
+/**
+ * What the person's own terminal has in its environment. Until that is known a session would not find claude when mag
+ * was opened from Finder, so whatever starts one waits for it. One started from a terminal (SHLVL) has it already.
+ */
+let environment: Promise<void> = Promise.resolve()
+const readEnvironment = async () => {
+  const theirs = await loginEnv(process.env)
+  if (theirs) Object.assign(process.env, theirs)
+}
+
+const start = async () => {
+  // A packaged app has its icon from the bundle; in dev the dock would show Electron's.
+  if (!app.isPackaged) app.dock?.setIcon(join(__dirname, '../../resources/icon.png'))
+  fixSpawnHelper()
+  if (!process.env.SHLVL || process.env.MAG_LOGIN_ENV === '1') environment = readEnvironment().catch(unexpected)
+  nativeTheme.themeSource = readPrefs().theme ?? 'system'
+  hooks = await startHookServer({
+    context: (magId, event, part) => {
+      const state = need()
+      // The parts come side by side, and each is about the conversation that starts with them.
+      state.sessions.follow(magId, event)
+      return state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === 'compact')
+    },
+    event: (magId, event) => {
+      asks.passed(magId, event)
+      const state = current
+      if (!state) return ''
+      state.sessions.hook(magId, event, asks.pending(magId))
+      const told = state.memory.told(magId, event, state.sessions.isHandingOver(magId))
+      state.renewal?.passed(magId, event)
+      return told
+    },
+    permission: (magId, event, gone) => {
+      if (!current?.sessions.list().some((s) => s.id === magId)) return Promise.resolve(null)
+      // The person does not see this turn, so they are not asked about it either.
+      if (current.sessions.isHandingOver(magId)) return Promise.resolve(denied('Nobody looks at this turn. Use only the tools of mag you were told to use.'))
+      current.sessions.hook(magId, event, true)
+      return asks.ask(magId, event, gone)
+    },
+    tools: answerAgent,
+  })
+  // Awake again: what was missed is due now, not at the next tick.
+  powerMonitor.on('resume', () => current?.schedules.tick())
+  registerIpc()
+  serveDrawings(drawingOf)
+  setMenu({ open: showWindow, quit: () => void askToQuit(), lookForUpdates: () => void lookForUpdates() })
+  // The window first: whatever is wrong with the workspace is said in it.
+  createWindow()
+  app.on('activate', showWindow)
+  const root = rememberedRoot()
+  if (!root) return
+  try {
+    openWorkspace(root)
+  } catch (error) {
+    closeWorkspace()
+    unexpected(error)
+  }
+}
+
+process.on('uncaughtException', unexpected)
+process.on('unhandledRejection', unexpected)
+
+app.on('before-quit', () => {
+  quitting = true
+  updates.dispose()
+  closeWorkspace()
+  hooks?.close()
+})
+
+// One mag for its data folder: with the window closed it is easy to start another, and both would run the schedules.
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', showWindow)
+  void app.whenReady().then(start)
+} else {
+  console.log('mag is already running: its window is open now')
+  app.quit()
+}

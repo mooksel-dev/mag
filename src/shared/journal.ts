@@ -1,0 +1,298 @@
+import type { Taken } from './decisions.ts'
+import type { End } from './ends.ts'
+import type { ChatTool } from './transcript.ts'
+
+// The journal of the person's words: every message sent in a topic and its sessions, with what it answered, and what
+// became of it. It is append-only, one file of JSON lines per session, and outlives the harness's own transcripts,
+// which are deleted after a while. This file reads its lines; main/journal.ts writes them.
+
+/** Who wrote a message. Only the person's words can carry a decision. */
+export type Author = 'owner' | 'agent' | 'mag' | 'schedule'
+
+export type SaidLine = {
+  readonly k: 'said'
+  readonly id: string
+  readonly at: string
+  readonly topic: string
+  readonly by: Author
+  /** The session whose agent wrote it. */
+  readonly from?: string
+  readonly text: string
+  /** The assistant's text it answered. */
+  readonly answers?: string
+  /** The transcript's own id of the message, once the harness took it. */
+  readonly uuid?: string
+  /** It asks for no sorting: a slash command, an approved plan, words from before the journal began. */
+  readonly quiet?: true
+}
+
+/** The harness took a message mag had sent. */
+export type TakenLine = { readonly k: 'taken'; readonly id: string; readonly uuid: string; readonly answers?: string }
+
+/** The session looked at these messages: nothing in them lasts. */
+export type SortedLine = { readonly k: 'sorted'; readonly ids: readonly string[]; readonly at: string }
+
+/** A message the harness never got, and the person let go. */
+export type DroppedLine = { readonly k: 'dropped'; readonly id: string; readonly at: string }
+
+/** What a decision set aside, where that stood, and the lines about it in the topic's history. */
+export type Replaced = Taken & { readonly topic: string; readonly file: string; readonly note: string }
+
+/** An entry a decision made untrue in a part: it stays where it stands, in other words. */
+export type Amended = {
+  readonly topic: string
+  readonly file: string
+  readonly id: string
+  /** Its id before, when that one was made from its words: other words, another id. */
+  readonly was?: string
+  /** Its lines before that, and its text since. */
+  readonly raw: string
+  readonly text: string
+  /** The words it was given, without its date. */
+  readonly now: string
+  readonly note: string
+}
+
+/** A rule of a topic above that a decision goes against, only for its own topic. */
+export type Against = { readonly topic: string; readonly id: string; readonly lead: string }
+
+/** A decision written into a topic's file. A later line with the same `change` is the same decision, mended. */
+export type RecordedLine = {
+  readonly k: 'recorded'
+  readonly change: string
+  /** Claude decided it itself: it rests on no words of the person, and `message` is only where it was. */
+  readonly by?: 'claude'
+  readonly message: string
+  readonly at: string
+  readonly topic: string
+  readonly file: string
+  /** The entry's id in the file, and its text as mag wrote it. */
+  readonly entry: string
+  readonly text: string
+  readonly kind: 'force' | 'dropped' | 'leaning'
+  /** What the agent gave it as, until the person puts it in their own words. */
+  readonly decision?: string
+  readonly reason?: string
+  readonly quote: string
+  readonly replaced: readonly Replaced[]
+  readonly amended?: readonly Amended[]
+  readonly against?: readonly Against[]
+}
+
+export type UndoneLine = { readonly k: 'undone'; readonly change: string; readonly at: string }
+
+/** A session rewrote where a topic stands: what the file said before it. */
+export type StateLine = { readonly k: 'state'; readonly at: string; readonly topic: string; readonly file: string; readonly before: string }
+
+/** A session rewrote what a topic says of itself: the whole file before it and since. */
+export type BriefLine = {
+  readonly k: 'brief'
+  readonly change: string
+  readonly message: string
+  readonly at: string
+  readonly topic: string
+  readonly file: string
+  readonly before: string
+  readonly after: string
+}
+
+/** The person looked at a decision that goes against a rule above, and means it only for its own topic. */
+export type KeptLine = { readonly k: 'kept'; readonly change: string; readonly at: string }
+
+/** The session's turn came to its end, and who has to know. */
+export type EndedLine = Omit<End, 'session' | 'book' | 'given'> & {
+  readonly k: 'ended'
+  /** The session that ended, when that one was deleted and the end is written down with the one it is for. */
+  readonly of?: string
+}
+export type GivenLine = { readonly k: 'given'; readonly ids: readonly string[]; readonly at: string }
+
+/** One of two statements that cannot both hold: an entry of a topic, or something found to be so. */
+export type Side = {
+  readonly text: string
+  readonly date: string
+  /** Where it stands; for something found, where it was found. */
+  readonly source: string
+  readonly topic?: string
+  readonly file?: string
+  readonly entry?: string
+}
+
+/** Two statements that do not agree, which the newest word does not settle: the person says which holds. */
+export type QuestionLine = {
+  readonly k: 'question'
+  readonly id: string
+  readonly at: string
+  readonly topic: string
+  readonly sides: readonly [Side, Side]
+  /** Why they do not agree, and what the agent would keep, in its words. */
+  readonly why: string
+  readonly proposal: string
+}
+export type Choice = 'first' | 'second' | 'both'
+export type AnsweredLine = { readonly k: 'answered'; readonly id: string; readonly at: string; readonly pick: Choice }
+
+export type JournalLine =
+  | SaidLine
+  | TakenLine
+  | SortedLine
+  | DroppedLine
+  | RecordedLine
+  | UndoneLine
+  | StateLine
+  | BriefLine
+  | KeptLine
+  | EndedLine
+  | GivenLine
+  | QuestionLine
+  | AnsweredLine
+
+export type Message = Omit<SaidLine, 'k'> & {
+  readonly session: string
+  readonly answers: string
+  readonly sorted: boolean
+  readonly dropped: boolean
+}
+
+export type Recorded = Omit<RecordedLine, 'k'> & { readonly session: string; readonly undone: boolean; readonly kept?: boolean }
+
+export type Brief = Omit<BriefLine, 'k'> & { readonly session: string; readonly undone: boolean }
+
+export type Question = Omit<QuestionLine, 'k'> & { readonly session: string; readonly pick?: Choice }
+
+export type Journal = {
+  readonly messages: readonly Message[]
+  readonly changes: readonly Recorded[]
+  readonly briefs: readonly Brief[]
+  readonly ends: readonly End[]
+  readonly questions: readonly Question[]
+  /** The messages the harness took since the last end that was for the one who gave the work. */
+  readonly open: ReadonlySet<string>
+}
+
+export const EMPTY_JOURNAL: Journal = { messages: [], changes: [], briefs: [], ends: [], questions: [], open: new Set() }
+
+const parseLine = (raw: string): JournalLine | null => {
+  try {
+    const value = JSON.parse(raw) as JournalLine
+    return typeof value === 'object' && value !== null && 'k' in value ? value : null
+  } catch {
+    // The end of a line cut off by a crash.
+    return null
+  }
+}
+
+export const readJournal = (session: string, source: string): Journal => {
+  const messages = new Map<string, Message>()
+  const changes = new Map<string, Recorded>()
+  const briefs = new Map<string, Brief>()
+  const ends = new Map<string, End>()
+  const questions = new Map<string, Question>()
+  const open = new Set<string>()
+  const patch = (id: string, more: Partial<Message>) => {
+    const known = messages.get(id)
+    if (known) messages.set(id, { ...known, ...more })
+  }
+  for (const raw of source.split('\n')) {
+    const line = raw === '' ? null : parseLine(raw)
+    if (!line) continue
+    switch (line.k) {
+      case 'said': {
+        // Two mags can find the same words in a transcript: the first line stands.
+        if (messages.has(line.id)) break
+        const { k: _k, ...said } = line
+        messages.set(line.id, { ...said, session, answers: said.answers ?? '', sorted: said.quiet === true, dropped: false })
+        if (line.uuid) open.add(line.id)
+        break
+      }
+      case 'taken':
+        if (messages.get(line.id)?.uuid === undefined) open.add(line.id)
+        patch(line.id, { uuid: line.uuid, ...(line.answers !== undefined && { answers: line.answers }) })
+        break
+      case 'sorted':
+        for (const id of line.ids) patch(id, { sorted: true })
+        break
+      case 'dropped':
+        patch(line.id, { dropped: true, sorted: true })
+        break
+      case 'recorded': {
+        const { k: _k, ...recorded } = line
+        changes.set(line.change, { ...recorded, session, undone: false })
+        if (!line.by) patch(line.message, { sorted: true })
+        break
+      }
+      case 'brief': {
+        const { k: _k, ...brief } = line
+        briefs.set(line.change, { ...brief, session, undone: false })
+        break
+      }
+      case 'kept': {
+        const known = changes.get(line.change)
+        if (known) changes.set(line.change, { ...known, kept: true })
+        break
+      }
+      case 'ended': {
+        const { k: _k, ...end } = line
+        ends.set(line.id, { ...end, session: line.of ?? session, book: session, given: false })
+        if (line.wake && !line.of) open.clear()
+        break
+      }
+      case 'given':
+        for (const id of line.ids) {
+          const known = ends.get(id)
+          if (known) ends.set(id, { ...known, given: true })
+        }
+        break
+      case 'question': {
+        const { k: _k, ...question } = line
+        questions.set(line.id, { ...question, session })
+        break
+      }
+      case 'answered': {
+        const known = questions.get(line.id)
+        if (known) questions.set(line.id, { ...known, pick: line.pick })
+        break
+      }
+      case 'undone': {
+        const known = changes.get(line.change)
+        if (known) changes.set(line.change, { ...known, undone: true })
+        const brief = briefs.get(line.change)
+        if (brief) briefs.set(line.change, { ...brief, undone: true })
+        break
+      }
+    }
+  }
+  return { messages: [...messages.values()], changes: [...changes.values()], briefs: [...briefs.values()], ends: [...ends.values()], questions: [...questions.values()], open }
+}
+
+/** The words of a message without the marks the harness puts around pasted text, for comparing. */
+export const sameWords = (text: string): string =>
+  text
+    .replace(/<\/?pasted_content[^>]*>/g, ' ')
+    .normalize('NFC')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** A quote and a message as bare words: case, punctuation, markdown and line ends do not count. */
+const bareWords = (text: string): string =>
+  ` ${(sameWords(text).toLowerCase().replace(/['’ʼ`]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []).join(' ')} `
+
+/** Whether the quote is in the message, as whole words that follow one another. */
+export const isQuoted = (quote: string, text: string): boolean => {
+  const words = bareWords(quote)
+  // "👍" or "+": no word in it, so it has to stand there as it is.
+  return words.trim() === '' ? quote.trim() !== '' && text.includes(quote.trim()) : bareWords(text).includes(words)
+}
+
+/** How many words a quote has. */
+export const wordCount = (quote: string): number => bareWords(quote).split(' ').filter(Boolean).length
+
+/** The person's answers to a question form, and what was asked, from the call and its result. */
+export const cardOf = (tool: ChatTool): { readonly text: string; readonly answers: string; readonly quiet?: true } | null => {
+  if (!tool.done || tool.failed) return null
+  if (tool.name === 'ExitPlanMode') return { text: 'Approved the plan.', answers: tool.input, quiet: true }
+  if (tool.name !== 'AskUserQuestion') return null
+  // "[User dismissed the question …]" is the harness's note, not an answer.
+  const picked = [...tool.result.matchAll(/"="([\s\S]*?)"(?=, "|\. |$)/g)].map((m) => m[1] ?? '').filter((a) => !a.startsWith('['))
+  return picked.length > 0 ? { text: picked.join('; '), answers: tool.input } : null
+}

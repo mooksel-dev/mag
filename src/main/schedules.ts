@@ -1,0 +1,155 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import type { Schedule, ScheduleDraft } from '../shared/types.ts'
+import { dueNow, nextTime, parseWhen, whenProblem } from '../shared/when.ts'
+import { readSchedules, writeSchedule, type ScheduleFile } from './schedule-files.ts'
+
+// Runs the workspace's schedules while mag is open. What a schedule is stands in its file; that it is on stands in
+// mag's own data on this computer, for two reasons. A workspace that lies on two computers would run everything twice.
+// And a file is easily written, by a pull or by a session that may only edit files: it must not start a session with
+// more rights than the person gave. So turning a schedule on allows the permissions its file asks for at that moment,
+// and other permissions later hold it until it is turned on again.
+
+type Entry = {
+  readonly allowed: string
+  /** Its times as mag last saw them: other times count from when they were changed. */
+  readonly when: string
+  /** Every time up to this one is seen to. */
+  readonly done: string
+  readonly note?: string
+}
+
+type Entries = Readonly<Record<string, Entry>>
+type State = Readonly<Record<string, Entries>>
+
+export type SchedulesDeps = {
+  readonly root: string
+  /** Where mag keeps what is on, for every workspace on this computer. */
+  readonly stateFile: string
+  readonly now: () => Date
+  /** Starts a run. */
+  readonly start: (schedule: Schedule) => void
+  /** An earlier run still works or waits for the person. */
+  readonly isGoing: (id: string) => boolean
+  readonly onChange: (schedules: readonly Schedule[]) => void
+}
+
+/** What turning a schedule on allows. One that never asks is allowed only with the very recipe it had. */
+export const allowanceOf = (schedule: Pick<ScheduleFile, 'mode' | 'recipe'>): string =>
+  schedule.mode === 'bypassPermissions'
+    ? `bypassPermissions ${createHash('sha256').update(schedule.recipe).digest('hex')}`
+    : schedule.mode ?? ''
+
+const problemOf = (file: ScheduleFile): string =>
+  whenProblem(file.when) || (file.recipe.trim() ? '' : 'It has no recipe yet')
+
+export type Schedules = ReturnType<typeof createSchedules>
+
+export const createSchedules = (deps: SchedulesDeps) => {
+  const readState = (): State =>
+    existsSync(deps.stateFile) ? (JSON.parse(readFileSync(deps.stateFile, 'utf8')) as State) : {}
+
+  const entries = (): Entries => readState()[deps.root] ?? {}
+
+  const setEntry = (id: string, entry: Entry | null) => {
+    const state = readState()
+    const { [id]: _before, ...others } = state[deps.root] ?? {}
+    const draft = `${deps.stateFile}.${process.pid}.tmp`
+    mkdirSync(dirname(deps.stateFile), { recursive: true })
+    writeFileSync(draft, JSON.stringify({ ...state, [deps.root]: entry ? { ...others, [id]: entry } : others }, null, 2))
+    renameSync(draft, deps.stateFile)
+  }
+
+  const viewOf = (file: ScheduleFile, entry: Entry | undefined): Schedule => {
+    const problem = problemOf(file)
+    const held = entry !== undefined && entry.allowed !== allowanceOf(file)
+    const on = entry !== undefined && !held
+    const next = on && !problem ? nextTime(parseWhen(file.when), deps.now()) : null
+    return { ...file, on, held, problem, next: next?.toISOString() ?? '', note: entry?.note ?? '' }
+  }
+
+  const list = (): readonly Schedule[] => {
+    const on = entries()
+    return readSchedules(deps.root).map((file) => viewOf(file, on[file.id]))
+  }
+
+  const find = (id: string): Schedule => {
+    const found = list().find((s) => s.id === id)
+    if (!found) throw new Error(`No schedule ${id}`)
+    return found
+  }
+
+  const publish = () => deps.onChange(list())
+
+  const turn = (id: string, on: boolean) => {
+    const schedule = find(id)
+    if (on && schedule.problem) throw new Error(schedule.problem)
+    setEntry(id, on ? { allowed: allowanceOf(schedule), when: schedule.when, done: deps.now().toISOString() } : null)
+    publish()
+  }
+
+  const passed = (schedule: Schedule, entry: Entry): boolean => {
+    const now = deps.now()
+    if (entry.when !== schedule.when) {
+      setEntry(schedule.id, { ...entry, when: schedule.when, done: now.toISOString() })
+      return true
+    }
+    const when = parseWhen(schedule.when)
+    const due = dueNow(when, new Date(entry.done), now)
+    if (!due) return false
+    const seen: Entry = { allowed: entry.allowed, when: entry.when, done: due.at.toISOString() }
+    if (due.run && deps.isGoing(schedule.id)) {
+      setEntry(schedule.id, { ...seen, note: `${due.at.toISOString()} skipped: the run before it was still going` })
+      return true
+    }
+    // Ticked off before it starts: whatever happens then, this time does not come twice.
+    setEntry(schedule.id, when.kind === 'once' ? null : seen)
+    if (!due.run) return true
+    try {
+      deps.start(schedule)
+    } catch (e) {
+      setEntry(schedule.id, { ...seen, note: `${due.at.toISOString()} did not start: ${(e as Error).message}` })
+    }
+    return true
+  }
+
+  return {
+    list,
+    find,
+    turn,
+    publish,
+
+    /** Starts what is due. One missed while mag was closed or the computer slept is made up once. */
+    tick: () => {
+      const on = entries()
+      const moved = list().map((s) => {
+        const entry = on[s.id]
+        return entry !== undefined && s.on && !s.problem && passed(s, entry)
+      })
+      if (moved.includes(true)) publish()
+    },
+
+    /**
+     * Writes a schedule. `allow`: who writes it may give it the permissions it asks for, so one that is on stays on;
+     * otherwise other permissions hold it.
+     */
+    save: (topic: string, draft: ScheduleDraft, id: string | undefined, allow: boolean): string => {
+      if (!draft.title.trim()) throw new Error('A schedule needs a name')
+      const problem = whenProblem(draft.when)
+      if (problem) throw new Error(problem)
+      if (id) find(id)
+      const saved = writeSchedule(deps.root, topic, draft, id)
+      const entry = entries()[saved]
+      if (entry && allow) setEntry(saved, { ...entry, allowed: allowanceOf(find(saved)) })
+      publish()
+      return saved
+    },
+
+    /** The file is gone, or about to be. */
+    forget: (id: string) => {
+      setEntry(id, null)
+      publish()
+    },
+  }
+}

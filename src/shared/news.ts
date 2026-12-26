@@ -1,0 +1,86 @@
+import type { Entry, EntryDiff } from './decisions.ts'
+
+// What mag tells a session that is open while the decisions it works by change: only the difference, as facts. The
+// chat shows that it was told, read from the transcript.
+
+export const NEWS_MARK = 'mag: what holds for this topic changed while this session is open.'
+
+/** What of a text is new, and what of it is gone, by whole lines. */
+export type LineDiff = { readonly came: readonly string[]; readonly gone: readonly string[] }
+
+const linesIn = (text: string): readonly string[] => text.split('\n').map((l) => l.trim()).filter(Boolean)
+
+export const diffLines = (before: string, after: string): LineDiff => {
+  const [old, now] = [linesIn(before), linesIn(after)]
+  return { came: now.filter((l) => !old.includes(l)), gone: old.filter((l) => !now.includes(l)) }
+}
+
+/** What changed in one topic of the session's way up. */
+export type News = {
+  readonly title: string
+  readonly file: string
+  readonly diff: EntryDiff
+  /** The lines of the topic's own words about itself that came and went, when they changed. */
+  readonly rules?: LineDiff
+  /** What took the place of an entry that is gone, by its id. */
+  readonly by: Readonly<Record<string, string>>
+}
+
+/** One hook's worth, with room for the heading. */
+const NEWS_MAX = 8800
+const RULES_MAX = 2500
+
+const SAYS = 'the topic says of itself now'
+const SAID = 'the topic says no more'
+
+/** The changed lines as far as there is room; the rest is in the file. */
+const ruleLines = (rules: LineDiff): readonly string[] => {
+  const all = [...rules.came.map((l) => `- ${SAYS}: ${l}`), ...rules.gone.map((l) => `- ${SAID}: ${l}`)]
+  let room = RULES_MAX
+  const kept = all.filter((l) => (room -= l.length) >= 0)
+  const left = all.length - kept.length
+  return left > 0 ? [...kept, `- and ${left} more changed line${left === 1 ? '' : 's'}: read the file`] : kept
+}
+
+const bare = (lead: string): string => lead.replace(/\s+/g, ' ').trim()
+const full = (e: Entry): string => `${e.text.replace(/\n/g, '\n  ')} ^${e.id}`
+const short = (e: Entry): string => `${e.lead} ^${e.id}`
+const KINDS: Readonly<Partial<Record<Entry['kind'], string>>> = { dropped: 'turned down', leaning: 'leaning to' }
+
+const linesOf = (n: News, words: (e: Entry) => string): readonly string[] => [
+  `"${n.title}" (${n.file}):`,
+  ...n.diff.added.map((e) => `- ${KINDS[e.kind] ?? 'now holds'}: ${words(e)}`),
+  ...n.diff.changed.map((c) => `- reads now: ${words(c.after)}`),
+  ...n.diff.gone.map((e) => `- no longer holds: ${bare(e.lead)} ^${e.id}${n.by[e.id] ? ` (instead: ^${n.by[e.id]})` : ''}`),
+  ...(n.rules ? ruleLines(n.rules) : []),
+]
+
+/** The news as the session gets them; the entries by their leads when all their words are too many. */
+export const newsText = (news: readonly News[]): string => {
+  const said = (words: (e: Entry) => string): string =>
+    [
+      NEWS_MARK,
+      ...news.flatMap((n) => linesOf(n, words)),
+      'From here on these hold. What was already done by an old one may need another look.',
+    ].join('\n')
+  const whole = said(full)
+  if (whole.length <= NEWS_MAX) return whole
+  const leads = said(short)
+  return leads.length <= NEWS_MAX ? leads : `${NEWS_MARK}\nIt is much. Read again before you go on: ${news.map((n) => n.file).join(', ')}`
+}
+
+const FIRST_WORDS = 90
+
+/** What a text of news told, in a line for the chat; null when the text is none. */
+export const newsNote = (text: string): string | null => {
+  if (!text.includes(NEWS_MARK)) return null
+  const lines = [...text.matchAll(/^- (now holds|turned down|leaning to|reads now|no longer holds|the topic says of itself now): (.+)$/gm)].map(([, what = '', words = '']) => {
+    const lead = (/\*\*(.+?)\*\*/.exec(words)?.[1] ?? words.replace(/\s*\^\w{4,}.*$/, '')).trim()
+    const line = lead.length > FIRST_WORDS ? `${lead.slice(0, FIRST_WORDS).replace(/\s+\S*$/, '')}…` : lead
+    return { gone: what === 'no longer holds', line: what === SAYS ? `description: ${line}` : line }
+  })
+  // What only moved to another topic is not gone.
+  const now = new Set(lines.filter((l) => !l.gone).map((l) => l.line))
+  const told = lines.filter((l) => !l.gone || !now.has(l.line)).map((l) => (l.gone ? `no longer: ${l.line}` : l.line))
+  return `Was told what changed${told.length > 0 ? `: ${told.slice(0, 3).join(' · ')}${told.length > 3 ? ` · and ${told.length - 3} more` : ''}` : ''}`
+}

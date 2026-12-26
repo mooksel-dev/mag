@@ -1,0 +1,45 @@
+/* mag's theme, over ui/tokens.css: the conversation is one lifted sheet on a darker desk; the sidebar lies on the
+   desk without borders. Dark is the base; light follows the app's native theme, which the ◐ in the sidebar sets. */
+:root {
+  /* surfaces, from the back to the front */
+  --desk: #121116; --sheet: #1d1c22; --block: #29282f; --block-2: #34333c; --inset: #141318; --pop: #2b2a32;
+  --sel: var(--block); --field: var(--block); --btn: var(--block-2); --btn-line: transparent; --seg-on: var(--block-2);
+  /* text */
+  --text: #ecebef; --muted: #aeacb7; --faint: #9896a3;
+  /* hues, each with one meaning; sun is only what waits on you */
+  --sun: #f7c744; --on-sun: #1d1a10; --sun-text: #f7c744; --sun-edge: #f7c744;
+  --sun-bg: rgb(247 199 68 / .10); --sun-line: rgb(247 199 68 / .45);
+  --mint: #55d6ab; --sky: #78b9ff; --coral: #ff8f7a; --lilac: #bda8ff;
+  --ink: 236 233 255; --line: rgb(var(--ink) / .075); --line-2: rgb(var(--ink) / .14);
+  --hover: rgb(var(--ink) / .055); --press: rgb(var(--ink) / .10);
+  --primary: #f1f0f4; --primary-text: #17161b;
+  /* elevation: three levels and no more */
+  --e-sheet: 0 0 0 1px rgb(var(--ink) / .055), 0 10px 30px -12px rgb(0 0 0 / .6);
+  --e-raised: 0 0 0 1px rgb(var(--ink) / .09), 0 6px 18px -8px rgb(0 0 0 / .45);
+  --e-pop: 0 0 0 1px rgb(var(--ink) / .12), 0 18px 48px -10px rgb(0 0 0 / .7);
+  --f-head: "Avenir Next", system-ui, sans-serif;
+  --f-body: system-ui, -apple-system, sans-serif;
+  --f-mono: Menlo, Monaco, monospace;
+  --r-sheet: 14px; --r-block: 12px; --r-ctl: 8px; --r-tag: 5px;
+  --t: 140ms ease;
+  /* the names ui/ uses */
+  --page: var(--sheet); --side: var(--desk); --text-2: var(--muted); --text-3: var(--faint);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --desk: #ededf0; --sheet: #ffffff; --block: #f2f2f5; --block-2: #e6e6eb; --inset: #f5f5f8; --pop: #ffffff;
+    --sel: #ffffff; --field: #ffffff; --btn: #ffffff; --btn-line: var(--line-2); --seg-on: #ffffff;
+    --text: #1b1a20; --muted: #55535e; --faint: #676571;
+    --sun: #f7c744; --on-sun: #1d1a10; --sun-text: #7a5200; --sun-edge: #a87600;
+    --sun-bg: #fff8e0; --sun-line: #dcae33;
+    --mint: #0a6e51; --sky: #1a62bd; --coral: #ad3820; --lilac: #6246c9;
+    --ink: 24 20 40; --line: rgb(var(--ink) / .09); --line-2: rgb(var(--ink) / .17);
+    --hover: rgb(var(--ink) / .05); --press: rgb(var(--ink) / .09);
+    --primary: #1f1e25; --primary-text: #ffffff;
+    --e-sheet: 0 0 0 1px rgb(var(--ink) / .07), 0 8px 24px -12px rgb(var(--ink) / .18);
+    --e-raised: 0 0 0 1px rgb(var(--ink) / .13), 0 6px 18px -8px rgb(var(--ink) / .16);
+    --e-pop: 0 0 0 1px rgb(var(--ink) / .12), 0 18px 48px -10px rgb(var(--ink) / .3);
+    color-scheme: light;
+  }
+}

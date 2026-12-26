@@ -1,0 +1,304 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
+import type { FileKey, Topic, TopicFile, TopicFiles } from '../shared/types.ts'
+import { buildContext, type Context, type ContextInput, type ContextTopic, type Neighbour } from './context.ts'
+import { contextTemplate, firstProse, parseContext, withKey, withTitle } from './frontmatter.ts'
+import { changeFile } from './safe-write.ts'
+
+// A workspace is a folder you choose, usually the one that holds your repositories. mag keeps everything of its own in
+// <workspace>/.mag: the topics under .mag/topics and the sessions in .mag/sessions.json, next to whatever else is
+// there. A topic is a folder under .mag/topics with a context.md; its subtopics are its
+// subfolders with one. .mag/topics itself is the workspace's own topic. Hidden folders are never topics.
+
+const CONTEXT_FILE = 'context.md'
+const STATE_FILE = 'state.md'
+const DECISIONS_FILE = 'decisions.md'
+const BACKLOG_FILE = 'backlog.md'
+/** A topic's schedules, a file each: they have pages of their own. */
+export const SCHEDULES_FOLDER = 'schedules'
+/** Closed topics live here; it is listed last. */
+const ARCHIVE_FOLDER = 'archive'
+
+const MAG_FOLDER = '.mag'
+const TOPICS_FOLDER = 'topics'
+const SESSIONS_FILE = 'sessions.json'
+const JOURNAL_FOLDER = 'journal'
+
+export const magDir = (root: string): string => join(root, MAG_FOLDER)
+export const topicsDir = (root: string): string => join(root, MAG_FOLDER, TOPICS_FOLDER)
+export const journalDir = (root: string): string => join(root, MAG_FOLDER, JOURNAL_FOLDER)
+export const sessionsFile = (root: string): string => join(root, MAG_FOLDER, SESSIONS_FILE)
+
+/** Makes the folder a workspace, if it is not one yet: .mag/topics with the workspace's own context.md. */
+export const ensureWorkspace = (root: string) => {
+  const dir = topicsDir(root)
+  mkdirSync(dir, { recursive: true })
+  if (!existsSync(join(dir, CONTEXT_FILE))) writeFileSync(join(dir, CONTEXT_FILE), contextTemplate(basename(root)))
+}
+
+/** What a file says; "" for none. */
+export const read = (file: string): string => (existsSync(file) ? readFileSync(file, 'utf8') : '')
+
+export const writtenAt = (file: string): string => (existsSync(file) ? statSync(file).mtime.toISOString() : '')
+
+const dirOf = (root: string, topic: string): string =>
+  topic === '' ? topicsDir(root) : join(topicsDir(root), ...topic.split('/'))
+
+const nameOf = (root: string, topic: string): string =>
+  topic === '' ? basename(root) || 'Workspace' : topic.split('/').pop() ?? topic
+
+const isTopicFolder = (dir: string, name: string): boolean =>
+  !name.startsWith('.') && existsSync(join(dir, name, CONTEXT_FILE))
+
+export const scanTopic = (root: string, topic = ''): Topic => {
+  const dir = dirOf(root, topic)
+  const doc = parseContext(read(join(dir, CONTEXT_FILE)))
+  const children = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && isTopicFolder(dir, entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => Number(a === ARCHIVE_FOLDER) - Number(b === ARCHIVE_FOLDER) || a.localeCompare(b))
+    .map((name) => scanTopic(root, topic === '' ? name : `${topic}/${name}`))
+  return {
+    path: topic,
+    title: doc.meta.title || nameOf(root, topic),
+    summary: doc.meta.summary || firstProse(doc.body),
+    children,
+  }
+}
+
+const FILES_MAX = 60
+/** How deep a folder inside the topic's is looked into. */
+const FILES_DEEP = 3
+
+/** What stands in the topic's folder beside the files mag keeps there; its subtopics have their own. */
+export const filesOf = (root: string, topic: string): readonly TopicFile[] => {
+  const top = dirOf(root, topic)
+  const kept = new Set([CONTEXT_FILE, STATE_FILE, BACKLOG_FILE, DECISIONS_FILE, historyOf(DECISIONS_FILE), SCHEDULES_FOLDER])
+  const within = (dir: string, deep: number): readonly TopicFile[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e): readonly TopicFile[] => {
+      const path = join(dir, e.name)
+      if (e.name.startsWith('.') || e.name === 'node_modules' || (dir === top && kept.has(e.name))) return []
+      if (e.isDirectory()) return deep === 0 || isTopicFolder(dir, e.name) ? [] : within(path, deep - 1)
+      return e.isFile() ? [{ topic, path, name: path.slice(top.length + 1), at: statSync(path).mtime.toISOString() }] : []
+    })
+  return existsSync(top) ? [...within(top, FILES_DEEP)].sort((a, b) => b.at.localeCompare(a.at)).slice(0, FILES_MAX) : []
+}
+
+export const filesOfTopics = (root: string): readonly TopicFile[] => {
+  const all = (t: Topic): readonly TopicFile[] => [...filesOf(root, t.path), ...t.children.flatMap(all)]
+  return all(scanTopic(root))
+}
+
+/** The topic and its ancestors, from the root down. */
+export const chainOf = (topic: string): readonly string[] => {
+  const parts = topic === '' ? [] : topic.split('/')
+  return ['', ...parts.map((_, i) => parts.slice(0, i + 1).join('/'))]
+}
+
+const parentOf = (topic: string): string | null => (topic === '' ? null : topic.split('/').slice(0, -1).join('/'))
+
+const expandHome = (path: string): string => (path === '~' || path.startsWith('~/') ? join(homedir(), path.slice(1)) : path)
+
+/**
+ * Where the topic's sessions run: the cwd of the nearest context.md that names one, else the workspace folder. A
+ * relative cwd is from the workspace folder ("cwd: mag" is <workspace>/mag).
+ */
+export const resolveCwd = (root: string, topic: string): string => {
+  const named = [...chainOf(topic)]
+    .reverse()
+    .map((t) => parseContext(read(join(dirOf(root, t), CONTEXT_FILE))).meta.cwd ?? '')
+    .find((cwd) => cwd.length > 0)
+  if (!named) return root
+  const path = expandHome(named)
+  return isAbsolute(path) ? path : resolve(root, path)
+}
+
+export type TopicPaths = {
+  readonly dir: string
+  readonly context: string
+  readonly state: string
+  /** Where a decision goes when nobody says: the list its project keeps, else mag's own. */
+  readonly decisions: string
+  /** mag's own list: how the person works here, which nobody needs who opens the project without mag. */
+  readonly ownDecisions: string
+  /** Every list of the topic: its project's, then its own. */
+  readonly lists: readonly string[]
+  /** What was replaced, beside the decisions. */
+  readonly history: string
+  readonly backlog: string
+}
+
+/** What was replaced in a list stands beside it. */
+export const historyOf = (file: string): string => `${file.slice(0, -extname(file).length || undefined)}-history.md`
+
+/**
+ * Where the topic's files are. A context.md can name others than its own, from the workspace folder as its cwd is
+ * ("decisions: shop/docs/decisions.md"): a project that keeps such files already goes on with them.
+ */
+export const topicPaths = (root: string, topic: string): TopicPaths => {
+  const dir = dirOf(root, topic)
+  const { meta } = parseContext(read(join(dir, CONTEXT_FILE)))
+  const at = (key: string, own: string): string => {
+    const named = expandHome(meta[key] ?? '')
+    return named === '' ? join(dir, own) : isAbsolute(named) ? named : resolve(root, named)
+  }
+  const decisions = at('decisions', DECISIONS_FILE)
+  const ownDecisions = join(dir, DECISIONS_FILE)
+  return {
+    dir,
+    context: join(dir, CONTEXT_FILE),
+    state: at('state', STATE_FILE),
+    decisions,
+    ownDecisions,
+    lists: [...new Set([decisions, ownDecisions])],
+    history: historyOf(decisions),
+    backlog: at('backlog', BACKLOG_FILE),
+  }
+}
+
+export const readTopicFiles = (root: string, topic: string): TopicFiles => {
+  const paths = topicPaths(root, topic)
+  return {
+    dir: paths.dir,
+    context: read(paths.context),
+    state: read(paths.state),
+    backlog: read(paths.backlog),
+    decisions: paths.lists.map(read).filter((text) => text.trim() !== '').join('\n\n'),
+    cwd: resolveCwd(root, topic),
+  }
+}
+
+const inRepository = (dir: string): boolean => existsSync(join(dir, '.git')) || (dirname(dir) !== dir && inRepository(dirname(dir)))
+
+/**
+ * Where decisions about the project itself go: the list in its repository, of the nearest topic that names the
+ * project's folder. Null when the topic is about no repository: then all of them stand in mag.
+ */
+export const projectList = (root: string, topic: string): { readonly topic: string; readonly file: string } | null => {
+  for (const t of [...chainOf(topic)].reverse()) {
+    const { meta } = parseContext(read(join(dirOf(root, t), CONTEXT_FILE)))
+    if (meta.decisions) return { topic: t, file: topicPaths(root, t).decisions }
+    if (!meta.cwd && t !== '') continue
+    const cwd = resolveCwd(root, t)
+    if (!existsSync(cwd) || !inRepository(cwd)) return null
+    return { topic: t, file: keptIn(cwd, 'decisions') ?? join(cwd, KEPT_AT.decisions[0] ?? DECISIONS_FILE) }
+  }
+  return null
+}
+
+/** The topic goes on with the list its project gets: from now on it is named in its context.md. */
+export const nameProjectList = (root: string, topic: string, file: string) => {
+  if (topicPaths(root, topic).decisions !== file) keepFileAt(root, topic, 'decisions', fromRoot(root, file))
+}
+
+const OWN_TITLE = '# How the work goes here'
+
+/** The lists of a topic as one text: its project's as it is, then mag's own under a heading that says what they are. */
+const listsText = (lists: readonly string[]): string => {
+  const [first, ...rest] = lists.map(read).filter((text) => text.trim() !== '')
+  return [first ?? '', ...rest.map((text) => `${OWN_TITLE}\n\n${text.replace(/^\s*# .*\n+/, '')}`)].join('\n\n')
+}
+
+const findTopic = (tree: Topic, path: string): Topic | null =>
+  tree.path === path ? tree : tree.children.map((c) => findTopic(c, path)).find((t) => t !== null) ?? null
+
+const asNeighbour = (root: string, topic: Topic): Neighbour => ({
+  title: topic.title,
+  summary: topic.summary,
+  dir: dirOf(root, topic.path),
+})
+
+export type Situation = Pick<ContextInput, 'role' | 'relation' | 'work' | 'unsorted'>
+
+/** What a session of the topic starts with. */
+export const topicContext = (root: string, topic: string, situation: Situation = { role: 'none' }): Context => {
+  const tree = scanTopic(root)
+  const chain: readonly ContextTopic[] = chainOf(topic).map((t) => {
+    const paths = topicPaths(root, t)
+    const doc = parseContext(read(paths.context))
+    return {
+      title: doc.meta.title || nameOf(root, t),
+      dir: paths.dir,
+      body: doc.body,
+      contextFile: paths.context,
+      decisions: listsText(paths.lists),
+      decisionsFile: paths.lists.filter((file) => read(file).trim() !== '').join(' and ') || paths.decisions,
+    }
+  })
+  const self = findTopic(tree, topic)
+  const parentPath = parentOf(topic)
+  const parent = parentPath === null ? null : findTopic(tree, parentPath)
+  const paths = topicPaths(root, topic)
+  return buildContext({
+    chain,
+    project: projectList(root, topic)?.file ?? '',
+    state: read(paths.state),
+    stateFile: paths.state,
+    backlog: read(paths.backlog),
+    backlogFile: paths.backlog,
+    children: (self?.children ?? []).map((c) => asNeighbour(root, c)),
+    siblings: (parent?.children ?? []).filter((c) => c.path !== topic).map((c) => asNeighbour(root, c)),
+    ...situation,
+  })
+}
+
+/** A folder name from what the person typed: lower case, words joined by "-". */
+export const folderName = (name: string): string =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '') || 'topic'
+
+export const createTopic = (root: string, parent: string, title: string): string => {
+  const base = folderName(title)
+  const parentDir = dirOf(root, parent)
+  const free = [base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)].find(
+    (name) => !existsSync(join(parentDir, name)),
+  )
+  if (!free) throw new Error(`No free folder name for "${title}"`)
+  const dir = join(parentDir, free)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, CONTEXT_FILE), contextTemplate(title.trim()))
+  return parent === '' ? free : `${parent}/${free}`
+}
+
+/** Gives the topic another title in its context.md. The folder keeps its name: sessions and links point at it. */
+export const renameTopic = (root: string, topic: string, title: string) => {
+  const name = title.replace(/\s+/g, ' ').trim()
+  if (!name) return
+  const file = join(dirOf(root, topic), CONTEXT_FILE)
+  writeFileSync(file, withTitle(read(file), name))
+}
+
+/** Where a project tends to keep such a file already. */
+const KEPT_AT: Readonly<Record<FileKey, readonly string[]>> = {
+  decisions: ['docs/decisions.md', 'docs/DECISIONS.md', 'decisions.md', 'DECISIONS.md'],
+  state: ['docs/state.md', 'docs/STATE.md', 'state.md', 'STATE.md'],
+}
+
+/** The file a folder keeps already. The folder's own spelling: a disk that takes "DECISIONS.md" for "decisions.md" would find both. */
+const keptIn = (cwd: string, key: FileKey): string | undefined =>
+  KEPT_AT[key].map((name) => join(cwd, name)).find((file) => existsSync(file) && readdirSync(dirname(file)).includes(basename(file)))
+
+const fromRoot = (root: string, file: string): string => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file)
+
+/** Files in the topic's own project that it could go on with, while it has none of its own. */
+export const filesOnOffer = (root: string, topic: string): readonly { readonly key: FileKey; readonly path: string }[] => {
+  const paths = topicPaths(root, topic)
+  const { meta } = parseContext(read(paths.context))
+  // Only the folder this topic names: one inherited from above is its parent's project.
+  if (!meta.cwd) return []
+  const cwd = resolveCwd(root, topic)
+  return (['decisions', 'state'] as const).flatMap((key) => {
+    if (meta[key] || read(paths[key]).trim() !== '') return []
+    const found = keptIn(cwd, key)
+    return found ? [{ key, path: fromRoot(root, found) }] : []
+  })
+}
+
+export const keepFileAt = (root: string, topic: string, key: FileKey, path: string) => {
+  const file = join(dirOf(root, topic), CONTEXT_FILE)
+  changeFile(file, (text) => withKey(text, key, path))
+}

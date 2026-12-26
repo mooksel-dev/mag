@@ -1,0 +1,48 @@
+{
+  "name": "mag",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A workspace over Claude Code: your projects as topics, sessions that belong to them, and a memory of what you decided",
+  "license": "MIT",
+  "author": "mooksel-dev",
+  "homepage": "https://mag.mooksel.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mooksel-dev/mag.git"
+  },
+  "bugs": "https://github.com/mooksel-dev/mag/issues",
+  "productName": "mag",
+  "main": "out/main/index.js",
+  "packageManager": "pnpm@10.34.8",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "install-electron && electron-vite dev",
+    "build": "electron-vite build && node scripts/licenses.mjs",
+    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json && tsc -p tsconfig.test.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "app": "pnpm run build && electron-builder --mac dir --publish never -c.publish=null -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "electron-vite": "^6.0.0",
+    "mermaid": "^11.17.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.5"
+  }
+}

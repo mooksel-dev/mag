@@ -1,0 +1,18 @@
+name: Something is missing
+description: An idea, or something that gets in your way
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now, and what is wrong with that?
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could mag help?

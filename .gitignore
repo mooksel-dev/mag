@@ -1,0 +1,21 @@
+node_modules/
+out/
+dist/
+*.tsbuildinfo
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+# secrets
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.cer
+
+# a mag workspace, or a session's own files, in this folder
+.mag/
+.claude/settings.local.json
+.claude/worktrees/

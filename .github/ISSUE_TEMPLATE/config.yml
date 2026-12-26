@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/mooksel-dev/mag/security/advisories/new
+    about: Please report it privately, not as an issue.
+  - name: Claude Code itself
+    url: https://github.com/anthropics/claude-code/issues
+    about: mag is not made by Anthropic. What also happens with claude in a plain terminal belongs there.

@@ -1,0 +1,66 @@
+# The packaged app. As it stands here it is the released one: signed with a Developer ID, notarised, for both kinds of Mac,
+# with the address its updates come from. Signing takes its credentials from the environment (.github/workflows/release.yml).
+# `pnpm run app` overrides that and makes one for the computer it is built on: signed ad hoc, without updates.
+appId: dev.mooksel.mag
+productName: mag
+copyright: Copyright © 2026 mooksel-dev and contributors
+directories:
+  output: dist
+  buildResources: resources
+# Everything but node-pty is bundled into out/; of node-pty only what runs on a Mac goes in.
+files:
+  - out/**
+  - package.json
+  - '!**/node_modules/node-pty/{src,deps,scripts,third_party,build,typings}/**'
+  - '!**/node_modules/node-pty/prebuilds/win32-*/**'
+  - '!**/node_modules/node-pty/prebuilds/**/*.pdb'
+  - '!out/THIRD-PARTY-LICENSES.txt'
+extraResources:
+  - LICENSE
+  - from: out/THIRD-PARTY-LICENSES.txt
+    to: THIRD-PARTY-LICENSES.txt
+asar: true
+# A native module and the helper it starts have to be real files.
+asarUnpack:
+  - '**/node_modules/node-pty/**'
+# node-pty brings its own builds, which fit any Electron.
+npmRebuild: false
+afterPack: scripts/after-pack.cjs
+# Nobody can have the app run code of their own as mag through Electron's switches.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+mac:
+  category: public.app-category.developer-tools
+  target:
+    # The dmg is for the first install; the zip is what the updater downloads.
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  icon: resources/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.inherit.plist
+  notarize: true
+  minimumSystemVersion: '13.0'
+  artifactName: mag-${version}-mac-${arch}.${ext}
+  # macOS asks the person for these on behalf of whatever runs in a session, and names mag, as it names a terminal app.
+  extendInfo:
+    NSDocumentsFolderUsageDescription: mag and the programs your sessions run open the folders you work in.
+    NSDesktopFolderUsageDescription: mag and the programs your sessions run open the folders you work in.
+    NSDownloadsFolderUsageDescription: mag and the programs your sessions run open the folders you work in.
+    NSAppleEventsUsageDescription: A program in one of your sessions wants to control another app.
+    NSMicrophoneUsageDescription: A program in one of your sessions wants to use the microphone.
+dmg:
+  # Without a version: the site links to the latest one by this name.
+  artifactName: mag-mac-${arch}.${ext}
+publish:
+  provider: github
+  owner: mooksel-dev
+  repo: mag
+  releaseType: release

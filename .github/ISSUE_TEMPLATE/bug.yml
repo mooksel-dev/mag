@@ -1,0 +1,46 @@
+name: Something is broken
+description: mag did something wrong, or did not do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please take private names, paths and messages out of what you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+      placeholder: |
+        1. Open a topic
+        2. …
+  - type: input
+    id: mag
+    attributes:
+      label: Version of mag
+      description: In the menu, mag → About mag
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: Version of macOS, and Apple Silicon or Intel
+    validations:
+      required: true
+  - type: input
+    id: claude
+    attributes:
+      label: Version of Claude Code
+      description: What `claude --version` says
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Errors
+      description: The last lines of `~/Library/Application Support/mag/errors.log`, if the file is there
+      render: text

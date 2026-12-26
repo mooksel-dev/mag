@@ -1,0 +1,85 @@
+import { Markdown } from './ui/Markdown.tsx'
+import React from 'react'
+import { api } from '../../preload/api.ts'
+import type { FileView, Workspace } from '../../shared/types.ts'
+import { CloseIcon, PencilIcon } from './icons.tsx'
+import { codePart } from './mermaid.tsx'
+
+/** What the viewer shows: a file, or the text a new session of a topic gets. */
+export type Doc =
+  | { readonly kind: 'file'; readonly path: string; readonly session?: string; readonly topic?: string }
+  | { readonly kind: 'gets'; readonly topic: string }
+
+const PARTS = { code: codePart }
+
+/** A file's front matter is for mag; its reader sees what comes after it. */
+const body = (text: string): string => text.replace(/^---\n[\s\S]*?\n---\n?/, '')
+
+const home = (path: string): string => path.replace(/^\/(?:Users|home)\/[^/]+/, '~')
+
+type ViewerProps = {
+  readonly doc: Doc
+  /** Read again when the workspace's files change. */
+  readonly workspace: Workspace
+  readonly onClose: () => void
+}
+
+export const Viewer: React.FC<ViewerProps> = (props) => {
+  const [file, setFile] = React.useState<FileView | null>(null)
+  const doc = props.doc
+
+  React.useEffect(() => {
+    let live = true
+    const load = async () => {
+      const next: FileView =
+        doc.kind === 'gets'
+          ? { path: '', name: 'What a new session gets', kind: 'text', text: await api().invoke('topic:gets', doc.topic) }
+          : await api().invoke('file:read', doc.path, { session: doc.session, topic: doc.topic })
+      if (live) setFile(next)
+    }
+    void load()
+    // Back from the editor: the file may be another one now.
+    window.addEventListener('focus', load)
+    return () => {
+      live = false
+      window.removeEventListener('focus', load)
+    }
+  }, [doc, props.workspace])
+
+  const markdown = doc.kind === 'gets' || /\.(md|markdown)$/i.test(file?.name ?? '')
+  return (
+    <aside className="sheet viewer">
+      <div className="head">
+        <b>{file?.name ?? ''}</b>
+        <span title={file?.path}>{file?.path ? <bdi>{home(file.path)}</bdi> : null}</span>
+        {file?.path && file.kind !== 'missing' ? (
+          <button className="iconbtn" title="Open in your editor" onClick={() => api().invoke('path:open', file.path)}>
+            <PencilIcon />
+          </button>
+        ) : null}
+        <button className="iconbtn" title="Close  esc" onClick={props.onClose}>
+          <CloseIcon />
+        </button>
+      </div>
+      {file === null ? null : file.kind !== 'text' ? (
+        <div className="doc">
+          <p className="dim">
+            {file.kind === 'missing' ? 'There is no file here.' : file.kind === 'folder' ? 'A folder.' : 'This file is not text, or is too big to show here.'}
+          </p>
+          {file.kind === 'folder' ? <pre className="plain">{file.text || 'Nothing in it.'}</pre> : null}
+          <button className="btn" onClick={() => api().invoke(file.kind === 'missing' ? 'path:reveal' : 'path:open', file.path)}>
+            {file.kind === 'missing' ? 'Show the folder' : file.kind === 'folder' ? 'Open it in Finder' : 'Open it in its app'}
+          </button>
+        </div>
+      ) : markdown ? (
+        <div className="doc">
+          <Markdown text={body(file.text) || '*Empty.*'} parts={PARTS} />
+        </div>
+      ) : (
+        <div className="doc code">
+          <pre className="plain">{file.text}</pre>
+        </div>
+      )}
+    </aside>
+  )
+}

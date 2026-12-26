@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import type { StoredSession } from '../shared/types.ts'
+import { createSessions } from './sessions.ts'
+
+const row = (id: string): StoredSession => ({
+  id, resumeId: id, topic: '', name: id, createdAt: '', lastActiveAt: '2026-12-20T00:00:00Z', status: 'working', lastMessage: '', cwd: '/',
+})
+
+const workspace = (ids: readonly string[]) => {
+  const root = mkdtempSync(join(tmpdir(), 'mag-'))
+  mkdirSync(join(root, '.mag'))
+  const file = join(root, '.mag/sessions.json')
+  const write = (rows: readonly StoredSession[]) => writeFileSync(file, JSON.stringify(rows))
+  write(ids.map(row))
+  const mag = () => createSessions({ root, settings: '{}', tools: '{}', cwdOf: () => '/', titleOf: (t) => t, harnessTitle: () => 'Cart total', onData: () => undefined, onChange: () => undefined })
+  return { write, mag, rows: () => JSON.parse(readFileSync(file, 'utf8')) as readonly StoredSession[] }
+}
+
+test('two mags on one workspace keep each other’s changes', () => {
+  const { mag, rows } = workspace(['a', 'b'])
+  const one = mag()
+  const two = mag()
+  one.rename('a', 'By one')
+  two.rename('b', 'By two')
+  assert.deepEqual(rows().map((r) => r.name), ['By one', 'By two'])
+  one.reread()
+  assert.deepEqual(one.list().map((s) => s.name), ['By one', 'By two'])
+})
+
+test('a mag that changed nothing leaves the status another one wrote', () => {
+  const { mag, rows } = workspace(['a', 'b'])
+  mag().rename('a', 'Renamed')
+  assert.deepEqual(rows().map((r) => r.status), ['closed', 'working'])
+})
+
+test('a session that an older copy of the list dropped goes back in', () => {
+  const { mag, rows, write } = workspace(['a', 'b'])
+  const one = mag()
+  write([row('a'), row('c')])
+  one.reread()
+  assert.deepEqual(rows().map((r) => r.id), ['a', 'c', 'b'])
+  assert.deepEqual(one.list().map((s) => s.id), ['a', 'c', 'b'])
+})
+
+test('a deleted session is gone from both mags, and an older copy of the list does not bring it back', async () => {
+  const { mag, rows, write } = workspace(['a', 'b'])
+  const one = mag()
+  const two = mag()
+  const discarded: string[] = []
+  await one.remove('a', async (resumeId) => void discarded.push(resumeId))
+  assert.deepEqual(discarded, ['a'])
+  two.rename('b', 'By two')
+  assert.deepEqual([one, two, mag()].map((m) => m.list().map((s) => s.id)), [['b'], ['b'], ['b']])
+  write([row('a'), row('b')])
+  one.reread()
+  assert.deepEqual(one.list().map((s) => s.id), ['b'])
+  assert.deepEqual(rows()[1], { id: 'a', deleted: true })
+})
+
+test('a session whose conversation could not be deleted stays', async () => {
+  const { mag } = workspace(['a'])
+  const one = mag()
+  await assert.rejects(one.remove('a', () => Promise.reject(new Error('No Trash here'))))
+  assert.deepEqual(one.list().map((s) => s.id), ['a'])
+})
+
+test('a conversation another session goes on with is kept', async () => {
+  const { mag, write } = workspace([])
+  write([row('a'), { ...row('b'), resumeId: 'a' }])
+  const one = mag()
+  await one.remove('a', () => Promise.reject(new Error('Not to be discarded')))
+  assert.deepEqual(one.list().map((s) => s.id), ['b'])
+})
+
+test('the harness titles a session named by its first words; a name the person gave stays', () => {
+  const { mag, write } = workspace([])
+  write([{ ...row('a'), untitled: true }, { ...row('b'), untitled: true }, row('c')])
+  const one = mag()
+  one.rename('b', 'Mine')
+  for (const id of ['a', 'b', 'c']) one.hook(id, { hook_event_name: 'Stop', session_id: id })
+  assert.deepEqual(one.list().map((s) => s.name), ['Cart total', 'Mine', 'c'])
+})
+
+test('a reminder that the session waits does not make it look just used', () => {
+  const { mag } = workspace(['a'])
+  const one = mag()
+  const used = () => one.list()[0]?.lastActiveAt
+  one.hook('a', { hook_event_name: 'Notification', session_id: 'a', notification_type: 'idle_prompt' })
+  assert.equal(used(), '2026-12-20T00:00:00Z')
+  one.hook('a', { hook_event_name: 'Stop', session_id: 'a' })
+  assert.notEqual(used(), '2026-12-20T00:00:00Z')
+})
