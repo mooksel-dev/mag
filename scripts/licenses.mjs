@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 /** What the bundle is made of; the rest of package.json only builds or tests it. */
-const SHIPPED = ['@xterm/addon-fit', '@xterm/xterm', 'electron', 'electron-updater', 'mermaid', 'node-pty', 'react', 'react-dom']
+const SHIPPED = ['@xterm/addon-fit', '@xterm/xterm', 'electron', 'electron-updater', 'lucide-react', 'mermaid', 'node-pty', 'react', 'react-dom']
 const FINE = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'BlueOak-1.0.0', 'Unlicense', 'Python-2.0', '(MPL-2.0 OR Apache-2.0)'])
 /** Its package.json names none; its LICENSE file does. */
 const NAMED_IN_FILE = { khroma: 'MIT' }

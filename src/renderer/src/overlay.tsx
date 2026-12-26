@@ -30,7 +30,7 @@ export const Overlay: React.FC<OverlayProps> = (props) => {
           <b>{props.title}</b>
           <span className="sp" />
           {props.actions}
-          <button className="iconbtn" title="Close (Esc)" onClick={onClose}>
+          <button className="iconbtn" title="Close  esc" aria-label="Close" onClick={onClose}>
             <CloseIcon />
           </button>
         </div>

@@ -66,7 +66,7 @@ const NeedRow: React.FC<{ readonly need: Need; readonly session: string }> = (pr
           </button>
         </>
       ) : (
-        <button className="iconbtn" disabled={busy} title="Nothing to answer: take it off" onClick={() => void answer('')}>
+        <button className="iconbtn" disabled={busy} title="Nothing to answer: take it off" aria-label="Take it off" onClick={() => void answer('')}>
           <CloseIcon size={12} />
         </button>
       )}

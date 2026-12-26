@@ -31,8 +31,8 @@ const Picture: React.FC<PictureProps> = (props) => {
         {source ? <img src={source} alt="" /> : <i>{source === '' ? 'The picture is gone' : ''}</i>}
       </button>
       {props.onRemove ? (
-        <button className="off" title="Take the picture out" onClick={props.onRemove}>
-          <CloseIcon />
+        <button className="off" title="Take the picture out" aria-label="Take the picture out" onClick={props.onRemove}>
+          <CloseIcon size={12} />
         </button>
       ) : null}
     </span>

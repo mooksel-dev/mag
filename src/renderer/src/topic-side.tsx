@@ -11,7 +11,7 @@ import { countMarks, isLive, isTopicChat, isWithin, nested, withoutRuns } from '
 import type { Above, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, TopicPage, Workspace } from '../../shared/types.ts'
 import { whenLabel } from '../../shared/when.ts'
 import type { Away } from './around.ts'
-import { ClockIcon, Dot, LayersIcon } from './icons.tsx'
+import { ClockIcon, Dot, TopicIcon } from './icons.tsx'
 import { Prose } from './prose.tsx'
 import { readAgain, useReadAgain } from './read-again.ts'
 import type { Doc } from './viewer.tsx'
@@ -487,7 +487,7 @@ const Work: React.FC<TopicSideProps & { readonly stuck: readonly Session[] }> = 
             title={[kid.summary, last ? `${last.name}: ${last.lastMessage}` : ''].filter(Boolean).join('\n\n') || undefined}
             onClick={() => props.onTopic(kid.path)}
           >
-            <LayersIcon />
+            <TopicIcon />
             <span className="x">
               {kid.title}
               {said ? <small>{said}</small> : null}
@@ -582,7 +582,7 @@ const FromAbove: React.FC<FromAboveProps> = (props) => {
   return (
     <div className="above">
       <button className="t" title="Go to the topic" onClick={() => props.onTopic(above.topic)}>
-        <LayersIcon size={13} />
+        <TopicIcon />
         {above.title}
       </button>
       {rules ? (

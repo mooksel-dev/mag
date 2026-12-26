@@ -4,7 +4,7 @@ import { firstLine, isTimer } from '../../shared/status.ts'
 import { clock } from '../../shared/time.ts'
 import type { ChatItem, ChatTool } from '../../shared/transcript.ts'
 import type { Session } from '../../shared/types.ts'
-import { Dot } from './icons.tsx'
+import { Dot, OutIcon } from './icons.tsx'
 import { useDismiss } from './popover.tsx'
 
 const SHOWN = 12
@@ -95,7 +95,9 @@ export const IndexMenu: React.FC<IndexMenuProps> = (props) => {
             ) : (
               <button key={o.url} className="mi" title={o.url} onClick={() => window.open(o.url)}>
                 <span className="n">{o.name}</span>
-                <span className="k">↗</span>
+                <span className="k">
+                  <OutIcon />
+                </span>
               </button>
             ),
           )}

@@ -2,7 +2,7 @@ import { Markdown } from './ui/Markdown.tsx'
 import React from 'react'
 import { api } from '../../preload/api.ts'
 import type { FileView, Workspace } from '../../shared/types.ts'
-import { CloseIcon, PencilIcon } from './icons.tsx'
+import { CloseIcon, EditIcon } from './icons.tsx'
 import { codePart } from './mermaid.tsx'
 
 /** What the viewer shows: a file, or the text a new session of a topic gets. */
@@ -53,11 +53,11 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
         <b>{file?.name ?? ''}</b>
         <span title={file?.path}>{file?.path ? <bdi>{home(file.path)}</bdi> : null}</span>
         {file?.path && file.kind !== 'missing' ? (
-          <button className="iconbtn" title="Open in your editor" onClick={() => api().invoke('path:open', file.path)}>
-            <PencilIcon />
+          <button className="iconbtn" title="Open in your editor" aria-label="Open in your editor" onClick={() => api().invoke('path:open', file.path)}>
+            <EditIcon />
           </button>
         ) : null}
-        <button className="iconbtn" title="Close  esc" onClick={props.onClose}>
+        <button className="iconbtn" title="Close  esc" aria-label="Close" onClick={props.onClose}>
           <CloseIcon />
         </button>
       </div>

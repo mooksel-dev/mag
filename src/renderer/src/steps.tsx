@@ -3,6 +3,7 @@ import { DRAW_TOOL } from '../../shared/drawing.ts'
 import { took } from '../../shared/time.ts'
 import { stepsSummary, toolVerb, type ChatTool } from '../../shared/transcript.ts'
 import { Around, withNames } from './around.ts'
+import { ChevronIcon } from './icons.tsx'
 
 /** This many steps in a row are listed as they are; more fold to one line. */
 const LISTED = 4
@@ -35,7 +36,9 @@ const Step: React.FC<{ readonly tool: ChatTool }> = (props) => {
   return (
     <>
       <button className={`step ${open ? 'open' : ''}`} title={why} onClick={() => setOpen(!open)}>
-        <span className="chev" />
+        <span className="chev">
+          <ChevronIcon />
+        </span>
         <span className="v">{toolVerb(tool)}</span>
         <span className={`what ${isWords(tool) ? 'words' : ''}`}>{withNames(tool.summary, nameOf)}</span>
         {added > 0 ? <span className="add">+{added}</span> : null}
@@ -65,7 +68,9 @@ export const Steps: React.FC<{ readonly tools: readonly ChatTool[]; /** Listed, 
     <div className="steps">
       {short ? null : (
         <button className={`step ${open ? 'open' : ''}`} onClick={() => setOpen(!open)}>
-          <span className="chev" />
+          <span className="chev">
+            <ChevronIcon />
+          </span>
           <span>{running && !open ? `${props.tools.length - LATEST} earlier steps` : stepsSummary(props.tools)}</span>
         </button>
       )}

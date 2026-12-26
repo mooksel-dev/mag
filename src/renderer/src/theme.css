@@ -1,5 +1,5 @@
 /* mag's theme, over ui/tokens.css: the conversation is one lifted sheet on a darker desk; the sidebar lies on the
-   desk without borders. Dark is the base; light follows the app's native theme, which the ◐ in the sidebar sets. */
+   desk without borders. Dark is the base; light follows the app's native theme, which the button at the foot of the sidebar sets. */
 :root {
   /* surfaces, from the back to the front */
   --desk: #121116; --sheet: #1d1c22; --block: #29282f; --block-2: #34333c; --inset: #141318; --pop: #2b2a32;

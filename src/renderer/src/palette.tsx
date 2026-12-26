@@ -3,7 +3,7 @@ import { findTargets, type Target } from '../../shared/search.ts'
 import { markOf } from '../../shared/status.ts'
 import { api } from '../../preload/api.ts'
 import type { Schedule, Session, Topic, TopicFile } from '../../shared/types.ts'
-import { ClockIcon, Dot, LayersIcon, PencilIcon, PlugIcon } from './icons.tsx'
+import { ClockIcon, ConnectorsIcon, Dot, FileIcon, TopicIcon } from './icons.tsx'
 
 const SHOWN = 60
 
@@ -86,7 +86,7 @@ export const Palette: React.FC<PaletteProps> = (props) => {
                 {target.kind === 'session' ? (
                   <Dot mark={markOf(target.session)} />
                 ) : (
-                  <span className="tw">{target.kind === 'topic' ? <LayersIcon /> : target.kind === 'schedule' ? <ClockIcon /> : target.kind === 'file' ? <PencilIcon /> : <PlugIcon />}</span>
+                  <span className="tw">{target.kind === 'topic' ? <TopicIcon /> : target.kind === 'schedule' ? <ClockIcon /> : target.kind === 'file' ? <FileIcon /> : <ConnectorsIcon />}</span>
                 )}
                 <span className="n">{target.name}</span>
                 <span className="k">{target.place}</span>

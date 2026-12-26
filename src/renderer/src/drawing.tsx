@@ -69,6 +69,7 @@ export const Picture: React.FC<PictureProps> = (props) => {
     <button
       className="iconbtn"
       title="Save as a file…"
+      aria-label="Save as a file"
       onClick={() => {
         setFailure('')
         api()
@@ -84,7 +85,7 @@ export const Picture: React.FC<PictureProps> = (props) => {
       {props.children}
       <div className="drawing-do">
         {save}
-        <button className="iconbtn" title="Open large" onClick={() => setOpen(true)}>
+        <button className="iconbtn" title="Open large" aria-label="Open large" onClick={() => setOpen(true)}>
           <ExpandIcon />
         </button>
       </div>

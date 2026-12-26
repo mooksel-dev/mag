@@ -9,7 +9,7 @@ import { Composer } from './composer.tsx'
 import { useCatalog } from './conversation.tsx'
 import { Crumbs } from './crumbs.tsx'
 import { focusComposer, setDraft } from './drafts.ts'
-import { DotsIcon, Dot, LayersIcon, PanelIcon } from './icons.tsx'
+import { DotsIcon, Dot, PanelIcon, TopicIcon } from './icons.tsx'
 import { StartBar } from './run-bar.tsx'
 import { SessionView, type View } from './session-view.tsx'
 import { useStartOptions } from './start-options.ts'
@@ -121,6 +121,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
     <>
       <button
         className="iconbtn page-turn"
+        aria-label="The topic’s page"
         title={shown ? 'Hide the topic’s page' : 'The topic’s page: state, decisions, work'}
         aria-expanded={shown}
         disabled={!page}
@@ -132,6 +133,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
       <button
         className="iconbtn"
         title="Actions"
+        aria-label="Actions"
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
           props.onMenu(box.right, box.bottom + 4)
@@ -204,7 +206,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
                 onDoc={props.onDoc}
               >
                 <h1>
-                  <LayersIcon size={22} />
+                  <TopicIcon size={22} />
                   {topic.title}
                 </h1>
                 <p>{sessions.some((s) => s.topic === topic.path && !isTopicChat(s, sessions)) ? 'Its own chat starts with your first message. The sessions it has stay as work under it.' : 'Its chat starts with your first message.'}</p>
@@ -349,7 +351,7 @@ export const NewTopicPage: React.FC<NewTopicPageProps> = (props) => (
     <div className="scroll">
       <div className="tpage">
         <h1>
-          <LayersIcon size={24} />
+          <TopicIcon size={22} />
           <TitleField name="" onDone={props.onDone} />
         </h1>
         <p className="brief">

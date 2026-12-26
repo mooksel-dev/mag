@@ -2,6 +2,7 @@ import React from 'react'
 import { shortClock } from '../../shared/time.ts'
 import { didOf, outsideIn, workTime, type Did, type Row } from '../../shared/turns.ts'
 import { Around } from './around.ts'
+import { ChevronIcon } from './icons.tsx'
 
 // What a finished turn did, in a line. All of its steps are inside; what it changed outside this computer is never
 // hidden there, for it cannot be taken back by looking at the files.
@@ -47,7 +48,9 @@ export const Work: React.FC<WorkProps> = (props) => {
   return (
     <div className="worked">
       <div className={`turn ${open ? 'open' : ''}`} onClick={() => setTurned(!open)}>
-        <button className="chev" aria-expanded={open} aria-label={open ? 'Hide the steps' : 'Show the steps'} />
+        <button className="chev" aria-expanded={open} aria-label={open ? 'Hide the steps' : 'Show the steps'}>
+          <ChevronIcon />
+        </button>
         <span>
           {time ? <b>{time} of work</b> : null}
           {didOf(row.tools).map((did, i) => (
@@ -84,7 +87,9 @@ export const Aside: React.FC<AsideProps> = (props) => {
   return (
     <div className="worked">
       <div className={`turn aside ${open ? 'open' : ''}`} title={row.by} onClick={() => setTurned(!open)}>
-        <button className="chev" aria-expanded={open} aria-label={open ? 'Fold it' : 'Show all of it'} />
+        <button className="chev" aria-expanded={open} aria-label={open ? 'Fold it' : 'Show all of it'}>
+          <ChevronIcon />
+        </button>
         <span>
           <time>{shortClock(row.at)}</time> {row.said}
         </span>

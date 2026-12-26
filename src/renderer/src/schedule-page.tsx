@@ -8,7 +8,7 @@ import type { Schedule, ScheduleDraft, Session, StartOptions, Topic } from '../.
 import { DAY_NAMES, draftOf, HOUR_STEPS, nextTimes, parseWhen, textOf, WEEK, whenLabel, whenProblem, type WhenDraft } from '../../shared/when.ts'
 import { useCatalog } from './conversation.tsx'
 import { Crumbs } from './crumbs.tsx'
-import { ClockIcon, Dot, DotsIcon, PlayIcon } from './icons.tsx'
+import { ClockIcon, Dot, DotsIcon } from './icons.tsx'
 import { StartBar } from './run-bar.tsx'
 
 // A schedule: the runs there were, by day, and behind a button what they do, when they start and with what. The form is
@@ -301,6 +301,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
           <button
             className="iconbtn"
             title="Actions"
+            aria-label="Actions"
             onClick={(e) => {
               const box = e.currentTarget.getBoundingClientRect()
               props.onMenu(box.right, box.bottom + 4)
@@ -320,7 +321,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
         >
           <header>
             <h1>
-              <ClockIcon size={24} />
+              <ClockIcon size={22} />
               <input
                 autoFocus={!schedule}
                 value={form.title}
@@ -347,7 +348,6 @@ export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
                   title={dirty ? 'Save or discard the changes first' : going ? 'A run is going already; this starts one more' : 'Starts a run now, whatever its times'}
                   onClick={() => props.onRun(schedule.id)}
                 >
-                  <PlayIcon size={13} />
                   Run now
                 </button>
                 {schedule.when || schedule.held ? (
