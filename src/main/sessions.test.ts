@@ -122,10 +122,10 @@ test('a compaction shows while it runs, also when the harness says nothing of it
   ended = 1
   await new Promise((done) => setTimeout(done, 1200))
   assert.deepEqual(seen(), ['your-turn', false])
-  // In the middle of a turn, which goes on.
+  // One the harness begins by itself only writes its summary in the background: the turn goes on.
   sessions.hook('1', event('UserPromptSubmit', 'h1', { prompt: 'Go on' }))
   compact('auto')
-  assert.deepEqual(seen(), ['working', true])
+  assert.deepEqual(seen(), ['working', false])
   sessions.hook('1', event('PostCompact', 'h1', { trigger: 'auto' }))
   assert.deepEqual(seen(), ['working', false])
 })

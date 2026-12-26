@@ -116,9 +116,11 @@ const WORK_SHARE = 1200
 const UNSORTED_SHARE = 1200
 const NEIGHBOURS_SHARE = 1600
 
+/** Both ends of a text: a message may quote at length what it answers, and end with the answer. */
 const snip = (text: string, max: number): string => {
   const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
+  const half = Math.floor((max - 3) / 2)
+  return line.length > max ? `${line.slice(0, half).trimEnd()} … ${line.slice(-half).trimStart()}` : line
 }
 /** The end of a text: what a message answers is asked there. */
 const snipEnd = (text: string, max: number): string => {
@@ -126,14 +128,18 @@ const snipEnd = (text: string, max: number): string => {
   return line.length > max ? `…${line.slice(1 - max).trimStart()}` : line
 }
 
+/** How many messages are listed at once, and how much of each: the session's own it has in its conversation. */
+export const UNSORTED_MAX = 8
+const UNSORTED_OWN = 220
+const UNSORTED_OTHER = 600
+
+const unsortedLine = (m: Unsorted, text: number, answers = text): string =>
+  `- ${m.id}${m.where ? ` (in the session "${m.where}")` : ''}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ''}`
+
 /** The messages to sort, as the model is shown them. */
-export const unsortedLines = (list: readonly Unsorted[], max = 8): readonly string[] => [
-  ...list.slice(0, max).map((m) => {
-    // The session itself still has the conversation; another one's it has not seen.
-    const room = m.where ? 600 : 220
-    return `- ${m.id}${m.where ? ` (in the session "${m.where}")` : ''}: "${snip(m.text, room)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, room)}"` : ''}`
-  }),
-  ...(list.length > max ? [`(and ${list.length - max} more, after these)`] : []),
+export const unsortedLines = (list: readonly Unsorted[]): readonly string[] => [
+  ...list.slice(0, UNSORTED_MAX).map((m) => unsortedLine(m, m.where ? UNSORTED_OTHER : UNSORTED_OWN)),
+  ...(list.length > UNSORTED_MAX ? [`(and ${list.length - UNSORTED_MAX} more, after these)`] : []),
 ]
 
 /** What a session does by itself, and what only the person may order. */
@@ -235,11 +241,29 @@ export const buildContext = (input: ContextInput): Context => {
 }
 
 /**
- * For a session the harness compacted: its summary holds only a part of what was said. It does not look by itself: it
- * says that it does not know, though the whole talk is a tool call away.
+ * What the summary of a compacted conversation has to keep: what mag's files do not have. The harness writes it in the
+ * background long before it is needed, and asks the hook for this when it begins.
  */
-export const buildCompacted = (session: string): string =>
-  `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with read_session (session "${session}", \`find\`: a word or two of what you look for) before you ask the person for something they may have said, and before you say that you do not know.`
+export const WHAT_TO_KEEP =
+  'Besides what the summary has anyway, keep what stands in no file: why something was chosen when there was a choice; what was tried and dropped, and why; what you promised and have not done yet; what the person said in passing about how they want things done. One short line for each, none left out.'
+
+/** What a line of the list below takes besides the texts. */
+const LINE_FRAME = 80
+
+/**
+ * For a session the harness compacted: its summary holds only a part of what was said. It does not look by itself: it
+ * says that it does not know, though the whole talk is a tool call away. Its messages that are not sorted yet come back
+ * whole, as long as they fit: it has their words nowhere else now.
+ */
+export const buildCompacted = (session: string, unsorted: readonly Unsorted[] = []): string => {
+  const head = `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with read_session (session "${session}", \`find\`: a word or two of what you look for) before you ask the person for something they may have said, and before you say that you do not know.`
+  if (unsorted.length === 0) return head
+  const title = '### Messages of the person from before it, not sorted yet'
+  const list = unsorted.slice(0, UNSORTED_MAX)
+  const room = PART_MAX - head.length - title.length - list.length * LINE_FRAME
+  const rooms = shares(list.flatMap((m) => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER)]), room)
+  return [`${head}\n\n${title}`, ...list.map((m, i) => unsortedLine(m, rooms[i * 2] ?? 0, rooms[i * 2 + 1]))].join('\n')
+}
 
 /** All of it as one text, to read. */
 export const contextText = (context: Context): string =>

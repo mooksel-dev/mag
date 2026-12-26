@@ -45,17 +45,22 @@ them, and any of its sessions can end, be compacted or start over without anythi
 
 ## When a session fills up
 
-A long session fills Claude Code's context. Claude Code then compacts it: it writes a summary, keeps the last messages,
-and goes on. mag adds two things. The topic's files go in again, so what was decided does not depend on the summary. And
-the session is told that the whole talk can be searched (`read_session` with `find`, also from before a compaction or a
-`/clear`), and to look there before it says that it does not know or asks you again. By itself it does not think of
-that.
+A long session fills Claude Code's context. Claude Code then compacts it: a summary takes the place of what was said,
+the last messages stay word for word, and the work goes on. On a Claude subscription it writes the summary in the
+background while there is still room, so nothing waits for it. mag never compacts by itself and changes no setting of
+it. It adds four things:
 
-*You decide when.* Claude Code compacts in the middle of a message, which then waits about a minute. **Compact**, under
-the context ring, does it when it suits you; the chat says that it is being compacted, Stop breaks it off, and what you
-send meanwhile goes in after it. From 200k tokens on (120k with a 200k window), once the last turn is over and nothing
-is asked or still to come back, a line over the composer offers it. "Later" puts it away until the chat has taken 100k
-tokens more or was compacted. mag never compacts by itself.
+- **What to keep.** As the summary is begun, mag asks for what stands in no file: why something was chosen, what was
+  tried and dropped, what was promised and not done yet, and what you said in passing about how you want things done.
+- **The topic's files go in again,** so what was decided does not depend on the summary.
+- **Your messages that were not sorted yet come back whole,** so a decision in one of them can still be recorded.
+- **The whole talk can be searched** (`read_session` with `find`, also from before a compaction or a `/clear`). The
+  session is told to look there before it says that it does not know or asks you again: by itself it does not think of
+  that.
+
+**Compact**, under the context ring, does it when you say so. It can take a minute or more and leaves less of the talk
+than Claude Code's own, so there is seldom a reason to. The chat says that it is being compacted, Stop breaks it off,
+and what you send meanwhile goes in after it.
 
 ## How a topic coordinates
 

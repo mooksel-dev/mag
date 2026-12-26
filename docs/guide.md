@@ -24,7 +24,7 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Context goes in through the harness's own hooks.** `SessionStart` hooks, one for each part, hand the session what
   holds for it: the topic, the rules and decisions of the topics above, the topic's own decisions, and its state with
   what else is open. They run on startup, resume, `/clear` and compaction. After a compaction they also say that the
-  rest of the talk is not lost, and with which tool to look it up.
+  rest of the talk is not lost, and with which tool to look it up; before it, a hook says what the summary has to keep.
 - **Status comes from hooks too.** `UserPromptSubmit`, `PostToolUse`, `PermissionRequest`, `Stop`, `Interrupt`,
   `Notification` and `SessionEnd` tell mag whether a session works, needs you (a permission, a question, a plan) or
   ended its turn.

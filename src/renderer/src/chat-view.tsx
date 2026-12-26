@@ -4,13 +4,12 @@ import { titlesTo } from '../../shared/tree.ts'
 import { tokensLabel } from '../../shared/session-info.ts'
 import { clock, took } from '../../shared/time.ts'
 import { comesBack, isTimer } from '../../shared/status.ts'
-import { compactionsIn, type ChatItem } from '../../shared/transcript.ts'
+import type { ChatItem } from '../../shared/transcript.ts'
 import { endedWords } from '../../shared/ended.ts'
 import { sameWords } from '../../shared/journal.ts'
 import { rowsOf } from '../../shared/turns.ts'
 import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from '../../shared/types.ts'
 import { AskCard } from './ask-card.tsx'
-import { COMPACT, CompactOffer, useCompactOffer } from './compact.tsx'
 import { Composer } from './composer.tsx'
 import { useAway } from './around.ts'
 import { Conversation, PAGE, useCatalog, useChat, type Marks } from './conversation.tsx'
@@ -227,8 +226,6 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const screen = useScreenAsk(session, asks.length === 0, props.terminals)
   const working = (session.status === 'working' || session.status === 'starting' || screen.goesOn) && !screen.ask
 
-  const compactions = React.useMemo(() => compactionsIn(items), [items])
-  const offer = useCompactOffer(id, { tokens: chat.tokens, compactions }, session.info?.contextSize ?? 0)
   // Pressed, and the harness has not said yet that it began: a second press would ask for another one.
   const [compacted, setCompacted] = React.useState(false)
   React.useEffect(() => {
@@ -239,12 +236,10 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   React.useEffect(() => setCompacted(false), [id, session.status])
   // A closed one is opened for it, as for a message.
   const isFree = (session.status === 'your-turn' || closed) && !compacted
-  const isCalm = isFree && !session.failed && !comesBack(session.background ?? []) && asks.length === 0 && !screen.ask && pending.length + unsent.length === 0
-  const isOffered = isCalm && offer.isWorth
   const away = useAway(session)
   const live = session.status === 'working' || session.status === 'needs-you'
   const at = { opened: `${id}|${away.until}`, over: session.status === 'your-turn', last: lastSaid(items) }
-  const { scroller, stick, onScroll, below, toEnd } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, isOffered)
+  const { scroller, stick, onScroll, below, toEnd } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title)
 
   React.useEffect(() => setLimit(PAGE), [id])
 
@@ -291,7 +286,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   }
   const compact = () => {
     setCompacted(true)
-    command(COMPACT)
+    command('/compact')
   }
   const answer = (ask: Ask, value: AskAnswer) => {
     stick.current = true
@@ -396,7 +391,6 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         placeholder={session.status === 'working' ? 'Queue a follow-up…' : 'Message Claude…'}
         onSend={send}
         commands={catalog.commands}
-        top={isOffered ? <CompactOffer tokens={chat.tokens} onCompact={compact} onLater={offer.later} /> : undefined}
         onInterrupt={session.status === 'working' ? () => void api().invoke('session:interrupt', id) : undefined}
       >
         <RunBar
