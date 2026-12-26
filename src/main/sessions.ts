@@ -8,7 +8,6 @@ import { EMPTY_INFO, footerInfo, infoFromHook, stripAnsi } from '../shared/sessi
 import { backgroundAfter, comesBack, failedAfter, isTimer, nextStatus, saidLine, unreadAfter } from '../shared/status.ts'
 import { afterSending, draftAfter, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from '../shared/draft.ts'
 import { isNothingNeeded, isWake } from '../shared/ends.ts'
-import { isHandover } from '../shared/handover.ts'
 import type { Author } from '../shared/journal.ts'
 import type { HookEvent, Need, PermissionMode, Session, SessionInfo, StartOptions, StoredSession } from '../shared/types.ts'
 import { KEY_ENV, SESSION_ENV } from './hook-server.ts'
@@ -161,13 +160,6 @@ const quote = (arg: string): string => `'${arg.replace(/'/g, `'\\''`)}'`
 /** Active are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
 export const startsHidden = (s: Session): boolean => s.hidden === true || !s.info
 
-/** The harness's command that opens a new conversation in the same process: model, effort and permission mode stay. */
-const CLEAR = '/clear'
-/** How long the harness may take to open it. After that what waits is typed as it is: a message is never held for good. */
-const RENEW_MS = 10_000
-/** For so long after something was typed the harness may not have said yet that it took it. */
-const TAKEN_MS = 5000
-
 /** After these the harness is past whatever it asked, and its prompt takes text again. */
 const GOES_ON: ReadonlySet<string> = new Set(['PostToolUse', 'Stop', 'StopFailure', 'Interrupt'])
 /** Something is asked of it that is not done. */
@@ -275,7 +267,7 @@ const isOther = (record: SessionRecord, event: HookEvent): boolean =>
   OPENS.has(event.hook_event_name) && !event.agent_id && Boolean(event.session_id) && event.session_id !== record.resumeId
 
 const publicView = (record: SessionRecord): Session => {
-  const { resumeId: _resumeId, earlier: _earlier, renewed: _renewed, cwd: _cwd, untitled: _untitled, picked: _picked, lost: _lost, ...session } = record
+  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, lost: _lost, ...session } = record
   return session
 }
 
@@ -283,9 +275,8 @@ const publicView = (record: SessionRecord): Session => {
 export type Where = {
   readonly resumeId: string
   readonly cwd: string
-  /** Its ids before /clear, the oldest first, and those of them that mag itself left. */
+  /** Its ids before /clear, the oldest first. */
   readonly earlier: readonly string[]
-  readonly renewed: readonly string[]
   /** The conversation it began anew with, because the harness no longer had the one before; "" for none. */
   readonly lost: string
 }
@@ -321,16 +312,6 @@ export const createSessions = (deps: SessionsDeps) => {
    * session cannot act as another one, which may be allowed more.
    */
   const keys = new Map<string, string>()
-  /** Sessions writing down what they know because mag asked them to: a turn the person does not see. */
-  const handing = new Set<string>()
-  /** Sessions a message came into in the middle of such a turn: the end of that turn is not yet the answer to it. */
-  const cutInto = new Set<string>()
-  /** Sessions mag is moving into a new conversation right now. What is sent meanwhile waits for it. */
-  const renewing = new Set<string>()
-  /** Sessions where /clear is mag's own, also when it takes longer than anything can wait for. */
-  const clearing = new Set<string>()
-  /** When something was typed that the harness has not taken yet. */
-  const typedAt = new Map<string, number>()
   /** When the next message may be typed there. */
   const freeAt = new Map<string, number>()
 
@@ -341,7 +322,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, booting, opening, queued, drafts, tails, handing, cutInto, renewing, clearing, typedAt, freeAt, compacting, cutOff]) kept.delete(id)
+    for (const kept of [keys, booting, opening, queued, drafts, tails, freeAt, compacting, cutOff]) kept.delete(id)
   }
 
   /** Ends the session's process, if it runs; done when the process is gone. */
@@ -380,9 +361,8 @@ export const createSessions = (deps: SessionsDeps) => {
     deps.onChange(shown())
   }
 
-  /** The sessions as the person sees them: a turn that is only mag's own is not shown as work. */
+  /** The sessions as the person sees them. */
   const asShown = (session: Session): Session => {
-    if (handing.has(session.id) && session.status === 'working') return { ...session, status: 'your-turn' }
     const since = compacting.get(session.id)
     return since ? { ...session, compacting: since } : session
   }
@@ -410,13 +390,12 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /**
    * What a session had that the harness does not bring back by itself. Resuming, it restores the model and the
-   * permission mode, but not the effort; and nothing at all in a new conversation, nor in one that began with mag's own
-   * /clear.
+   * permission mode, but not the effort; and nothing at all in a new conversation.
    */
   const asItWas = (record: SessionRecord, how: Launch['kind']): StartOptions => {
     const { model, mode, effort } = record.info ?? EMPTY_INFO
     const had: StartOptions = { ...record.picked, ...(model && { model }), ...(mode && { mode }), ...(EFFORTS.has(effort) && { effort }) }
-    if (how === 'new' || record.renewed?.length) return had
+    if (how === 'new') return had
     return had.effort ? { effort: had.effort } : {}
   }
 
@@ -594,7 +573,6 @@ export const createSessions = (deps: SessionsDeps) => {
     const at = Date.now()
     const wait = Math.max(0, (freeAt.get(id) ?? 0) - at)
     freeAt.set(id, at + wait + TYPE_GAP_MS)
-    typedAt.set(id, at)
     if (wait === 0) return typeNow(id, pty, message)
     setTimeout(() => {
       if (ptys.get(id) !== pty) return
@@ -624,30 +602,16 @@ export const createSessions = (deps: SessionsDeps) => {
   /** An event of another conversation in the same process: the session goes on in that one. */
   const follow = (record: SessionRecord, event: HookEvent): SessionRecord => {
     if (!isOther(record, event)) return record
-    const left = clearing.has(record.id) && event.source === 'clear'
-    const renewed = [...(record.renewed ?? []).filter((own) => own !== event.session_id && own !== record.resumeId), ...(left ? [record.resumeId] : [])]
     return {
       ...record,
       resumeId: event.session_id,
       earlier: [...(record.earlier ?? []).filter((own) => own !== event.session_id), record.resumeId],
-      renewed: renewed.length > 0 ? renewed : undefined,
     }
   }
 
-  /** Nothing goes on in the session and nothing lies in it that is not sent. */
-  const isAtRest = (id: string): boolean => {
-    const record = list.find((r) => r.id === id)
-    const draft = drafts.get(id) ?? NO_DRAFT
-    const isBare = ![booting, opening, queued, handing, renewing, compacting].some((held) => held.has(id)) && !isDrafting(draft) && draft.aside === ''
-    const isTyped = Date.now() - (typedAt.get(id) ?? 0) < TAKEN_MS
-    return record?.status === 'your-turn' && !record.failed && !record.background?.length && ptys.has(id) && isBare && !isTyped
-  }
-
   return {
-    /** The sessions as they stand, also in a turn the person does not see. */
     list: (): readonly Session[] => list.map(publicView),
     shown,
-    isAtRest,
 
     /** The file changed: takes what another mag wrote, and puts back what its older copy left out of this one's. */
     reread: () => {
@@ -680,8 +644,6 @@ export const createSessions = (deps: SessionsDeps) => {
         }),
         // A fork's transcript starts with its parent's title.
         ...(options.fork || from.name ? {} : { untitled: true }),
-        // What the parent's chat shows from before mag renewed it belongs to the copy too.
-        ...(options.fork && parent?.renewed && { earlier: parent.earlier, renewed: parent.renewed }),
         ...(parent && { parent: parent.id, fork: options.fork === true }),
         ...(from.schedule && { schedule: from.schedule }),
         ...(from.hand && { hand: true as const }),
@@ -727,7 +689,7 @@ export const createSessions = (deps: SessionsDeps) => {
     /** The harness's id for the session and the folder it runs in: where its conversation is kept; with its ids before /clear. */
     where: (id: string): Where => {
       const record = find(id)
-      return { resumeId: record.resumeId, cwd: folderOf(record), earlier: record.earlier ?? [], renewed: record.renewed ?? [], lost: record.lost ?? '' }
+      return { resumeId: record.resumeId, cwd: folderOf(record), earlier: record.earlier ?? [], lost: record.lost ?? '' }
     },
 
     /** The topic's permanent chat: of the sessions that were it, the last one. */
@@ -744,46 +706,11 @@ export const createSessions = (deps: SessionsDeps) => {
       deps.onSay?.(publicView(find(id)), text, by, from)
       const pty = ptys.get(id)
       if (!pty) return goOn(id, text)
-      if (booting.has(id) || queued.has(id) || renewing.has(id) || find(id).status === 'needs-you') {
+      if (booting.has(id) || queued.has(id) || find(id).status === 'needs-you') {
         queued.set(id, [...(queued.get(id) ?? []), { text, own: by === 'owner' }])
         return
       }
       type(id, pty, { text, own: by === 'owner' })
-      // The harness takes it into the turn it is in: from here on that is a turn for this message.
-      if (handing.delete(id)) {
-        cutInto.add(id)
-        sync([id])
-      }
-    },
-
-    /** Has the session write down what it knows, in a turn the person does not see. */
-    handOver: (id: string, text: string) => {
-      const pty = ptys.get(id)
-      if (!pty || !isAtRest(id)) return
-      deps.onSay?.(publicView(find(id)), text, 'mag')
-      handing.add(id)
-      type(id, pty, { text, own: false })
-    },
-    isHandingOver: (id: string): boolean => handing.has(id),
-    /** That turn is over, or was given up. */
-    handedOver: (id: string) => {
-      if (handing.delete(id)) sync([id])
-    },
-
-    /**
-     * Goes on in a new conversation, in the same process: the harness reports it as after any /clear, and what was sent
-     * meanwhile goes into it. False when the session is not at rest; then nothing happens.
-     */
-    renew: (id: string): boolean => {
-      const pty = ptys.get(id)
-      if (!pty || !isAtRest(id)) return false
-      renewing.add(id)
-      clearing.add(id)
-      typeInto(pty, { text: CLEAR, own: false })
-      setTimeout(() => {
-        if (ptys.get(id) === pty && renewing.delete(id)) flush(id)
-      }, RENEW_MS).unref()
-      return true
     },
 
     /** The session goes on in the conversation this event is from. Before anything is told to it, which is about that one. */
@@ -895,9 +822,6 @@ export const createSessions = (deps: SessionsDeps) => {
       if (event.hook_event_name === 'UserPromptSubmit' && !event.agent_id) {
         if (isWake(event.prompt ?? '')) woken.add(id)
         else woken.delete(id)
-        typedAt.delete(id)
-        // The person wrote in the terminal before it began: this turn is theirs.
-        if (!isHandover(event.prompt ?? '') && handing.delete(id)) cutInto.add(id)
       }
       // What the conversation from before /clear still had to say is not about the one that goes on.
       if (!known || (known.earlier?.includes(event.session_id) && !OPENS.has(event.hook_event_name))) return
@@ -909,9 +833,6 @@ export const createSessions = (deps: SessionsDeps) => {
       // The harness reports its start before its prompt is drawn; give it a moment. What is sent meanwhile waits its turn.
       if (event.hook_event_name === 'SessionStart' && pending) setTimeout(() => flush(id), DRAWN_MS)
       const background = backgroundAfter(find(id).background ?? [], event)
-      // Nobody sees that turn, nor the change of conversation: neither moves the session in a list or makes it unread.
-      const goesOnWith = event.hook_event_name === 'Stop' && cutInto.delete(id) && isNothingNeeded(event.last_assistant_message ?? '')
-      const unseen = handing.has(id) || renewing.has(id) || goesOnWith
       // The first message of a run is its recipe; one after its first answer is someone's.
       const talked = (r: SessionRecord) => r.schedule !== undefined && event.hook_event_name === 'UserPromptSubmit' && r.lastMessage !== ''
       update(id, (r) => ({
@@ -920,19 +841,13 @@ export const createSessions = (deps: SessionsDeps) => {
         deaf: undefined,
         background,
         info: infoFromHook(r.info ?? EMPTY_INFO, event),
-        status: asking ? 'needs-you' : goesOnWith ? 'working' : nextStatus(r.status, event, opens),
-        ...(!unseen && {
-          unread: unreadAfter(r.unread ?? false, event, background, woken.has(id)),
-          failed: failedAfter(r.failed ?? false, event),
-          // A reminder that the session waits is not work in it.
-          lastActiveAt: event.hook_event_name === 'Notification' ? r.lastActiveAt : now(),
-          lastMessage: event.last_assistant_message && !(woken.has(id) && isNothingNeeded(event.last_assistant_message)) ? saidLine(event.last_assistant_message) : r.lastMessage,
-        }),
+        status: asking ? 'needs-you' : nextStatus(r.status, event, opens),
+        unread: unreadAfter(r.unread ?? false, event, background, woken.has(id)),
+        failed: failedAfter(r.failed ?? false, event),
+        // A reminder that the session waits is not work in it.
+        lastActiveAt: event.hook_event_name === 'Notification' ? r.lastActiveAt : now(),
+        lastMessage: event.last_assistant_message && !(woken.has(id) && isNothingNeeded(event.last_assistant_message)) ? saidLine(event.last_assistant_message) : r.lastMessage,
       }))
-      if (event.hook_event_name === 'SessionStart') {
-        renewing.delete(id)
-        clearing.delete(id)
-      }
       if (opens) freeIfSilent(id, OPENING_MS)
       const record = find(id)
       const title = record.untitled ? nameFrom(deps.harnessTitle(record.resumeId, record.cwd ?? '')) : ''

@@ -41,7 +41,6 @@ For development and tests; in everyday use none of them is needed.
 | `MAG_WORKSPACE` | opens this workspace without asking |
 | `MAG_USER_DATA` | another folder for the app's own data (settings, window state, which schedules are on) |
 | `MAG_BACKGROUND=1` | starts without showing the window |
-| `MAG_RENEW`, `MAG_RENEW_AT`, `MAG_RENEW_QUIET_MS` | the swap in place of a compaction, see [memory.md](memory.md) |
 
 A build that is not packaged (`pnpm dev`) keeps its data in a folder of its own, `mag-dev`, so that it does not touch
 the workspace you have open in the app you use.

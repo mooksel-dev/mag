@@ -337,8 +337,6 @@ export type StoredSession = Session & {
   readonly resumeId: string
   /** The ids it had before, the oldest first: the chat still shows those conversations. */
   readonly earlier?: readonly string[]
-  /** Those of them that mag itself left because they were nearly full (main/renewal.ts): the chat shows no seam there. */
-  readonly renewed?: readonly string[]
   /** Where the session runs: set when it starts, so it resumes where the harness keeps its conversation. */
   readonly cwd?: string
   /** Its name is only its first message's words so far: the harness's title for it takes their place. */

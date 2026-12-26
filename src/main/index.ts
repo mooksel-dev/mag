@@ -12,7 +12,7 @@ import { compactionsIn } from '../shared/transcript.ts'
 import { titlesTo } from '../shared/tree.ts'
 import type { ApiChannels, Chat, HookEvent, Schedule, Session, StartOptions, Workspace } from '../shared/types.ts'
 import { agentTools, FREE, standing } from './agent-tools.ts'
-import { createAsks, denied } from './asks.ts'
+import { createAsks } from './asks.ts'
 import { createCatalogs } from './catalog.ts'
 import { createConnectors, type ConnectorsHub } from './connectors.ts'
 import { relationNote, runNote, startedByNote } from './context.ts'
@@ -25,7 +25,6 @@ import { answerMcp } from './mcp.ts'
 import { createMemory, type MemoryHub } from './memory.ts'
 import { openedBy } from './one-mag.ts'
 import { keepPicture, readPicture } from './pictures.ts'
-import { createRenewal, RENEWS, type Renewal } from './renewal.ts'
 import { setMenu } from './menu.ts'
 import { createSchedules, type Schedules } from './schedules.ts'
 import { CLAUDE_BIN, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from './sessions.ts'
@@ -70,9 +69,6 @@ const SCHEDULES_TICK_MS = 15_000
 const RUNS_TOLD = 3
 const TREE_DEBOUNCE_MS = 250
 const LIST_DEBOUNCE_MS = 100
-/** A test may have it on or off, and small numbers: MAG_RENEW=1 or 0, MAG_RENEW_AT (tokens), MAG_RENEW_QUIET_MS. */
-const RENEW = { ...(process.env.MAG_RENEW_AT && { fullAt: Number(process.env.MAG_RENEW_AT) }), ...(process.env.MAG_RENEW_QUIET_MS && { quietMs: Number(process.env.MAG_RENEW_QUIET_MS), lookMs: 1000 }) }
-const isRenewing = process.env.MAG_RENEW ? process.env.MAG_RENEW === '1' : RENEWS
 /** Between two commands typed in a session: the first one works before the next is read. */
 const CATCH_UP_GAP_MS = 4000
 const transcripts = createTranscripts()
@@ -90,8 +86,6 @@ type State = {
   readonly connectors: ConnectorsHub
   readonly schedules: Schedules
   readonly clock: NodeJS.Timeout
-  /** Goes on in a fresh session when a topic's chat fills up; null while that is off. */
-  readonly renewal: Renewal | null
   readonly watchers: readonly FSWatcher[]
   /** Takes back the note that this mag has the workspace open. */
   readonly left: () => void
@@ -163,7 +157,6 @@ const startRun = (sessions: Sessions, schedule: Schedule, hand = false): Session
 const closeWorkspace = () => {
   if (current) clearInterval(current.clock)
   current?.memory.dispose()
-  current?.renewal?.dispose()
   current?.left()
   current?.sessions.dispose()
   current?.connectors.dispose()
@@ -257,8 +250,7 @@ const openWorkspace = (root: string): Workspace => {
     reread = setTimeout(() => current?.sessions === sessions && sessions.reread(), LIST_DEBOUNCE_MS)
   })
   const clock = setInterval(schedules.tick, SCHEDULES_TICK_MS)
-  const renewal = isRenewing ? createRenewal({ sessions, memory, isAsked: asks.pending, ...RENEW }) : null
-  current = { root, sessions, memory, connectors, schedules, clock, renewal, watchers: [watcher, list], left: opened.gone }
+  current = { root, sessions, memory, connectors, schedules, clock, watchers: [watcher, list], left: opened.gone }
   memory.catchUp(opened.alone)
   savePrefs({ root })
   app.dock?.setBadge(badgeOf(sessions.shown()))
@@ -705,14 +697,10 @@ const start = async () => {
       const state = current
       if (!state) return ''
       state.sessions.hook(magId, event, asks.pending(magId))
-      const told = state.memory.told(magId, event, state.sessions.isHandingOver(magId))
-      state.renewal?.passed(magId, event)
-      return told
+      return state.memory.told(magId, event)
     },
     permission: (magId, event, gone) => {
       if (!current?.sessions.list().some((s) => s.id === magId)) return Promise.resolve(null)
-      // The person does not see this turn, so they are not asked about it either.
-      if (current.sessions.isHandingOver(magId)) return Promise.resolve(denied('Nobody looks at this turn. Use only the tools of mag you were told to use.'))
       current.sessions.hook(magId, event, true)
       return asks.ask(magId, event, gone)
     },

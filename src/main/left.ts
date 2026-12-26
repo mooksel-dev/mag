@@ -3,16 +3,14 @@ import { join } from 'node:path'
 import type { ChatItem } from '../shared/transcript.ts'
 import { journalDir } from './workspace.ts'
 
-// Copies of conversations the harness would delete some weeks after their last line: those mag left because they were
-// full, for the chat of a topic goes on for longer than that, and what the runs of schedules said, for their history.
-// They stand beside the journal, which git ignores: these are the person's own words, for this computer.
+// Copies of what the runs of schedules said, for their history: the harness deletes a conversation some weeks after its
+// last line. They stand beside the journal, which git ignores: these are the person's own words, for this computer.
 
 const DIR = 'left'
 
 export const createLeft = (root: string) => {
   const dir = join(journalDir(root), DIR)
   const pathOf = (conversation: string): string => join(dir, `${conversation}.json`)
-  /** A conversation that was left does not change any more. */
   const known = new Map<string, readonly ChatItem[]>()
 
   return {

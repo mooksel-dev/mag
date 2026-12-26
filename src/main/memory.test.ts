@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { handoverText } from '../shared/handover.ts'
 import type { ChatItem } from '../shared/transcript.ts'
 import type { Chat, HookEvent, Session } from '../shared/types.ts'
 import { createMemory } from './memory.ts'
@@ -18,7 +17,7 @@ const session = (id: string, patch: Partial<Session> = {}): Session => ({
   id, topic: 'pay', name: `Session ${id}`, createdAt: at(0), lastActiveAt: at(0), status: 'your-turn', lastMessage: '', ...patch,
 })
 
-const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readonly string[]>> = {}, renewed: readonly string[] = []) => {
+const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readonly string[]>> = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'mag-memory-'))
   ensureWorkspace(root)
   createTopic(root, '', 'Pay')
@@ -30,7 +29,7 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
     root,
     sessions: {
       list: () => live.sessions,
-      where: (id: string) => ({ resumeId: id, cwd: root, earlier: earlier[id] ?? [], renewed: renewed.filter((own) => earlier[id]?.includes(own)) }),
+      where: (id: string) => ({ resumeId: id, cwd: root, earlier: earlier[id] ?? [] }),
       chatOf: (topic: string) => live.sessions.find((s) => s.chat && s.topic === topic) ?? null,
     } as never,
     readChat: (id): Chat => ({ stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: '' }),
@@ -156,57 +155,21 @@ test('what was said before /clear stays in the chat', () => {
 const CHAT = session('a', { topic: 'pay', chat: true, name: 'Pay' })
 const cleared: ChatItem = { kind: 'command', id: 'c', text: '/clear', at: at(5) }
 
-test('where mag itself went on in a fresh conversation the chat shows no seam, also when the harness deleted the old one', () => {
-  const { memory, talks } = setUp([CHAT], { a: ['old'] }, ['old'])
-  const old = [user('u1', 'first', 1), said('a1', 'one', 2), user('h', handoverText([]), 3), said('a2', 'Nothing needed.', 4)]
-  talks.old = old
-  talks.a = [cleared, user('u2', 'second', 6)]
-  const texts = () => memory.chat('a')?.items.map((i) => ('text' in i ? i.text : ''))
-  assert.deepEqual(texts(), ['first', 'one', 'second'])
-  assert.equal(memory.lastSaid('a'), 'one')
-  talks.old = []
-  assert.deepEqual(texts(), ['second'])
-  // What mag keeps as it leaves a conversation.
-  talks.old = old
-  const before = setUp([CHAT])
-  before.talks.a = old
-  before.memory.keep('a')
-  const again = JSON.parse(readFileSync(before.memory.keptFile('a') ?? '', 'utf8')) as readonly ChatItem[]
-  assert.deepEqual(again, old)
-})
-
-test('a copy stands in for a transcript that is gone', () => {
-  const later: Record<string, readonly string[]> = {}
-  const { memory, talks } = setUp([CHAT], later, ['a'])
-  talks.a = [user('u1', 'first', 1)]
-  memory.keep('a')
-  later.a = ['a']
+test('of a run what was said stays, also when the harness deleted its conversation', () => {
+  const { memory, talks } = setUp([session('a', { schedule: 'pay/schedules/digest.md' })])
+  talks.a = [user('u1', 'Make the digest', 1), said('a1', 'Nothing new.', 2)]
+  memory.told('a', { hook_event_name: 'Stop', session_id: 'a', last_assistant_message: 'Nothing new.' })
   talks.a = []
-  // The fake session's id is its conversation's: the one left and the one it is on are the same here.
-  assert.deepEqual(memory.chat('a')?.items.map((i) => ('text' in i ? i.text : ''))[0], 'first')
+  assert.deepEqual(memory.chat('a')?.items.map((i) => ('text' in i ? i.text : '')), ['Make the digest', 'Nothing new.'])
+  assert.ok(memory.keptFile('a'))
 })
 
-test('a fresh conversation starts with the last messages word for word, a person\'s own /clear does not', () => {
-  const talk = [user('u1', 'Which one?', 1), said('a1', 'I propose cents. Do it?', 2), user('h', handoverText([]), 3), said('a2', 'Nothing needed.', 4)]
-  const parts = (renewed: readonly string[], now: readonly ChatItem[] = [cleared]) => {
-    const { memory, talks } = setUp([CHAT, session('b', { by: 'a', name: 'Webhooks', status: 'working' })], { a: ['old'] }, renewed)
-    memory.journal.said('b', { topic: 'pay', by: 'agent', from: 'a', text: 'Fix the webhooks' })
-    talks.old = talk
-    talks.a = now
-    return (['said', 'said-2', 'said-3'] as const).map((p) => memory.context('a', p, () => '', 'a')).join('\n')
-  }
-  const fresh = parts(['old'])
-  assert.match(fresh, /\[You · .*\]\nI propose cents\. Do it\?/)
-  assert.match(fresh, /\[The person · .*\]\nWhich one\?/)
-  assert.match(fresh, /nothing was said before them/)
-  assert.match(fresh, /"Webhooks" \(session b\) · working · it was told: "Fix the webhooks"/)
-  assert.doesNotMatch(fresh, /Nothing needed|nearly full/)
-  assert.equal(parts([]).trim(), '')
-  // When not all of it finds room, it is told where the rest is.
-  talk.unshift(...Array.from({ length: 12 }, (_, i) => user(`long${i}`, 'word '.repeat(900), 0)))
-  assert.match(parts(['old']), /read_session \(session "a", `find`/)
-  // Once something is said in it, it has a conversation of its own: resumed or compacted, it needs no more.
-  assert.equal(parts(['old'], [cleared, user('u2', 'do it', 5)]).trim(), '')
+test('the parts of one start are told apart from those of the next, however soon it comes', () => {
+  const { memory, file } = setUp([session('a')])
+  assert.equal(memory.context('a', 'state', () => '', 'old'), '')
+  writeFileSync(file('pay', 'state.md'), 'Ledger done.\n')
+  assert.equal(memory.context('a', 'state', () => '', 'old'), '')
+  assert.match(memory.context('a', 'state', () => '', 'new'), /Ledger done/)
 })
 
 test('a conversation in which nothing was said leaves no line in the chat: the person went back from it', () => {
@@ -224,18 +187,9 @@ test('a session the harness compacted is told that what was said is a look away'
   assert.match(later.memory.context('a', 'said', () => '', 'a', true), /was compacted[\s\S]*read_session \(session "a", `find`/)
 })
 
-test('the parts of one start are told apart from those of the next, however soon it comes', () => {
+test('a decision made before a /clear keeps its receipt and its Undo after it', () => {
   const earlier: Record<string, readonly string[]> = {}
-  const { memory, talks } = setUp([CHAT], earlier, ['old'])
-  talks.old = [user('u1', 'Which one?', 1), said('a1', 'Cents?', 2)]
-  assert.equal(memory.context('a', 'said-3', () => '', 'old'), '')
-  earlier.a = ['old']
-  assert.match(memory.context('a', 'said-3', () => '', 'new'), /Cents\?/)
-})
-
-test('a decision made before the seam keeps its receipt and its Undo after it', () => {
-  const earlier: Record<string, readonly string[]> = {}
-  const { memory, talks, record, file } = setUp([CHAT], earlier, ['old'])
+  const { memory, talks, record, file } = setUp([CHAT], earlier)
   talks.a = [user('u1', 'Take Postgres', 1), said('a1', 'Done.', 2)]
   memory.refresh('a')
   record('a', 'Postgres', 'Take Postgres')
@@ -247,29 +201,6 @@ test('a decision made before the seam keeps its receipt and its Undo after it', 
   memory.decisions.undo(receipt?.change ?? '')
   assert.doesNotMatch(readFileSync(file('pay', 'decisions.md'), 'utf8'), /Postgres/)
   assert.equal(memory.chat('a')?.notes?.u1?.receipts[0]?.state, 'undone')
-})
-
-test('a session is accounted for once each message was taken and sorted; the turn it did that in says nothing to anyone', () => {
-  const { memory, talks } = setUp([CHAT])
-  talks.a = [user('u1', 'Take Postgres', 1), said('a1', 'Done.', 2)]
-  assert.equal(memory.isAccounted('a'), false)
-  const asked = memory.handover('a')
-  const id = /- (m\w+): "Take Postgres"/.exec(asked)?.[1] ?? ''
-  assert.equal(memory.told('a', prompt(asked)), '')
-  memory.journal.said('a', { topic: 'pay', by: 'mag', text: asked })
-  talks.a = [...talks.a, user('h', asked, 3), said('a2', 'Nothing needed.', 4)]
-  assert.equal(memory.isAnswered('a'), true)
-  assert.equal(memory.isAccounted('a'), false)
-  memory.settle([id])
-  assert.equal(memory.isAccounted('a'), true)
-  assert.equal(memory.journal.of('a').messages.find((m) => m.by === 'mag')?.uuid, 'h')
-  // Taken after the Stop of the turn it came into: the hooks do not say so, the transcript does.
-  talks.a = [...talks.a, user('u2', 'one more', 5)]
-  assert.equal(memory.isAnswered('a'), false)
-  talks.a = [...talks.a, said('a3', 'Yes.', 6)]
-  assert.deepEqual([memory.isAnswered('a'), memory.isAccounted('a')], [true, false])
-  memory.journal.said('a', { topic: 'pay', by: 'owner', text: 'on its way' })
-  assert.equal(memory.isAnswered('a'), false)
 })
 
 test('a message the harness never got is offered again once the session is closed', () => {

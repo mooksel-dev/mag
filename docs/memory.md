@@ -55,40 +55,6 @@ send meanwhile goes in after it. From 200k tokens on (120k with a 200k window), 
 is asked or still to come back, a line over the composer offers it. "Later" puts it away until the chat has taken 100k
 tokens more or was compacted. mag never compacts by itself.
 
-**The swap, built and switched off.** mag can also get ahead of the compaction: when the chat holds over 200k tokens and
-nothing was said for a minute, it goes on in a fresh conversation in the same process, and you see one chat all along.
-
-- *Only at a clean moment:* the last message has its answer, nothing runs in the background, nothing is asked, nothing
-  lies unsent in the terminal, the session is not in plan mode. Otherwise nothing happens and Claude Code compacts as
-  ever.
-- *First the old session writes down what only it knows* with mag's own tools, in a turn the chat does not show: the
-  messages nobody sorted, decisions, the state with what is open, promised and half thought through. If a message stays
-  unsorted, or you write meanwhile, it stays where it is.
-- *The new one starts* with the topic's files, the work the chat gave to others, and the last messages word for word
-  (about 27,000 characters), with the same model, effort and permission mode. What you send during the change waits for
-  it.
-- *The chat is one:* its text, pictures, receipts with Undo, files and search go over the seam. A conversation mag
-  leaves is copied to `.mag/journal/left`, since Claude Code deletes its transcripts after 30 days; Delete moves the
-  copy to the Trash with the rest. A `/clear` of yours still begins anew and leaves its line in the chat.
-
-*Why it is off.* On 76 real messages of one long chat, replayed with Opus, three runs each, six moments right after a
-seam or eight messages later, judged blind (2026-12-24):
-
-| | knows what was said and decided, of 100 | answer to the real next message, of 3 | wait for the first answer after the seam |
-|---|---|---|---|
-| the swap | 96 | 2.7 | 8 s |
-| compaction, as it was | 88 | 3.0 | 57 s |
-| compaction twice as often | 90 | 2.8 | 70 s |
-| compaction and the line about looking it up, as it is now | 92 | 2.8 | 63 s |
-
-The rule was set before the runs: at least 5 points ahead of every other way, and not behind on the next message. The
-swap knows more, also where an entry in the topic's files had gone untrue, because it looks things up. But it forgets
-how the work was done (that the session itself had created a key in the browser the last time), which a summary keeps,
-and one line gives compaction part of its lead for nothing.
-
-`MAG_RENEW=1` switches the swap on for one run of mag, `MAG_RENEW_AT` (tokens) and `MAG_RENEW_QUIET_MS` set
-when; `RENEWS` in `src/main/renewal.ts` is the switch itself.
-
 ## How a topic coordinates
 
 - **Open sessions hear what changed.** When a decision or a rule changes in the topic or above it, each session that
