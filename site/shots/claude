@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$MAG_SHOTS_NODE" "$(dirname "$0")/claude.mjs" "$@"

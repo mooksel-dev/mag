@@ -1,0 +1,6 @@
+{
+  // Cloudflare Pages: no build, the folder goes out as it is.
+  "name": "mag",
+  "compatibility_date": "2026-10-26",
+  "pages_build_output_dir": "./public"
+}
