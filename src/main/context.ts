@@ -4,15 +4,14 @@
 // hook, so each part comes through a hook of its own; nothing is ever cut in the middle of an entry (shared/fit.ts).
 
 import { fitDecisions, fitProse, inPages, shares } from '../shared/fit.ts'
-import { tailPages, type Spoken } from '../shared/tail.ts'
 import type { Schedule } from '../shared/types.ts'
 import { whenLabel } from '../shared/when.ts'
 
 /** One hook's worth. The harness counts 10,000; the rest is for the part's heading. */
 export const PART_MAX = 9300
 
-/** The parts, a hook each: what the topic is, how work goes here, and so on. A long list of decisions takes two; the last three go on with a chat (buildSaid). */
-export const CONTEXT_PARTS = ['topic', 'ways', 'above', 'above-2', 'decisions', 'decisions-2', 'state', 'said', 'said-2', 'said-3'] as const
+/** The parts, a hook each: what the topic is, how work goes here, and so on. A long list of decisions takes two; the last is for a session that was compacted. */
+export const CONTEXT_PARTS = ['topic', 'ways', 'above', 'above-2', 'decisions', 'decisions-2', 'state', 'said'] as const
 export type ContextName = (typeof CONTEXT_PARTS)[number]
 export type Context = Readonly<Record<ContextName, string>>
 
@@ -248,73 +247,15 @@ export const buildContext = (input: ContextInput): Context => {
     'decisions-2': ownPart(1),
     state: state.length > 0 ? [`## The topic "${name}" now`, ...state].join('\n\n') : '',
     said: '',
-    'said-2': '',
-    'said-3': '',
   }
 }
 
-/** Work this chat gave to another session. */
-export type Given = {
-  readonly name: string
-  readonly session: string
-  readonly standing: string
-  /** The words it was given with. */
-  readonly words: string
-}
-
-export type SaidInput = {
-  /** mag's id of the session, for its tools. */
-  readonly session: string
-  readonly spoken: readonly Spoken[]
-  readonly given: readonly Given[]
-  /** Questions about two statements that the person has not answered yet. */
-  readonly questions: readonly string[]
-  /** Files written in this chat, the latest first. */
-  readonly files: readonly string[]
-}
-
-const GIVEN_MAX = 8
-const GIVEN_WORDS = 300
-const FILES_MAX = 15
-const SAID_PAGES = 3
-
-/** A session does not look by itself: it says that it does not know, though the whole talk is a tool call away. */
-const lookUp = (session: string): string =>
-  `Look it up with read_session (session "${session}", \`find\`: a word or two of what you look for) before you ask the person for something they may have said, and before you say that you do not know.`
-
-/** For a session the harness compacted: its summary holds only a part of what was said. */
-export const buildCompacted = (session: string): string =>
-  `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. ${lookUp(session)}`
-
 /**
- * What a fresh session needs to go on with a chat whose session before it was full: the last messages word for word,
- * and what that session had begun. All else it knows is in the topic's files.
+ * For a session the harness compacted: its summary holds only a part of what was said. It does not look by itself: it
+ * says that it does not know, though the whole talk is a tool call away.
  */
-export const buildSaid = (input: SaidInput): Pick<Context, 'said' | 'said-2' | 'said-3'> => {
-  const headOf = (isAll: boolean): string => [
-    '## This chat goes on',
-    `You take over a chat that has been going on: the session before this one was full, wrote what it knew into the files you were given, and you go on in its place. The person sees one chat and notices nothing, so do not greet, sum up or mention it. What "You" said below is yours: its promises and its proposals are too. A short answer of the person ("yes", "do it") is to the last message below.`,
-    isAll
-      ? 'These messages are the whole chat so far: nothing was said before them.'
-      : `What was said before these messages stands in no list here. ${lookUp(input.session)}`,
-    ...(input.given.length > 0
-      ? [
-          'Work this chat gave to other sessions; mag tells you here when one ends:',
-          ...input.given.slice(0, GIVEN_MAX).map((g) => `- "${g.name}" (session ${g.session}) · ${g.standing} · it was told: "${snip(g.words, GIVEN_WORDS)}"`),
-        ]
-      : []),
-    ...(input.questions.length > 0 ? ['Put before the person and not answered yet; do not ask it again:', ...input.questions.map((q) => `- ${snip(q, GIVEN_WORDS)}`)] : []),
-    ...(input.files.length > 0 ? [`Files written in this chat, the latest first: ${input.files.slice(0, FILES_MAX).join(', ')}`] : []),
-  ].join('\n')
-  const title = '### The last messages, word for word'
-  const over = title.length + 20
-  const rooms = Array.from({ length: SAID_PAGES }, (_, i) => PART_MAX - over - (i === 0 ? headOf(false).length : 0))
-  const { pages, left } = tailPages(input.spoken, rooms)
-  const head = headOf(left === 0)
-  const from = pages.findIndex((p) => p !== '')
-  const part = (i: number): string => (pages[i] ? `${pageTitle(title, i - from + 1, SAID_PAGES - from)}\n${pages[i]}` : '')
-  return { said: [head, part(0)].filter(Boolean).join('\n\n'), 'said-2': part(1), 'said-3': part(2) }
-}
+export const buildCompacted = (session: string): string =>
+  `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with read_session (session "${session}", \`find\`: a word or two of what you look for) before you ask the person for something they may have said, and before you say that you do not know.`
 
 /** All of it as one text, to read. */
 export const contextText = (context: Context): string =>

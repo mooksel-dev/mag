@@ -2,8 +2,7 @@ import { endsIn, isNothingNeeded } from './ends.ts'
 import { cardOf } from './journal.ts'
 import type { ChatItem } from './transcript.ts'
 
-// The end of a conversation word for word, for the session that takes it over. The person's next message is often a
-// short answer to what was just said ("yes, do it"), which no file and no retelling can stand for.
+// What was said in a conversation, without the work between, and how a word of it is found again.
 
 export type Spoken = {
   /** "person", "you" (the session's agent), or what else wrote there. */
@@ -50,49 +49,6 @@ export const spokenIn = (items: readonly ChatItem[]): readonly Spoken[] => {
   }
   close()
   return spoken
-}
-
-/** How much of each goes in. The person's words count most, and the last exchanges more than the ones before them. */
-const NEWEST = 4
-const ROOM = { newest: { you: 8000, other: 8000 }, older: { you: 1500, other: 4000 } } as const
-
-/** A long text with its middle left out: how it begins says what it is about, and at its end stands what was asked. */
-const withoutMiddle = (text: string, max: number): string => {
-  if (text.length <= max) return text
-  const head = text.slice(0, Math.floor(max * 0.4)).replace(/\s+\S*$/, '')
-  const end = text.slice(-Math.floor(max * 0.6)).replace(/^\S*\s+/, '')
-  return `${head}\n[… ${text.length - head.length - end.length} characters left out …]\n${end}`
-}
-
-const lineOf = (s: Spoken, newest: boolean, page: number): string => {
-  const room = ROOM[newest ? 'newest' : 'older'][s.who === 'you' ? 'you' : 'other']
-  const when = s.at ? ` · ${s.at.slice(0, 16).replace('T', ' ')} UTC` : ''
-  const head = `[${s.who === 'person' ? 'The person' : s.who === 'you' ? 'You' : s.who}${when}]\n`
-  return `${head}${withoutMiddle(s.text, Math.min(room, page - head.length - 80))}`
-}
-
-export type Tail = {
-  readonly pages: readonly string[]
-  /** How many messages before them found no room. */
-  readonly left: number
-}
-
-/** The last messages in pages of at most these many characters, the oldest first. Between two pages no message is cut. */
-export const tailPages = (spoken: readonly Spoken[], rooms: readonly number[]): Tail => {
-  const pages: string[] = []
-  let next = spoken.length - 1
-  // The last page is filled first, from the newest message on.
-  for (const room of [...rooms].reverse()) {
-    const lines: string[] = []
-    for (let size = 0; next >= 0; next--) {
-      const line = lineOf(spoken[next] as Spoken, next >= spoken.length - NEWEST, room)
-      size += line.length + 2
-      if (size > room) break
-      lines.unshift(line)
-    }
-    pages.unshift(lines.join('\n\n'))
-  }
-  return { pages, left: next + 1 }
 }
 
 /** Around each place found. */

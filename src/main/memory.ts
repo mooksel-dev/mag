@@ -2,18 +2,16 @@ import { createHash } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { alike, closestTo, plain, spoken, type Entry } from '../shared/decisions.ts'
-import { isHandover, handoverText, withoutHandovers } from '../shared/handover.ts'
 import { isQuoted, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from '../shared/journal.ts'
 import { diffLines } from '../shared/news.ts'
 import { needWords, ownWords, questionIn } from '../shared/needs.ts'
-import { outcomes } from '../shared/session-index.ts'
 import { isOver } from '../shared/status.ts'
 import { flatten, isWithin } from '../shared/tree.ts'
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from '../shared/types.ts'
 import { spokenIn } from '../shared/tail.ts'
 import { isNothingNeeded, isWake } from '../shared/ends.ts'
 import type { ChatItem } from '../shared/transcript.ts'
-import { BRIEF_SHARE, buildCompacted, buildSaid, contextText, STATE_SHARE, unsortedLines, type Context, type ContextName, type Given, type Unsorted } from './context.ts'
+import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, unsortedLines, type Context, type ContextName, type Unsorted } from './context.ts'
 import { createDecisions, type RecordArgs } from './decisions.ts'
 import { createEnds } from './ends.ts'
 import { parseContext, withBody, withKey } from './frontmatter.ts'
@@ -77,12 +75,8 @@ const CLOSEST_LINES = 7
 const FEW_LINES = 10
 const LINE_MIN = 15
 const SUMMARY_MAX = 200
-/** The messages listed for a session that is about to be left: all that are likely to wait. */
-const HANDED_MAX = 40
 /** How many of the decisions a description does not know are named. */
 const BEHIND_SHOWN = 4
-/** A message the harness has not taken for so long was lost, or was taken in other words: it holds nothing up. */
-const ON_ITS_WAY_MS = 10 * 60_000
 /** A quote of fewer words than this ("yes", "do it") says something only as the answer to what was just asked. */
 const WORDS_BY_THEMSELVES = 3
 /** What one hook may tell a session; the harness cuts off what is over 10 000. */
@@ -102,28 +96,23 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const sessionOf = (id: string): Session | undefined => sessions.list().find((s) => s.id === id)
 
-  /** The conversations mag left, and those of runs, in a copy of its own: the harness deletes its transcripts after a while. */
+  /** The conversations of runs, in a copy of its own: the harness deletes its transcripts after a while. */
   const left = createLeft(root)
 
-  /**
-   * The session's whole conversation: also what stood before each /clear. Where mag itself went on in a new one, nothing
-   * shows: neither the command nor a note.
-   */
+  /** The session's whole conversation: also what stood before each /clear. */
   const conversation = (id: string): Chat => {
     const at = sessions.where(id)
     const found = deps.readChat(at.resumeId, at.cwd)
     const read = found.items.length > 0 ? found : { ...found, items: left.read(at.resumeId) }
     const current = at.lost === at.resumeId && read.items.length > 0 ? { ...read, items: [{ kind: 'note' as const, id: 'lost', text: LOST }, ...read.items] } : read
     if (at.earlier.length === 0) return current
-    const parts = [...at.earlier, at.resumeId].map((own, i, all): readonly ChatItem[] => {
+    const parts = [...at.earlier, at.resumeId].map((own): readonly ChatItem[] => {
       const read = own === at.resumeId ? current.items : deps.readChat(own, at.cwd).items
-      const items = read.length > 0 ? read : left.read(own)
-      const goesOn = i > 0 && at.renewed.includes(all[i - 1] as string)
-      return goesOn && items[0]?.kind === 'command' && items[0].text === '/clear' ? items.slice(1) : items
+      return read.length > 0 ? read : left.read(own)
     })
     const items = parts.flatMap((part, i): readonly ChatItem[] => {
       const own = at.earlier[i]
-      if (own === undefined || at.renewed.includes(own)) return part
+      if (own === undefined) return part
       // Nothing was said in it: the person went back from it to the one before.
       if (part.every((item) => item.kind === 'command' && item.text === '/clear')) return []
       return [...part, { kind: 'note', id: `cleared-${own}`, text: 'Cleared', cut: true }]
@@ -131,8 +120,7 @@ export const createMemory = (deps: MemoryDeps) => {
     return { ...current, stamp: `${at.earlier.length}:${current.stamp}`, items }
   }
 
-  /** What was said there, without the turns in which a session only wrote down what it knew. */
-  const talk = (id: string): readonly ChatItem[] => withoutHandovers(conversation(id).items)
+  const talk = (id: string): readonly ChatItem[] => conversation(id).items
 
   /** Brings the session's journal up to its transcript. */
   const refresh = (id: string) => {
@@ -141,7 +129,7 @@ export const createMemory = (deps: MemoryDeps) => {
     const first = session.schedule ? 'schedule' : session.by ? 'agent' : undefined
     journal.reconcile(id, {
       topic: session.topic,
-      items: withoutHandovers(conversation(id).items, true),
+      items: talk(id),
       ...(session.fork && { since: session.createdAt }),
       ...(first && { first }),
     })
@@ -333,38 +321,6 @@ export const createMemory = (deps: MemoryDeps) => {
         return `- ${s.chat ? 'the chat of the topic' : `"${s.name}"`}${place} · ${deps.standing(s)}${s.lastMessage ? ` · ${s.lastMessage}` : ''}`
       })
 
-  /** The work this session gave to others: what it told each last. */
-  const givenBy = (id: string): readonly Given[] =>
-    sessions
-      .list()
-      .filter((s) => !s.hidden && s.id !== id)
-      .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
-      .flatMap((s) => {
-        const last = [...journal.of(s.id).messages].reverse().find((m) => m.by === 'agent' && m.from === id)
-        return last ? [{ name: s.name, session: s.id, standing: deps.standing(s), words: last.text }] : []
-      })
-
-  /**
-   * Whether the session is at the start of a conversation that goes on from one mag left: nothing is said in it yet. Not
-   * after a /clear of the person's own, who wanted it to begin anew.
-   */
-  const takesOver = (id: string): boolean => {
-    const at = sessions.where(id)
-    const last = at.earlier.at(-1)
-    return last !== undefined && at.renewed.includes(last) && spokenIn(deps.readChat(at.resumeId, at.cwd).items).length === 0
-  }
-
-  const saidIn = (id: string) => {
-    const items = talk(id)
-    return buildSaid({
-      session: id,
-      spoken: spokenIn(items),
-      given: givenBy(id),
-      questions: journal.of(id).questions.filter((q) => !q.pick).map((q) => q.sides.map((s) => spoken(s.text)).join(' / ')),
-      files: outcomes(items).flatMap((o) => (o.kind === 'file' ? [o.path] : [])),
-    })
-  }
-
   const contextOf = (id: string, relation: string, isCompacted: boolean): Context => {
     const session = sessionOf(id)
     if (!session) return topicContext(root, '')
@@ -383,24 +339,7 @@ export const createMemory = (deps: MemoryDeps) => {
     const body = bodyOf(brief)
     // One that is longer was not given whole.
     if (body.length <= BRIEF_SHARE) seenStates.set(`${id}|${brief}`, hash(body))
-    if (takesOver(id)) return { ...context, ...saidIn(id) }
     return isCompacted ? { ...context, said: buildCompacted(id) } : context
-  }
-
-  /** The person's messages in the session itself that nobody sorted, however often they were brought up. */
-  const ownWaiting = (id: string): readonly Message[] => journal.of(id).messages.filter(isWaiting)
-
-  /**
-   * Whether the last message there has its answer and none is on its way. The harness's hooks do not say it: a message
-   * sent in the middle of a turn is reported at once, and taken only after the Stop of that turn.
-   */
-  const isAnswered = (id: string, by: (message: string) => boolean): boolean => {
-    refresh(id)
-    const since = new Date(now().getTime() - ON_ITS_WAY_MS).toISOString()
-    const isOnItsWay = (m: Message) => !m.uuid && !m.dropped && m.at > since && !isCommand(m.text)
-    const items = conversation(id).items.filter((i) => i.kind === 'user' || i.kind === 'assistant' || i.kind === 'tool')
-    const last = [...items].reverse().find((i) => i.kind === 'user')
-    return items.at(-1)?.kind === 'assistant' && last?.kind === 'user' && by(last.text) && !journal.of(id).messages.some(isOnItsWay)
   }
 
   const receiptOf = (change: Recorded): Receipt => {
@@ -449,8 +388,7 @@ export const createMemory = (deps: MemoryDeps) => {
       .filter((q) => q.state === 'open')
 
   const chat = (id: string, stamp?: string): Chat | null => {
-    const whole = conversation(id)
-    const said = { ...whole, items: withoutHandovers(whole.items) }
+    const said = conversation(id)
     const { messages, changes, questions, briefs } = journal.of(id)
     const session = sessionOf(id)
     const closed = session?.status === 'closed'
@@ -612,40 +550,19 @@ export const createMemory = (deps: MemoryDeps) => {
     /** The last thing the session's agent said to someone. */
     lastSaid: (id: string): string => [...spokenIn(talk(id))].reverse().find((s) => s.who === 'you')?.text ?? '',
 
-    /** How much of its context the session's conversation takes. */
-    tokens: (id: string): number => conversation(id).tokens,
-
-    /** The message that has the session write down what it knows. */
-    handover: (id: string): string => {
-      refresh(id)
-      return handoverText(unsortedLines(ownWaiting(id).map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: '' })), HANDED_MAX), STATE_SHARE)
-    },
-
-    /** The session is done with all that was said to it. */
-    isAnswered: (id: string): boolean => isAnswered(id, () => true),
-
-    /** It wrote down what it knows, nothing was said since, and every message of the person is sorted. */
-    isAccounted: (id: string): boolean => isAnswered(id, isHandover) && ownWaiting(id).length === 0,
-
-    /** Keeps the conversation the session is on: it is about to be left. */
-    keep: (id: string) => {
-      const at = sessions.where(id)
-      left.keep(at.resumeId, deps.readChat(at.resumeId, at.cwd).items)
-    },
-    /** The copy of a conversation that was left; null for none. */
+    /** The copy of a run's conversation; null for none. */
     keptFile: left.fileOf,
 
-    /** What a session is told with an event of its own; "" for nothing. `unseen`: in a turn that is only mag's own. */
-    told: (id: string, event: HookEvent, unseen = false): string => {
+    /** What a session is told with an event of its own; "" for nothing. */
+    told: (id: string, event: HookEvent): string => {
       const session = sessionOf(id)
       if (!session || event.agent_id) return ''
       const name = event.hook_event_name
       if (name === 'Stop') {
         refresh(id)
-        if (!unseen) noteQuestion(session, event.last_assistant_message ?? '')
+        noteQuestion(session, event.last_assistant_message ?? '')
         if (session.schedule) keepSaid(id)
       }
-      if (unseen || isHandover(event.prompt ?? '')) return ''
       if (name === 'Stop' || name === 'StopFailure') {
         // Its own agents or tasks will bring it back: that turn was not the end.
         if (isOver(event, session.background ?? [])) ends.ended(id, event.last_assistant_message ?? '', name === 'StopFailure')

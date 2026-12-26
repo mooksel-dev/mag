@@ -6,7 +6,7 @@ import type { Ask, AskAnswer, HookEvent } from '../shared/types.ts'
 // time) sends no decision, and the harness asks in its own prompt.
 
 /** The hook's answer for a no. */
-export const denied = (message: string): unknown => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message } } })
+const denied = (message: string): unknown => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message } } })
 
 /** The hook's answer for a choice; null for none (the harness's own prompt asks). */
 export const decisionFor = (ask: Ask, answer: AskAnswer): unknown => {

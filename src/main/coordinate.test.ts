@@ -41,7 +41,7 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), 'mag-
     root,
     sessions: {
       list: () => live.sessions,
-      where: (id: string) => ({ resumeId: id, cwd: root, earlier: [], renewed: [] }),
+      where: (id: string) => ({ resumeId: id, cwd: root, earlier: [] }),
       chatOf: (topic: string) => live.sessions.find((s) => s.chat && s.topic === topic) ?? null,
     } as never,
     readChat: (id): Chat => ({ stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: '' }),
