@@ -1,6 +1,7 @@
 import React from 'react'
 import { api } from '../../preload/api.ts'
 import { needWords } from '../../shared/needs.ts'
+import { since } from '../../shared/time.ts'
 import type { Need, Session } from '../../shared/types.ts'
 import { CloseIcon, Dot } from './icons.tsx'
 import { reasonOf } from './reason.ts'
@@ -17,7 +18,16 @@ const DOES: Readonly<Partial<Record<Need['kind'], readonly [string, string]>>> =
   open: ['Open it', 'Not now'],
 }
 
-const NeedRow: React.FC<{ readonly need: Need; readonly session: string }> = (props) => {
+type NeedRowProps = {
+  readonly need: Need
+  readonly session: string
+  /** Away from the session: what it is called, and the way to it. */
+  readonly from?: string
+  readonly onOpen?: () => void
+}
+
+/** One thing the person is waited for with, and the answers to pick from. */
+export const NeedRow: React.FC<NeedRowProps> = (props) => {
   const { need } = props
   const [busy, setBusy] = React.useState(false)
   const [open, setOpen] = React.useState(false)
@@ -37,8 +47,19 @@ const NeedRow: React.FC<{ readonly need: Need; readonly session: string }> = (pr
     <div className="need">
       <Dot mark="needs" />
       <div className="x">
-        {need.kind === 'seen' ? <span title={need.text}>Waits for your answer</span> : <span>{needWords(need)}</span>}
+        {props.onOpen ? (
+          <button className="asked" title="Go to the session" onClick={props.onOpen}>
+            {needWords(need)}
+          </button>
+        ) : (
+          <span>{needWords(need)}</span>
+        )}
         {need.about ? <small>{need.about}</small> : null}
+        {props.from ? (
+          <small>
+            {props.from} · {since(need.at)}
+          </small>
+        ) : null}
         {need.start ? (
           <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? 'Hide what it is told' : 'What it is told'}

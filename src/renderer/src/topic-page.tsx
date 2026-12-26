@@ -3,7 +3,6 @@ import { api } from '../../preload/api.ts'
 import { inWords } from '../../shared/pictures.ts'
 import { pastLead, type Entry } from '../../shared/decisions.ts'
 import { nextLabel, runsOf } from '../../shared/schedule.ts'
-import { needWords } from '../../shared/needs.ts'
 import { firstLine, markOf, saidLine } from '../../shared/status.ts'
 import { clock, dayLabel, since } from '../../shared/time.ts'
 import { parseBacklog, plainText, type BacklogItem } from '../../shared/topic-files.ts'
@@ -12,6 +11,7 @@ import type { Above, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, Top
 import { whenLabel } from '../../shared/when.ts'
 import { useLastVisit } from './around.ts'
 import { ClockIcon, Dot, TopicIcon } from './icons.tsx'
+import { NeedRow } from './needs-bar.tsx'
 import { Prose } from './prose.tsx'
 import { readAgain, useReadAgain } from './read-again.ts'
 import type { Doc } from './viewer.tsx'
@@ -230,6 +230,10 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const mine = tasks.filter((t) => WAITS_ON_YOU.test(t.group))
   const next = tasks.filter((t) => !WAITS_ON_YOU.test(t.group))
   const stuck = sessions.filter((s) => isWithin(topic.path, s.topic) && ['needs', 'failed'].includes(markOf(s)))
+  const asked = stuck
+    .flatMap((session) => (session.needs ?? []).map((need) => ({ session, need })))
+    .sort((a, b) => b.need.at.localeCompare(a.need.at))
+  const placeOf = (s: Session): string => (s.topic === topic.path ? '' : titleOf(props.workspace.tree, s.topic))
   const force = page.decisions.filter((e) => e.kind === 'force' || e.kind === 'leaning')
   const dropped = page.decisions.filter((e) => e.kind === 'dropped')
   const other = page.decisions.filter((e) => e.kind === 'other')
@@ -261,8 +265,17 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               {page.questions.map((q) => (
                 <WhichCard key={q.id} question={q} />
               ))}
-              {stuck.map((s) => (
-                <WorkRow key={s.id} session={s} place={s.topic === topic.path ? '' : titleOf(props.workspace.tree, s.topic)} onOpen={() => props.onSession(s.id)} />
+              {stuck.filter((s) => markOf(s) === 'failed' || s.status === 'needs-you').map((s) => (
+                <WorkRow key={s.id} session={s} place={placeOf(s)} onOpen={() => props.onSession(s.id)} />
+              ))}
+              {asked.map(({ session, need }) => (
+                <NeedRow
+                  key={`${session.id}:${need.id}`}
+                  need={need}
+                  session={session.id}
+                  from={[placeOf(session), session.name].filter(Boolean).join(' › ')}
+                  onOpen={() => props.onSession(session.id)}
+                />
               ))}
               {mine.map((item) => (
                 <Task key={item.text} item={item} onFile={onFile} onWrite={props.onWrite} />
@@ -436,8 +449,8 @@ type WorkRowProps = {
 const WorkRow: React.FC<WorkRowProps> = (props) => {
   const { session } = props
   const mark = markOf(session)
-  const asked = mark === 'needs' ? session.needs?.[0] : undefined
-  const news = asked ? needWords(asked) : ['needs', 'failed', 'unread'].includes(mark) ? saidLine(session.lastMessage, 160) : ''
+  // What it asks in the middle of its work is not in its last words.
+  const news = mark === 'needs' ? 'Asks for a permission or an answer' : ['failed', 'unread'].includes(mark) ? saidLine(session.lastMessage, 160) : ''
   return (
     <button
       className={`prow ${mark} ${session.hidden ? 'old' : ''} ${news ? 'two' : ''}`}
