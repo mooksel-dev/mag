@@ -28,15 +28,18 @@ export const dayLabel = (at: string, now = new Date()): string => {
   return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year })
 }
 
+/** "13:17": the time of the day, for a row that stands under its day. */
+export const timeOf = (at: string): string => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
 /** "13:17", "Yesterday", "17 Dec": when it was, for a row with little room. */
 export const shortClock = (at: string, now = new Date()): string => {
   const day = dayLabel(at, now)
-  return day === 'Today' ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : day
+  return day === 'Today' ? timeOf(at) : day
 }
 
 /** "13:17", "Tomorrow 09:00", "24 Dec 09:00": when a timer goes off. */
 export const clock = (at: string, now = new Date()): string => {
-  const time = new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const time = timeOf(at)
   const day = dayLabel(at, now)
   const tomorrow = dayLabel(at, new Date(now.getTime() + DAY)) === 'Today'
   return day === 'Today' ? time : `${tomorrow ? 'Tomorrow' : day} ${time}`

@@ -95,6 +95,18 @@ test('what was a topic\'s own chat is a session like any other, with a name that
   assert.deepEqual(sessions.list().map((s) => [s.topic, s.name])[0], ['other', 'How we take money'])
 })
 
+test('when a session said something is kept apart from when it was last active', () => {
+  const sessions = stored([{ id: '1', lastMessage: 'before mag kept the time' }])
+  const said = () => sessions.list()[0]?.saidAt
+  sessions.hook('1', event('SessionStart', 'h1', { source: 'resume' }))
+  assert.equal(said(), undefined)
+  sessions.hook('1', event('Stop', 'h1', { last_assistant_message: 'Done' }))
+  const at = said()
+  assert.ok(at)
+  sessions.hook('1', event('SessionEnd', 'h1', { reason: 'other' }))
+  assert.deepEqual([said(), sessions.list()[0]?.lastMessage], [at, 'Done'])
+})
+
 test('a compaction keeps what the session runs in the background', () => {
   const sessions = stored([{ id: '1' }])
   sessions.hook('1', event('Stop', 'h1', { background_tasks: [{ id: 'b', type: 'shell', command: 'pnpm dev' }] }))

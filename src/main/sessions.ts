@@ -841,7 +841,8 @@ export const createSessions = (deps: SessionsDeps) => {
         failed: failedAfter(r.failed ?? false, event),
         // A reminder that the session waits is not work in it.
         lastActiveAt: event.hook_event_name === 'Notification' ? r.lastActiveAt : now(),
-        lastMessage: event.last_assistant_message && !(woken.has(id) && isNothingNeeded(event.last_assistant_message)) ? saidLine(event.last_assistant_message) : r.lastMessage,
+        ...(event.last_assistant_message &&
+          !(woken.has(id) && isNothingNeeded(event.last_assistant_message)) && { lastMessage: saidLine(event.last_assistant_message), saidAt: now() }),
       }))
       if (opens) freeIfSilent(id, OPENING_MS)
       const record = find(id)

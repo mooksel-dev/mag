@@ -3,7 +3,7 @@ import { api } from '../../preload/api.ts'
 import { isGoing, noteLabel, runName, runsOf } from '../../shared/schedule.ts'
 import { needWords } from '../../shared/needs.ts'
 import { markOf } from '../../shared/status.ts'
-import { clock, dayLabel } from '../../shared/time.ts'
+import { clock, dayLabel, timeOf } from '../../shared/time.ts'
 import type { Schedule, ScheduleDraft, Session, StartOptions, Topic } from '../../shared/types.ts'
 import { DAY_NAMES, draftOf, HOUR_STEPS, nextTimes, parseWhen, textOf, WEEK, whenLabel, whenProblem, type WhenDraft } from '../../shared/when.ts'
 import { useCatalog } from './conversation.tsx'
@@ -200,8 +200,6 @@ const standing = (s: Schedule): string => {
   if (!s.on) return `${whenLabel(s.when)}, but it is off.`
   return s.next ? `${whenLabel(s.when)}. Next run: ${clock(s.next)}, if mag is open then; a run missed while it was closed is made up once.` : `${whenLabel(s.when)}.`
 }
-
-const timeOf = (at: string): string => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 /** What a run came to, in a line; one the person gave a name of its own says that too. */
 const outcomeOf = (schedule: Schedule, run: Session): string => {

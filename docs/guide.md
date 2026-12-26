@@ -54,11 +54,12 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
   brings it back.
   Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
-- **A topic's page** has on the left what goes on: what needs you, the work, the schedules, the state. On the right is
-  what the topic knows: the decisions, open tasks, the files in its folder, and what holds from the topics above. A
-  decision opens to your words it rests on and the way to the message; one made since you last looked at the page says
-  New. Start on a task puts it in the box. A part with nothing in it is not shown; on a narrow window the two stand one
-  under the other.
+- **A topic's page** has on the left what goes on: what needs you, the work, the schedules, the state. The work is what
+  each session came to, by the day, also in the topics below and in sessions you closed; the page of the workspace so
+  shows what was done everywhere. On the right is what the topic knows: the decisions, open tasks, the files in its
+  folder, and what holds from the topics above. A decision opens to your words it rests on and the way to the message;
+  one made since you last looked at the page says New. Start on a task puts it in the box. A part with nothing in it is
+  not shown; on a narrow window the two stand one under the other.
 - **A new session** is started from the box under the page, or with `+` on the topic, which leads there. It starts with
   the model, effort and permission mode in the box; what you leave is Claude Code's own default. Each topic keeps the
   permission mode you last picked there, until you pick Default. A line under the box says how much the session is told
