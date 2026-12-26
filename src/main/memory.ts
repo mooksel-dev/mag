@@ -347,7 +347,8 @@ export const createMemory = (deps: MemoryDeps) => {
       unsorted,
     })
     const file = topicPaths(root, session.topic).state
-    seenStates.set(`${id}|${file}`, hash(read(file)))
+    // One that is longer was not given whole: it is seen once write_state has shown it.
+    if (read(file).length <= STATE_SHARE) seenStates.set(`${id}|${file}`, hash(read(file)))
     const brief = topicPaths(root, session.topic).context
     const body = bodyOf(brief)
     // One that is longer was not given whole.

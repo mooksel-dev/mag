@@ -33,13 +33,20 @@ other one changed. A deleted session leaves its id there, marked, so that no old
 ```markdown
 ---
 title: Refunds
-summary: Refund flow rework          # one line, shown in the tree and to neighbouring topics
-cwd: payments                        # where this topic's sessions run: from the workspace folder, or absolute;
-                                     # inherited by subtopics; without one, the workspace folder
-decisions: payments/docs/decisions.md  # a file the project keeps already, from the workspace folder; "state:" too
+# One line, shown in the tree and to neighbouring topics.
+summary: Refund flow rework
+# Where this topic's sessions run: from the workspace folder, or absolute. Inherited by subtopics; without one, the
+# workspace folder.
+cwd: payments
+# A file the project keeps already, from the workspace folder. "state:" and "backlog:" too.
+decisions: payments/docs/decisions.md
 ---
 Free text: what this topic is about.
 ```
+
+A comment is a line of its own that begins with `#`: after a value it would be a part of the value. A file named by
+`decisions`, `state` or `backlog` is a markdown file in the workspace folder or in the topic's `cwd`; any other name
+counts as none, and the topic keeps the file in its own folder. mag's tools read and write these files without asking.
 
 A schedule is a markdown file in its topic's `schedules` folder. `when` is a cron line in local time, one moment
 (`2026-12-24 09:00`), or empty (by hand); a file without a `when` line there is not a schedule. `mode`, `model` and

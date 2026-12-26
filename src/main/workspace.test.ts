@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildCompacted, contextText, CONTEXT_PARTS, PART_MAX, relationNote } from './context.ts'
 import { readFileView } from './files.ts'
-import { firstProse, parseContext, withTitle } from './frontmatter.ts'
+import { firstProse, parseContext, withBody, withTitle } from './frontmatter.ts'
 import { createTopic, ensureWorkspace, folderName, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicContext, topicPaths } from './workspace.ts'
 
 const workspace = (): string => {
@@ -151,4 +151,37 @@ test('a file for the viewer: relative to the folder, with a line number, binary,
   writeFileSync(join(root, 'project/docs/правило.md'), 'Так')
   assert.equal(readFileView('docs/правило.md', [join(root, 'topic'), join(root, 'project')]).text, 'Так')
   assert.equal(readFileView('docs', [join(root, 'topic'), join(root, 'project')]).text, 'правило.md')
+})
+
+test('a context.md cannot point the topic\'s files outside the workspace and the folder its sessions run in', () => {
+  const root = workspace()
+  const own = join(root, '.mag/topics/payments')
+  const elsewhere = mkdtempSync(join(tmpdir(), 'mag-elsewhere-'))
+  const named = (lines: string) => {
+    writeFileSync(join(own, 'context.md'), `---\n${lines}\n---\nPayments.`)
+    return topicPaths(root, 'payments')
+  }
+  assert.equal(named(`state: ${elsewhere}/state.md`).state, join(own, 'state.md'))
+  assert.equal(named('state: ../outside/state.md').state, join(own, 'state.md'))
+  assert.equal(named('decisions: ~/decisions.md').decisions, join(own, 'decisions.md'))
+  // Inside the workspace, but no file of notes.
+  assert.equal(named('backlog: shop/.env').backlog, join(own, 'backlog.md'))
+  assert.equal(named('backlog: shop/docs/backlog.md').backlog, join(root, 'shop/docs/backlog.md'))
+  // A project that lies elsewhere is the topic's cwd: its files can be named.
+  assert.equal(named(`cwd: ${elsewhere}\nstate: ${elsewhere}/docs/state.md`).state, join(elsewhere, 'docs/state.md'))
+})
+
+test('a title is one line of the front matter, whatever is typed', () => {
+  const root = workspace()
+  const made = createTopic(root, '', 'Shop\ncwd: /\nstate: elsewhere.md')
+  const { meta } = parseContext(readFileSync(join(root, '.mag/topics', made, 'context.md'), 'utf8'))
+  assert.deepEqual([meta.title, meta.cwd, meta.state], ['Shop cwd: / state: elsewhere.md', undefined, undefined])
+  renameTopic(root, made, 'Shop\nstate: other.md')
+  assert.equal(topicPaths(root, made).state, join(root, '.mag/topics', made, 'state.md'))
+})
+
+test('a body that opens with a fence does not become the front matter of a file that had none', () => {
+  const written = withBody('Old words.', '---\ncwd: /\n---\nNew words.')
+  assert.deepEqual(parseContext(written).meta, {})
+  assert.match(parseContext(written).body, /New words/)
 })

@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HookEvent, Session, StoredSession } from '../shared/types.ts'
-import { createSessions, launchArgs, sessionEnv, startsHidden } from './sessions.ts'
+import { lesserMode } from '../shared/schedule.ts'
+import { asText, createSessions, launchArgs, sessionEnv, startsHidden } from './sessions.ts'
 import { magDir } from './workspace.ts'
 
 test('a session started from inside a harness session drops what that session set', () => {
@@ -140,4 +141,17 @@ test('a compaction shows while it runs, also when the harness says nothing of it
   assert.deepEqual(seen(), ['working', false])
   sessions.hook('1', event('PostCompact', 'h1', { trigger: 'auto' }))
   assert.deepEqual(seen(), ['working', false])
+})
+
+test('a session passes on no more than its hooks said, whatever its terminal showed', () => {
+  // The mode in its info may be read from the footer: text that anything the session ran can print.
+  const sessions = stored([{ id: '1', info: { ...EMPTY_INFO, mode: 'bypassPermissions' } }])
+  assert.equal(sessions.modeOf('1'), 'default')
+  sessions.hook('1', event('UserPromptSubmit', 'h1', { permission_mode: 'acceptEdits' }))
+  assert.equal(sessions.modeOf('1'), 'acceptEdits')
+  assert.equal(lesserMode('auto', 'plan'), 'plan')
+})
+
+test('a message goes to the harness as text: no key of the terminal and no end of the paste in it', () => {
+  assert.equal(asText('one\r\ntwo\x1b[201~\x03 three\x7f\ttab'), 'one\ntwo[201~ three\ttab')
 })

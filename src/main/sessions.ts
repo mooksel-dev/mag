@@ -4,11 +4,12 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { inWords } from '../shared/pictures.ts'
 import { lastLines, whyEnded, type Ended } from '../shared/ended.ts'
-import { EMPTY_INFO, footerInfo, infoFromHook, stripAnsi } from '../shared/session-info.ts'
+import { EMPTY_INFO, footerInfo, infoFromHook, isMode, stripAnsi } from '../shared/session-info.ts'
 import { backgroundAfter, comesBack, failedAfter, isTimer, nextStatus, saidLine, unreadAfter } from '../shared/status.ts'
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from '../shared/draft.ts'
 import { isNothingNeeded, isWake } from '../shared/ends.ts'
 import type { Author } from '../shared/journal.ts'
+import { lesserMode } from '../shared/schedule.ts'
 import type { HookEvent, Need, PermissionMode, Session, SessionInfo, StartOptions, StoredSession } from '../shared/types.ts'
 import { KEY_ENV, SESSION_ENV } from './hook-server.ts'
 import { failedProc, runProc, type Proc } from './proc.ts'
@@ -142,7 +143,15 @@ const keysOf = (text: string): readonly string[] =>
  * goes in key by key: the harness marks a paste as somebody else's text, which it is not. One of an agent or of mag
  * goes in as a paste. So does one that begins with "!" and goes on: typed, that is a command for the shell.
  */
-const typeInto = (pty: Proc, { text, own }: Typed): number => {
+// eslint-disable-next-line no-control-regex
+const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f\x80-\x9f]/g
+
+/** A message as text only: a control character in it would be a key pressed in the harness, or the end of the paste. */
+export const asText = (text: string): string => text.replace(/\r\n?/g, '\n').replace(CONTROLS, '')
+
+const typeInto = (pty: Proc, typed: Typed): number => {
+  const { own } = typed
+  const text = asText(typed.text)
   const isLong = text.includes('\n') || text.length > PIECE
   if (!isLong || !own || text.length > BY_HAND_MAX || text.startsWith('!')) {
     pty.write(text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text)
@@ -322,6 +331,8 @@ export const createSessions = (deps: SessionsDeps) => {
    * session cannot act as another one, which may be allowed more.
    */
   const keys = new Map<string, string>()
+  /** The permission mode each session's hooks said last. */
+  const saidModes = new Map<string, PermissionMode>()
   /** When the next message may be typed there. */
   const freeAt = new Map<string, number>()
 
@@ -332,7 +343,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, booting, opening, queued, drafts, tails, freeAt, compacting, cutOff]) kept.delete(id)
+    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, compacting, cutOff]) kept.delete(id)
   }
 
   /** Ends the session's process, if it runs; done when the process is gone. */
@@ -709,6 +720,15 @@ export const createSessions = (deps: SessionsDeps) => {
     running: (id: string): boolean => ptys.has(id),
 
     /** The session whose process has this key; null for none. */
+    /**
+     * The permission mode the session may pass on to another. Only what its hooks said counts for more: the footer is
+     * text on the terminal, which anything the session prints can imitate, so it can only lower the mode.
+     */
+    modeOf: (id: string): PermissionMode => {
+      const said = saidModes.get(id) ?? 'default'
+      return lesserMode(said, list.find((r) => r.id === id)?.info?.mode || said)
+    },
+
     ofKey: (key: string): Session | null => {
       const id = [...keys].find(([, k]) => k === key)?.[0]
       const record = list.find((r) => r.id === id)
@@ -867,6 +887,7 @@ export const createSessions = (deps: SessionsDeps) => {
     /** `asking`: the session still waits for an answer mag holds, whatever else the event says. */
     hook: (id: string, event: HookEvent, asking = false) => {
       const known = list.find((r) => r.id === id)
+      if (known && isMode(event.permission_mode)) saidModes.set(id, event.permission_mode)
       if (event.hook_event_name === 'UserPromptSubmit' && !event.agent_id) {
         if (isWake(event.prompt ?? '')) woken.add(id)
         else woken.delete(id)

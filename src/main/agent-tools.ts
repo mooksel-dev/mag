@@ -349,7 +349,7 @@ const connectionLine = (c: Connection, state: Connectors): string => {
 /** mag's tools for the agent of the session `me`. */
 export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   const { root, sessions, schedules, connectors } = deps
-  const own = (): PermissionMode => sessions.list().find((s) => s.id === me.id)?.info?.mode || 'default'
+  const own = (): PermissionMode => sessions.modeOf(me.id)
 
   const topicAt = (path: string): string => {
     const clean = path.replace(/^\/+|\/+$/g, '')

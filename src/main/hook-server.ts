@@ -32,6 +32,8 @@ export type HookHandlers = {
   readonly permission: (magId: string, event: HookEvent, gone: Promise<void>) => Promise<unknown>
   /** A message to mag's tools from the session with this key; null when it wants no answer, undefined for no such key. */
   readonly tools: (key: string, message: unknown) => Promise<unknown>
+  /** A request could not be answered: nobody reads the 500 the harness gets. */
+  readonly failed?: (error: unknown) => void
 }
 
 export type HookServer = {
@@ -73,8 +75,6 @@ const parseEvent = (text: string): HookEvent | null => {
 }
 
 const answerTools = async (handlers: HookHandlers, req: IncomingMessage, res: ServerResponse) => {
-  // Only the harness calls here, and it sends no Origin: a page in a browser does.
-  if (req.headers.origin !== undefined) return reply(res, 403, { error: 'not for a browser' })
   // It has nothing to say by itself, so there is no stream to open.
   if (req.method !== 'POST') return reply(res, 405, null)
   const answer = await handlers.tools(String(req.headers[KEY_HEADER] ?? ''), parse(await readBody(req)))
@@ -86,6 +86,10 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
   new Promise((done, fail) => {
     const server: Server = createServer(async (req, res) => {
       try {
+        // A page in a browser reaches 127.0.0.1 under a name of its own, and says where it is from.
+        if (req.headers.host !== `127.0.0.1:${(server.address() as AddressInfo).port}` || req.headers.origin !== undefined) {
+          return reply(res, 403, { error: 'not for a browser' })
+        }
         if (req.url?.startsWith('/mcp')) return await answerTools(handlers, req, res)
         const magId = String(req.headers[SESSION_HEADER] ?? '')
         const event = parseEvent(await readBody(req))
@@ -103,6 +107,7 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
         // An empty 2xx body: the hook decides nothing and says nothing.
         return reply(res, 200, text === '' ? null : { hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: text } })
       } catch (error) {
+        handlers.failed?.(error)
         return reply(res, 500, { error: String(error) })
       }
     })
