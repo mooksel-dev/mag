@@ -118,7 +118,7 @@ export const seed = (home) => {
   const read = (file) => ['Read', { file_path: file }]
   const run = (command, description) => ['Bash', { command, description }]
 
-  session('trail-app/offline-maps', 'Offline maps', 'trail-app', [
+  session('trail-app/offline-maps', 'First version', 'trail-app', [
     [
       16 * HOUR,
       'I want offline maps in 2.4. What is the smallest version worth shipping?',
@@ -132,7 +132,7 @@ export const seed = (home) => {
 A typical area is about 200 MB. I'd leave out background updates and sharing for now: each is as much work as these three together.`,
       4 * MIN,
     ],
-  ], { chat: true })
+  ])
   session('trail-app/offline-maps', 'Battery test', 'trail-app', [
     [14 * HOUR, 'Measure what a download costs in battery on the oldest phone we support.', [run('pnpm bench battery', 'Measure the battery')],
       'A 200 MB area costs 3% of charge on the oldest phone we support. The numbers are in battery-test.md.', 22 * MIN],

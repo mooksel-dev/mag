@@ -87,7 +87,7 @@ test('no part goes over the hook\'s cap, whatever the files hold, and no decisio
   writeFileSync(join(topics, 'payments/refunds/state.md'), 'Стан справ. '.repeat(3000))
   const work = Array.from({ length: 80 }, (_, i) => `- session ${i} works on something`)
   const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, text: 'слово '.repeat(400), answers: 'питання '.repeat(400), where: 'x' }))
-  const context = topicContext(root, 'payments/refunds', { role: 'chat', work, unsorted })
+  const context = topicContext(root, 'payments/refunds', { work, unsorted })
   for (const name of CONTEXT_PARTS.filter((n) => !n.startsWith('said'))) assert.ok(context[name].length > 0 && context[name].length <= PART_MAX + 200, `${name}: ${context[name].length}`)
   for (let i = 0; i < 90; i++) {
     assert.ok(`${context.above}${context['above-2']}`.includes(`Above number ${i}.`), `above ${i}`)
@@ -129,7 +129,7 @@ test('renaming changes the title only', () => {
 test('a child learns about its parent, and a fork of a working one not to repeat it', () => {
   const root = workspace()
   const relation = relationNote({ parent: 'Fix it', fork: false, busy: false, transcripts: ['/t.jsonl'] })
-  assert.match(topicContext(root, 'payments', { role: 'work', relation }).topic, /started from the session "Fix it" and starts clean.*\/t\.jsonl/)
+  assert.match(topicContext(root, 'payments', { relation }).topic, /started from the session "Fix it" and starts clean.*\/t\.jsonl/)
   assert.match(relationNote({ parent: 'Fix it', fork: true, busy: true, transcripts: [] }), /Do not run it again/)
   assert.doesNotMatch(relationNote({ parent: 'Fix it', fork: true, busy: false, transcripts: [] }), /Do not run it again/)
 })

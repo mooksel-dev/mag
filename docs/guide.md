@@ -8,16 +8,16 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Topics are folders.** A workspace is a folder you choose; each topic is a folder under its `.mag/topics` with a
   `context.md`, nested as deep as you like. The tree in mag is that folder tree, read from disk and watched for
   changes.
-- **A topic has one chat of its own.** A click on the topic opens it, and it stays: the topic's page stands beside it.
-  It is an ordinary session, so it can do the work itself or start sessions for it.
-- **Work belongs to topics too.** `+` on a topic starts a session of work in it, in the topic's working folder (its
-  repository). Sessions are for work that lasts, and only you open and close them: with a click, or by saying so in the
-  chat. A chat that thinks a session is needed proposes one, with a button. Small errands go to agents inside the
-  session. mag never stops a session by itself; one whose process is gone (you quit mag) goes on with your next message
-  (`claude --resume`).
+- **A topic is a page, and the talk is in sessions.** A click on a topic opens its page: what needs you, what goes on,
+  what was decided. What you write in the box under it starts a session there, in the topic's working folder (its
+  repository).
+- **A session is a piece of work that lasts.** Only you open and close them: with a click, or by saying so in one. It
+  does the work itself or gives parts of it to other sessions, and then what they come to goes back to it. One that
+  thinks another is needed proposes it, with a button. Small errands go to agents inside the session. mag never stops a
+  session by itself; one whose process is gone (you quit mag) goes on with your next message (`claude --resume`).
 - **A session can have children.** `+` on a session starts one beside it: clean (it gets the topic's context and the
   path of its parent's transcript) or a fork that begins with the parent's whole conversation (`--fork-session`).
-- **The topic remembers.** What you decide, in the topic's chat or in any session under it, is written at once into the
+- **The topic remembers.** What you decide in any of its sessions is written at once into the
   list of decisions it belongs to, resting on your own words. See [the memory](memory.md#the-memory).
 - **It keeps its work together.** Open sessions are told when a decision they work by changes, and work that ends comes
   back to the session that gave it. See [how a topic coordinates](memory.md#how-a-topic-coordinates).
@@ -46,20 +46,22 @@ How mag looks and what each part does. The memory of a topic and how its session
   (a timer, or work it gave to another session), a check is done. A session without a mark is not active. "N need you"
   and ⌘J go through the ones that need you.
 - **What waits for you** stands over the message box until you answer: a question the session asked, with buttons when
-  there are answers to pick from, or a session it proposes to start or close. The `?` stays on its topic also after you
-  have read the answer.
+  there are answers to pick from, or a session it proposes to start or close. The `?` stays on the session also after
+  you have read the answer, and its topic's page lists it under Needs you.
 - **⌘K** finds a topic, a session, a schedule, or a file in a topic's folder. `+` and `⋯` show on a row under the
   pointer; a right-click opens the same menu.
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
   brings it back.
   Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
-- **A topic's page** stands on the right of its chat: what needs you, the state, the work under it, the decisions, the
-  files in its folder, what holds from the topics above, the schedules, and the text its sessions are told. A decision
-  opens to your words it rests on and the way to the message; one made while you were away says New. A part with nothing
-  in it is not shown, and a small topic has no page, only its chat. The button at the top folds it; on a narrow window
-  it opens over the chat.
-- **A new session** starts with the model, effort and permission mode under the message box; what you leave is Claude
-  Code's own default. Each topic keeps the permission mode you last picked there, until you pick Default.
+- **A topic's page** has on the left what goes on: what needs you, the work, the schedules, the state. On the right is
+  what the topic knows: the decisions, open tasks, the files in its folder, and what holds from the topics above. A
+  decision opens to your words it rests on and the way to the message; one made since you last looked at the page says
+  New. Start on a task puts it in the box. A part with nothing in it is not shown; on a narrow window the two stand one
+  under the other.
+- **A new session** is started from the box under the page, or with `+` on the topic, which leads there. It starts with
+  the model, effort and permission mode in the box; what you leave is Claude Code's own default. Each topic keeps the
+  permission mode you last picked there, until you pick Default. A line under the box says how much the session is told
+  at its start, and a click shows that text.
 - **Under your message** stands what was recorded from it, in the words it was written with, and what became of it
   since, with Change and Undo. Nothing asks you to confirm. A small ring beside a message says that no session has
   looked at it for a decision yet.
@@ -105,7 +107,7 @@ wait for you.
 A schedule starts a new session in its topic, at its times, with its recipe as the first message. The recipe is what
 you would write yourself; `/name` at its start runs a skill, a command or a saved workflow.
 
-- **Make one** on a topic's page (Schedules → New), or ask a session for it. Times are days of the week, hours, one
+- **Make one** from a topic's `⋯` menu (New schedule), or ask a session for it. Times are days of the week, hours, one
   moment, a cron line, or none: then it runs by hand. The model, the effort and the permission mode are the schedule's
   own. A new one offers Auto: in a mode that asks, a run stops at the first permission and waits for you.
 - **It lives on the topic's page,** with its next run and what the last one said. Its own page lists the runs by day,

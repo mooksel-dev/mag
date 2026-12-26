@@ -42,7 +42,6 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), 'mag-
     sessions: {
       list: () => live.sessions,
       where: (id: string) => ({ resumeId: id, cwd: root, earlier: [] }),
-      chatOf: (topic: string) => live.sessions.find((s) => s.chat && s.topic === topic) ?? null,
     } as never,
     readChat: (id): Chat => ({ stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: '' }),
     standing: (s) => s.status,
@@ -75,16 +74,16 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), 'mag-
   return { root, needs, memory, live, talks, told, handled, clock, harness, file, set, say, record, start, idOf }
 }
 
-const CHAT = session('chat', { topic: 'shop', chat: true, name: 'Shop' })
+const GIVER = session('giver', { topic: 'shop', name: 'Shop' })
 
 test('news: an open session gets the difference with its next tool result, once; the one that wrote it does not', () => {
-  const { memory, record, start, idOf } = setUp([CHAT, session('work')])
-  record('chat', 'Postgres for the ledger', { topic: 'shop' })
-  start('chat')
+  const { memory, record, start, idOf } = setUp([GIVER, session('work')])
+  record('giver', 'Postgres for the ledger', { topic: 'shop' })
+  start('giver')
   start('work')
   assert.equal(memory.told('work', TOOL), '')
-  record('chat', 'SQLite for the ledger', { topic: 'shop', replaces: [idOf('shop', 'Postgres')] })
-  assert.equal(memory.told('chat', TOOL), '')
+  record('giver', 'SQLite for the ledger', { topic: 'shop', replaces: [idOf('shop', 'Postgres')] })
+  assert.equal(memory.told('giver', TOOL), '')
   assert.equal(memory.told('work', { ...TOOL, agent_id: 'sub' }), '')
   const news = memory.told('work', TOOL)
   assert.match(news, /"Shop" \(.*decisions\.md\):\n- now holds: \*\*SQLite for the ledger\.\*\*.* \^\w{4}\n- no longer holds: Postgres for the ledger\. \^\w{4} \(instead: \^\w{4}\)/)
@@ -94,7 +93,7 @@ test('news: an open session gets the difference with its next tool result, once;
 })
 
 test('news: what a hand changed, what was taken back, and other rules in context.md are news too', () => {
-  const { memory, record, start, file } = setUp([CHAT, session('work')])
+  const { memory, record, start, file } = setUp([GIVER, session('work')])
   record('work', 'Cents')
   start('work')
   writeFileSync(file('shop/pay'), readFileSync(file('shop/pay'), 'utf8').replace('**Cents.**', '**Cents, never floats.**'))
@@ -115,14 +114,14 @@ test('news: what a hand changed, what was taken back, and other rules in context
   assert.equal(memory.told('work', event('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: about } })), '')
   assert.equal(memory.told('work', TOOL), '')
   // A session in another topic hears only what stands above it.
-  assert.equal(memory.told('chat', TOOL), '')
+  assert.equal(memory.told('giver', TOOL), '')
 })
 
-test('ends: work an agent gave wakes the idle chat once for all that end together, and only what is over', async () => {
-  const { memory, told, handled, set, say } = setUp([CHAT, session('a', { by: 'chat' }), session('b', { by: 'chat' }), session('c', { by: 'chat' })])
-  say('a', 'Fix the webhook', 'agent', 'chat')
-  say('b', 'Write the report', 'agent', 'chat')
-  say('c', 'Long one', 'agent', 'chat')
+test('ends: work an agent gave wakes the idle session once for all that end together, and only what is over', async () => {
+  const { memory, told, handled, set, say } = setUp([GIVER, session('a', { by: 'giver' }), session('b', { by: 'giver' }), session('c', { by: 'giver' })])
+  say('a', 'Fix the webhook', 'agent', 'giver')
+  say('b', 'Write the report', 'agent', 'giver')
+  say('c', 'Long one', 'agent', 'giver')
   set('c', { status: 'working' })
   memory.told('a', said('The webhook is fixed.\nTwo tests added.'))
   set('b', { background: [{ id: '1', type: 'subagent', label: 'Looks' }] })
@@ -133,7 +132,7 @@ test('ends: work an agent gave wakes the idle chat once for all that end togethe
   await wait(GATHER * 3)
   assert.equal(told.length, 1)
   const [to, text = ''] = told[0] ?? []
-  assert.equal(to, 'chat')
+  assert.equal(to, 'giver')
   assert.match(text, /- "Session a" \(session a, in "Pay"\) finished its turn:\n  The webhook is fixed\.\n  Two tests added\./)
   assert.doesNotMatch(text, /Waiting for a look/)
   assert.deepEqual(endsIn(text), [{ name: 'Session a', session: 'a', failed: false, still: '' }, { name: 'Session b', session: 'b', failed: false, still: '' }])
@@ -143,13 +142,13 @@ test('ends: work an agent gave wakes the idle chat once for all that end togethe
 })
 
 test('ends: one at work gets them with its next step, also what the person asked for there later; their own session tells nobody', async () => {
-  const { memory, told, handled, set, say } = setUp([CHAT, session('a', { by: 'chat' }), session('mine')])
-  set('chat', { status: 'working' })
-  say('a', 'Fix the webhook', 'agent', 'chat')
+  const { memory, told, handled, set, say } = setUp([GIVER, session('a', { by: 'giver' }), session('mine')])
+  set('giver', { status: 'working' })
+  say('a', 'Fix the webhook', 'agent', 'giver')
   memory.told('a', said('Fixed.'))
-  assert.match(memory.told('chat', TOOL), /"Session a" .*finished its turn:\n  Fixed\./)
-  assert.equal(memory.told('chat', TOOL), '')
-  set('chat', { status: 'your-turn' })
+  assert.match(memory.told('giver', TOOL), /"Session a" .*finished its turn:\n  Fixed\./)
+  assert.equal(memory.told('giver', TOOL), '')
+  set('giver', { status: 'your-turn' })
   say('mine', 'Look at the colours')
   memory.told('mine', said('They are fine.'))
   // The person goes on in the one an agent began: from here on it is theirs.
@@ -158,13 +157,13 @@ test('ends: one at work gets them with its next step, also what the person asked
   await wait(GATHER * 3)
   assert.equal(told.length, 0)
   assert.deepEqual(handled, ['a'])
-  const along = memory.told('chat', event('UserPromptSubmit', { prompt: 'How is it going?' }))
+  const along = memory.told('giver', event('UserPromptSubmit', { prompt: 'How is it going?' }))
   assert.match(along, /Also fixed\./)
   assert.doesNotMatch(along, /They are fine\./)
 })
 
 test('ends: they go to the session that gave the work, not to another one of the topic', async () => {
-  const { memory, told, say } = setUp([CHAT, session('lead'), session('a', { by: 'lead' })])
+  const { memory, told, say } = setUp([GIVER, session('lead'), session('a', { by: 'lead' })])
   say('a', 'Fix the webhook', 'agent', 'lead')
   memory.told('a', said('Fixed.'))
   await wait(GATHER * 3)
@@ -173,15 +172,15 @@ test('ends: they go to the session that gave the work, not to another one of the
   memory.told('a', said('Also fixed.'))
   await wait(GATHER * 3)
   assert.equal(told.length, 1)
-  assert.equal(memory.told('chat', event('UserPromptSubmit', { prompt: 'Well?' })), '')
+  assert.equal(memory.told('giver', event('UserPromptSubmit', { prompt: 'Well?' })), '')
   assert.match(memory.told('lead', event('UserPromptSubmit', { prompt: 'Well?' })), /Also fixed\./)
 })
 
 test('ends: "nothing needed" goes no further, a chain reports when all of it is done, a dead process is told', async () => {
-  const { memory, talks, told, set, say } = setUp([CHAT, session('mid', { by: 'chat' }), session('leaf', { by: 'mid' })])
-  say('chat', 'Look at it')
-  memory.told('chat', said('Nothing needed.'))
-  say('mid', 'Do the whole thing', 'agent', 'chat')
+  const { memory, talks, told, set, say } = setUp([GIVER, session('mid', { by: 'giver' }), session('leaf', { by: 'mid' })])
+  say('giver', 'Look at it')
+  memory.told('giver', said('Nothing needed.'))
+  say('mid', 'Do the whole thing', 'agent', 'giver')
   say('leaf', 'Do a part', 'agent', 'mid')
   set('leaf', { status: 'working' })
   memory.told('mid', said('Started a part, waiting.'))
@@ -192,44 +191,44 @@ test('ends: "nothing needed" goes no further, a chain reports when all of it is 
   await wait(GATHER * 3)
   assert.deepEqual(told.map(([to]) => to), ['mid'])
   assert.match(told[0]?.[1] ?? '', /stopped before it was done:\n  Its process ended/)
-  // It has nothing for the person, but the chat still waits for what it was given.
+  // It has nothing for the person, but the one above still waits for what it gave.
   talks.mid = [
     { kind: 'assistant', id: 'x1', text: 'Two of three parts are done.', at: at(1) },
     { kind: 'assistant', id: 'x2', text: '*Nothing needed.*', at: at(2) },
   ]
   memory.told('mid', said('*Nothing needed.*'))
   await wait(GATHER * 3)
-  assert.deepEqual(told.map(([to]) => to), ['mid', 'chat'])
+  assert.deepEqual(told.map(([to]) => to), ['mid', 'giver'])
   assert.match(told[1]?.[1] ?? '', /Two of three parts are done\./)
 })
 
 test('ends: one that was interrupted wakes nobody, and is told along with the next message', async () => {
-  const { memory, told, handled, say } = setUp([CHAT, session('a', { by: 'chat' })])
-  say('a', 'Fix the webhook', 'agent', 'chat')
+  const { memory, told, handled, say } = setUp([GIVER, session('a', { by: 'giver' })])
+  say('a', 'Fix the webhook', 'agent', 'giver')
   memory.told('a', event('Interrupt'))
   await wait(GATHER * 3)
   assert.equal(told.length + handled.length, 0)
-  assert.match(memory.told('chat', event('UserPromptSubmit', { prompt: 'Well?' })), /stopped before it was done:\n  It was interrupted\./)
+  assert.match(memory.told('giver', event('UserPromptSubmit', { prompt: 'Well?' })), /stopped before it was done:\n  It was interrupted\./)
 })
 
 test('ends: a report to the one above gives it no work, so the two do not wake each other in turn', async () => {
-  const { memory, told, say } = setUp([CHAT, session('a', { by: 'chat' })])
-  say('chat', 'Have it fixed')
-  say('a', 'Fix the webhook', 'agent', 'chat')
-  say('chat', 'I am done with the webhook', 'agent', 'a')
-  memory.told('chat', said('Good.'))
+  const { memory, told, say } = setUp([GIVER, session('a', { by: 'giver' })])
+  say('giver', 'Have it fixed')
+  say('a', 'Fix the webhook', 'agent', 'giver')
+  say('giver', 'I am done with the webhook', 'agent', 'a')
+  memory.told('giver', said('Good.'))
   await wait(GATHER * 3)
   assert.equal(told.length, 0)
   memory.told('a', said('The webhook is fixed.'))
   await wait(GATHER * 3)
-  assert.deepEqual(told.map(([to]) => to), ['chat'])
+  assert.deepEqual(told.map(([to]) => to), ['giver'])
 })
 
 test('ends: what ended or broke off while mag was closed is found at the start, once', async () => {
-  const list = [CHAT, session('a', { by: 'chat', status: 'closed' }), session('b', { by: 'chat', status: 'closed' }), session('mine', { status: 'closed' })]
+  const list = [GIVER, session('a', { by: 'giver', status: 'closed' }), session('b', { by: 'giver', status: 'closed' }), session('mine', { status: 'closed' })]
   const first = setUp(list)
-  first.say('a', 'Fix the webhook', 'agent', 'chat')
-  first.say('b', 'Write the report', 'agent', 'chat')
+  first.say('a', 'Fix the webhook', 'agent', 'giver')
+  first.say('b', 'Write the report', 'agent', 'giver')
   first.say('mine', 'Look')
   const start = () => {
     const next = setUp(list, first.root)
@@ -254,18 +253,18 @@ test('ends: what ended or broke off while mag was closed is found at the start, 
 })
 
 test('ends: work is told only once the harness took the message; one that did not start is told again', async () => {
-  const { memory, told, harness, say } = setUp([CHAT, session('a', { by: 'chat' })])
+  const { memory, told, harness, say } = setUp([GIVER, session('a', { by: 'giver' })])
   harness.takes = false
-  say('a', 'Fix the webhook', 'agent', 'chat')
+  say('a', 'Fix the webhook', 'agent', 'giver')
   memory.told('a', said('Fixed.'))
   await wait(GATHER * 3)
   assert.equal(told.length, 1)
   assert.equal(memory.journal.of('a').ends[0]?.given, false)
   // On its way: neither sent again nor told along with something else.
-  assert.equal(memory.told('chat', TOOL), '')
-  memory.closed('chat')
+  assert.equal(memory.told('giver', TOOL), '')
+  memory.closed('giver')
   harness.takes = true
-  assert.match(memory.told('chat', event('UserPromptSubmit', { prompt: 'Hello' })), /Fixed\./)
+  assert.match(memory.told('giver', event('UserPromptSubmit', { prompt: 'Hello' })), /Fixed\./)
   assert.equal(memory.journal.of('a').ends[0]?.given, true)
   await wait(GATHER * 3)
   assert.equal(told.length, 1)
@@ -273,8 +272,8 @@ test('ends: work is told only once the harness took the message; one that did no
 
 test('ends: a report comes whole, and one that left something going is not called finished', async () => {
   const report = `The first line.\n${'A line of the report. '.repeat(150)}\nThe very last word.`
-  const { memory, told, say } = setUp([CHAT, session('a', { by: 'chat', background: [{ id: 'x', type: 'shell', label: 'Wait for "CI"' }] })])
-  say('a', 'Ship it', 'agent', 'chat')
+  const { memory, told, say } = setUp([GIVER, session('a', { by: 'giver', background: [{ id: 'x', type: 'shell', label: 'Wait for "CI"' }] })])
+  say('a', 'Ship it', 'agent', 'giver')
   memory.told('a', said(report))
   await wait(GATHER * 3)
   const text = told[0]?.[1] ?? ''
@@ -284,8 +283,8 @@ test('ends: a report comes whole, and one that left something going is not calle
 })
 
 test('a decision against a rule above holds only there, until the person means it for all', () => {
-  const { memory, record, idOf, file } = setUp([CHAT, session('work')])
-  record('chat', 'Deploys only on weekdays', { topic: 'shop' })
+  const { memory, record, idOf, file } = setUp([GIVER, session('work')])
+  record('giver', 'Deploys only on weekdays', { topic: 'shop' })
   const rule = idOf('shop', 'Deploys')
   const answer = record('work', 'Deploys on any day', { replaces: [rule] })
   assert.match(answer, /holds only there/)
@@ -306,12 +305,12 @@ test('a decision against a rule above holds only there, until the person means i
 })
 
 test('two statements that do not agree: both are shown with their dates, the pick settles the files, nobody asks twice', () => {
-  const { memory, record, idOf, file } = setUp([CHAT, session('work')])
-  record('chat', 'One server for everything', { topic: 'shop/mail' })
+  const { memory, record, idOf, file } = setUp([GIVER, session('work')])
+  record('giver', 'One server for everything', { topic: 'shop/mail' })
   record('work', 'A separate server')
   const args = { entry: idOf('shop/pay', 'A separate'), other: `^${idOf('shop/mail', 'One server')}`, why: 'Only one can be so', proposal: 'The separate one' }
   assert.match(memory.askWhich('work', 'shop/pay', args), /^The person sees both, as q/)
-  assert.match(memory.askWhich('chat', 'shop', args), /asked about these two already/)
+  assert.match(memory.askWhich('giver', 'shop', args), /asked about these two already/)
   assert.throws(() => memory.askWhich('work', 'shop/pay', { ...args, other: 'zzzz' }), /no decision "zzzz"/)
   const [open] = memory.page('shop/mail')?.questions ?? []
   assert.deepEqual(open?.sides.map((s) => [s.text, s.date, s.source]), [['A separate server.', '2030-01-01', 'Pay'], ['One server for everything.', '2030-01-01', 'Mail']])
@@ -325,7 +324,7 @@ test('two statements that do not agree: both are shown with their dates, the pic
 })
 
 test('a "yes" that rested on something untrue: the decision stays or is taken back', () => {
-  const { memory, record, idOf, file } = setUp([CHAT, session('work')])
+  const { memory, record, idOf, file } = setUp([GIVER, session('work')])
   record('work', 'A separate server')
   memory.askWhich('work', 'shop/pay', { entry: idOf('shop/pay', 'A separate'), found: 'The other project already has one for all', source: 'its docs', date: '2029-12-24', why: 'My question said otherwise', proposal: 'Take it back' })
   const [open] = memory.page('shop/pay')?.questions ?? []
@@ -335,7 +334,7 @@ test('a "yes" that rested on something untrue: the decision stays or is taken ba
 })
 
 test('a file changed without mag: the page says what, an entry can be put back, and mag\'s own writes are none of it', () => {
-  const { root, memory, record, file } = setUp([CHAT, session('work')])
+  const { root, memory, record, file } = setUp([GIVER, session('work')])
   record('work', 'Cents')
   record('work', 'Postgres')
   record('work', 'pnpm')
@@ -345,7 +344,7 @@ test('a file changed without mag: the page says what, an entry can be put back, 
   const lines = before.split('\n')
   writeFileSync(file('shop/pay'), [...lines.filter((l) => !l.includes('Postgres')), '- By hand', ''].join('\n').replace('**Cents.**', '**Whole cents.**'))
   // Another mag, later, and one more decision of its own.
-  const next = setUp([CHAT, session('work')], root)
+  const next = setUp([GIVER, session('work')], root)
   next.record('work', 'Tests before merging')
   const elsewhere = next.memory.page('shop/pay')?.elsewhere
   assert.deepEqual(elsewhere?.gone.map((e) => e.lead), ['Postgres.'])
@@ -362,7 +361,7 @@ test('a file changed without mag: the page says what, an entry can be put back, 
 
 test('only one mag of a workspace catches up', () => {
   const root = mkdtempSync(join(tmpdir(), 'mag-open-'))
-  setUp([CHAT], root)
+  setUp([GIVER], root)
   const first = openedBy(root, process.pid)
   assert.equal(first.alone, true)
   // The test's parent runs as well.
@@ -378,24 +377,24 @@ test('only one mag of a workspace catches up', () => {
 })
 
 test('outside: what another mag wrote through its own tool is no change past mag', () => {
-  const one = setUp([CHAT])
-  one.record('chat', 'Postgres')
-  const two = setUp([CHAT], one.root)
+  const one = setUp([GIVER])
+  one.record('giver', 'Postgres')
+  const two = setUp([GIVER], one.root)
   assert.equal(one.memory.page('shop/pay')?.elsewhere, null)
   assert.equal(two.memory.page('shop/pay')?.elsewhere, null)
-  one.record('chat', 'Whole cents')
+  one.record('giver', 'Whole cents')
   assert.equal(two.memory.page('shop/pay')?.elsewhere, null)
 })
 
 test('ends: what the person writes or answers in given work does not hide its end from the one who gave it', async () => {
-  const { memory, told, set, say } = setUp([CHAT, session('a', { by: 'chat' }), session('b', { by: 'chat' })])
-  say('a', 'Fix the webhook', 'agent', 'chat')
+  const { memory, told, set, say } = setUp([GIVER, session('a', { by: 'giver' }), session('b', { by: 'giver' })])
+  say('a', 'Fix the webhook', 'agent', 'giver')
   say('a', 'Which one? The second one')
   memory.told('a', said('Fixed.'))
   await wait(GATHER * 3)
-  assert.deepEqual(told.map(([to]) => to), ['chat'])
-  // A follow-up before the chat was told: it hears of both when that is done.
-  say('b', 'Write the report', 'agent', 'chat')
+  assert.deepEqual(told.map(([to]) => to), ['giver'])
+  // A follow-up before the giver was told: it hears of both when that is done.
+  say('b', 'Write the report', 'agent', 'giver')
   memory.told('b', said('The report is there.'))
   say('b', 'Make it shorter')
   set('b', { status: 'working' })
@@ -414,8 +413,8 @@ test('ends: what the person writes or answers in given work does not hide its en
 })
 
 test('ends: work stopped by hand wakes the one between, for whom someone waits, and a deleted one is told by its name', async () => {
-  const { memory, live, told, say } = setUp([CHAT, session('mid', { by: 'chat' }), session('leaf', { by: 'mid', name: 'The leaf' })])
-  say('mid', 'Do the whole thing', 'agent', 'chat')
+  const { memory, live, told, say } = setUp([GIVER, session('mid', { by: 'giver' }), session('leaf', { by: 'mid', name: 'The leaf' })])
+  say('mid', 'Do the whole thing', 'agent', 'giver')
   say('leaf', 'Do a part', 'agent', 'mid')
   live.sessions = live.sessions.map((s) => (s.id === 'leaf' ? { ...s, status: 'working' as const } : s))
   memory.removed('leaf', 'working')
@@ -426,8 +425,8 @@ test('ends: work stopped by hand wakes the one between, for whom someone waits, 
 })
 
 test('ends: found at the start, a chain is told from below, and the one between only when nothing of its own is out', async () => {
-  const { memory, talks, clock, told, say } = setUp([CHAT, session('mid', { by: 'chat', status: 'closed' }), session('leaf', { by: 'mid', status: 'closed' })])
-  say('mid', 'Do the whole thing', 'agent', 'chat')
+  const { memory, talks, clock, told, say } = setUp([GIVER, session('mid', { by: 'giver', status: 'closed' }), session('leaf', { by: 'mid', status: 'closed' })])
+  say('mid', 'Do the whole thing', 'agent', 'giver')
   clock.minute = 31
   say('leaf', 'Do a part', 'agent', 'mid')
   talks.mid = [{ kind: 'user', id: 'u1', text: 'Do the whole thing', images: 0, at: at(30) }, { kind: 'assistant', id: 'x1', text: 'Started a part, waiting.', at: at(32) }]
@@ -440,9 +439,9 @@ test('ends: found at the start, a chain is told from below, and the one between 
 })
 
 test('ends: a session that went on by itself for too long is left alone, and what ends stays unread', async () => {
-  const { memory, told, handled, say } = setUp([CHAT, session('a', { by: 'chat' })])
+  const { memory, told, handled, say } = setUp([GIVER, session('a', { by: 'giver' })])
   for (const n of Array.from({ length: 27 }, (_, i) => i)) {
-    say('a', `Part ${n}`, 'agent', 'chat')
+    say('a', `Part ${n}`, 'agent', 'giver')
     memory.told('a', said(`Part ${n} is done.`))
     await wait(GATHER * 1.6)
   }
@@ -451,9 +450,9 @@ test('ends: a session that went on by itself for too long is left alone, and wha
 })
 
 test('ends: a deleted session takes its own journal with it, and what somebody waited for is told all the same', async () => {
-  const { memory, live, told, say } = setUp([CHAT, session('a', { by: 'chat', name: 'First' }), session('b', { by: 'chat', name: 'Second', status: 'working' })])
-  say('a', 'Fix the webhook', 'agent', 'chat')
-  say('b', 'Write the report', 'agent', 'chat')
+  const { memory, live, told, say } = setUp([GIVER, session('a', { by: 'giver', name: 'First' }), session('b', { by: 'giver', name: 'Second', status: 'working' })])
+  say('a', 'Fix the webhook', 'agent', 'giver')
+  say('b', 'Write the report', 'agent', 'giver')
   memory.told('a', said('Fixed.'))
   for (const id of ['a', 'b']) {
     memory.removed(id, id === 'b' ? 'working' : 'your-turn')
@@ -465,12 +464,12 @@ test('ends: a deleted session takes its own journal with it, and what somebody w
   assert.match(told[0]?.[1] ?? '', /"First" .*finished its turn:\n  Fixed\./)
   assert.match(told[0]?.[1] ?? '', /"Second" .*stopped before it was done:\n  It was deleted/)
   await wait(GATHER * 3)
-  assert.equal(memory.told('chat', event('UserPromptSubmit', { prompt: 'And?' })), '')
+  assert.equal(memory.told('giver', event('UserPromptSubmit', { prompt: 'And?' })), '')
 })
 
 test('ends: given work the session has not taken up yet is not told as done with what the person asked there', async () => {
-  const { memory, talks, told, say } = setUp([CHAT, session('a', { by: 'chat' })])
-  const work = memory.journal.said('a', { topic: 'shop/pay', by: 'agent', from: 'chat', text: 'Fix the webhook' })
+  const { memory, talks, told, say } = setUp([GIVER, session('a', { by: 'giver' })])
+  const work = memory.journal.said('a', { topic: 'shop/pay', by: 'agent', from: 'giver', text: 'Fix the webhook' })
   say('a', 'Which port is it?')
   memory.told('a', said('Port 80.'))
   await wait(GATHER * 3)
@@ -488,8 +487,8 @@ test('ends: given work the session has not taken up yet is not told as done with
 })
 
 test('ends: of a deleted session every end is told, and its end is not taken for one of the session it is told to', async () => {
-  const { memory, live, talks, clock, told, set, say } = setUp([CHAT, session('mid', { by: 'chat', status: 'working' }), session('a', { by: 'mid', name: 'The child' })])
-  say('mid', 'Do the whole thing', 'agent', 'chat')
+  const { memory, live, talks, clock, told, set, say } = setUp([GIVER, session('mid', { by: 'giver', status: 'working' }), session('a', { by: 'mid', name: 'The child' })])
+  say('mid', 'Do the whole thing', 'agent', 'giver')
   say('a', 'Do a part', 'agent', 'mid')
   memory.told('a', said('The part is done.'))
   // A quick question of the person in it, and it is deleted while it answers.
@@ -504,14 +503,14 @@ test('ends: of a deleted session every end is told, and its end is not taken for
   clock.minute = 40
   memory.catchUp(true)
   await wait(GATHER * 3)
-  assert.deepEqual(told.map(([to]) => to), ['chat'])
+  assert.deepEqual(told.map(([to]) => to), ['giver'])
   assert.match(told[0]?.[1] ?? '', /cut off/)
 })
 
 test('ends: a turn for the person is not told as the work an agent sent meanwhile', async () => {
-  const { memory, told, say } = setUp([CHAT, session('a', { by: 'chat' })])
+  const { memory, told, say } = setUp([GIVER, session('a', { by: 'giver' })])
   say('a', 'Which port is it?')
-  const work = memory.journal.said('a', { topic: 'shop/pay', by: 'agent', from: 'chat', text: 'Fix the webhook' })
+  const work = memory.journal.said('a', { topic: 'shop/pay', by: 'agent', from: 'giver', text: 'Fix the webhook' })
   memory.told('a', said('Port 80.'))
   await wait(GATHER * 3)
   assert.equal(told.length, 0)
@@ -523,12 +522,12 @@ test('ends: a turn for the person is not told as the work an agent sent meanwhil
 
 test('ends: a great many at once are told in parts, those of given work first', async () => {
   const ids = Array.from({ length: 45 }, (_, i) => `s${i}`)
-  const { memory, told, say } = setUp([CHAT, ...ids.map((id) => session(id, { name: `Session ${id}` })), session('last', { by: 'chat', name: 'The given one' })])
+  const { memory, told, say } = setUp([GIVER, ...ids.map((id) => session(id, { name: `Session ${id}` })), session('last', { by: 'giver', name: 'The given one' })])
   for (const id of ids) {
     say(id, 'My own work')
     memory.told(id, said('Word '.repeat(300)))
   }
-  say('last', 'Fix the webhook', 'agent', 'chat')
+  say('last', 'Fix the webhook', 'agent', 'giver')
   memory.told('last', said('Fixed.'))
   await wait(GATHER * 3)
   assert.equal(told.length, 1)
@@ -538,16 +537,16 @@ test('ends: a great many at once are told in parts, those of given work first', 
 
 test('what one hook tells stays under what the harness lets through; the rest comes with the next', () => {
   const ids = Array.from({ length: 40 }, (_, i) => `s${i}`)
-  const { memory, record, start, say } = setUp([CHAT, ...ids.map((id) => session(id, { by: 'chat', name: `Session ${id}` }))])
-  start('chat')
+  const { memory, record, start, say } = setUp([GIVER, ...ids.map((id) => session(id, { by: 'giver', name: `Session ${id}` }))])
+  start('giver')
   for (const n of ids) record('s0', `Rule ${n}: ${'long words '.repeat(18)}`, { topic: 'shop' })
   for (const id of ids) {
-    say(id, 'Do it', 'agent', 'chat')
+    say(id, 'Do it', 'agent', 'giver')
     memory.told(id, said('Word '.repeat(300)))
   }
   const seen = new Set<string>()
   for (const _ of [1, 2, 3, 4, 5]) {
-    const text = memory.told('chat', event('PostToolUse', { tool_name: 'Bash' }))
+    const text = memory.told('giver', event('PostToolUse', { tool_name: 'Bash' }))
     assert.ok(text.length < 10_000, String(text.length))
     for (const [, name = ''] of text.matchAll(/^- "Session (s\d+)"/gm)) seen.add(name)
   }
@@ -555,7 +554,7 @@ test('what one hook tells stays under what the harness lets through; the rest co
 })
 
 test('an exception that is mended stays one, and its rule gets the plain words', () => {
-  const { memory, record, idOf, file } = setUp([CHAT, session('work')])
+  const { memory, record, idOf, file } = setUp([GIVER, session('work')])
   record('work', 'The button says "Save"', { topic: 'shop' })
   const rule = idOf('shop', 'The button')
   record('work', 'Short labels')
@@ -572,7 +571,7 @@ test('an exception that is mended stays one, and its rule gets the plain words',
 })
 
 test('put back: under its own heading again, and beside another decision that is only alike', () => {
-  const { memory, file } = setUp([CHAT])
+  const { memory, file } = setUp([GIVER])
   const path = file('shop/pay')
   writeFileSync(path, '# Decisions\n\n## Money\n\n- Whole cents ^c3nt\n\n## Dropped\n\n- Floats ^f1ot\n')
   assert.equal(memory.page('shop/pay')?.elsewhere, null)
@@ -589,7 +588,7 @@ test('put back: under its own heading again, and beside another decision that is
 })
 
 test('put back: where first level headings are the sections, each keeps its own', () => {
-  const { memory, file } = setUp([CHAT])
+  const { memory, file } = setUp([GIVER])
   const path = file('shop/pay')
   const back = (before: string, after: string): string => {
     writeFileSync(path, before)
@@ -606,7 +605,7 @@ test('put back: where first level headings are the sections, each keeps its own'
 })
 
 test('put back: a heading or a table that was changed by hand meanwhile does not turn it into something else', () => {
-  const { memory, record, idOf, file } = setUp([CHAT, session('work')])
+  const { memory, record, idOf, file } = setUp([GIVER, session('work')])
   const path = file('shop/pay')
   record('work', 'Mysql')
   record('work', 'Postgres', { replaces: [idOf('shop/pay', 'Mysql')] })
@@ -622,7 +621,7 @@ test('put back: a heading or a table that was changed by hand meanwhile does not
 })
 
 test('outside: the first decisions of a topic written past mag are shown, and mag\'s own first "Dropped" is not', () => {
-  const { memory, record, file } = setUp([CHAT, session('work')])
+  const { memory, record, file } = setUp([GIVER, session('work')])
   assert.equal(memory.page('shop/mail')?.elsewhere, null)
   writeFileSync(file('shop/mail'), '- By hand\n')
   assert.equal(memory.page('shop/mail')?.elsewhere?.added.length, 1)
@@ -634,53 +633,53 @@ test('outside: the first decisions of a topic written past mag are shown, and ma
 })
 
 test('a turn that ends with a question to the person waits for them, until they write; one to an agent does not', () => {
-  const { memory, needs, say, start, set } = setUp([CHAT, session('work', { by: 'chat' })])
-  start('chat')
-  say('chat', 'Which name is free?')
-  memory.told('chat', said('Two are free.\n\nWhich one do you take?'))
-  assert.deepEqual(needs('chat'), ['seen: Which one do you take?'])
+  const { memory, needs, say, start, set } = setUp([GIVER, session('work', { by: 'giver' })])
+  start('giver')
+  say('giver', 'Which name is free?')
+  memory.told('giver', said('Two are free.\n\nWhich one do you take?'))
+  assert.deepEqual(needs('giver'), ['seen: Which one do you take?'])
   // Another question takes the place of the first, and their next message settles it.
-  memory.told('chat', said('Shall I buy it?'))
-  assert.deepEqual(needs('chat'), ['seen: Shall I buy it?'])
-  memory.told('chat', event('UserPromptSubmit', { prompt: 'The first' }))
-  assert.deepEqual(needs('chat'), [])
+  memory.told('giver', said('Shall I buy it?'))
+  assert.deepEqual(needs('giver'), ['seen: Shall I buy it?'])
+  memory.told('giver', event('UserPromptSubmit', { prompt: 'The first' }))
+  assert.deepEqual(needs('giver'), [])
   // What the agent said itself says it better.
-  set('chat', { needs: [{ id: 'n1', kind: 'ask', text: 'Pay for the domain', options: [], at: at(1) }] })
-  memory.told('chat', said('Shall I go on?'))
-  assert.deepEqual(needs('chat'), ['ask: Pay for the domain'])
-  assert.match(memory.told('chat', event('UserPromptSubmit', { prompt: 'Paid' })), /you wait for the person with: "Pay for the domain".*call needs_person/)
+  set('giver', { needs: [{ id: 'n1', kind: 'ask', text: 'Pay for the domain', options: [], at: at(1) }] })
+  memory.told('giver', said('Shall I go on?'))
+  assert.deepEqual(needs('giver'), ['ask: Pay for the domain'])
+  assert.match(memory.told('giver', event('UserPromptSubmit', { prompt: 'Paid' })), /you wait for the person with: "Pay for the domain".*call needs_person/)
   start('work')
-  say('work', 'Look at the names', 'agent', 'chat')
+  say('work', 'Look at the names', 'agent', 'giver')
   memory.told('work', said('Which one?'))
   assert.deepEqual(needs('work'), [])
 })
 
 test('who waits for whom: until the given work is over, and not when the person took it over', async () => {
-  const { memory, say, start, set } = setUp([CHAT, session('work', { by: 'chat', status: 'working' })])
+  const { memory, say, start, set } = setUp([GIVER, session('work', { by: 'giver', status: 'working' })])
   start('work')
-  say('work', 'Do the English version', 'agent', 'chat')
-  assert.deepEqual([...memory.waits()], [['chat', [{ id: 'work', name: 'Session work' }]]])
+  say('work', 'Do the English version', 'agent', 'giver')
+  assert.deepEqual([...memory.waits()], [['giver', [{ id: 'work', name: 'Session work' }]]])
   set('work', { status: 'your-turn' })
   assert.equal(memory.waits().size, 0)
 })
 
 test('the words of the person count for a session under theirs; a short answer only for what was just asked', () => {
-  const { memory, say } = setUp([CHAT, session('work', { by: 'chat', parent: 'chat' })])
-  say('chat', 'Open sessions as you need them')
-  assert.equal(memory.personSaid('work', 'open sessions as you need')?.session, 'chat')
+  const { memory, say } = setUp([GIVER, session('work', { by: 'giver', parent: 'giver' })])
+  say('giver', 'Open sessions as you need them')
+  assert.equal(memory.personSaid('work', 'open sessions as you need')?.session, 'giver')
   assert.equal(memory.personSaid('work', 'close all of them'), null)
-  assert.equal(memory.personSaid('chat', 'yes'), null)
-  say('chat', '> Shall I open one for taxes?\nYes')
-  assert.equal(memory.personSaid('chat', 'yes')?.by, 'owner')
-  assert.equal(memory.personSaid('chat', 'open one for taxes'), null)
-  say('chat', 'And the rest?')
-  assert.equal(memory.personSaid('chat', 'yes'), null)
+  assert.equal(memory.personSaid('giver', 'yes'), null)
+  say('giver', '> Shall I open one for taxes?\nYes')
+  assert.equal(memory.personSaid('giver', 'yes')?.by, 'owner')
+  assert.equal(memory.personSaid('giver', 'open one for taxes'), null)
+  say('giver', 'And the rest?')
+  assert.equal(memory.personSaid('giver', 'yes'), null)
 })
 
 test('something said along comes with the next step, once', () => {
-  const { memory, start } = setUp([CHAT])
-  start('chat')
-  memory.tellAlong('chat', 'The person closed the session "Taxes", as you proposed.')
-  assert.match(memory.told('chat', TOOL), /^mag: The person closed the session "Taxes"/)
-  assert.equal(memory.told('chat', TOOL), '')
+  const { memory, start } = setUp([GIVER])
+  start('giver')
+  memory.tellAlong('giver', 'The person closed the session "Taxes", as you proposed.')
+  assert.match(memory.told('giver', TOOL), /^mag: The person closed the session "Taxes"/)
+  assert.equal(memory.told('giver', TOOL), '')
 })

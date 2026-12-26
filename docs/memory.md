@@ -2,8 +2,8 @@
 
 ## The memory
 
-The files are the memory: `context.md`, `decisions.md`, `state.md` and `backlog.md` of the topic. The chat is only its
-voice, and a session under it can end, be compacted or start over without anything being lost.
+The files are the memory: `context.md`, `decisions.md`, `state.md` and `backlog.md` of the topic. A topic's page shows
+them, and any of its sessions can end, be compacted or start over without anything being lost.
 
 - **Your words are kept.** Every message you send in a topic goes into a journal in `.mag/journal`, with the text it
   answered. It is only added to, stays on this computer (git ignores it), and outlives Claude Code's transcripts, which
@@ -28,11 +28,13 @@ voice, and a session under it can end, be compacted or start over without anythi
 - **The description stays true.** `context.md` is what every new session reads first. When something in it is not so any
   more, the session rewrites it whole (`write_context`); the chat shows which lines came and went, with Undo. With each
   decision the session sees the lines of the description and of the state that are closest to it, so that an old one is
-  mended at once. After a topic gets another name, mag says where the old one still stands.
+  mended at once. After a topic gets another name, mag tells the next of its sessions that does something where the old
+  one still stands.
 - **One thing in an entry.** Several decisions in one are sent back to be told apart, so that one can change, or be
   undone, without the others.
-- **Nothing is passed over in silence.** A message no session has sorted (a decision, or none in it) comes back to one
-  with its next turns, three times at most, and stands on the topic's page until somebody sorts it. In plan mode Claude
+- **Nothing is passed over in silence.** A message no session has sorted (a decision, or none in it) comes back to its
+  session with the next turns, or to another one that starts in the topic, three times at most, and stands on the
+  topic's page until somebody sorts it. In plan mode Claude
   writes nothing: what you settle there comes back once the plan is accepted or the mode is over.
 - **What mag does not judge:** whether a sentence is a decision, and which ones it makes untrue, is the model's call. It
   can miss one or word it wrongly; that is what Change, Undo and the file itself are for.
@@ -41,13 +43,13 @@ voice, and a session under it can end, be compacted or start over without anythi
 - **Files you keep already** can be the topic's: when its working folder has `docs/decisions.md` or `docs/state.md`, the
   page offers to go on with them, as they are.
 
-## When a chat fills up
+## When a session fills up
 
-A topic has one chat for as long as it lives, and Claude Code's conversation under it fills up. Claude Code then
-compacts it: it writes a summary, keeps the last messages, and goes on. mag adds two things. The topic's files go in
-again, so what was decided does not depend on the summary. And the session is told that the whole talk can be searched
-(`read_session` with `find`, also from before a compaction or a `/clear`), and to look there before it says that it does
-not know or asks you again. By itself it does not think of that.
+A long session fills Claude Code's context. Claude Code then compacts it: it writes a summary, keeps the last messages,
+and goes on. mag adds two things. The topic's files go in again, so what was decided does not depend on the summary. And
+the session is told that the whole talk can be searched (`read_session` with `find`, also from before a compaction or a
+`/clear`), and to look there before it says that it does not know or asks you again. By itself it does not think of
+that.
 
 *You decide when.* Claude Code compacts in the middle of a message, which then waits about a minute. **Compact**, under
 the context ring, does it when it suits you; the chat says that it is being compacted, Stop breaks it off, and what you
@@ -67,6 +69,8 @@ tokens more or was compacted. mag never compacts by itself.
   in a session it started wakes nobody, nor does work you stopped: it learns of both with your next message there. A
   session you began yourself has only you to tell, with its mark. What you have typed in a terminal and not sent is put
   aside for that moment and comes back. Ends that came while mag was closed are found when it opens.
+- **Whoever gives work out coordinates it.** A topic has no chat above its sessions: the session you asked for the whole
+  thing gives parts to others, looks at what comes back, and keeps the topic's files true.
 - **Sessions know of each other.** Each starts with a list of the others that are open in its topic and below it, with
   how they stand and what they said last.
 - **How the work stands is never written down.** The page and the context a session gets read it off the sessions as

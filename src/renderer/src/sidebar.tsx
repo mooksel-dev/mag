@@ -37,7 +37,7 @@ type SidebarProps = {
   /** The row a menu is open for, as "session:<id>" or "topic:<path>". */
   readonly menuKey: string | null
   readonly onPlace: (place: Place) => void
-  /** Separate work under a topic. */
+  /** To where a session of the topic is started. */
   readonly onStartIn: (topic: string) => void
   readonly onNamed: (id: string, name: string) => void
   readonly onMenu: (kind: RowKind, id: string, x: number, y: number) => void
@@ -153,7 +153,6 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         >
           {props.workspace.tree.title}
         </button>
-        {tree.chat ? <ChatMark chat={tree.chat} viewed={props.viewed} /> : null}
       </div>
       <button className="search" onClick={props.onPalette}>
         <SearchIcon />
@@ -319,12 +318,6 @@ const SessionRows: React.FC<SessionRowsProps> = (props) => {
           ) : null}
         </React.Fragment>
       ))}
-      {props.place.kind === 'new-session' && props.place.topic === props.topic ? (
-        <div className="row session new sel" style={{ '--d': props.depth } as React.CSSProperties}>
-          <Dot mark="quiet" />
-          <span className="name">New session</span>
-        </div>
-      ) : null}
       {props.rest > 0 ? (
         <button
           className="row more"
@@ -439,16 +432,6 @@ const NameField: React.FC<{ readonly name: string; readonly onDone: (name: strin
   )
 }
 
-/** How the topic's own chat stands, on the topic's row. */
-const ChatMark: React.FC<{ readonly chat: Session; readonly viewed: string | null }> = (props) => {
-  const mark = markOf(props.chat, props.viewed === props.chat.id)
-  return mark === 'done' || mark === 'quiet' ? null : (
-    <span className="marks">
-      <Dot mark={mark} />
-    </span>
-  )
-}
-
 const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   const node = props.node
   const path = node.topic.path
@@ -456,9 +439,6 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   // The way to where the person is, when no row under it can say so.
   const inside = !selected && ((!node.open && pathsTo(props.here).includes(path)) || (props.place.kind === 'schedule' && props.here === path))
   const marks = countMarks(node.live)
-  /** The sessions under it; its own chat is the row itself. */
-  const under = node.live.filter((s) => s.id !== node.chat?.id).length
-  const talk = node.chat ? markOf(node.chat, props.viewed === node.chat.id) : 'quiet'
   const needing = node.live.find((s) => markOf(s) === 'needs')
   const menu = (x: number, y: number) => props.onMenu('topic', path, x, y)
   const classes = [
@@ -467,7 +447,6 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
     selected ? 'sel' : '',
     inside ? 'has-sel' : '',
     node.live.length === 0 ? 'empty' : '',
-    ['needs', 'failed', 'unread'].includes(talk) ? 'news' : '',
     props.menuKey === `topic:${path}` ? 'menu-on' : '',
   ]
   return (
@@ -520,7 +499,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
           ) : null}
           <span className="leaf">{node.topic.title}</span>
         </span>
-        {!node.open && under > 0 ? (
+        {!node.open && node.live.length > 0 ? (
           <>
             <span className="marks">
               {needing ? (
@@ -539,10 +518,8 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
               {marks.unread > 0 ? <Dot mark="unread" /> : null}
               {marks.working > 0 ? <Dot mark="working" /> : null}
             </span>
-            <span className="meta">{under}</span>
+            <span className="meta">{node.live.length}</span>
           </>
-        ) : node.chat ? (
-          <ChatMark chat={node.chat} viewed={props.viewed} />
         ) : null}
         <RowActions add={`New session in ${node.topic.title}`} onAdd={() => props.onStartIn(path)} onMenu={menu} />
       </div>

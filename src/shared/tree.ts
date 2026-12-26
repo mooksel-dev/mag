@@ -2,8 +2,8 @@ import { isGoing, runsOf } from './schedule.ts'
 import { markOf, type Mark } from './status.ts'
 import type { Schedule, Session, Topic } from './types.ts'
 
-// The sidebar's one tree: topics are the branches, and a topic's row is its own chat; the sessions of work stand under
-// it, each under the one it was started from. A schedule has no row, only its latest run does: the schedule is on the
+// The sidebar's one tree: topics are the branches, and the sessions of a topic stand under it, each under the one it was
+// started from. A schedule has no row, only its latest run does: the schedule is on the
 // topic's page, with every run there was. "Active" and "All" are the same tree in the same order; All only adds what
 // Active leaves out: quiet topics, and sessions that were closed. A row's place never depends on its state.
 
@@ -28,8 +28,6 @@ export type TopicNode = {
   /** Closed sessions not listed yet. */
   readonly rest: number
   readonly kids: readonly TopicNode[]
-  /** The topic's own chat: it is the topic's row, not one under it. */
-  readonly chat: Session | null
   /** Every active session at or below the topic, for a folded branch to report. */
   readonly live: readonly Session[]
 }
@@ -38,7 +36,6 @@ export type Tree = {
   /** The workspace's own sessions, and those of a topic whose folder is gone. */
   readonly rows: readonly SessionRow[]
   readonly rest: number
-  readonly chat: Session | null
   readonly nodes: readonly TopicNode[]
   readonly quietTopics: number
   readonly putAway: number
@@ -67,10 +64,8 @@ export const PUT_AWAY_SHOWN = 3
 export const isWithin = (topic: string, path: string): boolean =>
   topic === '' || path === topic || path.startsWith(`${topic}/`)
 
-/** The session is work under the other: that one started it, or is the chat of the topic it is in or below. */
-export const isUnder = (session: Session, above: Session): boolean =>
-  session.id !== above.id &&
-  (session.by === above.id || (above.chat === true && isWithin(above.topic, session.topic) && !(session.chat && session.topic === above.topic)))
+/** The session is work the other one gave: that one's agent started it. */
+export const isUnder = (session: Session, above: Session): boolean => session.id !== above.id && session.by === above.id
 
 export const flatten = (topic: Topic): readonly Topic[] => [topic, ...topic.children.flatMap(flatten)]
 
@@ -87,13 +82,6 @@ export const titlesTo = (tree: Topic, path: string): readonly Topic[] =>
     .filter((t): t is Topic => t !== null)
 
 export const isLive = (session: Session): boolean => !session.hidden
-
-/** The topic's own permanent chat. Of two, which only two mags at once can make, the later one; the other is work. */
-export const topicChat = (sessions: readonly Session[], topic: string): Session | null =>
-  sessions.filter((s) => s.chat && s.topic === topic).reduce<Session | null>((last, s) => (last && last.createdAt >= s.createdAt ? last : s), null)
-
-export const isTopicChat = (session: Session, sessions: readonly Session[]): boolean =>
-  session.chat === true && topicChat(sessions, session.topic)?.id === session.id
 
 /**
  * Sessions with each one's children right after it, theirs after them. Under a session that is not listed they stand
@@ -141,8 +129,8 @@ export const withoutRuns = (sessions: readonly Session[], schedules: readonly Sc
 
 export const buildTree = (input: TreeInput): Tree => {
   const known = new Set(flatten(input.root).map((t) => t.path))
-  // What is left of a topic whose folder is gone is work of the workspace, its chat too.
-  const sessions = input.sessions.map((s): Session => (known.has(s.topic) ? s : { ...s, topic: '', chat: undefined }))
+  // What is left of a topic whose folder is gone is work of the workspace.
+  const sessions = input.sessions.map((s): Session => (known.has(s.topic) ? s : { ...s, topic: '' }))
   const liveIn = (path: string): readonly Session[] => sessions.filter((s) => isLive(s) && isWithin(path, s.topic))
   const shown = (topic: Topic): boolean =>
     input.filter === 'all' || isWithin(topic.path, input.here) || hasActive(topic.path, { ...input, sessions })
@@ -173,8 +161,8 @@ export const buildTree = (input: TreeInput): Tree => {
         }),
     )
 
-  const own = (path: string): Pick<Tree, 'rows' | 'rest' | 'chat'> => {
-    const mine = sessions.filter((s) => s.topic === path && !isTopicChat(s, sessions))
+  const own = (path: string): Pick<Tree, 'rows' | 'rest'> => {
+    const mine = sessions.filter((s) => s.topic === path)
     const runs = runsIn(path)
     const { listed, rest } = awayOf(mine.filter(isWork), path)
     const rows = nested([...mine.filter((s) => plain.has(s) && isLive(s)), ...runs.keys()], sessions)
@@ -184,7 +172,6 @@ export const buildTree = (input: TreeInput): Tree => {
         ...listed.map((session): SessionRow => ({ session, depth: 0 })),
       ],
       rest,
-      chat: topicChat(sessions, path),
     }
   }
 
@@ -193,8 +180,7 @@ export const buildTree = (input: TreeInput): Tree => {
     const kids = topic.children.filter(shown)
     const open = isOpen(topic.path, { ...input, sessions })
     const holds = mine.rows.length > 0 || mine.rest > 0
-    // A topic that talks has a line of its own, where its mark stands.
-    const only = kids.length === 1 && !holds && !(mine.chat && isLive(mine.chat)) ? kids[0] : undefined
+    const only = kids.length === 1 && !holds ? kids[0] : undefined
     if (only && open && topic.path !== input.selectedTopic) return node(only, depth, [...lead, topic])
     const foldable = holds || kids.length > 0
     return {
@@ -206,7 +192,6 @@ export const buildTree = (input: TreeInput): Tree => {
       rows: open ? mine.rows : [],
       rest: open ? mine.rest : 0,
       kids: open ? kids.map((k) => node(k, depth + 1)) : [],
-      chat: mine.chat,
       live: liveIn(topic.path),
     }
   }

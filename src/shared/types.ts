@@ -164,8 +164,6 @@ export type Session = {
   readonly hand?: true
   /** A run that went on after its recipe was done: someone wrote to it, so mag does not put it away. */
   readonly talked?: boolean
-  /** The topic's own permanent chat, not a piece of work under it. */
-  readonly chat?: true
   /** The session whose agent started it, through mag's tools. */
   readonly by?: string
   readonly background?: readonly BackgroundTask[]
@@ -452,8 +450,6 @@ export type ApiChannels = {
   readonly 'topic:rename': (topic: string, title: string) => void
   /** The topic's page; null when it is still the one with this stamp. */
   readonly 'topic:page': (topic: string, stamp?: string) => TopicPage | null
-  /** A message to the topic: into its permanent chat, which the first one starts. */
-  readonly 'topic:say': (topic: string, text: string, options?: StartOptions) => Session
   /** Has the topic go on with a file its project keeps already. */
   readonly 'topic:use-file': (topic: string, key: FileKey, path: string) => void
   /** Takes a recorded decision back; what it replaced returns. */

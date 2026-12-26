@@ -9,8 +9,6 @@ type CrumbsProps = {
   readonly via?: { readonly title: string; readonly onOpen: () => void }
   /** What is on screen under the topic; left out, it is the topic itself. */
   readonly current?: string
-  /** The topic's name while it is being changed, in place of it. */
-  readonly naming?: React.ReactNode
   readonly onTopic: (path: string) => void
 }
 
@@ -26,7 +24,7 @@ export const Crumbs: React.FC<CrumbsProps> = (props) => {
           {i < topics.length - 1 || props.current ? (
             <button onClick={() => props.onTopic(t.path)}>{t.title}</button>
           ) : (
-            props.naming ?? <b title={t.title}>{t.title}</b>
+            <b title={t.title}>{t.title}</b>
           )}
         </React.Fragment>
       ))}

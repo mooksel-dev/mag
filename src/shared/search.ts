@@ -1,4 +1,4 @@
-import { flatten, isTopicChat, titlesTo } from './tree.ts'
+import { flatten, titlesTo } from './tree.ts'
 import type { Schedule, Session, Topic, TopicFile } from './types.ts'
 
 // Jump to: every session, topic and schedule of the workspace by its name and its place in the tree, and the Connectors page.
@@ -34,9 +34,7 @@ export const findTargets = (
   files: readonly TopicFile[] = [],
 ): readonly Target[] => {
   const targets: readonly Target[] = [
-    // A topic's own chat is the topic.
-    ...sessions
-      .filter((s) => !isTopicChat(s, sessions))
+    ...[...sessions]
       .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
       .map((session) => ({ kind: 'session' as const, session, name: session.name, place: place(tree, session.topic) || tree.title })),
     ...flatten(tree)

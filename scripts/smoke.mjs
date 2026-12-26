@@ -92,7 +92,7 @@ try {
   const port = await until('the app to start', () => /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(said)?.[1])
   const page = await connect(port)
   await until('the sidebar', () => page.run(`document.querySelector('.side .ws')?.textContent === 'Shop'`))
-  await page.run(`mag.invoke('topic:say', 'payments', 'hello')`)
+  await page.run(`mag.invoke('session:start', 'payments', 'hello')`)
   await until('an answer', () => page.run(`mag.invoke('session:list').then((all) => all.some((s) => s.lastMessage === 'Answer to: hello'))`))
   if (!readFileSync(join(home, 'context'), 'utf8').includes('How the shop is paid.')) throw new Error('The session was not told about its topic')
   if (shot) {
