@@ -42,25 +42,27 @@ How mag looks and what each part does. The memory of a topic and how its session
   it was last used. Rows stay where they are when a status
   changes. A folded topic shows the marks of what is inside it.
 - **Marks:** every active session has one. A yellow `?` needs you, a green ring works (or left something running
-  behind), a red `!` broke off on an error, a blue dot has an answer you have not read, a clock goes on by itself later (a
-  timer, or work it gave to another session), a check is done. A session without a mark is not active. "N need you" and ⌘J go through the ones that
-  need you.
+  behind), a red `!` broke off on an error, a blue dot has an answer you have not read, a clock goes on by itself later
+  (a timer, or work it gave to another session), a check is done. A session without a mark is not active. "N need you"
+  and ⌘J go through the ones that need you.
 - **What waits for you** stands over the message box until you answer: a question the session asked, with buttons when
   there are answers to pick from, or a session it proposes to start or close. The `?` stays on its topic also after you
   have read the answer.
-- **⌘K** finds a topic, a session, a schedule, or a file in a topic's folder. `+` and `⋯` show on a row under the pointer; a right-click opens the same menu.
+- **⌘K** finds a topic, a session, a schedule, or a file in a topic's folder. `+` and `⋯` show on a row under the
+  pointer; a right-click opens the same menu.
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
   brings it back.
   Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
 - **A topic's page** stands on the right of its chat: what needs you, the state, the work under it, the decisions, the
   files in its folder, what holds from the topics above, the schedules, and the text its sessions are told. A decision
-  opens to your words it rests on and the way to the message; one made while you were away says New. A part with nothing in it is not
-  shown, and a small topic has no page, only its chat. The button at the top folds it; on a narrow window it opens over
-  the chat.
+  opens to your words it rests on and the way to the message; one made while you were away says New. A part with nothing
+  in it is not shown, and a small topic has no page, only its chat. The button at the top folds it; on a narrow window
+  it opens over the chat.
 - **A new session** starts with the model, effort and permission mode under the message box; what you leave is Claude
   Code's own default. Each topic keeps the permission mode you last picked there, until you pick Default.
-- **Under your message** stands what was recorded from it, in the words it was written with, and what became of it since,
-  with Change and Undo. Nothing asks you to confirm. A small ring beside a message says that no session has looked at it for a decision yet.
+- **Under your message** stands what was recorded from it, in the words it was written with, and what became of it
+  since, with Change and Undo. Nothing asks you to confirm. A small ring beside a message says that no session has
+  looked at it for a decision yet.
 - **The chat reads like a talk.** A turn that is over is one line and the answer: how long it took, which sessions it
   started, what it wrote, how many steps; a click opens them. What it changed outside your computer (a push, a deploy, a
   record in a service) stands under that line in words, as far as the commands tell. Of the turns nobody asked for, only
@@ -68,17 +70,17 @@ How mag looks and what each part does. The memory of a topic and how its session
   it. When you come back, a line says what is new since you last looked, and the chat opens there; a long answer is
   shown from its beginning.
 - **A session** is shown as a chat, read from the transcript Claude Code writes, or as Claude Code's own terminal: the
-  same process, switched at the top. Permissions, questions and plans are answered in the chat, or left to the
-  terminal. So is what Claude Code asks only in its terminal, such as whether to trust a folder: the chat reads it off
-  the terminal's screen. A message sent while the session works says that it is in the queue until Claude Code takes it; one
-  sent while it asks something goes in once you have answered. One that
-  Claude Code never took, because mag or the session quit first, stays in the chat with Send and Drop.
+  same process, switched at the top. Permissions, questions and plans are answered in the chat, or left to the terminal.
+  So is what Claude Code asks only in its terminal, such as whether to trust a folder: the chat reads it off the
+  terminal's screen. A message sent while the session works says that it is in the queue until Claude Code takes it; one
+  sent while it asks something goes in once you have answered. One that Claude Code never took, because mag or the
+  session quit first, stays in the chat with Send and Drop.
 - **When something breaks** the chat says what, and what to do: `claude` was not found or did not start, the session was
   closed or cut off in the middle of its work, its hooks do not reach mag.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the
-  session draws it with mag's `draw` tool and it stands in the conversation, in the colours of your theme. In its corner:
-  open it large, save it as a PNG, an SVG or a page. A ```` ```mermaid ```` block, in an answer or a file, is shown as
-  its diagram. The terminal shows only the call.
+  session draws it with mag's `draw` tool and it stands in the conversation, in the colours of your theme. In its
+  corner: open it large, save it as a PNG, an SVG or a page. A ```` ```mermaid ```` block, in an answer or a file, is
+  shown as its diagram. The terminal shows only the call.
 - **Pictures in your message.** Paste or drop a PNG, JPEG, GIF or WebP into the message box. mag keeps it in
   `.mag/journal/pictures`, which git ignores, and names it at the end of the message as `@file`: Claude gets the picture
   itself, and the chat shows it.
@@ -105,16 +107,16 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
 - **Make one** on a topic's page (Schedules → New), or ask a session for it. Times are days of the week, hours, one
   moment, a cron line, or none: then it runs by hand. The model, the effort and the permission mode are the schedule's
   own. A new one offers Auto: in a mode that asks, a run stops at the first permission and waits for you.
-- **It lives on the topic's page,** with its next run and what the last one said. Its own page lists the runs by day, also
-  the old ones, and any of them opens as it was; Settings is there too.
+- **It lives on the topic's page,** with its next run and what the last one said. Its own page lists the runs by day,
+  also the old ones, and any of them opens as it was; Settings is there too.
 - **In the tree** stand its runs, among the topic's sessions, with a clock that leads to the schedule. Runs that were
   not read are one row with the number of the others. A run is an ordinary session: open it, write to it, fork it.
 - **Runs know the ones before them:** each is told what the last three said and where their transcripts are.
 - **Tidying up:** when a new run starts, the earlier ones you have read are closed, and unread ones stay without a
   process. One you wrote to, or that still works, stays as it is.
 - **While mag runs,** with its window open or closed. A time missed while mag was quit or the computer slept is made up
-  once, unless the next one is within the hour. A time that comes while the last run still works, or waits for you, is skipped, and the page says
-  so.
+  once, unless the next one is within the hour. A time that comes while the last run still works, or waits for you, is
+  skipped, and the page says so.
 - **On or off is kept on this computer,** not in the file: a workspace shared by two computers does not run everything
   twice, and a file that came with a pull starts nothing. When the file's permission mode changes, the schedule stops
   until you turn it on again.
@@ -125,16 +127,16 @@ Each session gets mag's own MCP server (`mag`), so you can say "do this every mo
 Payments". It has your actions in this workspace:
 
 - **topics:** list, read, create, rename;
-- **sessions:** list, read, start (a child or a fork here, a new one in another topic), write to, interrupt, rename, move,
-  switch the mode, close, open again, delete;
+- **sessions:** list, read, start (a child or a fork here, a new one in another topic), write to, interrupt, rename,
+  move, switch the mode, close, open again, delete;
 - **schedules:** list, make, change, turn on and off, run now, delete;
 - **connectors:** list, search, add, change, sign in, remove, reload;
-- **the topic's memory:** record a decision, say that a message holds none, rewrite the state and the description, ask you
-  which of two statements holds;
+- **the topic's memory:** record a decision, say that a message holds none, rewrite the state and the description, ask
+  you which of two statements holds;
 - **the chat:** draw a picture in it, put before you what it waits for.
 
-What only looks, and what keeps the memory, is allowed at once. The rest goes through Claude Code's permissions, as any other tool: asked in "Ask
-first", decided by itself in Auto. A few things stay yours:
+What only looks, and what keeps the memory, is allowed at once. The rest goes through Claude Code's permissions, as any
+other tool: asked in "Ask first", decided by itself in Auto. A few things stay yours:
 
 - opening and closing sessions: the agent quotes the words with which you asked for it, and mag looks them up; without
   them you get a proposal with a button, and nothing is deleted;
