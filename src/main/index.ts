@@ -9,7 +9,7 @@ import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { markOf } from "../shared/status.ts";
 import { compactionsIn } from "../shared/transcript.ts";
-import type { ApiChannels, Chat, HookEvent, NeedAnswer, Schedule, Session, Workspace } from "../shared/types.ts";
+import type { ApiChannels, Chat, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
 import { createAsks } from "./asks.ts";
 import { createCatalogs } from "./catalog.ts";
@@ -102,7 +102,7 @@ let quitting = false;
 let hooks: HookServer | null = null;
 let current: State | null = null;
 
-const send = (channel: string, ...args: readonly unknown[]) => {
+const send = <K extends keyof PushChannels>(channel: K, ...args: PushChannels[K]) => {
   if (window && !window.isDestroyed()) window.webContents.send(channel, ...args);
 };
 

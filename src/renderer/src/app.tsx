@@ -107,8 +107,7 @@ export const App: React.FC = () => {
         setSchedules(await api().invoke("schedule:list"));
       }
       setAsks(await api().invoke("ask:list"));
-      setLoaded(true);
-    })();
+    })().finally(() => setLoaded(true));
     const offs = [api().onSessions(setSessions), api().onTree(setWorkspace), api().onSchedules(setSchedules), api().onAsks(setAsks)];
     return () => offs.forEach(off => off());
   }, []);
