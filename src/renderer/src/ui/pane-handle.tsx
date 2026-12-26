@@ -1,7 +1,7 @@
 // A resizable pane: `usePaneWidth` restores and keeps the width, `PaneHandle` is the drag handle on the pane's inner edge.
 import { useState, type CSSProperties, type PointerEvent } from "react";
 import { cx } from "./cx.ts";
-import { dragWidth, PANES, parseWidth, type Pane } from "./paneWidth.ts";
+import { dragWidth, PANES, parseWidth, type Pane } from "./pane-width.ts";
 
 const load = (pane: Pane): number | null => {
   try {

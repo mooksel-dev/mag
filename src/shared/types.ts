@@ -2,7 +2,7 @@ import type { Connectors, PluginOption } from "./connectors.ts";
 import type { CatalogFound, CatalogQuery } from "./plugin-catalog.ts";
 import type { ServerDraft } from "./server-draft.ts";
 import type { Entry } from "./decisions.ts";
-import type { Ended } from "./ended.ts";
+import type { Ended } from "./process-end.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { ChatItem } from "./transcript.ts";
 

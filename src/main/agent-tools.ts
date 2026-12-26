@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Connection, Connectors } from "../shared/connectors.ts";
-import { endedWords } from "../shared/ended.ts";
+import { endedWords } from "../shared/process-end.ts";
 import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
 import { isGoing, mayGive, runsOf } from "../shared/schedule.ts";
 import { fieldsOf, readDrafts } from "../shared/server-draft.ts";

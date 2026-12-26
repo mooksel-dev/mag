@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, shell } from "electron";
 import electronUpdater from "electron-updater";
 import { drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
-import { endedWords } from "../shared/ended.ts";
+import { endedWords } from "../shared/process-end.ts";
 import { answerText, needWords } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";

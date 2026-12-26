@@ -142,7 +142,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `journal.ts` | the journal's lines, and reading them |
 | `needs.ts` | what a session waits for the person with |
 | `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal |
-| `ends.ts`, `ended.ts`, `news.ts` | words for work that ended, a process that ended, decisions that changed |
+| `ends.ts`, `process-end.ts`, `news.ts` | words for work that ended, a process that ended, decisions that changed |
 | `schedule.ts`, `when.ts` | runs and permission modes of schedules; cron lines and moments |
 | `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |
 | `server-draft.ts` | a server of the person's own, read from its guide |

@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { endedWords } from "../shared/ended.ts";
+import { endedWords } from "../shared/process-end.ts";
 import { markOf } from "../shared/status.ts";
 import { openNeeds } from "../shared/needs.ts";
 import type { Need, Session } from "../shared/types.ts";

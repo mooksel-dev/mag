@@ -1,4 +1,4 @@
-import { PaneHandle, usePaneWidth } from "./ui/PaneHandle.tsx";
+import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { findTopic, flatten } from "../../shared/tree.ts";

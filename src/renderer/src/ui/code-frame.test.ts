@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CodeFrame, CopyButton } from "./CodeFrame.ts";
+import { CodeFrame, CopyButton } from "./code-frame.ts";
 
 const TEXT = "const a = \"<b>\" & 1\n  indented\n";
 
