@@ -27,8 +27,6 @@ Anthropic's names, used here to say what mag works with.
 
 ## Install
 
-> The first release is not out yet, so the links below lead nowhere for now. Until then, [build it](#build-it).
-
 You need macOS 13 or later and [Claude Code](https://code.claude.com/docs/en/setup), signed in: `claude` has to work in
 your terminal. mag has no account of its own, and uses your plan or key only through Claude Code.
 
