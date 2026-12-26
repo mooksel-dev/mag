@@ -149,9 +149,9 @@ body.resizing { cursor: col-resize; user-select: none }
 .msg-user .unsorted { position: absolute; left: -16px; bottom: 9px; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--faint); opacity: .7 }
 .receipts { margin: -8px 0 16px; display: flex; flex-direction: column; gap: 3px }
 .receipt { font-size: 12.5px; line-height: 19px; color: var(--muted) } .receipt p { margin: 0; overflow-wrap: anywhere }
-.receipt > p:first-child, .receipt > .acts { display: inline } .receipt > .acts { margin-left: 10px; white-space: nowrap }
+.receipt > p:first-child, .receipt > .acts { display: inline } .receipt > .acts { white-space: nowrap }
 .receipt b { font-weight: 550; color: var(--mint); margin-right: 6px } .receipt .in { margin-right: 6px }
-.receipt .lead { cursor: pointer } .receipt .lead:hover { color: var(--text); text-decoration: underline }
+.receipt .lead { cursor: pointer; margin-right: 10px } .receipt .lead:hover { color: var(--text); text-decoration: underline }
 .receipt .old { color: var(--faint) } .receipt .acts { color: var(--faint); font-size: 12px } .receipt .acts > * + * { margin-left: 12px } .receipt .acts .link { font-size: 12px }
 .receipt.past :is(b, .lead) { color: var(--faint) } .receipt.past .lead { text-decoration: line-through }
 .receipt .bad { color: var(--coral) }
