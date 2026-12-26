@@ -1,4 +1,4 @@
-import { Markdown } from './ui/Markdown.tsx'
+import { Markdown } from './ui/markdown-view.tsx'
 import React from 'react'
 import { api } from '../../preload/api.ts'
 import { hits, stems } from '../../shared/find.ts'

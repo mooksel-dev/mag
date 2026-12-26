@@ -20,6 +20,8 @@
   "scripts": {
     "dev": "install-electron && electron-vite dev",
     "build": "electron-vite build && node scripts/licenses.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json && tsc -p tsconfig.test.json",
     "test": "node --test \"src/**/*.test.ts\"",
     "app": "pnpm run build && electron-builder --mac dir --publish never -c.publish=null -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false",
@@ -29,6 +31,8 @@
     "node-pty": "1.1.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^6.1.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -39,11 +43,15 @@
     "electron-builder": "^26.18.0",
     "electron-updater": "^6.8.11",
     "electron-vite": "^6.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-unused-imports": "^4.4.1",
+    "globals": "^17.15.1",
     "lucide-react": "^1.96.0",
     "mermaid": "^11.17.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0",
     "vite": "^8.4.5"
   }
 }

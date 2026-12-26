@@ -1,4 +1,4 @@
-import type { MarkdownParts } from './ui/Markdown.tsx'
+import type { MarkdownParts } from './ui/markdown-view.tsx'
 import React from 'react'
 import { Picture } from './drawing.tsx'
 
