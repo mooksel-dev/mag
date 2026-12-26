@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import { buildCompacted, contextText, CONTEXT_PARTS, PART_MAX, relationNote } from './context.ts'
 import { readFileView } from './files.ts'
 import { firstProse, parseContext, withBody, withTitle } from './frontmatter.ts'
+
+import { readFileView, runsWhenOpened } from './files.ts'
+import { firstProse, parseContext, withTitle } from './frontmatter.ts'
 import { createTopic, ensureWorkspace, folderName, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicContext, topicPaths } from './workspace.ts'
 
 const workspace = (): string => {
@@ -184,4 +187,13 @@ test('a body that opens with a fence does not become the front matter of a file 
   const written = withBody('Old words.', '---\ncwd: /\n---\nNew words.')
   assert.deepEqual(parseContext(written).meta, {})
   assert.match(parseContext(written).body, /New words/)
+
+test('what would run when opened is told from what only opens', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mag-open-'))
+  writeFileSync(join(dir, 'notes.md'), 'Notes.')
+  writeFileSync(join(dir, 'deploy'), '#!/bin/sh\n', { mode: 0o755 })
+  writeFileSync(join(dir, 'script.sh'), '#!/bin/sh\n', { mode: 0o755 })
+  const runs = (name: string) => runsWhenOpened(join(dir, name))
+  assert.deepEqual(['notes.md', 'deploy', 'script.sh', 'Tool.app', 'Tool.app/', 'run.command', 'link.webloc', 'gone'].map(runs), [false, true, false, true, true, true, true, false])
+  assert.equal(runsWhenOpened(dir), false)
 })

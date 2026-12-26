@@ -214,11 +214,18 @@ export const createConnectors = (deps: ConnectorsDeps) => {
     fail(key, '')
     set({ busy: [...state.busy, key] })
     const made = line.then(async () => {
-      const why = failureOf(await claude(args, CHANGE_MS, input))
-      fail(key, why)
-      if (!why) await refresh()
-      set({ busy: state.busy.filter((k) => k !== key) })
-      return !why
+      try {
+        const why = failureOf(await claude(args, CHANGE_MS, input))
+        fail(key, why)
+        if (!why) await refresh()
+        return !why
+      } catch (error) {
+        fail(key, error instanceof Error ? error.message : String(error))
+        return false
+      } finally {
+        // Whatever went wrong, the next change gets its turn.
+        set({ busy: state.busy.filter((k) => k !== key) })
+      }
     })
     line = made
     return made

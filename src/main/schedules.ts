@@ -47,8 +47,18 @@ const problemOf = (file: ScheduleFile): string =>
 export type Schedules = ReturnType<typeof createSchedules>
 
 export const createSchedules = (deps: SchedulesDeps) => {
-  const readState = (): State =>
-    existsSync(deps.stateFile) ? (JSON.parse(readFileSync(deps.stateFile, 'utf8')) as State) : {}
+  /** A file that cannot be read is put aside, once, and every schedule is off until the person turns it on again. */
+  const readState = (): State => {
+    if (!existsSync(deps.stateFile)) return {}
+    try {
+      const value: unknown = JSON.parse(readFileSync(deps.stateFile, 'utf8'))
+      if (typeof value === 'object' && value !== null && !Array.isArray(value)) return value as State
+    } catch {
+      // Cut off, or changed by hand.
+    }
+    renameSync(deps.stateFile, `${deps.stateFile}.broken`)
+    return {}
+  }
 
   const entries = (): Entries => readState()[deps.root] ?? {}
 

@@ -45,7 +45,12 @@ export const conversationFiles = (resumeId: string, cwd: string): readonly strin
 export const harnessTitle = (resumeId: string, cwd: string): string => {
   const file = findTranscript(resumeId, cwd)
   const line = file ? readFileSync(file, 'utf8').split('\n').find((l) => l.includes('"type":"ai-title"')) : undefined
-  return line ? ((JSON.parse(line) as { readonly aiTitle?: string }).aiTitle ?? '') : ''
+  try {
+    return line ? ((JSON.parse(line) as { readonly aiTitle?: string }).aiTitle ?? '') : ''
+  } catch {
+    // A line the harness is still writing.
+    return ''
+  }
 }
 
 type Known = {

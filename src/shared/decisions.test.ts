@@ -190,3 +190,12 @@ test('an open decision says what its line does not, and nothing twice', () => {
   const long = `**${'A rule that goes on and on '.repeat(20)}**`
   assert.match(past(long), /^\*\*A rule/, 'a line that was cut opens to all of it')
 })
+
+test('a heading says what its entries are by its words, not by letters inside other words', () => {
+  const kinds = (heading: string) => readEntries(`## ${heading}\n\n- **Postgres for the ledger.**\n`).map((e) => e.kind)
+  assert.deepEqual(kinds('Rejected'), ['dropped'])
+  assert.deepEqual(kinds('Open questions'), ['other'])
+  assert.deepEqual(kinds('Відхилено'), ['dropped'])
+  assert.deepEqual(kinds('Project'), ['force'])
+  assert.deepEqual(kinds('Prehistory of the shop'), ['force'])
+})

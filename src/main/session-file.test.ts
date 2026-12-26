@@ -94,3 +94,9 @@ test('a reminder that the session waits does not make it look just used', () => 
   one.hook('a', { hook_event_name: 'Stop', session_id: 'a' })
   assert.notEqual(used(), '2026-12-20T00:00:00Z')
 })
+
+test('a row that is no session does not take the others with it', () => {
+  const { write, mag } = workspace([])
+  write([null, 7, row('a'), { name: 'no id' }] as unknown as readonly StoredSession[])
+  assert.deepEqual(mag().list().map((s) => s.id), ['a'])
+})
