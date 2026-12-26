@@ -8,9 +8,9 @@ export type End = {
   readonly session: string
   /** The session in whose journal it stands. */
   readonly book: string
-  /** Who has to know: the session that gave the work, or the chat of the topic it is under. */
+  /** Who has to know: the session that gave the work. */
   readonly to: string
-  /** An agent gave the work, so the end wakes it. The person's own work only comes along with something else. */
+  /** The end is that of work it gave, so it is woken. What the person asked for there only comes along with something else. */
   readonly wake: boolean
   readonly failed: boolean
   readonly text: string

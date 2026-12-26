@@ -20,7 +20,7 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **The topic remembers.** What you decide, in the topic's chat or in any session under it, is written at once into the
   list of decisions it belongs to, resting on your own words. See [the memory](memory.md#the-memory).
 - **It keeps its work together.** Open sessions are told when a decision they work by changes, and work that ends comes
-  back to the chat that gave it. See [how a topic coordinates](memory.md#how-a-topic-coordinates).
+  back to the session that gave it. See [how a topic coordinates](memory.md#how-a-topic-coordinates).
 - **Context goes in through the harness's own hooks.** `SessionStart` hooks, one for each part, hand the session what
   holds for it: the topic, the rules and decisions of the topics above, the topic's own decisions, and its state with
   what else is open. They run on startup, resume, `/clear` and compaction. After a compaction they also say that the

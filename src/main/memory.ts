@@ -159,7 +159,6 @@ export const createMemory = (deps: MemoryDeps) => {
     journal,
     now,
     list: sessions.list,
-    chatOf: sessions.chatOf,
     titleOf: decisions.titleOf,
     itemsOf: talk,
     send: (session, text) => deps.tell?.(session, text),
@@ -323,7 +322,8 @@ export const createMemory = (deps: MemoryDeps) => {
     for (const m of list.slice(0, 8)) shown.set(m.id, (shown.get(m.id) ?? 0) + 1)
   }
 
-  const workUnder = (session: Session): readonly string[] =>
+  /** The other open sessions in the topic and below it, as they stand. */
+  const workIn = (session: Session): readonly string[] =>
     sessions
       .list()
       .filter((s) => !s.hidden && s.id !== session.id && isWithin(session.topic, s.topic))
@@ -374,7 +374,7 @@ export const createMemory = (deps: MemoryDeps) => {
     const context = topicContext(root, session.topic, {
       role: chat ? 'chat' : 'work',
       ...(relation && { relation }),
-      ...(chat && { work: workUnder(session) }),
+      work: workIn(session),
       unsorted,
     })
     const file = topicPaths(root, session.topic).state

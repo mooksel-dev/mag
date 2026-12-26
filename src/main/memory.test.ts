@@ -293,16 +293,17 @@ test('the state is not written over what the session has not seen', () => {
   assert.throws(() => memory.writeState('a', 'pay', 'x'.repeat(5000)), /a few short lines/)
 })
 
-test('a session starts with the rules above and what is in force; the chat also with the work under it', () => {
+test('a session starts with the rules above, what is in force, and the other sessions of its topic', () => {
   const { memory, talks, file, record } = setUp([session('a'), session('chat', { chat: true, name: 'Pay' }), session('kid', { topic: 'pay/refunds', lastMessage: 'Half done' })])
   writeFileSync(file('', 'context.md'), '---\ntitle: Shop\n---\nEverything in English.\n')
   talks.a = [user('u1', 'Take Postgres', 1), user('u2', 'and think of retries', 2)]
   record('a', 'Postgres for the ledger', 'Take Postgres')
   const part = (id: string, name: 'topic' | 'above' | 'decisions' | 'state') => memory.context(id, name, () => '')
   assert.match(part('kid', 'above'), /Everything in English\.[\s\S]*Postgres for the ledger/)
-  assert.doesNotMatch(part('kid', 'state'), /Work under it/)
+  assert.doesNotMatch(part('kid', 'state'), /Other sessions/)
+  assert.match(part('a', 'state'), /"Session kid" in "Refunds" · your-turn · Half done/)
   assert.match(part('chat', 'decisions'), /Postgres for the ledger/)
-  assert.match(part('chat', 'state'), /"kid|"Session kid" in "Refunds" · your-turn · Half done/)
+  assert.match(part('chat', 'state'), /"Session a" · your-turn[\s\S]*"Session kid" in "Refunds" · your-turn · Half done|"Session kid" in "Refunds" · your-turn · Half done[\s\S]*"Session a" · your-turn/)
   assert.match(part('chat', 'state'), /in the session "Session a"\): "and think of retries"/)
 })
 

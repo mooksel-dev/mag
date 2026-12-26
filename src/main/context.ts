@@ -231,7 +231,7 @@ export const buildContext = (input: ContextInput): Context => {
   const state = [
     input.state.trim() ? `### Where the work stands\n${fitProse(input.state, STATE_SHARE, input.stateFile)}` : '',
     open ? `### Open tasks\n${fitProse(open, BACKLOG_SHARE, input.backlogFile)}` : '',
-    input.work?.length ? `### Work under it now (list_sessions and read_session have more)\n${fitProse(input.work.join('\n'), WORK_SHARE, 'list_sessions')}` : '',
+    input.work?.length ? `### Other sessions in it now (list_sessions and read_session have more)\n${fitProse(input.work.join('\n'), WORK_SHARE, 'list_sessions')}` : '',
     waiting.length > 0 ? `### Messages of the person not sorted yet\n${fitProse(waiting.join('\n'), UNSORTED_SHARE, 'the next message')}` : '',
   ].filter(Boolean)
 

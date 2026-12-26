@@ -17,7 +17,7 @@ plugins, MCP servers and modes.
   your own words, with Undo. Every later session is told.
 - **You see what needs you.** One mark per session: it works, it waits for you, it has an answer you have not read, it
   broke off.
-- **Sessions know of each other.** Work that ends comes back to the chat that gave it; a decision that changes reaches the
+- **Sessions know of each other.** Work that ends comes back to the one that gave it; a decision that changes reaches the
   sessions that work by it.
 - **Schedules** start a session at their times, with a recipe you wrote.
 - **Plain files.** All of it is Markdown in a `.mag` folder in your workspace. Read it, edit it, keep it in git.

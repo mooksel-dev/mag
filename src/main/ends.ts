@@ -6,12 +6,12 @@ import type { ChatItem } from '../shared/transcript.ts'
 import { isUnder } from '../shared/tree.ts'
 import type { Session } from '../shared/types.ts'
 import type { JournalHub } from './journal.ts'
-import { chainOf } from './workspace.ts'
 
 // Work that ends has to reach the one who gave it. An end is written down in the journal of the session that ended, and
 // stays there until it was told: a session at work gets it with its next step, an idle one is woken, once for all that
-// end about the same time. What the person did in a session themself wakes nobody: it comes along with the next message.
+// end about the same time. What the person asked for there themself wakes nobody: it comes along with the next message.
 // But work that was given stays owed until its end was told, also when the person wrote or answered something meanwhile.
+// A session nobody gave work has nobody to tell: its own mark says to the person that it is done.
 
 /** Ends closer together than this wake a session once. */
 export const GATHER_MS = 20_000
@@ -23,7 +23,6 @@ const STILL_MAX = 160
 export type EndsDeps = {
   readonly journal: JournalHub
   readonly list: () => readonly Session[]
-  readonly chatOf: (topic: string) => Session | null
   readonly titleOf: (topic: string) => string
   /** The whole conversation of a session. */
   readonly itemsOf: (session: string) => readonly ChatItem[]
@@ -74,18 +73,10 @@ export const createEnds = (deps: EndsDeps) => {
     return owed(id) ?? [...messages].reverse().find((m) => (!hasTaken || m.uuid !== undefined) && isTask(m, id))
   }
 
-  /** The chat of the closest topic above that has one. */
-  const chatAbove = (session: Session): Session | undefined =>
-    [...chainOf(session.topic)]
-      .reverse()
-      .map((t) => deps.chatOf(t))
-      .find((c): c is Session => c !== null && c.id !== session.id) ?? undefined
-
+  /** The one that gave the work. It also hears, without being woken, of what the person asks for in that session later. */
   const receiverOf = (session: Session, word: Message | undefined): { readonly to: Session; readonly wake: boolean } | null => {
-    const asked = word?.by === 'agent'
-    const giver = sessionOf(word?.from) ?? sessionOf(session.by)
-    const to = asked && giver ? giver : chatAbove(session) ?? (giver?.chat ? giver : undefined)
-    return to && to.id !== session.id ? { to, wake: asked } : null
+    const to = sessionOf(word?.from) ?? sessionOf(session.by)
+    return to && to.id !== session.id ? { to, wake: word?.by === 'agent' } : null
   }
 
   /** The ends this session was not told yet: the last one of each, unless that session is at work again. */

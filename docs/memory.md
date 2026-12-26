@@ -96,11 +96,13 @@ when; `RENEWS` in `src/main/renewal.ts` is the switch itself.
   changed, not the whole file, and never what it changed itself. Nobody is woken for that.
 - **Work comes back by itself.** When a session that another one started ends its turn, mag tells the one that gave the
   work, with its last words, also when you answered or wrote something there meanwhile. Ends within twenty seconds go
-  together, in one turn. The chat writes to you when what you asked for is ready, when you have to decide, or when
-  something does not agree; otherwise it says nothing, and only a line names the work that finished. What you began in a
-  session yourself wakes nobody, nor does work you stopped: the chat learns of it with your next message there. What
-  you have typed in its terminal and not sent is put aside for that moment and comes back. Ends that came while mag was
-  closed are found when it opens.
+  together, in one turn. That session writes to you when what you asked for is ready, when you have to decide, or when
+  something does not agree; otherwise it says nothing, and only a line names the work that finished. What you ask for
+  in a session it started wakes nobody, nor does work you stopped: it learns of both with your next message there. A
+  session you began yourself has only you to tell, with its mark. What you have typed in a terminal and not sent is put
+  aside for that moment and comes back. Ends that came while mag was closed are found when it opens.
+- **Sessions know of each other.** Each starts with a list of the others that are open in its topic and below it, with
+  how they stand and what they said last.
 - **How the work stands is never written down.** The page and the context a session gets read it off the sessions as
   they are, so `state.md` holds only what the topic itself knows.
 - **An exception.** A decision in a topic against a rule from above holds only there. Under your message you can leave
