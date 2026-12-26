@@ -78,7 +78,7 @@ const shootIn = async (theme, port) => {
     // A window nobody sees reads its chat again only now and then.
     await m.until(() => document.querySelectorAll('.receipt').length === 2)
     await topic('trail-app/offline-maps')
-    await m.until(() => document.querySelectorAll('.dec em').length === 2 && document.querySelector('.tpage .prow.needs') !== null)
+    await m.until(() => document.querySelectorAll('.dec em').length === 2 && document.querySelector('.tpage .need') !== null)
     await sleep(1200)
     await settle()
     await save('claude-code-workspace')
@@ -142,7 +142,7 @@ const shootIn = async (theme, port) => {
     await dress()
     // The topic's page: the first picture on a phone.
     await topic('trail-app/offline-maps')
-    await m.until(() => document.querySelector('.tpage .prow.needs') !== null)
+    await m.until(() => document.querySelector('.tpage .need') !== null)
     await sleep(900)
     await settle()
     await save('topic-page', await sheet())

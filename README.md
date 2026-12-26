@@ -8,7 +8,7 @@ plugins, MCP servers and modes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/public/img/mag-claude-code-workspace-dark.webp">
-  <img alt="mag: topics and their sessions on the left, and the page of one topic: what needs you, its work, state and decisions" src="site/public/img/mag-claude-code-workspace-light.webp">
+  <img alt="mag: topics and their sessions on the left, and the page of one topic: what needs you, what its work came to, and its decisions" src="site/public/img/mag-claude-code-workspace-light.webp">
 </picture>
 
 - **Topics are folders.** A project, a feature, anything you work on: a folder with a `context.md`, nested as deep as you
