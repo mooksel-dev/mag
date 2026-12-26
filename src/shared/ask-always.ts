@@ -11,7 +11,7 @@ type Suggestion = {
 };
 
 /** `full`: the whole of what `code` shows cut. */
-export type Always = { readonly text: string; readonly code: string; readonly full?: string };
+type Always = { readonly text: string; readonly code: string; readonly full?: string };
 
 /** The end of a path says which folder it is; its beginning is the same for all of them. */
 const pathEnd = (path: string): string => {

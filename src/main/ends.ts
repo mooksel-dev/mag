@@ -14,13 +14,13 @@ import type { JournalHub } from "./journal.ts";
 // A session nobody gave work has nobody to tell: its own mark says to the person that it is done.
 
 /** Ends closer together than this wake a session once. */
-export const GATHER_MS = 20_000;
+const GATHER_MS = 20_000;
 /** Turns in a row that only ended work began. After that it waits for the person: two sessions must not go on for ever. */
 const WAKES_MAX = 25;
 const TEXT_MAX = WOKEN_MAX + 1;
 const STILL_MAX = 160;
 
-export type EndsDeps = {
+type EndsDeps = {
   readonly journal: JournalHub;
   list(): readonly Session[];
   titleOf(topic: string): string;

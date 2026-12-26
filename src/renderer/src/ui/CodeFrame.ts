@@ -4,7 +4,7 @@
 import { createElement as h, useEffect, useRef, useState, type ReactNode } from "react";
 
 /** How long Copy says "Copied" (or "Failed"). */
-export const COPIED_MS = 1500;
+const COPIED_MS = 1500;
 
 /** Copy for a block's raw text; "Copied" for COPIED_MS once the clipboard has it, "Failed" when it refused. */
 export const CopyButton = ({ text }: { readonly text: string }) => {

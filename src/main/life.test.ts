@@ -62,9 +62,7 @@ const open = async (root: string, alone = true) => {
     cwdOf() {
       return join(root, "now");
     },
-    titleOf() {
-      return "t";
-    },
+
     harnessTitle() {
       return "";
     },

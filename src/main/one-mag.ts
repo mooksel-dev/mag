@@ -23,7 +23,10 @@ export const openedBy = (root: string, pid: number = process.pid): { readonly al
   const write = (lines: readonly string[]) => writeFileSync(file, lines.map(line => `${line}\n`).join(""));
   const now = others();
   write([...now, `${pid} ${beganAt(pid)}`]);
-  return { alone: now.length === 0, gone() {
-    return write(others());
-  } };
+  return {
+    alone: now.length === 0,
+    gone() {
+      return write(others());
+    },
+  };
 };

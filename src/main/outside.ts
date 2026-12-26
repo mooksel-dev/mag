@@ -11,7 +11,7 @@ import { journalDir, read, topicPaths } from "./workspace.ts";
 
 type Known = { readonly file: string; readonly at: string; readonly text: string };
 
-export type Outside = EntryDiff & { readonly since: string };
+type Outside = EntryDiff & { readonly since: string };
 
 export const createOutside = (root: string, now: () => Date = () => new Date()) => {
   const dir = join(journalDir(root), ".known");
@@ -133,5 +133,3 @@ export const createOutside = (root: string, now: () => Date = () => new Date()) 
     },
   };
 };
-
-export type OutsideHub = ReturnType<typeof createOutside>;

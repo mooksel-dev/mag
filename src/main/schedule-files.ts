@@ -57,7 +57,7 @@ export const readSchedules = (root: string): readonly ScheduleFile[] =>
       .flatMap(name => readOne(root, path, name) ?? []);
   });
 
-export const scheduleText = (draft: ScheduleDraft, before = ""): string =>
+const scheduleText = (draft: ScheduleDraft, before = ""): string =>
   withDoc(
     before,
     { title: draft.title, when: draft.when, mode: draft.mode, model: draft.model || undefined, effort: draft.effort || undefined },

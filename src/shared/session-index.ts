@@ -5,7 +5,7 @@ import type { ChatItem, ChatTool } from "./transcript.ts";
 
 // What a session holds, for its index: the files and pull requests that came out of it, and the person's own messages.
 
-export type Outcome =
+type Outcome =
   | { readonly kind: "file"; readonly path: string; readonly name: string }
   | { readonly kind: "pr"; readonly url: string; readonly name: string };
 

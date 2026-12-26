@@ -60,11 +60,17 @@ const setUp = () => {
   process.env.SHELL = "/bin/sh";
   const seen: Connectors[] = [];
   const env = () => Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined));
-  const hub = createConnectors({ bin, root, env, onChange(s) {
-    return seen.push(s);
-  }, running() {
-    return ["one", "two"];
-  } });
+  const hub = createConnectors({
+    bin,
+    root,
+    env,
+    onChange(s) {
+      return seen.push(s);
+    },
+    running() {
+      return ["one", "two"];
+    },
+  });
   const file = join(root, "state.json");
   const ran = () => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { readonly ran: readonly (readonly string[])[] }).ran : []);
   const until = async (what: string, fn: () => boolean) => {
@@ -140,13 +146,19 @@ test("a sign-in can be cancelled, and a refused one says why", async () => {
 
 test("claude that is not there", async () => {
   const root = mkdtempSync(join(tmpdir(), "mag-connectors-"));
-  const hub = createConnectors({ bin: "no-such-claude", root, env() {
-    return { PATH: "/usr/bin:/bin" };
-  }, onChange() {
-    return undefined;
-  }, running() {
-    return [];
-  } });
+  const hub = createConnectors({
+    bin: "no-such-claude",
+    root,
+    env() {
+      return { PATH: "/usr/bin:/bin" };
+    },
+    onChange() {
+      return undefined;
+    },
+    running() {
+      return [];
+    },
+  });
   await hub.refresh();
   assert.match(hub.state().error, /no-such-claude/);
   await assert.rejects(hub.search({ text: "", all: false, limit: 5 }), /no-such-claude/);

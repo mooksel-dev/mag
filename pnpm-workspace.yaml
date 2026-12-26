@@ -5,7 +5,6 @@ packages:
 # The only packages that may run a script when they are installed.
 onlyBuiltDependencies:
   - electron
-  - esbuild
 
 # A version has to be out for three days before it is taken: a hijacked one is usually found by then.
 minimumReleaseAge: 4320

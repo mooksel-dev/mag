@@ -14,6 +14,7 @@ import type { HookEvent, Need, PermissionMode, Session, SessionInfo, StartOption
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
 import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
+import { asCommand, loginShell } from "./login-shell.ts";
 
 // The sessions of a workspace. Each is the harness's own interactive session (claude) in a pseudo-terminal; mag keeps
 // only which topic it belongs to, its harness id and folder to resume it, and the status its hooks report. The list
@@ -26,13 +27,12 @@ import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-
 
 type SessionRecord = StoredSession;
 
-export type SessionsDeps = {
+type SessionsDeps = {
   readonly root: string;
   readonly settings: string;
   /** mag's own tools for the session's agent, as --mcp-config takes them. */
   readonly tools: string;
   cwdOf(topic: string): string;
-  titleOf(topic: string): string;
   /** The title the harness gave the session; "" while it has none. */
   harnessTitle(resumeId: string, cwd: string): string;
   /** When the harness last wrote to that conversation; 0 when it has none by this id (it deletes old ones). */
@@ -166,8 +166,6 @@ const typeInto = (pty: Proc, typed: Typed): number => {
   return whole;
 };
 
-const quote = (arg: string): string => `'${arg.replace(/'/g, `'\\''`)}'`;
-
 /** Active are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
 export const startsHidden = (s: Session): boolean => s.hidden === true || !s.info;
 
@@ -228,7 +226,7 @@ export type StartedBy = {
 };
 
 /** How a session's process starts: new, on with its own conversation, or with a copy of its parent's. */
-export type Launch =
+type Launch =
   | { readonly kind: "new" }
   | { readonly kind: "resume" }
   | { readonly kind: "fork"; readonly from: string };
@@ -288,7 +286,7 @@ const publicView = (record: SessionRecord): Session => {
 };
 
 /** Where the harness keeps a session's conversation. */
-export type Where = {
+type Where = {
   readonly resumeId: string;
   readonly cwd: string;
   /** Its ids before /clear, the oldest first. */
@@ -342,7 +340,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, compacting, cutOff]) kept.delete(id);
+    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, compacting, cutOff, woken]) kept.delete(id);
   };
 
   /** Ends the session's process, if it runs; done when the process is gone. */
@@ -485,12 +483,11 @@ export const createSessions = (deps: SessionsDeps) => {
       ...(prompt ? ["--", prompt] : []),
     ];
     // Through the login shell, so the harness gets the person's PATH and environment as in their own terminal.
-    const shell = process.env.SHELL || "/bin/zsh";
     const key = randomUUID();
     keys.set(record.id, key);
     const run = (): Proc => {
       try {
-        return runProc(shell, ["-l", "-c", `exec ${args.map(quote).join(" ")}`], {
+        return runProc(loginShell(), asCommand(args), {
           name: "xterm-256color",
           cols: 120,
           rows: 32,
@@ -888,10 +885,6 @@ export const createSessions = (deps: SessionsDeps) => {
     /** Sets the status from outside the hooks: a question the chat holds for the person. */
     setStatus(id: string, status: Session["status"]) {
       if (list.some(r => r.id === id && r.status !== status)) update(id, r => ({ ...r, status }));
-    },
-
-    topicOf(id: string): string | null {
-      return list.find(r => r.id === id)?.topic ?? null;
     },
 
     /** `asking`: the session still waits for an answer mag holds, whatever else the event says. */

@@ -29,7 +29,7 @@ type ComposerProps = {
 };
 
 /** The commands for what is typed: "/" and a word, before any space. */
-export const matchCommands = (text: string, commands: readonly CommandChoice[]): readonly CommandChoice[] => {
+const matchCommands = (text: string, commands: readonly CommandChoice[]): readonly CommandChoice[] => {
   const typed = /^\/(\S*)$/.exec(text);
   if (!typed) return [];
   const word = (typed[1] ?? "").toLowerCase();

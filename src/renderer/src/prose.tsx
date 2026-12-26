@@ -15,7 +15,7 @@ const FILE_ENDINGS: ReadonlySet<string> = new Set(
   "c cc cpp cs css csv dart env go h html java js json jsx kt lock log lua md mdx mjs mts php plist py rb rs scss sh sql svelte svg swift toml ts tsx txt vue xml yaml yml".split(" "),
 );
 
-export const isFilePath = (text: string): boolean => {
+const isFilePath = (text: string): boolean => {
   if (FROM_THE_TOP.test(text) || FOLDER.test(text)) return true;
   const match = NAMED_FILE.exec(text);
   if (!match) return false;

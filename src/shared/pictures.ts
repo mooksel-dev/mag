@@ -18,7 +18,7 @@ const NAMED = new RegExp(`(?:^|\\n)@"?(/[^"\\n]*/\\.mag/journal/${PICTURES_DIR}/
 export const withPictures = (text: string, paths: readonly string[]): string =>
   [...(text ? [text] : []), ...paths.map(p => (/\s/.test(p) ? `@"${p}"` : `@${p}`))].join("\n");
 
-export type Pictured = { readonly text: string; readonly pictures: readonly string[] };
+type Pictured = { readonly text: string; readonly pictures: readonly string[] };
 
 /** The message as the person wrote it, and the pictures they put to it. */
 export const picturesIn = (text: string): Pictured => {

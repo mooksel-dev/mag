@@ -19,7 +19,7 @@ export type Inline =
 export type Ref = { readonly kind: "github"; readonly owner: string | null; readonly repo: string; readonly n: number } | { readonly kind: "jira"; readonly project: string; readonly key: string };
 
 /** Where the ids of a place lead: a repo's name to its `owner/name` on GitHub, a Jira project's key to its site. */
-export type RefSites = {
+type RefSites = {
   readonly repos?: Record<string, string>;
   readonly jira?: Record<string, string>;
 };

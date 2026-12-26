@@ -45,7 +45,7 @@ const describe = (tool: Tool): unknown => ({
 });
 
 /** What is wrong with the arguments; "" when they fit. A model reads it and tries again. */
-export const misfit = (tool: Tool, args: Args): string => {
+const misfit = (tool: Tool, args: Args): string => {
   const missing = (tool.required ?? []).find(name => args[name] === undefined);
   if (missing) return `"${missing}" is missing`;
   for (const [name, value] of Object.entries(args)) {

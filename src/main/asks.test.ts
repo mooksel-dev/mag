@@ -38,11 +38,15 @@ test("decisions as the PermissionRequest hook takes them", () => {
 
 test("an ask waits for its answer; a harness that stops waiting takes it away", async () => {
   const seen: string[] = [];
-  const asks = createAsks({ waitMs: 10_000, onChange(l) {
-    return seen.push(`list:${l.length}`);
-  }, onSession(s, w) {
-    return seen.push(`${s}:${w}`);
-  } });
+  const asks = createAsks({
+    waitMs: 10_000,
+    onChange(l) {
+      return seen.push(`list:${l.length}`);
+    },
+    onSession(s, w) {
+      return seen.push(`${s}:${w}`);
+    },
+  });
   const answered = asks.ask("s", { hook_event_name: "PermissionRequest", session_id: "h", tool_name: "Bash", tool_input: { command: "ls" } }, new Promise(() => undefined));
   const [ask] = asks.list();
   assert.ok(ask);
@@ -58,11 +62,15 @@ test("an ask waits for its answer; a harness that stops waiting takes it away", 
 });
 
 test("an ask answered in the terminal goes when its tool has run or the turn is over; another one stays", () => {
-  const asks = createAsks({ waitMs: 10_000, onChange() {
-    return undefined;
-  }, onSession() {
-    return undefined;
-  } });
+  const asks = createAsks({
+    waitMs: 10_000,
+    onChange() {
+      return undefined;
+    },
+    onSession() {
+      return undefined;
+    },
+  });
   const ask = (command: string) =>
     void asks.ask("s", { hook_event_name: "PermissionRequest", session_id: "h", tool_name: "Bash", tool_input: { command } }, new Promise(() => undefined));
   ask("ls");
@@ -77,11 +85,15 @@ test("an ask answered in the terminal goes when its tool has run or the turn is 
 
 test("an ask left to the terminal still waits on the person", () => {
   const seen: boolean[] = [];
-  const asks = createAsks({ waitMs: 10_000, onChange() {
-    return undefined;
-  }, onSession(_, waiting) {
-    return seen.push(waiting);
-  } });
+  const asks = createAsks({
+    waitMs: 10_000,
+    onChange() {
+      return undefined;
+    },
+    onSession(_, waiting) {
+      return seen.push(waiting);
+    },
+  });
   void asks.ask("s", { hook_event_name: "PermissionRequest", session_id: "h" }, new Promise(() => undefined));
   asks.answer(asks.list()[0]?.id ?? "", { kind: "terminal" });
   assert.deepEqual([asks.pending("s"), seen], [false, [true, true]]);

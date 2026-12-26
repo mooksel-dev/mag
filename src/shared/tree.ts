@@ -32,7 +32,7 @@ export type TopicNode = {
   readonly live: readonly Session[];
 };
 
-export type Tree = {
+type Tree = {
   /** The workspace's own sessions, and those of a topic whose folder is gone. */
   readonly rows: readonly SessionRow[];
   readonly rest: number;
@@ -59,7 +59,7 @@ export type TreeInput = {
   readonly keep: string | null;
 };
 
-export const PUT_AWAY_SHOWN = 3;
+const PUT_AWAY_SHOWN = 3;
 
 export const isWithin = (topic: string, path: string): boolean =>
   topic === "" || path === topic || path.startsWith(`${topic}/`);
@@ -110,7 +110,7 @@ const hasFresh = (path: string, input: Pick<TreeInput, "sessions" | "fresh">): b
   input.fresh.some(f => isWithin(path, f) && !input.sessions.some(s => isWithin(f, s.topic)));
 
 /** A schedule that is on waits for its time; one that was turned on and is held waits for the person. */
-export const isWaiting = (schedule: Schedule): boolean => schedule.on || schedule.held;
+const isWaiting = (schedule: Schedule): boolean => schedule.on || schedule.held;
 
 type OpenInput = Pick<TreeInput, "sessions" | "schedules" | "folded" | "fresh">;
 

@@ -9,7 +9,7 @@ import { sessionsFile } from "./workspace.ts";
 type Row = { readonly id: string };
 type Deleted = Row & { readonly deleted: true };
 
-export type SessionList<T extends Row> = {
+type SessionList<T extends Row> = {
   readonly rows: readonly T[];
   /** The ids of the sessions the person deleted. */
   readonly deleted: ReadonlySet<string>;

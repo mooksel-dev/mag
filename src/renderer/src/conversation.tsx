@@ -24,7 +24,7 @@ export const PAGE = 200;
 /** So many steps of a finished turn are listed when it is opened; a longer one keeps its runs folded. */
 const LISTED_INSIDE = 16;
 
-export const EMPTY_CHAT: Chat = { stamp: "", items: [], tokens: 0, model: "" };
+const EMPTY_CHAT: Chat = { stamp: "", items: [], tokens: 0, model: "" };
 const EMPTY_CATALOG: Catalog = { models: [], commands: [] };
 
 type Kept = { readonly id: string; readonly chat: Chat };

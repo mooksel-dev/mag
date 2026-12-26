@@ -13,14 +13,14 @@ import { CONTEXT_PARTS, WHAT_TO_KEEP, type ContextName } from "./context.ts";
 // mag's tools for agents (mcp.ts) are served here too, under /mcp. There a session says who it is with its key, which
 // only its own process has.
 
-export const SESSION_HEADER = "x-mag-session";
+const SESSION_HEADER = "x-mag-session";
 export const SESSION_ENV = "MAG_SESSION";
 /** The name mag's tools go by in the harness: mcp__mag__start_session. */
-export const TOOLS_SERVER = "mag";
+const TOOLS_SERVER = "mag";
 export const KEY_HEADER = "x-mag-key";
 export const KEY_ENV = "MAG_KEY";
 
-export type HookHandlers = {
+type HookHandlers = {
   /** A part of the context for a session that starts, resumes, clears or compacts; "" for nothing. */
   context(magId: string, event: HookEvent, part: ContextName): string;
   /** Returns what to tell the session with this event; "" for nothing. */
@@ -114,9 +114,12 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
     server.on("error", fail);
     server.listen(0, "127.0.0.1", () => {
       const port = (server.address() as AddressInfo).port;
-      done({ port, close() {
-        return server.close();
-      } });
+      done({
+        port,
+        close() {
+          return server.close();
+        },
+      });
     });
   });
 
@@ -124,7 +127,7 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
  * How long the harness waits for an answer to a permission or a question asked in the chat. mag gives up a little
  * before (PERMISSION_WAIT_MS) and leaves it to the harness's own prompt, in the terminal.
  */
-export const PERMISSION_TIMEOUT_S = 3600;
+const PERMISSION_TIMEOUT_S = 3600;
 export const PERMISSION_WAIT_MS = (PERMISSION_TIMEOUT_S - 30) * 1000;
 
 const STATUS_EVENTS = [

@@ -403,9 +403,12 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
                 <EndedCard
                   ended={session.ended}
                   action={endedWords(session.ended).goOn && unsent.length === 0
-                    ? { label: "Have it go on", run() {
-                        api().invoke("session:go-on", id);
-                      } }
+                    ? {
+                        label: "Have it go on",
+                        run() {
+                          api().invoke("session:go-on", id);
+                        },
+                      }
                     : undefined}
                 />
               )

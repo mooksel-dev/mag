@@ -27,7 +27,7 @@ import { chainOf, filesOf, filesOnOffer, historyOf, read, resolveCwd, scanTopic,
 // The topic's memory: its files, the journal of the person's words, and what every session is told of them. Any
 // session under a topic can end or be replaced; what matters is here and not in it.
 
-export type MemoryDeps = {
+type MemoryDeps = {
   readonly root: string;
   readonly sessions: Pick<Sessions, "list" | "where">;
   /** A conversation by the harness's id. */
@@ -46,7 +46,7 @@ export type MemoryDeps = {
   readonly gatherMs?: number;
 };
 
-export type AskWhich = {
+type AskWhich = {
   readonly entry: string;
   readonly other?: string;
   /** Something found to be so, when the other is no entry. */

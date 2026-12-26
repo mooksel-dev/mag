@@ -183,11 +183,6 @@ const openWorkspace = (root: string): Workspace => {
     cwdOf(topic) {
       return readTopicFiles(root, topic).cwd;
     },
-    titleOf(topic) {
-      const find = (t: Workspace["tree"]): string | null =>
-        t.path === topic ? t.title : t.children.map(find).find(x => x !== null) ?? null;
-      return find(scanTopic(root)) ?? topic;
-    },
     harnessTitle,
     writtenAt: conversationAt,
     alone: opened.alone,
@@ -757,11 +752,15 @@ const start = async () => {
   powerMonitor.on("resume", () => current?.schedules.tick());
   registerIpc();
   serveDrawings(drawingOf);
-  setMenu({ open: showWindow, quit() {
-    askToQuit();
-  }, lookForUpdates() {
-    lookForUpdates();
-  } });
+  setMenu({
+    open: showWindow,
+    quit() {
+      askToQuit();
+    },
+    lookForUpdates() {
+      lookForUpdates();
+    },
+  });
   // The window first: whatever is wrong with the workspace is said in it.
   createWindow();
   app.on("activate", showWindow);
