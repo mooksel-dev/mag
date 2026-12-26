@@ -43,7 +43,7 @@ const Step: React.FC<{ readonly tool: ChatTool }> = (props) => {
         <span className={`what ${isWords(tool) ? 'words' : ''}`}>{withNames(tool.summary, nameOf)}</span>
         {added > 0 ? <span className="add">+{added}</span> : null}
         {removed > 0 ? <span className="del">−{removed}</span> : null}
-        <span className="dur">{isSentBack(tool) ? 'sent back' : tool.failed ? 'failed' : tool.asked ? 'waits for you' : !tool.done ? 'running' : tool.tookMs >= SHOWN_MS ? took(tool.tookMs) : ''}</span>
+        <span className={`dur ${tool.asked ? 'asks' : ''}`}>{isSentBack(tool) ? 'sent back' : tool.failed ? 'failed' : tool.asked ? 'waits for you' : !tool.done ? 'running' : tool.tookMs >= SHOWN_MS ? took(tool.tookMs) : ''}</span>
       </button>
       {open && edit ? (
         <div className="detail">

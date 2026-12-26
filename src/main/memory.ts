@@ -126,7 +126,7 @@ export const createMemory = (deps: MemoryDeps) => {
       if (own === undefined || at.renewed.includes(own)) return part
       // Nothing was said in it: the person went back from it to the one before.
       if (part.every((item) => item.kind === 'command' && item.text === '/clear')) return []
-      return [...part, { kind: 'note', id: `cleared-${own}`, text: 'The conversation was cleared here.' }]
+      return [...part, { kind: 'note', id: `cleared-${own}`, text: 'Cleared', cut: true }]
     })
     return { ...current, stamp: `${at.earlier.length}:${current.stamp}`, items }
   }

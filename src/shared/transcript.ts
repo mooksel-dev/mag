@@ -52,14 +52,27 @@ export type ChatItem =
       /** Something that ran in the background ended: that begins a turn, unless it came in the middle of one. */
       readonly task?: true
       readonly midTurn?: boolean
-      /** The person broke the turn off. */
+      /** The turn was broken off. */
       readonly stopped?: true
+      /** Claude could not answer: the harness's words for why. */
+      readonly failed?: true
+      /** What was before it is out of the session's sight: a line across the chat. */
+      readonly cut?: true
     }
-  /** A slash command the person ran ("/model opus"). */
-  | { readonly kind: 'command'; readonly id: string; readonly text: string; readonly at: string }
-  /** What a slash command printed: as the terminal printed it, or as markdown when the harness also wrote that. */
-  | { readonly kind: 'output'; readonly id: string; readonly text: string; readonly markdown: boolean }
+  | ChatCommand
   | ChatTool
+
+/** A slash command the person ran ("/model opus"), or one for the shell ("! git status"). */
+export type ChatCommand = {
+  readonly kind: 'command'
+  readonly id: string
+  readonly text: string
+  readonly at: string
+  /** What it printed: as the terminal printed it, or as markdown when the harness also wrote that. */
+  readonly output?: { readonly text: string; readonly markdown: boolean }
+  /** It stands for a prompt, a skill's or one of the person's own: Claude answers it. */
+  readonly prompt?: true
+}
 
 type Block = {
   readonly type?: string
@@ -84,6 +97,8 @@ type Line = {
   readonly isMeta?: boolean
   readonly isSidechain?: boolean
   readonly isCompactSummary?: boolean
+  /** An answer that is none: the request failed, and the text says why. */
+  readonly isApiErrorMessage?: boolean
   /** Who put a user line there, when it was not the person. */
   readonly origin?: { readonly kind?: string }
   /** How it came: "typed", "queued", "sdk", "system". */
@@ -259,34 +274,38 @@ const fromQueue = (line: Line): Line =>
     ? { ...line, type: 'user', message: { content: line.attachment.prompt as string | readonly Block[] }, origin: line.attachment.origin }
     : line
 
+/** What a line of the harness's says of a command: which one was run, or what it printed ("" for nothing). */
+type Ran = { readonly text: string; readonly prompt?: true } | { readonly printed: string }
+
 /** A shell command the person ran with "!", or what it printed. */
-const shellItem = (id: string, value: string, at: string): ChatItem | null => {
+const shellRan = (value: string): Ran => {
   const input = tag(value, 'bash-input')
-  if (input !== null) return { kind: 'command', id, text: `! ${input.trim()}`, at }
-  const out = [tag(value, 'bash-stdout'), tag(value, 'bash-stderr')].filter(Boolean).join('\n').replace(ANSI, '').trim()
-  return out ? { kind: 'output', id, text: out, markdown: false } : null
+  if (input !== null) return { text: `! ${input.trim()}` }
+  return { printed: [tag(value, 'bash-stdout'), tag(value, 'bash-stderr')].filter(Boolean).join('\n').replace(ANSI, '').trim() }
 }
 
 /** A command line or a command's output, from the tags the harness wrote. */
-const commandItem = (id: string, value: string, at: string): ChatItem | null => {
+const commandRan = (value: string): Ran => {
   const name = tag(value, 'command-name')
   if (name !== null) {
     const args = tag(value, 'command-args') ?? ''
     const command = name.startsWith('/') ? name : `/${name}`
-    return { kind: 'command', id, text: `${command} ${args}`.trim(), at }
+    // Of a command that is a prompt the harness writes the message first, of its own ones the name.
+    return { text: `${command} ${args}`.trim(), ...(value.trimStart().startsWith('<command-message>') && { prompt: true }) }
   }
-  const out = (tag(value, 'local-command-stdout') ?? tag(value, 'local-command-stderr') ?? '').replace(ANSI, '').trim()
-  return out ? { kind: 'output', id, text: out, markdown: false } : null
+  return { printed: (tag(value, 'local-command-stdout') ?? tag(value, 'local-command-stderr') ?? '').replace(ANSI, '').trim() }
 }
 
 /** /compact, or /compact and what to keep. */
 const COMPACT_COMMAND = /^\/compact\b/
 const COMPACT_DONE = /^Compacted\b/
-const COMPACTED = 'The conversation was compacted here.'
+const COMPACTED = 'Compacted'
+
+const isCompacted = (item: ChatItem | undefined): boolean => item?.kind === 'note' && item.cut === true && item.text === COMPACTED
 
 /** How many compactions a chat has seen come to an end, also one that was cancelled or had nothing to do. */
 export const compactionsIn = (items: readonly ChatItem[]): number =>
-  items.filter((i) => (i.kind === 'command' && COMPACT_COMMAND.test(i.text)) || (i.kind === 'note' && i.text === COMPACTED)).length
+  items.filter((i) => (i.kind === 'command' && COMPACT_COMMAND.test(i.text)) || isCompacted(i)).length
 
 /** The context in use after the last request, and the model that answered it; 0 tokens right after a compaction. */
 export type Usage = { readonly tokens: number; readonly model: string }
@@ -295,6 +314,9 @@ export type Usage = { readonly tokens: number; readonly model: string }
 const SENT: ReadonlySet<string> = new Set(['sdk', 'system'])
 
 const INTERRUPTED = /^\[Request interrupted by user/
+
+/** What the harness puts in Claude's place when nothing was asked of it: nobody said it. */
+const FILLER = 'No response requested.'
 
 /** The chat in a transcript's text; lines it cannot read are skipped. */
 export const parseTranscript = (source: string): readonly ChatItem[] => readTranscript(source).items
@@ -320,6 +342,20 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
     items[index] = { ...(items[index] as ChatTool), ...patch }
   }
 
+  /** A command is one item with what it printed, which the harness writes on a line of its own after it. */
+  const ran = (id: string, at: string, what: Ran): void => {
+    const last = items.at(-1)
+    if (!('printed' in what)) {
+      // The /compact that worked is written after the compaction, with what it printed: the line across says it already.
+      if (what.text !== '/compact' || !isCompacted(last)) items.push({ kind: 'command', id, at, ...what })
+      return
+    }
+    if (!what.printed || COMPACT_DONE.test(what.printed)) return
+    const output = { text: what.printed, markdown: false }
+    if (last?.kind === 'command' && !last.output && !last.prompt) items[items.length - 1] = { ...last, output }
+    else items.push({ kind: 'note', id, text: what.printed, at })
+  }
+
   const take = (raw: string): void => {
     if (!raw.startsWith('{')) return
     const read = ((): Line | null => {
@@ -338,8 +374,7 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
 
     // A slash command run in the terminal, and what it printed (with the terminal's colours).
     if (line.type === 'system' && line.subtype === 'local_command' && typeof line.content === 'string') {
-      const item = commandItem(id, line.content, at)
-      if (item) items.push(item)
+      ran(id, at, commandRan(line.content))
       return
     }
     // What a hook of mag's told the model: news of decisions show, in a line.
@@ -353,13 +388,13 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
 
     // What a command printed, again as markdown for the model (/context's tables): shown instead of the terminal's.
     const last = items.at(-1)
-    if (line.type === 'user' && line.isMeta && typeof content === 'string' && last?.kind === 'output' && !last.markdown) {
-      if (content.trimStart().startsWith('#')) items[items.length - 1] = { ...last, text: content.trim(), markdown: true }
+    if (line.type === 'user' && line.isMeta && typeof content === 'string' && last?.kind === 'command' && last.output && !last.output.markdown) {
+      if (content.trimStart().startsWith('#')) items[items.length - 1] = { ...last, output: { text: content.trim(), markdown: true } }
       return
     }
 
     if (line.type === 'user' && line.isCompactSummary) {
-      items.push({ kind: 'note', id, text: COMPACTED, at })
+      items.push({ kind: 'note', id, text: COMPACTED, at, cut: true })
       // What it takes now is known only with the next answer.
       usage = { ...usage, tokens: 0 }
       return
@@ -373,17 +408,11 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
       if (note !== null) {
         items.push({ kind: 'note', id, text: note, at, task: true, ...midTurn })
       } else if (SHELL_TAG.test(said)) {
-        const item = shellItem(id, said, at)
-        if (item) items.push(item)
+        ran(id, at, shellRan(said))
       } else if (COMMAND_TAG.test(content.trim())) {
-        const item = commandItem(id, content, at)
-        // The /compact that worked is written after the compaction, with what it printed: the note already says it.
-        const isSaid =
-          (item?.kind === 'output' && COMPACT_DONE.test(item.text)) ||
-          (item?.kind === 'command' && item.text === '/compact' && last?.kind === 'note' && last.text === COMPACTED)
-        if (item && !isSaid) items.push(item)
+        ran(id, at, commandRan(content))
       } else if (INTERRUPTED.test(content)) {
-        items.push({ kind: 'note', id, text: 'Interrupted.', at, stopped: true })
+        items.push({ kind: 'note', id, text: 'Interrupted', at, stopped: true })
       } else if (said) {
         items.push({ kind: 'user', id, text: said, images: 0, at, ...midTurn, ...sent })
       }
@@ -413,10 +442,9 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
       const note = harnessNote(typed, line.origin?.kind ?? '')
       const images = content.filter((b) => b.type === 'image').length
       if (note !== null) items.push({ kind: 'note', id, text: note, at, task: true, ...midTurn })
-      else if (INTERRUPTED.test(typed)) items.push({ kind: 'note', id, text: 'Interrupted.', at, stopped: true })
+      else if (INTERRUPTED.test(typed)) items.push({ kind: 'note', id, text: 'Interrupted', at, stopped: true })
       else if (COMMAND_TAG.test(typed.trim())) {
-        const item = commandItem(id, typed, at)
-        if (item) items.push(item)
+        ran(id, at, commandRan(typed))
       } else if (typed.trim() || images > 0) items.push({ kind: 'user', id, text: typed, images, at, ...midTurn, ...sent })
       return
     }
@@ -430,7 +458,8 @@ export const transcriptReader = (): { readonly line: (raw: string) => void; read
     }
     content.forEach((block, i) => {
       if (block.type === 'text' && text(block.text).trim()) {
-        items.push({ kind: 'assistant', id: `${id}:${i}`, text: text(block.text), at })
+        if (line.isApiErrorMessage) items.push({ kind: 'note', id: `${id}:${i}`, text: text(block.text).trim(), at, failed: true })
+        else if (line.message?.model !== '<synthetic>' || text(block.text).trim() !== FILLER) items.push({ kind: 'assistant', id: `${id}:${i}`, text: text(block.text), at })
       } else if (block.type === 'tool_use') {
         const name = block.name ?? 'Tool'
         const input = block.input ?? {}

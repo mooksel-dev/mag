@@ -151,7 +151,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .receipt { font-size: 12.5px; line-height: 19px; color: var(--muted) } .receipt p { margin: 0; overflow-wrap: anywhere }
 .receipt > p:first-child, .receipt > .acts { display: inline } .receipt > .acts { margin-left: 10px; white-space: nowrap }
 .receipt b { font-weight: 550; color: var(--mint); margin-right: 6px } .receipt .in { margin-right: 6px }
-.receipt .lead { color: var(--text); display: inline; text-align: left } .receipt .lead:hover { text-decoration: underline }
+.receipt .lead { cursor: pointer } .receipt .lead:hover { color: var(--text); text-decoration: underline }
 .receipt .old { color: var(--faint) } .receipt .acts { color: var(--faint); font-size: 12px } .receipt .acts > * + * { margin-left: 12px } .receipt .acts .link { font-size: 12px }
 .receipt.past :is(b, .lead) { color: var(--faint) } .receipt.past .lead { text-decoration: line-through }
 .receipt .bad { color: var(--coral) }
@@ -168,6 +168,7 @@ body.resizing { cursor: col-resize; user-select: none }
 :is(.doc, .tpage) .mag-md p { white-space: normal }
 .mag-md :is(h3, h4, h5, h6) { font: 600 16px/22px var(--f-head); margin: 18px 0 6px }
 .mag-md li { margin: 3px 0 }
+.mag-md .ticks { list-style: none; padding-left: 2px } .mag-md .tick input { margin: 0 8px 0 0; vertical-align: -1px }
 .mag-md code { background: rgb(var(--ink) / .08); border-radius: var(--r-tag); padding: 1px 5px }
 .mag-md pre { background: var(--inset); padding: 10px 12px }
 .mag-md pre code { background: none; padding: 0; line-height: 1.6 }
@@ -178,12 +179,16 @@ body.resizing { cursor: col-resize; user-select: none }
 @keyframes found { 0%, 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--sky) 22%, transparent); background-color: color-mix(in srgb, var(--sky) 22%, transparent); border-radius: 8px } }
 .note .num { font-variant-numeric: tabular-nums }
 .note.ends { flex-wrap: wrap; gap: 2px 14px } .note.ends .link { color: var(--muted); font-size: inherit; text-align: left } .note.ends .link:disabled { cursor: default; text-decoration: none } .note.ends .bad { color: var(--coral) }
-.note { color: var(--faint); font-size: 12.5px; margin: 12px 0; display: flex; align-items: center; gap: 8px }
+.note { color: var(--faint); font-size: 12.5px; line-height: 20px; margin: 10px 0; display: flex; align-items: flex-start; gap: 6px }
+.note + .note { margin-top: -8px } .note > .chev { height: 20px } .note > .dot { margin-top: 3px }
+.note .line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .note.open .line { white-space: normal; overflow-wrap: anywhere }
+.note code { font: 12px/20px var(--f-mono); color: var(--muted); margin-right: 6px }
+.note.opens { width: calc(100% + 12px); margin-inline: -6px; padding: 0 6px; border-radius: 6px } .note.opens:hover { background: var(--hover) }
+.note.failed { font-size: 13.5px; color: var(--text); margin: 12px 0; overflow-wrap: anywhere }
 .fromline { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 12.5px; margin: 16px 0 }
 .fromline::before, .fromline::after { content: ''; flex: 1; height: 1px; background: var(--line-2) }
 .past { opacity: .45 }
-.said-command { display: block; width: fit-content; margin: 14px 0 8px auto; background: var(--block); border-radius: var(--r-ctl); padding: 5px 10px; color: var(--muted) }
-.output { border-left: 2px solid var(--line-2); padding: 2px 0 2px 12px; margin: 8px 0 14px; font-size: 13px; color: var(--muted); overflow-x: auto }
+.output { padding: 2px 0; font-size: 13px; color: var(--muted); overflow-x: auto }
 .output pre { margin: 0; font: 12px/1.5 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere }
 
 /* a finished turn: a line of what was done, and the answer */
@@ -209,7 +214,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .step .what { font: 12px/1.5 var(--f-mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
 .step .what.words { font: inherit }
 .step :is(.add, .del) { font: 500 12px/1 var(--f-mono); flex: none } .step .add { color: var(--mint) } .step .del { color: var(--coral) }
-.step .dur { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; padding-left: 8px }
+.step .dur { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; padding-left: 8px } .step .dur.asks { color: var(--sun-text) }
 .detail { margin: 2px 0 8px 20px; background: var(--inset); border-radius: var(--r-ctl); padding: 10px 12px; font: 12px/1.6 var(--f-mono); max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
 .detail .del { color: var(--coral) } .detail .add { color: var(--mint) } .detail.res { color: var(--muted) }
 

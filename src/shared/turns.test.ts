@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { NOTHING_NEEDED, wakeText } from './ends.ts'
 import { outsideOf } from './outside-steps.ts'
 import type { ChatItem, ChatTool } from './transcript.ts'
-import { didOf, holds, outsideIn, rowsOf, workTime, type Row } from './turns.ts'
+import { didOf, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from './turns.ts'
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString()
 
@@ -88,4 +88,34 @@ test('what a step changed outside this computer', () => {
   assert.deepEqual(call('mcp__claude_ai_Cloudflare__execute', { code: 'async () => cloudflare.request({ method: "GET", path: "/zones" })' }), [])
   assert.deepEqual([call('mcp__linear__create_issue', {}), call('mcp__linear__list_issues', {}), call('mcp__mag__start_session', {}), call('mcp__claude-in-chrome__computer', {})], [['Linear: create issue'], [], [], []])
   assert.deepEqual(outsideIn([tool('a', 0, 'Bash', { input: 'git push' }), tool('b', 0, 'Bash', { input: 'git push' }), tool('c', 0, 'Bash', { input: 'npm publish', failed: true })]), ['pushed to git ×2'])
+})
+
+test('settings switched in a row are one row with what holds at the end; a switch that failed stays a command', () => {
+  const ran = (id: string, minute: number, text: string, printed?: string): ChatItem => ({ kind: 'command', id, text, at: at(minute), ...(printed && { output: { text: printed, markdown: false } }) })
+  const rows = rowsOf([
+    said('answer', 0),
+    ran('m1', 1, '/model haiku', 'Set model to `Haiku 5.5` and saved as your default for new sessions'),
+    ran('e1', 2, '/effort xhigh', 'Set effort level to xhigh (saved as your default for new sessions): deeper reasoning'),
+    ran('m2', 3, '/model opus', 'Set model to `opus (claude-opus-5-6)`'),
+    said('on', 4),
+    ran('m3', 5, '/model claude-sonnet-5-6', 'Set model to claude-sonnet-5-6'),
+    ran('m4', 6, '/model opuss', "Model 'opuss' was not found"),
+    ran('m5', 7, '/model opus'),
+  ])
+  assert.deepEqual(rows.map((r) => (r.kind === 'settings' ? [r.id, r.at, r.model, r.effort] : r.kind === 'item' && r.item.id)), [
+    'answer', ['m1', at(3), 'Opus 5.6', 'xhigh'], 'on', ['m3', at(5), 'Sonnet 5.6', ''], 'm4', 'm5',
+  ])
+  assert.deepEqual(rows.map((r) => holds(r, 'm2')), [false, true, false, false, false, false])
+  assert.deepEqual(rowsOf([ran('m', 1, '/model opus', 'Set model to Opus 5.6 (1M context) for this session')]).map((r) => r.kind === 'settings' && r.model), ['Opus 5.6'])
+})
+
+test('why Claude could not answer is seen, not folded away with the work', () => {
+  assert.deepEqual(shapes([user('ask', 0), tool('a', 1), tool('b', 1), { kind: 'note', id: 'error', text: 'API Error', at: at(2), failed: true }]), ['ask', 'work(tools:a)', 'error'])
+})
+
+test('sessions nobody can name are counted', () => {
+  const dids = [{ text: 'read', session: 'x' }, { text: 'wrote to', session: 'known' }, { text: 'read', session: 'y' }, { text: 'read', session: 'known' }, { text: 'started', session: 'z', name: 'Tales' }, { text: 'wrote to', session: 'x' }]
+  assert.deepEqual(knownDids(dids, (id) => (id === 'known' ? 'Stock' : '')).map((d) => [d.text, d.session ?? '']), [
+    ['read 2 sessions', ''], ['wrote to', 'known'], ['read', 'known'], ['started', 'z'], ['wrote to a session', ''],
+  ])
 })

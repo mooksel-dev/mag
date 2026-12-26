@@ -1,12 +1,15 @@
 import { endsIn, isNothingNeeded, isWake, type EndNote } from './ends.ts'
 import { outsideOf } from './outside-steps.ts'
-import { isProposed, type ChatItem, type ChatTool } from './transcript.ts'
+import { modelLabel } from './session-info.ts'
+import { isProposed, type ChatCommand, type ChatItem, type ChatTool } from './transcript.ts'
 
 // The rows a conversation is drawn as. A turn that is over is one line of what was done and the answer; the turn that
 // goes on is shown as it comes. Of the turns nobody asked for, only the last one in a row stands whole.
 
 export type Row =
   | { readonly kind: 'item'; readonly item: Exclude<ChatItem, ChatTool> }
+  /** The model or the effort was switched, once or several times in a row: only what holds at the end. */
+  | { readonly kind: 'settings'; readonly id: string; readonly at: string; readonly model: string; readonly effort: string; readonly items: readonly ChatCommand[] }
   | { readonly kind: 'tools'; readonly id: string; readonly tools: readonly ChatTool[] }
   | { readonly kind: 'drawing'; readonly id: string; readonly tool: ChatTool }
   /** The session put two statements before the person; `question` is mag's id of it. */
@@ -91,8 +94,8 @@ const endOf = (item: ChatItem): number => {
 
 /** What of a finished turn is said to the person; the rest of it is work. */
 const isShown = (item: ChatItem, i: number, answer: number): boolean => {
-  if (item.kind === 'user' || item.kind === 'command' || item.kind === 'output') return true
-  if (item.kind === 'note') return item.stopped === true
+  if (item.kind === 'user' || item.kind === 'command') return true
+  if (item.kind === 'note') return item.stopped === true || item.failed === true
   if (item.kind === 'assistant') return i > answer || item.text.length >= LONG_SAID
   return isDrawn(item) || TALK.has(item.name) || item.name === WHICH_TOOL
 }
@@ -153,8 +156,33 @@ const beganBy = (turn: readonly ChatItem[]): string => {
   return first?.kind === 'note' ? first.text : ''
 }
 
+/** What a command set, by what it printed; null for any other, and for one that changed nothing. */
+const settingIn = (command: ChatCommand): { readonly model?: string; readonly effort?: string } | null => {
+  const said = command.output?.text ?? ''
+  const [, name = ''] = /^Set model to (`[^`]+`|\S+(?: [\d.]+)?)/.exec(said) ?? []
+  if (name) return { model: modelLabel(/claude-[a-z]+-\d[\w-]*/.exec(name)?.[0] ?? name.replaceAll('`', '')) }
+  const [, effort = ''] = /^Set effort level to (\w+)/.exec(said) ?? []
+  return effort ? { effort } : null
+}
+
+/** Settings switched one after the other, with nothing said in between, are one row. */
+const withSettings = (rows: readonly Row[]): readonly Row[] => {
+  const out: Row[] = []
+  for (const row of rows) {
+    const command = row.kind === 'item' && row.item.kind === 'command' ? row.item : null
+    const set = command && settingIn(command)
+    const last = out.at(-1)
+    if (!command || !set) out.push(row)
+    else if (last?.kind === 'settings') out[out.length - 1] = { ...last, ...set, at: command.at, items: [...last.items, command] }
+    else out.push({ kind: 'settings', id: command.id, at: command.at, model: '', effort: '', ...set, items: [command] })
+  }
+  return out
+}
+
 /** The rows of a conversation. `live`: its last turn still goes on. */
-export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => {
+export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(items, live))
+
+const turnRows = (items: readonly ChatItem[], live: boolean): readonly Row[] => {
   const turns = turnsIn(items)
   return turns.flatMap((turn, i): readonly Row[] => {
     if (live && i === turns.length - 1) return plainRows(turn)
@@ -177,7 +205,7 @@ export const rowAt = (row: Row): string => {
 
 /** Whether the row has the message somewhere inside. */
 export const holds = (row: Row, id: string): boolean =>
-  rowId(row) === id || ((row.kind === 'work' || row.kind === 'aside') && row.rows.some((r) => holds(r, id)))
+  rowId(row) === id || (row.kind === 'settings' && row.items.some((i) => i.id === id)) || ((row.kind === 'work' || row.kind === 'aside') && row.rows.some((r) => holds(r, id)))
 
 /** Something a finished turn did, in words; `session`: the one it is about. */
 export type Did = { readonly text: string; readonly session?: string; readonly name?: string }
@@ -214,6 +242,17 @@ export const didOf = (tools: readonly ChatTool[]): readonly Did[] => {
     ...(tools.some((t) => isDone(t, 'mcp__mag__write_context')) ? [{ text: 'wrote the description' }] : []),
     ...(tools.some((t) => isDone(t, 'mcp__mag__write_state')) ? [{ text: 'wrote the state' }] : []),
   ]
+}
+
+/** The same, with the sessions nobody can name any more counted: "read 2 sessions". */
+export const knownDids = (dids: readonly Did[], nameOf: (session: string) => string | undefined): readonly Did[] => {
+  const isNameless = (did: Did): boolean => did.session !== undefined && !did.name && !nameOf(did.session)
+  return dids.flatMap((did, i): readonly Did[] => {
+    if (!isNameless(did)) return [did]
+    const alike = dids.filter((d) => isNameless(d) && d.text === did.text)
+    if (alike[0] !== dids[i]) return []
+    return [{ text: alike.length === 1 ? `${did.text} a session` : `${did.text} ${alike.length} sessions` }]
+  })
 }
 
 /** What it changed outside this computer, each once, with how often. */
