@@ -21,67 +21,67 @@ import {
   Square,
   X,
   type LucideIcon,
-} from 'lucide-react'
-import React from 'react'
-import type { Mark } from '../../shared/status.ts'
+} from "lucide-react";
+import React from "react";
+import type { Mark } from "../../shared/status.ts";
 
 // Every icon is Lucide's, and each action has one. Four sizes and no others: 12 beside small text, 14 in a row, 16 in a
 // button of its own, 22 beside a title. The line keeps its width in pixels, so that they look drawn by one hand.
 
-const STROKES = { 12: 1.25, 14: 1.5, 16: 1.5, 22: 1.75 } as const
+const STROKES = { 12: 1.25, 14: 1.5, 16: 1.5, 22: 1.75 } as const;
 
-type Size = keyof typeof STROKES
-type IconProps = { readonly size?: Size }
+type Size = keyof typeof STROKES;
+type IconProps = { readonly size?: Size };
 
-const icon =
-  (Drawn: LucideIcon, usual: Size): React.FC<IconProps> =>
-  ({ size = usual }) => <Drawn className="ic" size={size} strokeWidth={STROKES[size]} absoluteStrokeWidth aria-hidden />
+const icon
+  = (Drawn: LucideIcon, usual: Size): React.FC<IconProps> =>
+    ({ size = usual }) => <Drawn className="ic" size={size} strokeWidth={STROKES[size]} absoluteStrokeWidth aria-hidden />;
 
 /** A topic: it is a folder on the disk too. */
-export const TopicIcon = icon(Folder, 14)
-export const FileIcon = icon(FileText, 14)
+export const TopicIcon = icon(Folder, 14);
+export const FileIcon = icon(FileText, 14);
 /** A schedule, and a session that goes on by itself: at a time, or when the work it gave is done. */
-export const ClockIcon = icon(Clock, 14)
-export const ConnectorsIcon = icon(Plug, 14)
-export const SearchIcon = icon(Search, 14)
+export const ClockIcon = icon(Clock, 14);
+export const ConnectorsIcon = icon(Plug, 14);
+export const SearchIcon = icon(Search, 14);
 
-export const PlusIcon = icon(Plus, 16)
-export const DotsIcon = icon(Ellipsis, 16)
-export const CloseIcon = icon(X, 16)
+export const PlusIcon = icon(Plus, 16);
+export const DotsIcon = icon(Ellipsis, 16);
+export const CloseIcon = icon(X, 16);
 /** Opens a file in the person's editor. */
-export const EditIcon = icon(Pencil, 16)
-export const SaveIcon = icon(Download, 16)
-export const ExpandIcon = icon(Maximize2, 16)
-export const FoldAllIcon = icon(ListChevronsDownUp, 16)
-export const UnfoldAllIcon = icon(ListChevronsUpDown, 16)
+export const EditIcon = icon(Pencil, 16);
+export const SaveIcon = icon(Download, 16);
+export const ExpandIcon = icon(Maximize2, 16);
+export const FoldAllIcon = icon(ListChevronsDownUp, 16);
+export const UnfoldAllIcon = icon(ListChevronsUpDown, 16);
 /** The topic's page beside its chat. */
-export const ListIcon = icon(List, 16)
-export const ThemeIcon = icon(Contrast, 16)
+export const ListIcon = icon(List, 16);
+export const ThemeIcon = icon(Contrast, 16);
 
-export const CheckIcon = icon(Check, 12)
+export const CheckIcon = icon(Check, 12);
 /** Leads out of mag. */
-export const OutIcon = icon(ArrowUpRight, 12)
+export const OutIcon = icon(ArrowUpRight, 12);
 /** A button that opens a menu. */
-export const CaretIcon = icon(ChevronDown, 12)
+export const CaretIcon = icon(ChevronDown, 12);
 /** What opens in its place: it points down inside of something `.open`. */
-export const ChevronIcon = icon(ChevronRight, 12)
+export const ChevronIcon = icon(ChevronRight, 12);
 
 // On the round button the line is heavier, as it stands on a filled ground.
-export const SendIcon: React.FC = () => <ArrowUp className="ic" size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />
-export const StopIcon: React.FC = () => <Square className="ic" size={12} fill="currentColor" aria-hidden />
+export const SendIcon: React.FC = () => <ArrowUp className="ic" size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />;
+export const StopIcon: React.FC = () => <Square className="ic" size={12} fill="currentColor" aria-hidden />;
 
 const MARK_TITLES: Readonly<Record<Mark, string>> = {
-  needs: 'Needs you',
-  working: 'Working',
-  failed: 'Stopped before it was done',
-  unread: 'Not read yet',
-  timer: 'Goes on by itself later',
-  done: 'Done',
-  quiet: '',
-}
+  needs: "Needs you",
+  working: "Working",
+  failed: "Stopped before it was done",
+  unread: "Not read yet",
+  timer: "Goes on by itself later",
+  done: "Done",
+  quiet: "",
+};
 
-export const Dot: React.FC<{ readonly mark: Mark }> = (props) => (
+export const Dot: React.FC<{ readonly mark: Mark }> = props => (
   <span className={`dot ${props.mark}`} title={MARK_TITLES[props.mark] || undefined}>
-    {props.mark === 'timer' ? <ClockIcon /> : props.mark === 'done' ? <CheckIcon /> : null}
+    {props.mark === "timer" ? <ClockIcon /> : props.mark === "done" ? <CheckIcon /> : null}
   </span>
-)
+);

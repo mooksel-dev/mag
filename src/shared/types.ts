@@ -1,107 +1,107 @@
-import type { Connectors, PluginOption } from './connectors.ts'
-import type { CatalogFound, CatalogQuery } from './plugin-catalog.ts'
-import type { ServerDraft } from './server-draft.ts'
-import type { Entry } from './decisions.ts'
-import type { Ended } from './ended.ts'
-import type { Author, Choice } from './journal.ts'
-import type { ChatItem } from './transcript.ts'
+import type { Connectors, PluginOption } from "./connectors.ts";
+import type { CatalogFound, CatalogQuery } from "./plugin-catalog.ts";
+import type { ServerDraft } from "./server-draft.ts";
+import type { Entry } from "./decisions.ts";
+import type { Ended } from "./ended.ts";
+import type { Author, Choice } from "./journal.ts";
+import type { ChatItem } from "./transcript.ts";
 
 // What the main process and the window share: the workspace's tree, sessions and the IPC surface.
 
 /** A topic: a folder under <workspace>/.mag/topics that has a context.md. The root is the workspace itself. */
 export type Topic = {
   /** Relative to <workspace>/.mag/topics, with "/" separators; "" for the workspace's own topic. */
-  readonly path: string
-  readonly title: string
+  readonly path: string;
+  readonly title: string;
   /** One line about the topic, shown to its neighbours' sessions and in the tree. */
-  readonly summary: string
-  readonly children: readonly Topic[]
-}
+  readonly summary: string;
+  readonly children: readonly Topic[];
+};
 
 export type Workspace = {
-  readonly root: string
-  readonly tree: Topic
-}
+  readonly root: string;
+  readonly tree: Topic;
+};
 
 export type TopicFiles = {
-  readonly dir: string
-  readonly context: string
-  readonly state: string
-  readonly backlog: string
-  readonly decisions: string
+  readonly dir: string;
+  readonly context: string;
+  readonly state: string;
+  readonly backlog: string;
+  readonly decisions: string;
   /** Where the topic's sessions run, resolved from the nearest context.md that names one. */
-  readonly cwd: string
-}
+  readonly cwd: string;
+};
 
 /** A topic above, with what it says that holds below too. */
 export type Above = {
-  readonly topic: string
-  readonly title: string
-  readonly rules: string
-  readonly rulesFile: string
-  readonly decisions: readonly Entry[]
-  readonly decisionsFile: string
-}
+  readonly topic: string;
+  readonly title: string;
+  readonly rules: string;
+  readonly rulesFile: string;
+  readonly decisions: readonly Entry[];
+  readonly decisionsFile: string;
+};
 
 /** A message of the person that no session has sorted yet. */
 export type Waiting = {
-  readonly id: string
-  readonly session: string
+  readonly id: string;
+  readonly session: string;
   /** The message in the session's chat. */
-  readonly item: string
-  readonly text: string
-  readonly at: string
-}
+  readonly item: string;
+  readonly text: string;
+  readonly at: string;
+};
 
 /** The words of the person a decision rests on, and the message they stand in; no words when Claude made it. */
-export type Origin = { readonly quote: string; readonly session: string; readonly item: string; readonly at: string }
+export type Origin = { readonly quote: string; readonly session: string; readonly item: string; readonly at: string };
 
 /** The files a topic can keep somewhere else than in its own folder. */
-export type FileKey = 'decisions' | 'state'
+export type FileKey = "decisions" | "state";
 
 /** All the topic's page shows of its files, read as they are now. */
 /** A file somebody put into a topic's folder: a report, a note. */
-export type TopicFile = { readonly topic: string; readonly path: string; /** From the topic's folder. */ readonly name: string; readonly at: string }
+export type TopicFile = { readonly topic: string; readonly path: string; /** From the topic's folder. */ readonly name: string; readonly at: string };
 
 export type TopicPage = {
-  readonly stamp: string
-  readonly dir: string
-  readonly brief: string
-  readonly briefFile: string
-  readonly state: string
-  readonly stateFile: string
+  readonly stamp: string;
+  readonly dir: string;
+  readonly brief: string;
+  readonly briefFile: string;
+  readonly state: string;
+  readonly stateFile: string;
   /** When the state was last written; "" without one. */
-  readonly stateAt: string
-  readonly backlog: string
-  readonly backlogFile: string
-  readonly decisions: readonly Entry[]
+  readonly stateAt: string;
+  readonly backlog: string;
+  readonly backlogFile: string;
+  readonly decisions: readonly Entry[];
   /** The lists they stand in, those that are there: the project's, then mag's own. */
-  readonly decisionsFiles: readonly string[]
+  readonly decisionsFiles: readonly string[];
   /** Where each that mag recorded comes from, by its id. */
-  readonly origins: Readonly<Record<string, Origin>>
+  readonly origins: Readonly<Record<string, Origin>>;
   /** What was replaced, beside each list. */
-  readonly historyFiles: readonly string[]
-  readonly above: readonly Above[]
-  readonly waiting: readonly Waiting[]
+  readonly historyFiles: readonly string[];
+  readonly above: readonly Above[];
+  readonly waiting: readonly Waiting[];
   /** Files the topic's project keeps already, for a topic that has none of its own. */
-  readonly offers: readonly { readonly key: FileKey; readonly path: string }[]
+  readonly offers: readonly { readonly key: FileKey; readonly path: string }[];
   /** Open questions about statements that do not agree, one of them from here. */
-  readonly questions: readonly Disagreement[]
-  readonly elsewhere: Elsewhere | null
+  readonly questions: readonly Disagreement[];
+  readonly elsewhere: Elsewhere | null;
   /** What else stands in its folder, the latest first. */
-  readonly files: readonly TopicFile[]
-  readonly cwd: string
-}
+  readonly files: readonly TopicFile[];
+  readonly cwd: string;
+};
 
 /** Work a session left running when its turn ended, as the harness's Stop hook lists it. */
 export type BackgroundTask = {
-  readonly id: string
+  readonly id: string;
   /** The harness's word for it: "shell", "subagent", "monitor", "workflow"…; "timer" for a prompt it is to get later. */
-  readonly type: string
-  readonly label: string
+  readonly type: string;
+  readonly label: string;
   /** When a timer goes off next. */
-  readonly next?: string
-}
+  readonly next?: string;
+};
 
 /**
  * Where a session stands, read from the harness's own hooks.
@@ -111,481 +111,481 @@ export type BackgroundTask = {
  * - your-turn: the agent's turn ended (Stop)
  * - closed: no process; open it again to resume
  */
-export type SessionStatus = 'starting' | 'working' | 'needs-you' | 'your-turn' | 'closed'
+export type SessionStatus = "starting" | "working" | "needs-you" | "your-turn" | "closed";
 
 /** Something a session waits for the person with, after its turn. Its text is their language's; mag's own words are around it. */
 export type Need = {
-  readonly id: string
+  readonly id: string;
   /**
    * ask: the agent said what it waits for. seen: its last words ask something. start, close, open: a session it would
    * start, close or open again; the person's word does it.
    */
-  readonly kind: 'ask' | 'seen' | 'start' | 'close' | 'open'
+  readonly kind: "ask" | "seen" | "start" | "close" | "open";
   /** What is asked, or the name of the session. */
-  readonly text: string
-  readonly options: readonly string[]
-  readonly at: string
+  readonly text: string;
+  readonly options: readonly string[];
+  readonly at: string;
   /** Of a session to start: what it is for, and how it starts. */
-  readonly about?: string
-  readonly start?: { readonly topic: string; readonly message: string; readonly options: StartOptions }
+  readonly about?: string;
+  readonly start?: { readonly topic: string; readonly message: string; readonly options: StartOptions };
   /** The session to close or open. */
-  readonly target?: string
-}
+  readonly target?: string;
+};
 
 /** What the person said to one of them: their words; "" takes it off. */
-export type NeedAnswer = { readonly need: string; readonly words: string }
+export type NeedAnswer = { readonly need: string; readonly words: string };
 
 export type Session = {
   /** The harness's own session id: mag passes it with --session-id and resumes with --resume. */
-  readonly id: string
-  readonly topic: string
-  readonly name: string
-  readonly createdAt: string
-  readonly lastActiveAt: string
-  readonly status: SessionStatus
+  readonly id: string;
+  readonly topic: string;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly lastActiveAt: string;
+  readonly status: SessionStatus;
   /** When it began the turn it is on, or the last one. */
-  readonly began?: string
+  readonly began?: string;
   /** The last thing the agent said, from its Stop hook, cut to a line. */
-  readonly lastMessage: string
+  readonly lastMessage: string;
   /** When it said that; a session that is closed or opened again was active since, and said nothing. */
-  readonly saidAt?: string
+  readonly saidAt?: string;
   /** Not active: the person closed it, or it was imported and has not run here yet. Listed only under All; its conversation is kept. */
-  readonly hidden?: boolean
+  readonly hidden?: boolean;
   /** The session this one was started from. */
-  readonly parent?: string
+  readonly parent?: string;
   /** It began with the parent's whole conversation, not clean. */
-  readonly fork?: boolean
+  readonly fork?: boolean;
   /** Its turn ended and the person has not looked since. */
-  readonly unread?: boolean
+  readonly unread?: boolean;
   /** When the person last went away from it: what came after is new to them. */
-  readonly looked?: string
+  readonly looked?: string;
   /** Its last turn broke off on an error. */
-  readonly failed?: boolean
+  readonly failed?: boolean;
   /** Its process ended by itself before it was done: why, until the session goes on. */
-  readonly ended?: Ended
+  readonly ended?: Ended;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
-  readonly deaf?: true
+  readonly deaf?: true;
   /** The schedule it is a run of. */
-  readonly schedule?: string
+  readonly schedule?: string;
   /** A run the person started, not the clock. */
-  readonly hand?: true
+  readonly hand?: true;
   /** A run that went on after its recipe was done: someone wrote to it, so mag does not put it away. */
-  readonly talked?: boolean
+  readonly talked?: boolean;
   /** The session whose agent started it, through mag's tools. */
-  readonly by?: string
-  readonly background?: readonly BackgroundTask[]
+  readonly by?: string;
+  readonly background?: readonly BackgroundTask[];
   /** What it waits for the person with. */
-  readonly needs?: readonly Need[]
+  readonly needs?: readonly Need[];
   /** The sessions it gave work to that are not done: the end of one brings it back by itself. */
-  readonly waits?: readonly { readonly id: string; readonly name: string }[]
+  readonly waits?: readonly { readonly id: string; readonly name: string }[];
   /** What the session runs with, as its hooks and its terminal last showed it. */
-  readonly info?: SessionInfo
+  readonly info?: SessionInfo;
   /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
-  readonly compacting?: string
-}
+  readonly compacting?: string;
+};
 
 /** The harness's permission modes, as its hooks name them. */
-export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions'
+export type PermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "bypassPermissions";
 
 export type SessionInfo = {
-  readonly model: string
-  readonly effort: string
-  readonly mode: PermissionMode | ''
+  readonly model: string;
+  readonly effort: string;
+  readonly mode: PermissionMode | "";
   /** The model's context window, in tokens; 0 when not known yet. */
-  readonly contextSize: number
-}
+  readonly contextSize: number;
+};
 
 /** A model the account can pick, as the harness's /model lists it. */
 export type ModelChoice = {
   /** What /model takes: an alias ("opus") or a full id. */
-  readonly value: string
-  readonly label: string
-  readonly description: string
-  readonly model: string
-  readonly efforts: readonly string[]
-}
+  readonly value: string;
+  readonly label: string;
+  readonly description: string;
+  readonly model: string;
+  readonly efforts: readonly string[];
+};
 
 /** A slash command, skill or custom command the session's harness knows. */
 export type CommandChoice = {
-  readonly name: string
-  readonly description: string
-  readonly hint: string
-}
+  readonly name: string;
+  readonly description: string;
+  readonly hint: string;
+};
 
 export type Catalog = {
-  readonly models: readonly ModelChoice[]
-  readonly commands: readonly CommandChoice[]
+  readonly models: readonly ModelChoice[];
+  readonly commands: readonly CommandChoice[];
   /** Why there is nothing to pick from: there is no claude, or it did not answer. */
-  readonly problem?: 'missing' | 'silent'
-}
+  readonly problem?: "missing" | "silent";
+};
 
 /** A decision mag wrote into a topic's file, as the file has it now. */
 export type Receipt = {
-  readonly change: string
-  readonly topic: string
-  readonly title: string
-  readonly kind: 'force' | 'dropped' | 'leaning'
+  readonly change: string;
+  readonly topic: string;
+  readonly title: string;
+  readonly kind: "force" | "dropped" | "leaning";
   /** What was written then. */
-  readonly text: string
-  readonly lead: string
+  readonly text: string;
+  readonly lead: string;
   /** The entry as it reads now, without its date and its bold: what the person changes. */
-  readonly words: string
+  readonly words: string;
   /** Its first words now, when they are others. */
-  readonly now: string
+  readonly now: string;
   /** Claude decided it itself. */
-  readonly mine: boolean
-  readonly file: string
+  readonly mine: boolean;
+  readonly file: string;
   /** The leads of what it took the place of. */
-  readonly replaced: readonly string[]
+  readonly replaced: readonly string[];
   /** Older entries it left standing in other words, with what each said before and says since. */
-  readonly amended: readonly { readonly title: string; readonly topic: string; readonly lead: string; readonly before: string; readonly now: string }[]
+  readonly amended: readonly { readonly title: string; readonly topic: string; readonly lead: string; readonly before: string; readonly now: string }[];
   /** Rules above that it goes against, for its own topic only. */
-  readonly against: readonly { readonly title: string; readonly lead: string }[]
+  readonly against: readonly { readonly title: string; readonly lead: string }[];
   /** The person has not said yet whether it holds only there or takes the rule's place. */
-  readonly choice: boolean
+  readonly choice: boolean;
   /** there: as mag wrote it. amended: a later decision changed a part of it. edited: a hand did. replaced: a later decision took its place. gone: a hand took it out. */
-  readonly state: 'there' | 'amended' | 'edited' | 'replaced' | 'gone' | 'undone'
-}
+  readonly state: "there" | "amended" | "edited" | "replaced" | "gone" | "undone";
+};
 
 /** A place in the workspace that has the words looked for; `text` is cut to them. */
 export type Found =
-  | { readonly kind: 'decision'; readonly topic: string; readonly entry: string; readonly text: string; readonly at: string }
+  | { readonly kind: "decision"; readonly topic: string; readonly entry: string; readonly text: string; readonly at: string }
   /** The topic's state, tasks or description, or a file in its folder. */
-  | { readonly kind: 'note'; readonly topic: string; readonly name: string; readonly path: string; readonly text: string }
-  | { readonly kind: 'said'; readonly session: string; readonly item: string; readonly mine: boolean; readonly text: string; readonly at: string }
+  | { readonly kind: "note"; readonly topic: string; readonly name: string; readonly path: string; readonly text: string }
+  | { readonly kind: "said"; readonly session: string; readonly item: string; readonly mine: boolean; readonly text: string; readonly at: string };
 
 /** Two statements that do not agree, as the person is asked about them. */
 export type Disagreement = {
-  readonly id: string
-  readonly session: string
-  readonly at: string
-  readonly sides: readonly [DisagreementSide, DisagreementSide]
-  readonly why: string
-  readonly proposal: string
+  readonly id: string;
+  readonly session: string;
+  readonly at: string;
+  readonly sides: readonly [DisagreementSide, DisagreementSide];
+  readonly why: string;
+  readonly proposal: string;
   /** "gone": one of the two is not in its file any more, so there is nothing left to ask. */
-  readonly state: 'open' | 'gone' | Choice
-}
+  readonly state: "open" | "gone" | Choice;
+};
 export type DisagreementSide = {
-  readonly text: string
-  readonly date: string
-  readonly source: string
+  readonly text: string;
+  readonly date: string;
+  readonly source: string;
   /** The file it stands in; "" for something that was only found to be so. */
-  readonly file: string
-}
+  readonly file: string;
+};
 
 /** What became different in the topic's decisions without mag. */
 export type Elsewhere = {
-  readonly since: string
-  readonly added: readonly Entry[]
-  readonly gone: readonly Entry[]
-  readonly changed: readonly { readonly before: Entry; readonly after: Entry }[]
-}
+  readonly since: string;
+  readonly added: readonly Entry[];
+  readonly gone: readonly Entry[];
+  readonly changed: readonly { readonly before: Entry; readonly after: Entry }[];
+};
 
 /** What became of a message of the chat. */
 export type MessageNote = {
-  readonly message: string
-  readonly by: Author
+  readonly message: string;
+  readonly by: Author;
   /** Someone looked at it for decisions. */
-  readonly sorted: boolean
-  readonly receipts: readonly Receipt[]
+  readonly sorted: boolean;
+  readonly receipts: readonly Receipt[];
   /** What the topic says of itself, rewritten in the turn of this message. */
-  readonly briefs: readonly BriefNote[]
-}
+  readonly briefs: readonly BriefNote[];
+};
 
 export type BriefNote = {
-  readonly change: string
-  readonly topic: string
-  readonly title: string
-  readonly file: string
-  readonly came: readonly string[]
-  readonly gone: readonly string[]
+  readonly change: string;
+  readonly topic: string;
+  readonly title: string;
+  readonly file: string;
+  readonly came: readonly string[];
+  readonly gone: readonly string[];
   /** there: as it was written. changed: something wrote to the file since. */
-  readonly state: 'there' | 'changed' | 'undone'
-}
+  readonly state: "there" | "changed" | "undone";
+};
 
 /** The conversation as the chat shows it, and how full its context is. */
 export type Chat = {
   /** Changes with the transcript: a reader that has this one needs nothing new. */
-  readonly stamp: string
-  readonly items: readonly ChatItem[]
+  readonly stamp: string;
+  readonly items: readonly ChatItem[];
   /** Tokens the last request sent: the context in use. */
-  readonly tokens: number
-  readonly model: string
+  readonly tokens: number;
+  readonly model: string;
   /** What there is to say of a message, by its item. */
-  readonly notes?: Readonly<Record<string, MessageNote>>
+  readonly notes?: Readonly<Record<string, MessageNote>>;
   /** Messages the person sent that the harness never got. */
-  readonly unsent?: readonly { readonly id: string; readonly text: string; readonly at: string }[]
+  readonly unsent?: readonly { readonly id: string; readonly text: string; readonly at: string }[];
   /** What the session asked about statements that do not agree, by id. */
-  readonly questions?: Readonly<Record<string, Disagreement>>
-}
+  readonly questions?: Readonly<Record<string, Disagreement>>;
+};
 
 /**
  * Something the harness asks the person before it goes on (its PermissionRequest hook): a tool to allow, a question
  * (AskUserQuestion), a plan to approve (ExitPlanMode). The hook waits for the answer.
  */
 export type Ask = {
-  readonly id: string
-  readonly session: string
-  readonly tool: string
-  readonly input: Readonly<Record<string, unknown>>
+  readonly id: string;
+  readonly session: string;
+  readonly tool: string;
+  readonly input: Readonly<Record<string, unknown>>;
   /** The rules the harness offers for "don't ask again", as it gives them. */
-  readonly suggestions: readonly unknown[]
-  readonly at: string
-}
+  readonly suggestions: readonly unknown[];
+  readonly at: string;
+};
 
 export type AskAnswer =
-  | { readonly kind: 'allow'; readonly always?: boolean }
-  | { readonly kind: 'deny'; readonly message?: string }
+  | { readonly kind: "allow"; readonly always?: boolean }
+  | { readonly kind: "deny"; readonly message?: string }
   /** AskUserQuestion: the label picked (labels joined by ", " for several) per question text. */
-  | { readonly kind: 'answers'; readonly answers: Readonly<Record<string, string>> }
+  | { readonly kind: "answers"; readonly answers: Readonly<Record<string, string>> }
   /** ExitPlanMode approved; the mode to go on in. */
-  | { readonly kind: 'plan'; readonly mode: PermissionMode }
+  | { readonly kind: "plan"; readonly mode: PermissionMode }
   /** Leave it to the harness's own prompt, in the terminal. */
-  | { readonly kind: 'terminal' }
+  | { readonly kind: "terminal" };
 
 /** A session as mag keeps it in <workspace>/.mag/sessions.json. */
 export type StoredSession = Session & {
   /** The harness's current id for this session; it changes with /clear. */
-  readonly resumeId: string
+  readonly resumeId: string;
   /** The ids it had before, the oldest first: the chat still shows those conversations. */
-  readonly earlier?: readonly string[]
+  readonly earlier?: readonly string[];
   /** Where the session runs: set when it starts, so it resumes where the harness keeps its conversation. */
-  readonly cwd?: string
+  readonly cwd?: string;
   /** Its name is only its first message's words so far: the harness's title for it takes their place. */
-  readonly untitled?: boolean
+  readonly untitled?: boolean;
   /** What the person picked for it when it was started, for a start that has to be made again. */
-  readonly picked?: Picked
+  readonly picked?: Picked;
   /** The conversation it had to begin anew with, because the harness no longer had the one before. */
-  readonly lost?: string
-}
+  readonly lost?: string;
+};
 
 /** What can be picked for a session on its command line. */
-export type Picked = Pick<StartOptions, 'model' | 'effort' | 'mode'>
+export type Picked = Pick<StartOptions, "model" | "effort" | "mode">;
 
 /** The hook events mag listens to, as the harness names them. */
 export type HookEvent = {
-  readonly hook_event_name: string
-  readonly session_id: string
-  readonly notification_type?: string
-  readonly last_assistant_message?: string
-  readonly source?: string
+  readonly hook_event_name: string;
+  readonly session_id: string;
+  readonly notification_type?: string;
+  readonly last_assistant_message?: string;
+  readonly source?: string;
   /** Who began a compaction: "manual" is /compact, "auto" the harness, mostly in the background of a turn. */
-  readonly trigger?: string
+  readonly trigger?: string;
   /** Why a session ended: "clear" and "resume" go on in another conversation. */
-  readonly reason?: string
+  readonly reason?: string;
   /** The prompt that was sent. */
-  readonly prompt?: string
+  readonly prompt?: string;
   /** The event is a subagent's, not the session's own. */
-  readonly agent_id?: string
-  readonly model?: string
-  readonly effort?: { readonly level?: string }
-  readonly permission_mode?: string
-  readonly context_window?: { readonly context_window_size?: number }
-  readonly tool_name?: string
-  readonly tool_input?: Record<string, unknown>
-  readonly permission_suggestions?: readonly unknown[]
+  readonly agent_id?: string;
+  readonly model?: string;
+  readonly effort?: { readonly level?: string };
+  readonly permission_mode?: string;
+  readonly context_window?: { readonly context_window_size?: number };
+  readonly tool_name?: string;
+  readonly tool_input?: Record<string, unknown>;
+  readonly permission_suggestions?: readonly unknown[];
   /** The timers set in the session (its cron jobs), told at the end of a turn. */
-  readonly session_crons?: readonly { readonly id?: string; readonly prompt?: string; readonly next_fire_at?: number }[]
+  readonly session_crons?: readonly { readonly id?: string; readonly prompt?: string; readonly next_fire_at?: number }[];
   readonly background_tasks?: readonly {
-    readonly id?: string
-    readonly type?: string
-    readonly description?: string
-    readonly command?: string
-    readonly name?: string
-  }[]
-}
+    readonly id?: string;
+    readonly type?: string;
+    readonly description?: string;
+    readonly command?: string;
+    readonly name?: string;
+  }[];
+};
 
 /** What a new session starts with; anything left out is the harness's own default. */
 export type StartOptions = {
-  readonly model?: string
-  readonly effort?: string
-  readonly mode?: PermissionMode
-  readonly parent?: string
-  readonly fork?: boolean
-}
+  readonly model?: string;
+  readonly effort?: string;
+  readonly mode?: PermissionMode;
+  readonly parent?: string;
+  readonly fork?: boolean;
+};
 
 /** What a schedule's file says. */
 export type ScheduleDraft = {
-  readonly title: string
+  readonly title: string;
   /** A cron line in local time, one moment ("2026-12-24 09:00"), or "" for a recipe run only by hand. */
-  readonly when: string
+  readonly when: string;
   /** The first message of every run. */
-  readonly recipe: string
-  readonly model?: string
-  readonly effort?: string
-  readonly mode?: PermissionMode
-}
+  readonly recipe: string;
+  readonly model?: string;
+  readonly effort?: string;
+  readonly mode?: PermissionMode;
+};
 
 /** A recipe a topic runs by the clock: a file in the topic's "schedules" folder. Each run is a session of the topic. */
 export type Schedule = ScheduleDraft & {
   /** The file's path from .mag/topics: "payments/schedules/digest.md". */
-  readonly id: string
-  readonly topic: string
-  readonly file: string
+  readonly id: string;
+  readonly topic: string;
+  readonly file: string;
   /** Turned on, on this computer: the file alone runs nothing. */
-  readonly on: boolean
+  readonly on: boolean;
   /** It was turned on, and its file asks for other permissions since: it waits to be turned on again. */
-  readonly held: boolean
+  readonly held: boolean;
   /** Why it cannot run; "" when it can. */
-  readonly problem: string
+  readonly problem: string;
   /** When it runs next; "" for never. */
-  readonly next: string
+  readonly next: string;
   /** Why its last time gave no run; "" when it did. */
-  readonly note: string
-}
+  readonly note: string;
+};
 
 /** A file as the viewer shows it. */
 export type FileView = {
-  readonly path: string
-  readonly name: string
+  readonly path: string;
+  readonly name: string;
   /** A folder has what stands in it as its text, a name a line. */
-  readonly kind: 'text' | 'binary' | 'folder' | 'missing'
-  readonly text: string
-}
+  readonly kind: "text" | "binary" | "folder" | "missing";
+  readonly text: string;
+};
 
-export type ThemeChoice = 'system' | 'light' | 'dark'
+export type ThemeChoice = "system" | "light" | "dark";
 
 /** How the app's own update stands. `off`: this build takes none. */
 export type UpdateState =
-  | { readonly kind: 'off' | 'latest' }
-  | { readonly kind: 'downloading' | 'ready'; readonly version: string }
-  | { readonly kind: 'failed'; readonly reason: string }
+  | { readonly kind: "off" | "latest" }
+  | { readonly kind: "downloading" | "ready"; readonly version: string }
+  | { readonly kind: "failed"; readonly reason: string };
 
 /** The claude that mag's sessions would run; no version: there is none. */
-export type FoundClaude = { readonly version: string; readonly signedIn: boolean }
+export type FoundClaude = { readonly version: string; readonly signedIn: boolean };
 
 export type ApiChannels = {
-  readonly 'workspace:get': () => Workspace | null
-  readonly 'workspace:choose': () => Workspace | null
+  readonly "workspace:get": () => Workspace | null;
+  readonly "workspace:choose": () => Workspace | null;
   /** What the person has to know that is about no session, each once. */
-  readonly 'notices:take': () => readonly string[]
-  readonly 'topic:create': (parent: string, name: string) => string
+  readonly "notices:take": () => readonly string[];
+  readonly "topic:create": (parent: string, name: string) => string;
   /** Changes the title in the topic's context.md; its folder keeps its name. */
-  readonly 'topic:rename': (topic: string, title: string) => void
+  readonly "topic:rename": (topic: string, title: string) => void;
   /** The topic's page; null when it is still the one with this stamp. */
-  readonly 'topic:page': (topic: string, stamp?: string) => TopicPage | null
+  readonly "topic:page": (topic: string, stamp?: string) => TopicPage | null;
   /** Has the topic go on with a file its project keeps already. */
-  readonly 'topic:use-file': (topic: string, key: FileKey, path: string) => void
+  readonly "topic:use-file": (topic: string, key: FileKey, path: string) => void;
   /** Takes a recorded decision back; what it replaced returns. */
-  readonly 'decision:undo': (change: string) => void
+  readonly "decision:undo": (change: string) => void;
   /** What the topic says of itself goes back to what it was before. */
-  readonly 'brief:undo': (change: string) => void
+  readonly "brief:undo": (change: string) => void;
   /** The person's own words for a recorded decision, in the topic they mean. */
-  readonly 'decision:edit': (change: string, words: string, topic: string) => void
+  readonly "decision:edit": (change: string, words: string, topic: string) => void;
   /** A decision that goes against a rule above holds for everyone: it takes the rule's place. */
-  readonly 'decision:everywhere': (change: string) => void
+  readonly "decision:everywhere": (change: string) => void;
   /** It holds only for its topic. */
-  readonly 'decision:only-here': (change: string) => void
+  readonly "decision:only-here": (change: string) => void;
   /** Which of two statements holds; the other goes to the history. */
-  readonly 'question:answer': (id: string, pick: Choice) => void
+  readonly "question:answer": (id: string, pick: Choice) => void;
   /** Puts an entry back that changed in the file without mag; without one: all of it was seen, and stands. */
-  readonly 'elsewhere:put-back': (topic: string, entry: string) => void
-  readonly 'elsewhere:seen': (topic: string) => void
+  readonly "elsewhere:put-back": (topic: string, entry: string) => void;
+  readonly "elsewhere:seen": (topic: string) => void;
   /** Sends a message again that the harness never got. */
-  readonly 'message:resend': (id: string) => void
-  readonly 'message:drop': (id: string) => void
+  readonly "message:resend": (id: string) => void;
+  readonly "message:drop": (id: string) => void;
   /** There is no decision in the message. */
-  readonly 'message:settle': (id: string) => void
+  readonly "message:settle": (id: string) => void;
   /** The text a new session of the topic gets when it starts. */
-  readonly 'topic:gets': (topic: string) => string
-  readonly 'topic:catalog': (topic: string) => Catalog
-  readonly 'path:open': (path: string) => void
-  readonly 'path:reveal': (path: string) => void
+  readonly "topic:gets": (topic: string) => string;
+  readonly "topic:catalog": (topic: string) => Catalog;
+  readonly "path:open": (path: string) => void;
+  readonly "path:reveal": (path: string) => void;
   /** A file to look at; a relative path is from the session's folder. */
   /** A path as a session of this id or a topic's own file names it. */
-  readonly 'file:read': (path: string, from?: { readonly session?: string; readonly topic?: string }) => FileView
+  readonly "file:read": (path: string, from?: { readonly session?: string; readonly topic?: string }) => FileView;
   /** What stands in the topics' folders beside the files mag keeps: reports, notes. */
-  readonly 'file:list': () => readonly TopicFile[]
+  readonly "file:list": () => readonly TopicFile[];
   /** The decisions and notes of all topics that have these words. */
-  readonly 'find:written': (query: string) => readonly Found[]
+  readonly "find:written": (query: string) => readonly Found[];
   /** What was said with these words in any session; the first call after mag starts reads them all, and takes longer. */
-  readonly 'find:said': (query: string) => readonly Found[]
-  readonly 'claude:find': () => FoundClaude
-  readonly 'update:get': () => UpdateState
+  readonly "find:said": (query: string) => readonly Found[];
+  readonly "claude:find": () => FoundClaude;
+  readonly "update:get": () => UpdateState;
   /** Asks whether to restart now, when something would stop with mag, and goes on with the new version. */
-  readonly 'update:install': () => void
-  readonly 'theme:get': () => ThemeChoice
-  readonly 'theme:set': (choice: ThemeChoice) => void
-  readonly 'session:list': () => readonly Session[]
-  readonly 'session:start': (topic: string, prompt: string, options?: StartOptions) => Session
-  readonly 'session:open': (id: string) => Session
+  readonly "update:install": () => void;
+  readonly "theme:get": () => ThemeChoice;
+  readonly "theme:set": (choice: ThemeChoice) => void;
+  readonly "session:list": () => readonly Session[];
+  readonly "session:start": (topic: string, prompt: string, options?: StartOptions) => Session;
+  readonly "session:open": (id: string) => Session;
   /** The person's answer to what a session waits for: one of its options, or "" to take it off the list. */
-  readonly 'need:answer': (session: string, answers: readonly NeedAnswer[]) => void
-  readonly 'session:put-away': (id: string) => void
-  readonly 'session:bring-back': (id: string) => void
+  readonly "need:answer": (session: string, answers: readonly NeedAnswer[]) => void;
+  readonly "session:put-away": (id: string) => void;
+  readonly "session:bring-back": (id: string) => void;
   /** Off the list for good; its conversation goes to the Trash. */
-  readonly 'session:delete': (id: string) => void
-  readonly 'session:rename': (id: string, name: string) => void
-  readonly 'session:move': (id: string, topic: string) => void
+  readonly "session:delete": (id: string) => void;
+  readonly "session:rename": (id: string, name: string) => void;
+  readonly "session:move": (id: string, topic: string) => void;
   /** The person is looking at the session: it is not unread any more. */
-  readonly 'session:seen': (id: string) => void
+  readonly "session:seen": (id: string) => void;
   /** The person went away from it: to another session, or from the window. */
-  readonly 'session:left': (id: string) => void
+  readonly "session:left": (id: string) => void;
   /** Presses Esc. Returns the message when its answer had not begun: it is no longer in the conversation. */
-  readonly 'session:interrupt': (id: string) => string
+  readonly "session:interrupt": (id: string) => string;
   /** Has a session that was cut off in the middle of its work go on with it. */
-  readonly 'session:go-on': (id: string) => void
+  readonly "session:go-on": (id: string) => void;
   /** Copies the harness's own id of the session, for claude --resume. */
-  readonly 'session:copy-id': (id: string) => void
+  readonly "session:copy-id": (id: string) => void;
   /** Shows the session's transcript in Finder. */
-  readonly 'session:reveal': (id: string) => void
-  readonly 'pty:snapshot': (id: string) => string
+  readonly "session:reveal": (id: string) => void;
+  readonly "pty:snapshot": (id: string) => string;
   /** The session's chat; null when it is still the one with this stamp. */
-  readonly 'session:chat': (id: string, stamp?: string) => Chat | null
-  readonly 'session:send': (id: string, text: string) => void
+  readonly "session:chat": (id: string, stamp?: string) => Chat | null;
+  readonly "session:send": (id: string, text: string) => void;
   /** Keeps a picture for a message; returns its path. */
-  readonly 'picture:keep': (type: string, bytes: Uint8Array) => string
+  readonly "picture:keep": (type: string, bytes: Uint8Array) => string;
   /** A kept picture as a data: address; "" when it is gone. */
-  readonly 'picture:read': (path: string) => string
+  readonly "picture:read": (path: string) => string;
   /** Asks where to save a drawing, and as what: a PNG, or the SVG or page it was drawn as. */
-  readonly 'drawing:save': (title: string, code: string) => void
+  readonly "drawing:save": (title: string, code: string) => void;
   /** The models and commands the session's harness offers. */
-  readonly 'session:catalog': (id: string) => Catalog
+  readonly "session:catalog": (id: string) => Catalog;
   /** Switches the session's permission mode, as Shift+Tab does; returns the mode it got to. */
-  readonly 'session:mode': (id: string, mode: PermissionMode) => PermissionMode | ''
-  readonly 'schedule:list': () => readonly Schedule[]
+  readonly "session:mode": (id: string, mode: PermissionMode) => PermissionMode | "";
+  readonly "schedule:list": () => readonly Schedule[];
   /** Writes the schedule's file, a new one without an id; returns its id. `on` turns it on or off, as it was when left out. */
-  readonly 'schedule:save': (topic: string, draft: ScheduleDraft, id?: string, on?: boolean) => string
-  readonly 'schedule:turn': (id: string, on: boolean) => void
+  readonly "schedule:save": (topic: string, draft: ScheduleDraft, id?: string, on?: boolean) => string;
+  readonly "schedule:turn": (id: string, on: boolean) => void;
   /** Runs it now, whatever its times. */
-  readonly 'schedule:run': (id: string) => Session
+  readonly "schedule:run": (id: string) => Session;
   /** Its file goes to the Trash; its runs stay. */
-  readonly 'schedule:delete': (id: string) => void
-  readonly 'ask:list': () => readonly Ask[]
-  readonly 'ask:answer': (id: string, answer: AskAnswer) => void
-  readonly 'connectors:get': () => Connectors
-  readonly 'connectors:refresh': () => void
-  readonly 'connectors:search': (query: CatalogQuery) => CatalogFound
+  readonly "schedule:delete": (id: string) => void;
+  readonly "ask:list": () => readonly Ask[];
+  readonly "ask:answer": (id: string, answer: AskAnswer) => void;
+  readonly "connectors:get": () => Connectors;
+  readonly "connectors:refresh": () => void;
+  readonly "connectors:search": (query: CatalogQuery) => CatalogFound;
   /** Installs a plugin; true when it wants something filled in before it works. */
-  readonly 'connectors:add': (id: string) => boolean
+  readonly "connectors:add": (id: string) => boolean;
   /** Adds a server of the person's own; true when it was added. */
-  readonly 'connectors:add-own': (draft: ServerDraft) => boolean
-  readonly 'connectors:remove': (key: string) => void
-  readonly 'connectors:turn': (key: string, on: boolean) => void
-  readonly 'connectors:options': (id: string) => readonly PluginOption[]
+  readonly "connectors:add-own": (draft: ServerDraft) => boolean;
+  readonly "connectors:remove": (key: string) => void;
+  readonly "connectors:turn": (key: string, on: boolean) => void;
+  readonly "connectors:options": (id: string) => readonly PluginOption[];
   /** True when the values were saved. */
-  readonly 'connectors:configure': (id: string, values: Readonly<Record<string, string>>) => boolean
-  readonly 'connectors:sign-in': (server: string) => void
-  readonly 'connectors:cancel-sign-in': (server: string) => void
-  readonly 'connectors:sign-out': (server: string) => void
+  readonly "connectors:configure": (id: string, values: Readonly<Record<string, string>>) => boolean;
+  readonly "connectors:sign-in": (server: string) => void;
+  readonly "connectors:cancel-sign-in": (server: string) => void;
+  readonly "connectors:sign-out": (server: string) => void;
   /** Has the open sessions that do nothing now load what changed. */
-  readonly 'connectors:catch-up': () => void
-}
+  readonly "connectors:catch-up": () => void;
+};
 
 export type Api = {
   readonly invoke: <K extends keyof ApiChannels>(
     channel: K,
     ...args: Parameters<ApiChannels[K]>
-  ) => Promise<ReturnType<ApiChannels[K]>>
-  readonly write: (id: string, data: string) => void
-  readonly resize: (id: string, cols: number, rows: number) => void
-  readonly onData: (listener: (id: string, data: string) => void) => () => void
-  readonly onSessions: (listener: (sessions: readonly Session[]) => void) => () => void
-  readonly onTree: (listener: (workspace: Workspace) => void) => () => void
-  readonly onAsks: (listener: (asks: readonly Ask[]) => void) => () => void
-  readonly onSchedules: (listener: (schedules: readonly Schedule[]) => void) => () => void
-  readonly onConnectors: (listener: (connectors: Connectors) => void) => () => void
+  ) => Promise<ReturnType<ApiChannels[K]>>;
+  readonly write: (id: string, data: string) => void;
+  readonly resize: (id: string, cols: number, rows: number) => void;
+  readonly onData: (listener: (id: string, data: string) => void) => () => void;
+  readonly onSessions: (listener: (sessions: readonly Session[]) => void) => () => void;
+  readonly onTree: (listener: (workspace: Workspace) => void) => () => void;
+  readonly onAsks: (listener: (asks: readonly Ask[]) => void) => () => void;
+  readonly onSchedules: (listener: (schedules: readonly Schedule[]) => void) => () => void;
+  readonly onConnectors: (listener: (connectors: Connectors) => void) => () => void;
   /** There is a notice to take. */
-  readonly onNotice: (listener: () => void) => () => void
-  readonly onUpdate: (listener: (state: UpdateState) => void) => () => void
-}
+  readonly onNotice: (listener: () => void) => () => void;
+  readonly onUpdate: (listener: (state: UpdateState) => void) => () => void;
+};

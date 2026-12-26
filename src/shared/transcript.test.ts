@@ -1,277 +1,277 @@
-import { findMessages, myMessages, outcomes } from './session-index.ts'
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { NEWS_MARK } from './news.ts'
-import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, type ChatTool, markAsked, takenBackAt } from './transcript.ts'
+import { findMessages, myMessages, outcomes } from "./session-index.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { NEWS_MARK } from "./news.ts";
+import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
 
-const line = (value: unknown): string => JSON.stringify(value)
+const line = (value: unknown): string => JSON.stringify(value);
 
 const TRANSCRIPT = [
-  line({ type: 'session-owner' }),
-  line({ type: 'user', uuid: 'u1', timestamp: 't1', message: { role: 'user', content: 'Fix the tests' } }),
-  line({ type: 'user', uuid: 'm1', isMeta: true, message: { role: 'user', content: [{ type: 'text', text: 'reminder' }] } }),
-  line({ type: 'assistant', uuid: 'a1', message: { content: [{ type: 'thinking', thinking: '' }] } }),
+  line({ type: "session-owner" }),
+  line({ type: "user", uuid: "u1", timestamp: "t1", message: { role: "user", content: "Fix the tests" } }),
+  line({ type: "user", uuid: "m1", isMeta: true, message: { role: "user", content: [{ type: "text", text: "reminder" }] } }),
+  line({ type: "assistant", uuid: "a1", message: { content: [{ type: "thinking", thinking: "" }] } }),
   line({
-    type: 'assistant',
-    uuid: 'a2',
-    message: { content: [{ type: 'tool_use', id: 'x1', name: 'Bash', input: { command: 'pnpm test\nmore', description: 'Run the tests' } }] },
+    type: "assistant",
+    uuid: "a2",
+    message: { content: [{ type: "tool_use", id: "x1", name: "Bash", input: { command: "pnpm test\nmore", description: "Run the tests" } }] },
   }),
-  line({ type: 'assistant', uuid: 'a3', message: { content: [{ type: 'tool_use', id: 'x2', name: 'Edit', input: { file_path: '/a/b/c.ts', old_string: 'x', new_string: 'y' } }] } }),
-  line({ type: 'user', uuid: 'r1', message: { content: [{ type: 'tool_result', tool_use_id: 'x1', content: 'ok', is_error: true }] } }),
-  line({ type: 'assistant', uuid: 'a4', isSidechain: true, message: { content: [{ type: 'text', text: 'a subagent' }] } }),
+  line({ type: "assistant", uuid: "a3", message: { content: [{ type: "tool_use", id: "x2", name: "Edit", input: { file_path: "/a/b/c.ts", old_string: "x", new_string: "y" } }] } }),
+  line({ type: "user", uuid: "r1", message: { content: [{ type: "tool_result", tool_use_id: "x1", content: "ok", is_error: true }] } }),
+  line({ type: "assistant", uuid: "a4", isSidechain: true, message: { content: [{ type: "text", text: "a subagent" }] } }),
   line({
-    type: 'assistant',
-    uuid: 'a5',
-    timestamp: 't5',
+    type: "assistant",
+    uuid: "a5",
+    timestamp: "t5",
     message: {
-      model: 'claude-opus-5-5',
+      model: "claude-opus-5-5",
       usage: { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 50 },
-      content: [{ type: 'text', text: '**Done.**' }],
+      content: [{ type: "text", text: "**Done.**" }],
     },
   }),
-  line({ type: 'user', uuid: 'c1', message: { content: '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>' } }),
-  line({ type: 'user', uuid: 'o1', message: { content: '<local-command-stdout>## Context Usage\n\n\x1b[1m| a | b |\x1b[22m</local-command-stdout>' } }),
-  line({ type: 'user', uuid: 'o2', message: { content: '<local-command-stdout></local-command-stdout>' } }),
-  line({ type: 'system', subtype: 'local_command', uuid: 'c2', content: '<command-name>/context</command-name>\n <command-args></command-args>' }),
-  line({ type: 'system', subtype: 'local_command', uuid: 'o3', content: '<local-command-stdout> \x1b[1mContext usage\x1b[22m ⛁ ⛁</local-command-stdout>' }),
-  line({ type: 'user', uuid: 'm2', isMeta: true, message: { content: '## Context Usage\n\n| a | b |' } }),
-  line({ type: 'assistant', uuid: 's1', message: { model: '<synthetic>', usage: { input_tokens: 0 }, content: [{ type: 'text', text: 'No response requested.' }] } }),
-  line({ type: 'user', uuid: 'i1', message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } }),
-  'not json',
-].join('\n')
+  line({ type: "user", uuid: "c1", message: { content: "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>" } }),
+  line({ type: "user", uuid: "o1", message: { content: "<local-command-stdout>## Context Usage\n\n\x1b[1m| a | b |\x1b[22m</local-command-stdout>" } }),
+  line({ type: "user", uuid: "o2", message: { content: "<local-command-stdout></local-command-stdout>" } }),
+  line({ type: "system", subtype: "local_command", uuid: "c2", content: "<command-name>/context</command-name>\n <command-args></command-args>" }),
+  line({ type: "system", subtype: "local_command", uuid: "o3", content: "<local-command-stdout> \x1b[1mContext usage\x1b[22m ⛁ ⛁</local-command-stdout>" }),
+  line({ type: "user", uuid: "m2", isMeta: true, message: { content: "## Context Usage\n\n| a | b |" } }),
+  line({ type: "assistant", uuid: "s1", message: { model: "<synthetic>", usage: { input_tokens: 0 }, content: [{ type: "text", text: "No response requested." }] } }),
+  line({ type: "user", uuid: "i1", message: { content: [{ type: "text", text: "[Request interrupted by user]" }] } }),
+  "not json",
+].join("\n");
 
-test('chat: what was said and done, without thinking, reminders or subagents', () => {
-  const items = parseTranscript(TRANSCRIPT)
+test("chat: what was said and done, without thinking, reminders or subagents", () => {
+  const items = parseTranscript(TRANSCRIPT);
   assert.deepEqual(
-    items.map((i) => i.kind),
-    ['user', 'tool', 'tool', 'assistant', 'command', 'command', 'note'],
-  )
-  assert.deepEqual(items[0], { kind: 'user', id: 'u1', text: 'Fix the tests', images: 0, at: 't1' })
-  const bash = items[1]
-  assert.ok(bash.kind === 'tool')
-  assert.equal(bash.summary, 'Run the tests')
-  assert.equal(bash.input, 'pnpm test\nmore')
-  assert.equal(bash.result, 'ok')
-  assert.equal(bash.failed, true)
-  assert.equal(bash.done, true)
-  const edit = items[2]
-  assert.ok(edit.kind === 'tool')
-  assert.equal(edit.summary, 'c.ts')
-  assert.deepEqual(edit.edit, { before: 'x', after: 'y' })
-  assert.equal(edit.done, false)
-  assert.deepEqual(items[4], { kind: 'command', id: 'c1', text: '/model opus', at: '', output: { text: '## Context Usage\n\n| a | b |', markdown: false } })
-  assert.deepEqual(items[5], { kind: 'command', id: 'c2', text: '/context', at: '', output: { text: '## Context Usage\n\n| a | b |', markdown: true } })
-  assert.equal(items[6].kind === 'note' && items[6].text, 'Interrupted')
-})
+    items.map(i => i.kind),
+    ["user", "tool", "tool", "assistant", "command", "command", "note"],
+  );
+  assert.deepEqual(items[0], { kind: "user", id: "u1", text: "Fix the tests", images: 0, at: "t1" });
+  const bash = items[1];
+  assert.ok(bash.kind === "tool");
+  assert.equal(bash.summary, "Run the tests");
+  assert.equal(bash.input, "pnpm test\nmore");
+  assert.equal(bash.result, "ok");
+  assert.equal(bash.failed, true);
+  assert.equal(bash.done, true);
+  const edit = items[2];
+  assert.ok(edit.kind === "tool");
+  assert.equal(edit.summary, "c.ts");
+  assert.deepEqual(edit.edit, { before: "x", after: "y" });
+  assert.equal(edit.done, false);
+  assert.deepEqual(items[4], { kind: "command", id: "c1", text: "/model opus", at: "", output: { text: "## Context Usage\n\n| a | b |", markdown: false } });
+  assert.deepEqual(items[5], { kind: "command", id: "c2", text: "/context", at: "", output: { text: "## Context Usage\n\n| a | b |", markdown: true } });
+  assert.equal(items[6].kind === "note" && items[6].text, "Interrupted");
+});
 
-test('the context in use: the last real request, not a synthetic reply', () => {
-  assert.deepEqual(readTranscript(TRANSCRIPT).usage, { tokens: 1002, model: 'claude-opus-5-5' })
-})
+test("the context in use: the last real request, not a synthetic reply", () => {
+  assert.deepEqual(readTranscript(TRANSCRIPT).usage, { tokens: 1002, model: "claude-opus-5-5" });
+});
 
-test('a tool call in one line', () => {
-  assert.equal(toolSummary('Grep', { pattern: 'foo', path: '/x/src' }), 'foo in src')
-  assert.equal(toolSummary('Bash', { command: '\n  ls -la\nmore' }), 'ls -la')
-  assert.equal(toolSummary('mcp__x__y', { query: 'hello\nworld' }), 'hello')
-  assert.equal(toolSummary('AskUserQuestion', { questions: [{ question: 'Which tone?' }] }), 'Which tone?')
-  assert.equal(toolSummary('ExitPlanMode', { plan: '# Plan\n**One**' }), 'Plan')
-})
+test("a tool call in one line", () => {
+  assert.equal(toolSummary("Grep", { pattern: "foo", path: "/x/src" }), "foo in src");
+  assert.equal(toolSummary("Bash", { command: "\n  ls -la\nmore" }), "ls -la");
+  assert.equal(toolSummary("mcp__x__y", { query: "hello\nworld" }), "hello");
+  assert.equal(toolSummary("AskUserQuestion", { questions: [{ question: "Which tone?" }] }), "Which tone?");
+  assert.equal(toolSummary("ExitPlanMode", { plan: "# Plan\n**One**" }), "Plan");
+});
 
-test('what the harness puts in the person\'s place is not shown as their words', () => {
-  const user = (uuid: string, content: unknown, extra = {}) => JSON.stringify({ type: 'user', uuid, timestamp: 't', message: { role: 'user', content }, ...extra })
-  const done = '<task-notification>\n<task-id>x</task-id>\n<summary>Background command "pnpm test" completed</summary>\n</task-notification>'
+test("what the harness puts in the person's place is not shown as their words", () => {
+  const user = (uuid: string, content: unknown, extra = {}) => JSON.stringify({ type: "user", uuid, timestamp: "t", message: { role: "user", content }, ...extra });
+  const done = "<task-notification>\n<task-id>x</task-id>\n<summary>Background command \"pnpm test\" completed</summary>\n</task-notification>";
   const items = parseTranscript(
     [
-      user('1', done),
-      user('2', [{ type: 'text', text: done }], { origin: { kind: 'task-notification' } }),
-      user('3', '<system-reminder>\nonly for the model\n</system-reminder>'),
-      user('4', [{ type: 'text', text: '<system-reminder>\nnote\n</system-reminder>\nReal words' }]),
-      user('5', '<bash-input>git status</bash-input>'),
-      user('6', '<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>'),
-      user('7', 'What does <task-notification> mean?'),
-    ].join('\n'),
-  )
-  const note = '“pnpm test” finished'
+      user("1", done),
+      user("2", [{ type: "text", text: done }], { origin: { kind: "task-notification" } }),
+      user("3", "<system-reminder>\nonly for the model\n</system-reminder>"),
+      user("4", [{ type: "text", text: "<system-reminder>\nnote\n</system-reminder>\nReal words" }]),
+      user("5", "<bash-input>git status</bash-input>"),
+      user("6", "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"),
+      user("7", "What does <task-notification> mean?"),
+    ].join("\n"),
+  );
+  const note = "“pnpm test” finished";
   assert.deepEqual(
-    items.map((i) => [i.kind, 'text' in i ? i.text : '']),
-    [['note', note], ['note', note], ['user', 'Real words'], ['command', '! git status'], ['user', 'What does <task-notification> mean?']],
-  )
-  assert.deepEqual(items[3]?.kind === 'command' && items[3].output, { text: 'clean', markdown: false })
-})
+    items.map(i => [i.kind, "text" in i ? i.text : ""]),
+    [["note", note], ["note", note], ["user", "Real words"], ["command", "! git status"], ["user", "What does <task-notification> mean?"]],
+  );
+  assert.deepEqual(items[3]?.kind === "command" && items[3].output, { text: "clean", markdown: false });
+});
 
-test('the index: what came out, the person\'s messages, and a search over both sides', () => {
-  const line = (type: string, uuid: string, content: unknown) => JSON.stringify({ type, uuid, timestamp: '2026-12-22T10:00:00Z', message: { role: type, content } })
+test("the index: what came out, the person's messages, and a search over both sides", () => {
+  const line = (type: string, uuid: string, content: unknown) => JSON.stringify({ type, uuid, timestamp: "2026-12-22T10:00:00Z", message: { role: type, content } });
   const call = (id: string, name: string, input: unknown, result: string) => [
-    line('assistant', `a${id}`, [{ type: 'tool_use', id, name, input }]),
-    line('user', `r${id}`, [{ type: 'tool_result', tool_use_id: id, content: result }]),
-  ]
+    line("assistant", `a${id}`, [{ type: "tool_use", id, name, input }]),
+    line("user", `r${id}`, [{ type: "tool_result", tool_use_id: id, content: result }]),
+  ];
   const items = parseTranscript(
     [
-      line('user', 'u1', 'Write the notes'),
-      ...call('1', 'Write', { file_path: '/x/notes.md', content: 'n' }, 'ok'),
-      ...call('2', 'Bash', { command: 'gh pr create --fill' }, 'https://github.com/me/repo/pull/7'),
-      ...call('3', 'Edit', { file_path: '/x/notes.md', old_string: 'n', new_string: 'm' }, 'ok'),
-      ...call('4', 'Bash', { command: 'gh pr list' }, 'https://github.com/me/repo/pull/1'),
-      line('assistant', 'a9', [{ type: 'text', text: 'The notes are written.' }]),
-    ].join('\n'),
-  )
-  assert.deepEqual(outcomes(items).map((o) => o.name), ['notes.md', 'me/repo#7'])
-  assert.deepEqual(myMessages(items).map((m) => m.text), ['Write the notes'])
-  assert.deepEqual(findMessages(items, 'NOTES').map((m) => m.mine), [false, true])
-})
+      line("user", "u1", "Write the notes"),
+      ...call("1", "Write", { file_path: "/x/notes.md", content: "n" }, "ok"),
+      ...call("2", "Bash", { command: "gh pr create --fill" }, "https://github.com/me/repo/pull/7"),
+      ...call("3", "Edit", { file_path: "/x/notes.md", old_string: "n", new_string: "m" }, "ok"),
+      ...call("4", "Bash", { command: "gh pr list" }, "https://github.com/me/repo/pull/1"),
+      line("assistant", "a9", [{ type: "text", text: "The notes are written." }]),
+    ].join("\n"),
+  );
+  assert.deepEqual(outcomes(items).map(o => o.name), ["notes.md", "me/repo#7"]);
+  assert.deepEqual(myMessages(items).map(m => m.text), ["Write the notes"]);
+  assert.deepEqual(findMessages(items, "NOTES").map(m => m.mine), [false, true]);
+});
 
-test('what another session or a program wrote is found, but is no message of the person', () => {
+test("what another session or a program wrote is found, but is no message of the person", () => {
   const items = parseTranscript(
     [
-      line({ type: 'user', uuid: 'u1', message: { content: 'Order more paper' } }),
-      line({ type: 'user', uuid: 'u2', message: { content: '[Written by the agent of the session "Shop", not by the person]\n\nThe paper is here' } }),
-      line({ type: 'user', uuid: 'u3', promptSource: 'sdk', message: { content: 'Count the paper' } }),
-    ].join('\n'),
-  )
-  assert.deepEqual(myMessages(items).map((m) => m.id), ['u1'])
-  assert.deepEqual(findMessages(items, 'paper').map((m) => [m.text, m.mine]), [['Count the paper', false], ['The paper is here', false], ['Order more paper', true]])
-})
+      line({ type: "user", uuid: "u1", message: { content: "Order more paper" } }),
+      line({ type: "user", uuid: "u2", message: { content: "[Written by the agent of the session \"Shop\", not by the person]\n\nThe paper is here" } }),
+      line({ type: "user", uuid: "u3", promptSource: "sdk", message: { content: "Count the paper" } }),
+    ].join("\n"),
+  );
+  assert.deepEqual(myMessages(items).map(m => m.id), ["u1"]);
+  assert.deepEqual(findMessages(items, "paper").map(m => [m.text, m.mine]), [["Count the paper", false], ["The paper is here", false], ["Order more paper", true]]);
+});
 
-test('a run of steps in one line, and a word for each', () => {
-  const step = (name: string, done = true) => ({ kind: 'tool', id: name, name, summary: '', input: '', path: '', startedAt: '', tookMs: 0, edit: null, result: '', failed: false, done }) as unknown as ChatTool
-  assert.equal(stepsSummary([step('Read'), step('Read'), step('Bash'), step('mcp__x__get_page')]), '4 steps · read 2 files, ran a command')
-  assert.deepEqual([toolVerb(step('Bash', false)), toolVerb(step('mcp__x__get_page'))], ['Running', 'X: get page'])
-  assert.equal(toolVerb(step('mcp__claude_ai_Cloudflare__execute')), 'Cloudflare: execute')
-  const start = step('mcp__mag__start_session')
-  assert.deepEqual([toolVerb({ ...start, result: 'Started 1234abcd-1 in x.' }), toolVerb({ ...start, result: 'Proposed to the person, not done: they see it.' })], ['Started', 'Proposed'])
-  assert.deepEqual([toolTitle('mcp__claude_ai_Linear__get_issue'), toolTitle('Bash')], ['claude ai Linear: get issue', 'Bash'])
-})
+test("a run of steps in one line, and a word for each", () => {
+  const step = (name: string, done = true) => ({ kind: "tool", id: name, name, summary: "", input: "", path: "", startedAt: "", tookMs: 0, edit: null, result: "", failed: false, done }) as unknown as ChatTool;
+  assert.equal(stepsSummary([step("Read"), step("Read"), step("Bash"), step("mcp__x__get_page")]), "4 steps · read 2 files, ran a command");
+  assert.deepEqual([toolVerb(step("Bash", false)), toolVerb(step("mcp__x__get_page"))], ["Running", "X: get page"]);
+  assert.equal(toolVerb(step("mcp__claude_ai_Cloudflare__execute")), "Cloudflare: execute");
+  const start = step("mcp__mag__start_session");
+  assert.deepEqual([toolVerb({ ...start, result: "Started 1234abcd-1 in x." }), toolVerb({ ...start, result: "Proposed to the person, not done: they see it." })], ["Started", "Proposed"]);
+  assert.deepEqual([toolTitle("mcp__claude_ai_Linear__get_issue"), toolTitle("Bash")], ["claude ai Linear: get issue", "Bash"]);
+});
 
-test('a message sent while the session worked is in the chat', () => {
+test("a message sent while the session worked is in the chat", () => {
   const queued = (uuid: string, prompt: unknown, kind?: string) =>
-    JSON.stringify({ type: 'attachment', uuid, timestamp: 't', attachment: { type: 'queued_command', prompt, ...(kind && { origin: { kind } }) } })
+    JSON.stringify({ type: "attachment", uuid, timestamp: "t", attachment: { type: "queued_command", prompt, ...(kind && { origin: { kind } }) } });
   const items = parseTranscript(
-    [queued('1', 'And this', 'human'), queued('2', [{ type: 'text', text: 'And that' }]), queued('3', 'psst', 'peer'), JSON.stringify({ type: 'attachment', uuid: '4', attachment: { type: 'other' } })].join('\n'),
-  )
-  assert.deepEqual(items.map((i) => [i.kind, 'text' in i ? i.text : '']), [['user', 'And this'], ['user', 'And that'], ['note', 'A message from another session.']])
-})
+    [queued("1", "And this", "human"), queued("2", [{ type: "text", text: "And that" }]), queued("3", "psst", "peer"), JSON.stringify({ type: "attachment", uuid: "4", attachment: { type: "other" } })].join("\n"),
+  );
+  assert.deepEqual(items.map(i => [i.kind, "text" in i ? i.text : ""]), [["user", "And this"], ["user", "And that"], ["note", "A message from another session."]]);
+});
 
-test('a call the person is asked about waits; one beside it runs', () => {
-  const call = (id: string, command: string) => ({ type: 'tool_use', id, name: 'Bash', input: { command } })
-  const items = parseTranscript(JSON.stringify({ type: 'assistant', uuid: '1', timestamp: 't', message: { content: [call('a', 'ls'), call('b', 'rm x')] } }))
-  const marked = markAsked(items, [{ tool: 'Bash', input: { command: 'rm x' } }])
-  assert.deepEqual(marked.map((i) => i.kind === 'tool' && i.asked), [undefined, true])
-  assert.equal(markAsked(items, []), items)
+test("a call the person is asked about waits; one beside it runs", () => {
+  const call = (id: string, command: string) => ({ type: "tool_use", id, name: "Bash", input: { command } });
+  const items = parseTranscript(JSON.stringify({ type: "assistant", uuid: "1", timestamp: "t", message: { content: [call("a", "ls"), call("b", "rm x")] } }));
+  const marked = markAsked(items, [{ tool: "Bash", input: { command: "rm x" } }]);
+  assert.deepEqual(marked.map(i => i.kind === "tool" && i.asked), [undefined, true]);
+  assert.equal(markAsked(items, []), items);
 
-  const long = 'x'.repeat(9000)
-  const cut = parseTranscript(JSON.stringify({ type: 'assistant', uuid: '1', timestamp: 't', message: { content: [call('a', long)] } }))
-  assert.deepEqual(markAsked(cut, [{ tool: 'Bash', input: { command: long } }]).map((i) => i.kind === 'tool' && i.asked), [true])
-})
+  const long = "x".repeat(9000);
+  const cut = parseTranscript(JSON.stringify({ type: "assistant", uuid: "1", timestamp: "t", message: { content: [call("a", long)] } }));
+  assert.deepEqual(markAsked(cut, [{ tool: "Bash", input: { command: long } }]).map(i => i.kind === "tool" && i.asked), [true]);
+});
 
-test('a call is timed from when its answer was whole, not while the next calls were being written', () => {
+test("a call is timed from when its answer was whole, not while the next calls were being written", () => {
   const use = (id: string, at: string) =>
-    JSON.stringify({ type: 'assistant', uuid: id, timestamp: `2026-12-22T09:${at}Z`, message: { id: 'answer', content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } }] } })
+    JSON.stringify({ type: "assistant", uuid: id, timestamp: `2026-12-22T09:${at}Z`, message: { id: "answer", content: [{ type: "tool_use", id, name: "Bash", input: { command: "ls" } }] } });
   const result = (id: string, at: string) =>
-    JSON.stringify({ type: 'user', uuid: `r${id}`, timestamp: `2026-12-22T09:${at}Z`, message: { content: [{ type: 'tool_result', tool_use_id: id, content: '' }] } })
-  const { items } = readTranscript([use('a', '30:00'), use('b', '32:00'), result('a', '32:02'), result('b', '32:05')].join('\n'))
-  assert.deepEqual(items.map((i) => i.kind === 'tool' && i.tookMs), [2000, 5000])
-})
+    JSON.stringify({ type: "user", uuid: `r${id}`, timestamp: `2026-12-22T09:${at}Z`, message: { content: [{ type: "tool_result", tool_use_id: id, content: "" }] } });
+  const { items } = readTranscript([use("a", "30:00"), use("b", "32:00"), result("a", "32:02"), result("b", "32:05")].join("\n"));
+  assert.deepEqual(items.map(i => i.kind === "tool" && i.tookMs), [2000, 5000]);
+});
 
-test('a command without a description is named by its first line that does something', () => {
-  const name = (command: string) => toolSummary('Bash', { command })
-  assert.equal(name('\n# ---- map\ncd /a/b\ncat > x <<E'), 'cat > x <<E')
-  assert.equal(name('cd /a/b && pnpm test'), 'pnpm test')
-  assert.equal(name('# only this'), '# only this')
-  assert.equal(toolSummary('ToolSearch', { query: 'select:mcp__chrome__navigate,Monitor' }), '2 tools')
-})
+test("a command without a description is named by its first line that does something", () => {
+  const name = (command: string) => toolSummary("Bash", { command });
+  assert.equal(name("\n# ---- map\ncd /a/b\ncat > x <<E"), "cat > x <<E");
+  assert.equal(name("cd /a/b && pnpm test"), "pnpm test");
+  assert.equal(name("# only this"), "# only this");
+  assert.equal(toolSummary("ToolSearch", { query: "select:mcp__chrome__navigate,Monitor" }), "2 tools");
+});
 
-test('a drawing keeps all it was drawn with, and is named by its title', () => {
-  const code = `<svg>${'x'.repeat(9000)}</svg>`
+test("a drawing keeps all it was drawn with, and is named by its title", () => {
+  const code = `<svg>${"x".repeat(9000)}</svg>`;
   const [item] = parseTranscript(
-    line({ type: 'assistant', uuid: 'd', timestamp: 't', message: { content: [{ type: 'tool_use', id: 'd1', name: 'mcp__mag__draw', input: { code, title: 'How a mail goes' } }] } }),
-  )
-  assert.ok(item?.kind === 'tool')
-  assert.equal(item.drawing, code)
-  assert.equal(item.summary, 'How a mail goes')
-  assert.equal(toolVerb(item), 'Drawing')
-})
+    line({ type: "assistant", uuid: "d", timestamp: "t", message: { content: [{ type: "tool_use", id: "d1", name: "mcp__mag__draw", input: { code, title: "How a mail goes" } }] } }),
+  );
+  assert.ok(item?.kind === "tool");
+  assert.equal(item.drawing, code);
+  assert.equal(item.summary, "How a mail goes");
+  assert.equal(toolVerb(item), "Drawing");
+});
 
-test('what a hook told the model shows only when it is news of decisions', () => {
-  const told = (content: unknown) => parseTranscript(line({ type: 'attachment', uuid: 'h', attachment: { type: 'hook_additional_context', content } }))
-  const news = `${NEWS_MARK}\n"Shop" (/d.md):\n- now holds: **SQLite.** One process writes. ^a1b2\n- no longer holds: Postgres. ^c3d4 (instead: ^a1b2)\n- no longer holds: SQLite. ^e5f6`
-  assert.deepEqual(told([news]), [{ kind: 'note', id: 'h', at: '', text: 'Was told what changed: SQLite. · no longer: Postgres.' }])
-  assert.equal(told(news).length, 1)
-  assert.deepEqual(told(['mag: earlier messages of the person']), [])
-})
+test("what a hook told the model shows only when it is news of decisions", () => {
+  const told = (content: unknown) => parseTranscript(line({ type: "attachment", uuid: "h", attachment: { type: "hook_additional_context", content } }));
+  const news = `${NEWS_MARK}\n"Shop" (/d.md):\n- now holds: **SQLite.** One process writes. ^a1b2\n- no longer holds: Postgres. ^c3d4 (instead: ^a1b2)\n- no longer holds: SQLite. ^e5f6`;
+  assert.deepEqual(told([news]), [{ kind: "note", id: "h", at: "", text: "Was told what changed: SQLite. · no longer: Postgres." }]);
+  assert.equal(told(news).length, 1);
+  assert.deepEqual(told(["mag: earlier messages of the person"]), []);
+});
 
-test('a compaction is one note, whoever asked for it, and how full the chat is stays unknown until the next answer', () => {
-  const user = (uuid: string, content: string, more = {}) => ({ type: 'user', uuid, timestamp: 't', message: { role: 'user', content }, ...more })
-  const command = (args = '') => `<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args>${args}</command-args>`
-  const answer = (uuid: string, tokens: number) => ({ type: 'assistant', uuid, message: { role: 'assistant', model: 'haiku', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: tokens } } })
-  const summary = user('s', 'This session is being continued…', { isCompactSummary: true })
-  const done = user('o', '<local-command-stdout>\u001b[2mCompacted (ctrl+o to see full summary)\u001b[22m\nPreCompact [http://127.0.0.1:1/event] completed successfully</local-command-stdout>')
-  const read = (...lines: readonly object[]) => readTranscript(lines.map((l) => JSON.stringify(l)).join('\n'))
-  const shown = (r: ReturnType<typeof read>) => r.items.map((i) => (i.kind === 'tool' ? i.name : i.text))
+test("a compaction is one note, whoever asked for it, and how full the chat is stays unknown until the next answer", () => {
+  const user = (uuid: string, content: string, more = {}) => ({ type: "user", uuid, timestamp: "t", message: { role: "user", content }, ...more });
+  const command = (args = "") => `<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args>${args}</command-args>`;
+  const answer = (uuid: string, tokens: number) => ({ type: "assistant", uuid, message: { role: "assistant", model: "haiku", content: [{ type: "text", text: "ok" }], usage: { input_tokens: tokens } } });
+  const summary = user("s", "This session is being continued…", { isCompactSummary: true });
+  const done = user("o", "<local-command-stdout>\u001b[2mCompacted (ctrl+o to see full summary)\u001b[22m\nPreCompact [http://127.0.0.1:1/event] completed successfully</local-command-stdout>");
+  const read = (...lines: readonly object[]) => readTranscript(lines.map(l => JSON.stringify(l)).join("\n"));
+  const shown = (r: ReturnType<typeof read>) => r.items.map(i => (i.kind === "tool" ? i.name : i.text));
 
-  const plain = read(answer('a', 210_000), summary, user('c', command()), done)
-  assert.deepEqual(shown(plain), ['ok', 'Compacted'])
-  assert.deepEqual([plain.usage, compactionsIn(plain.items)], [{ tokens: 0, model: 'haiku' }, 1])
-  assert.equal(read(answer('a', 210_000), summary, answer('b', 45_000)).usage.tokens, 45_000)
+  const plain = read(answer("a", 210_000), summary, user("c", command()), done);
+  assert.deepEqual(shown(plain), ["ok", "Compacted"]);
+  assert.deepEqual([plain.usage, compactionsIn(plain.items)], [{ tokens: 0, model: "haiku" }, 1]);
+  assert.equal(read(answer("a", 210_000), summary, answer("b", 45_000)).usage.tokens, 45_000);
   // What the person asked to keep stays in sight.
-  assert.deepEqual(shown(read(summary, user('c', command('keep the prices')), done)), ['Compacted', '/compact keep the prices'])
+  assert.deepEqual(shown(read(summary, user("c", command("keep the prices")), done)), ["Compacted", "/compact keep the prices"]);
   // One that did nothing says why.
-  const cancelled = read(answer('a', 210_000), user('c', command()), { type: 'system', subtype: 'local_command', uuid: 'x', content: '<local-command-stdout>Compaction canceled.</local-command-stdout>' })
-  assert.deepEqual(shown(cancelled), ['ok', '/compact'])
-  const last = cancelled.items.at(-1)
-  assert.equal(last?.kind === 'command' && last.output?.text, 'Compaction canceled.')
-  assert.deepEqual([cancelled.usage.tokens, compactionsIn(cancelled.items)], [210_000, 1])
-})
+  const cancelled = read(answer("a", 210_000), user("c", command()), { type: "system", subtype: "local_command", uuid: "x", content: "<local-command-stdout>Compaction canceled.</local-command-stdout>" });
+  assert.deepEqual(shown(cancelled), ["ok", "/compact"]);
+  const last = cancelled.items.at(-1);
+  assert.equal(last?.kind === "command" && last.output?.text, "Compaction canceled.");
+  assert.deepEqual([cancelled.usage.tokens, compactionsIn(cancelled.items)], [210_000, 1]);
+});
 
-test('a prompt behind a command is told from a command of the harness, and a request that failed from an answer', () => {
-  const read = (...lines: readonly object[]) => parseTranscript(lines.map((l) => JSON.stringify({ timestamp: 't', ...l })).join('\n'))
-  const user = (uuid: string, content: string, more = {}) => ({ type: 'user', uuid, message: { role: 'user', content }, ...more })
-  const synthetic = (uuid: string, text: string, isApiErrorMessage: boolean) => ({ type: 'assistant', uuid, isApiErrorMessage, message: { model: '<synthetic>', content: [{ type: 'text', text }] } })
+test("a prompt behind a command is told from a command of the harness, and a request that failed from an answer", () => {
+  const read = (...lines: readonly object[]) => parseTranscript(lines.map(l => JSON.stringify({ timestamp: "t", ...l })).join("\n"));
+  const user = (uuid: string, content: string, more = {}) => ({ type: "user", uuid, message: { role: "user", content }, ...more });
+  const synthetic = (uuid: string, text: string, isApiErrorMessage: boolean) => ({ type: "assistant", uuid, isApiErrorMessage, message: { model: "<synthetic>", content: [{ type: "text", text }] } });
   const items = read(
-    user('p', '<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>the shop</command-args>'),
-    user('m', '# Review what changed', { isMeta: true }),
-    synthetic('e', 'API Error: Overloaded', true),
-    synthetic('f', 'No response requested.', false),
-    user('o', '<local-command-stdout>Nobody asked</local-command-stdout>'),
-  )
+    user("p", "<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>the shop</command-args>"),
+    user("m", "# Review what changed", { isMeta: true }),
+    synthetic("e", "API Error: Overloaded", true),
+    synthetic("f", "No response requested.", false),
+    user("o", "<local-command-stdout>Nobody asked</local-command-stdout>"),
+  );
   assert.deepEqual(items, [
-    { kind: 'command', id: 'p', at: 't', text: '/review the shop', prompt: true },
-    { kind: 'note', id: 'e:0', text: 'API Error: Overloaded', at: 't', failed: true },
-    { kind: 'note', id: 'o', text: 'Nobody asked', at: 't' },
-  ])
-})
+    { kind: "command", id: "p", at: "t", text: "/review the shop", prompt: true },
+    { kind: "note", id: "e:0", text: "API Error: Overloaded", at: "t", failed: true },
+    { kind: "note", id: "o", text: "Nobody asked", at: "t" },
+  ]);
+});
 
-test('what ended in the background is said in words, not as the harness puts it', () => {
+test("what ended in the background is said in words, not as the harness puts it", () => {
   const note = (summary: string) => {
-    const [item] = parseTranscript(line({ type: 'user', uuid: 'n', timestamp: 't', message: { role: 'user', content: `<task-notification>\n<summary>${summary}</summary>\n</task-notification>` } }))
-    return item?.kind === 'note' && item.task ? item.text : ''
-  }
-  assert.equal(note('Background command "Run the suite" completed (exit code 0)'), '“Run the suite” finished')
-  assert.equal(note('Background command "until curl x &gt; y &amp;&amp; z\ndo it\ndone" failed with exit code 1'), '“until curl x > y && z” did not work out: exit code 1')
-  assert.equal(note('Background command "Dev server" failed with exit code 143'), '“Dev server” was stopped')
-  assert.equal(note('Agent "Opus: how the day went" finished'), 'The agent “Opus: how the day went” finished')
-  assert.equal(note('Agent "A" failed: Agent terminated early due to an API error'), 'The agent “A” did not work out: Agent terminated early due to an API error')
-  assert.equal(note('Something else happened'), 'Something else happened')
-})
+    const [item] = parseTranscript(line({ type: "user", uuid: "n", timestamp: "t", message: { role: "user", content: `<task-notification>\n<summary>${summary}</summary>\n</task-notification>` } }));
+    return item?.kind === "note" && item.task ? item.text : "";
+  };
+  assert.equal(note("Background command \"Run the suite\" completed (exit code 0)"), "“Run the suite” finished");
+  assert.equal(note("Background command \"until curl x &gt; y &amp;&amp; z\ndo it\ndone\" failed with exit code 1"), "“until curl x > y && z” did not work out: exit code 1");
+  assert.equal(note("Background command \"Dev server\" failed with exit code 143"), "“Dev server” was stopped");
+  assert.equal(note("Agent \"Opus: how the day went\" finished"), "The agent “Opus: how the day went” finished");
+  assert.equal(note("Agent \"A\" failed: Agent terminated early due to an API error"), "The agent “A” did not work out: Agent terminated early due to an API error");
+  assert.equal(note("Something else happened"), "Something else happened");
+});
 
-test('a message stopped before its answer began is not in the chat once another follows, as it is not in the conversation', () => {
-  const at = (second: number): string => `2030-01-01T10:00:${String(second).padStart(2, '0')}.000Z`
-  const user = (uuid: string, parentUuid: string | null, content: unknown, second = 0) => line({ type: 'user', uuid, parentUuid, timestamp: at(second), message: { role: 'user', content } })
-  const answer = (uuid: string, parentUuid: string) => line({ type: 'assistant', uuid, parentUuid, timestamp: at(9), message: { id: uuid, role: 'assistant', model: 'm', content: [{ type: 'text', text: 'Done' }] } })
-  const told = (parentUuid: string) => line({ type: 'attachment', uuid: `h${parentUuid}`, parentUuid, attachment: { type: 'environment' } })
-  const wentBack = line({ type: 'last-prompt', leafUuid: '0', explicit: true })
-  const words = (...lines: readonly string[]) => parseTranscript(lines.join('\n')).flatMap((i) => (i.kind === 'user' ? [i.text] : i.kind === 'assistant' ? ['…'] : []))
-  const talk = [user('a', null, 'Hello'), told('a'), answer('b', 'ha')]
-  assert.deepEqual(words(...talk, user('c', 'b', 'Order paper'), told('c'), user('d', 'b', 'Order paper and ink'), wentBack, answer('e', 'd')), ['Hello', '…', 'Order paper and ink', '…'])
+test("a message stopped before its answer began is not in the chat once another follows, as it is not in the conversation", () => {
+  const at = (second: number): string => `2030-01-01T10:00:${String(second).padStart(2, "0")}.000Z`;
+  const user = (uuid: string, parentUuid: string | null, content: unknown, second = 0) => line({ type: "user", uuid, parentUuid, timestamp: at(second), message: { role: "user", content } });
+  const answer = (uuid: string, parentUuid: string) => line({ type: "assistant", uuid, parentUuid, timestamp: at(9), message: { id: uuid, role: "assistant", model: "m", content: [{ type: "text", text: "Done" }] } });
+  const told = (parentUuid: string) => line({ type: "attachment", uuid: `h${parentUuid}`, parentUuid, attachment: { type: "environment" } });
+  const wentBack = line({ type: "last-prompt", leafUuid: "0", explicit: true });
+  const words = (...lines: readonly string[]) => parseTranscript(lines.join("\n")).flatMap(i => (i.kind === "user" ? [i.text] : i.kind === "assistant" ? ["…"] : []));
+  const talk = [user("a", null, "Hello"), told("a"), answer("b", "ha")];
+  assert.deepEqual(words(...talk, user("c", "b", "Order paper"), told("c"), user("d", "b", "Order paper and ink"), wentBack, answer("e", "d")), ["Hello", "…", "Order paper and ink", "…"]);
   // The first of a conversation: the next one follows what the harness wrote behind it.
-  assert.deepEqual(words(user('a', null, 'Order paper'), told('a'), user('c', 'ha', 'Order ink'), wentBack, answer('e', 'c')), ['Order ink', '…'])
+  assert.deepEqual(words(user("a", null, "Order paper"), told("a"), user("c", "ha", "Order ink"), wentBack, answer("e", "c")), ["Order ink", "…"]);
   // Left without an answer by a crash, or answered and gone back from: it was said.
-  assert.deepEqual(words(user('a', null, 'Order paper'), told('a'), user('c', 'ha', 'Order ink'), answer('e', 'c')), ['Order paper', 'Order ink', '…'])
-  assert.deepEqual(words(...talk, user('c', 'ha', 'Order ink'), wentBack), ['Hello', '…', 'Order ink'])
+  assert.deepEqual(words(user("a", null, "Order paper"), told("a"), user("c", "ha", "Order ink"), answer("e", "c")), ["Order paper", "Order ink", "…"]);
+  assert.deepEqual(words(...talk, user("c", "ha", "Order ink"), wentBack), ["Hello", "…", "Order ink"]);
 
-  const stopped = (...lines: readonly string[]) => takenBackAt(parseTranscript([...talk, ...lines].join('\n')), Date.parse(at(20)))?.text
-  assert.equal(stopped(user('c', 'b', 'Order paper', 10), told('c')), 'Order paper')
-  assert.equal(stopped(user('c', 'b', 'Order paper', 10), answer('d', 'c')), undefined)
+  const stopped = (...lines: readonly string[]) => takenBackAt(parseTranscript([...talk, ...lines].join("\n")), Date.parse(at(20)))?.text;
+  assert.equal(stopped(user("c", "b", "Order paper", 10), told("c")), "Order paper");
+  assert.equal(stopped(user("c", "b", "Order paper", 10), answer("d", "c")), undefined);
   // Another one waited: the harness leaves this one, says that it was interrupted, and goes on with that.
-  const mark = (second: number) => user('i', 'c', [{ type: 'text', text: '[Request interrupted by user]' }], second)
-  assert.equal(stopped(user('c', 'b', 'Order paper', 10), mark(20), user('q', 'i', 'And ink', 20)), undefined)
-  assert.equal(stopped(user('c', 'b', 'Order paper', 10), mark(15), user('q', 'i', 'And ink', 15)), 'And ink')
-})
+  const mark = (second: number) => user("i", "c", [{ type: "text", text: "[Request interrupted by user]" }], second);
+  assert.equal(stopped(user("c", "b", "Order paper", 10), mark(20), user("q", "i", "And ink", 20)), undefined);
+  assert.equal(stopped(user("c", "b", "Order paper", 10), mark(15), user("q", "i", "And ink", 15)), "And ink");
+});

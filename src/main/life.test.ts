@@ -1,276 +1,284 @@
-import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { after, test } from 'node:test'
-import { endedWords } from '../shared/ended.ts'
-import { markOf } from '../shared/status.ts'
-import { openNeeds } from '../shared/needs.ts'
-import type { Need, Session } from '../shared/types.ts'
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { endedWords } from "../shared/ended.ts";
+import { markOf } from "../shared/status.ts";
+import { openNeeds } from "../shared/needs.ts";
+import type { Need, Session } from "../shared/types.ts";
 
 // The life of a session with a harness that fails: a stand-in for claude (stand-in/claude.mjs) in a real terminal, with
 // mag's real hooks. Whatever happens at whatever moment, four things have to hold: there are words that say what
 // happened, the message is not lost, the next message works once the cause is gone, and one action makes one start.
 
-const home = mkdtempSync(join(tmpdir(), 'mag-life-'))
-const config = join(home, 'claude')
-const bin = join(home, 'bin')
-mkdirSync(bin)
-const STAND = 'mag-stand-in'
-writeFileSync(join(bin, STAND), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, 'stand-in', 'claude.mjs')}' "$@"\n`)
-chmodSync(join(bin, STAND), 0o755)
-Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${bin}:${process.env.PATH}`, SHELL: '/bin/sh', CLAUDE_CONFIG_DIR: config, http_proxy: 'http://127.0.0.1:9' })
+const home = mkdtempSync(join(tmpdir(), "mag-life-"));
+const config = join(home, "claude");
+const bin = join(home, "bin");
+mkdirSync(bin);
+const STAND = "mag-stand-in";
+writeFileSync(join(bin, STAND), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, "stand-in", "claude.mjs")}' "$@"\n`);
+chmodSync(join(bin, STAND), 0o755);
+Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${bin}:${process.env.PATH}`, SHELL: "/bin/sh", CLAUDE_CONFIG_DIR: config, http_proxy: "http://127.0.0.1:9" });
 
-const { hookSettings, startHookServer, toolsConfig } = await import('./hook-server.ts')
-const { createSessions, fixSpawnHelper } = await import('./sessions.ts')
-const { takenBackAt } = await import('../shared/transcript.ts')
-const { conversationAt, createTranscripts } = await import('./transcript.ts')
-const { ensureWorkspace } = await import('./workspace.ts')
-fixSpawnHelper()
+const { hookSettings, startHookServer, toolsConfig } = await import("./hook-server.ts");
+const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
+const { takenBackAt } = await import("../shared/transcript.ts");
+const { conversationAt, createTranscripts } = await import("./transcript.ts");
+const { ensureWorkspace } = await import("./workspace.ts");
+fixSpawnHelper();
 
 const chatOf = (sessions: ReturnType<typeof createSessions>, id: string) => {
-  const at = sessions.where(id)
-  return createTranscripts().read(at.resumeId, at.cwd).items
-}
+  const at = sessions.where(id);
+  return createTranscripts().read(at.resumeId, at.cwd).items;
+};
 
-type Mag = Awaited<ReturnType<typeof open>>
+type Mag = Awaited<ReturnType<typeof open>>;
 const open = async (root: string, alone = true) => {
-  const said: string[] = []
-  const notices: string[] = []
-  const ref: { sessions?: ReturnType<typeof createSessions> } = {}
+  const said: string[] = [];
+  const notices: string[] = [];
+  const ref: { sessions?: ReturnType<typeof createSessions> } = {};
   const hooks = await startHookServer({
-    context: (_, __, part) => (part === 'topic' ? 'THE TOPIC' : ''),
-    event: (id, event) => {
-      ref.sessions?.hook(id, event)
-      return ''
+    context: (_, __, part) => (part === "topic" ? "THE TOPIC" : ""),
+    event(id, event) {
+      ref.sessions?.hook(id, event);
+      return "";
     },
     permission: async () => null,
     tools: async () => undefined,
-  })
+  });
   const sessions = createSessions({
-    root, settings: hookSettings(hooks.port), tools: toolsConfig(hooks.port), alone,
-    cwdOf: () => join(root, 'now'), titleOf: () => 't', harnessTitle: () => '',
-    writtenAt: conversationAt, onNotice: (text) => void notices.push(text),
-    onData: () => undefined, onChange: () => undefined, onSay: (_, text) => void said.push(text),
-    takenBack: (id, at) => takenBackAt(chatOf(sessions, id), at)?.text ?? '',
-  })
-  ref.sessions = sessions
+    root,
+    settings: hookSettings(hooks.port),
+    tools: toolsConfig(hooks.port),
+    alone,
+    cwdOf: () => join(root, "now"),
+    titleOf: () => "t",
+    harnessTitle: () => "",
+    writtenAt: conversationAt,
+    onNotice: text => void notices.push(text),
+    onData: () => undefined,
+    onChange: () => undefined,
+    onSay: (_, text) => void said.push(text),
+    takenBack: (id, at) => takenBackAt(chatOf(sessions, id), at)?.text ?? "",
+  });
+  ref.sessions = sessions;
   const quit = () => {
-    sessions.dispose()
-    hooks.close()
-  }
-  return { root, sessions, said, notices, quit }
-}
+    sessions.dispose();
+    hooks.close();
+  };
+  return { root, sessions, said, notices, quit };
+};
 
-const opened: Mag[] = []
+const opened: Mag[] = [];
 const fresh = async (): Promise<Mag> => {
-  const root = mkdtempSync(join(home, 'workspace-'))
-  ensureWorkspace(root)
-  mkdirSync(join(root, 'now'))
-  process.env.STAND_IN = root
-  const mag = await open(root)
-  opened.push(mag)
-  return mag
-}
+  const root = mkdtempSync(join(home, "workspace-"));
+  ensureWorkspace(root);
+  mkdirSync(join(root, "now"));
+  process.env.STAND_IN = root;
+  const mag = await open(root);
+  opened.push(mag);
+  return mag;
+};
 after(() => {
-  for (const mag of opened) mag.quit()
-  rmSync(home, { recursive: true, force: true })
-})
+  for (const mag of opened) mag.quit();
+  rmSync(home, { recursive: true, force: true });
+});
 
-const behave = (mag: Mag, mode: string) => writeFileSync(join(mag.root, 'mode'), mode)
+const behave = (mag: Mag, mode: string) => writeFileSync(join(mag.root, "mode"), mode);
 const starts = (mag: Mag): readonly { readonly args: readonly string[]; readonly prompt: string; readonly cwd: string }[] =>
-  existsSync(join(mag.root, 'starts')) ? readFileSync(join(mag.root, 'starts'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []
-const now = (mag: Mag, id: string): Session => mag.sessions.list().find((s) => s.id === id) as Session
+  existsSync(join(mag.root, "starts")) ? readFileSync(join(mag.root, "starts"), "utf8").trim().split("\n").map(l => JSON.parse(l)) : [];
+const now = (mag: Mag, id: string): Session => mag.sessions.list().find(s => s.id === id) as Session;
 const until = async (what: string, ready: () => boolean) => {
-  for (let i = 0; i < 300 && !ready(); i++) await new Promise((done) => setTimeout(done, 50))
-  assert.ok(ready(), what)
-}
-const settled = (mag: Mag, id: string, status: Session['status'] = 'your-turn') => until(`${status}, not ${now(mag, id).status}`, () => now(mag, id).status === status)
-const answered = (mag: Mag, id: string, text: string) => until(`an answer to ${text}`, () => now(mag, id).lastMessage === `Answer to: ${text}`)
+  for (let i = 0; i < 300 && !ready(); i++) await new Promise(done => setTimeout(done, 50));
+  assert.ok(ready(), what);
+};
+const settled = (mag: Mag, id: string, status: Session["status"] = "your-turn") => until(`${status}, not ${now(mag, id).status}`, () => now(mag, id).status === status);
+const answered = (mag: Mag, id: string, text: string) => until(`an answer to ${text}`, () => now(mag, id).lastMessage === `Answer to: ${text}`);
 
-test('there is no claude: it is said, and the message goes in once there is one', async () => {
-  const mag = await fresh()
-  renameSync(join(bin, STAND), join(bin, 'away'))
-  const { id } = mag.sessions.start('', 'hello', { effort: 'max', mode: 'auto' })
-  await settled(mag, id, 'closed')
-  renameSync(join(bin, 'away'), join(bin, STAND))
-  const { ended } = now(mag, id)
-  assert.equal(ended?.why, 'missing')
-  assert.match(ended ? endedWords(ended).title : '', /not found/)
-  assert.equal(markOf(now(mag, id)), 'failed')
-  mag.sessions.send(id, 'hello', 'owner')
-  await answered(mag, id, 'hello')
-  assert.equal(now(mag, id).ended, undefined)
+test("there is no claude: it is said, and the message goes in once there is one", async () => {
+  const mag = await fresh();
+  renameSync(join(bin, STAND), join(bin, "away"));
+  const { id } = mag.sessions.start("", "hello", { effort: "max", mode: "auto" });
+  await settled(mag, id, "closed");
+  renameSync(join(bin, "away"), join(bin, STAND));
+  const { ended } = now(mag, id);
+  assert.equal(ended?.why, "missing");
+  assert.match(ended ? endedWords(ended).title : "", /not found/);
+  assert.equal(markOf(now(mag, id)), "failed");
+  mag.sessions.send(id, "hello", "owner");
+  await answered(mag, id, "hello");
+  assert.equal(now(mag, id).ended, undefined);
   // What was picked for it was not lost with the start that failed; and it is a start, not a way back to nothing.
-  const [start] = starts(mag)
-  assert.ok(start?.args.includes('--session-id') && start.args.join(' ').includes('--effort max --permission-mode auto'), start?.args.join(' '))
-  assert.equal(mag.sessions.where(id).lost, '')
-})
+  const [start] = starts(mag);
+  assert.ok(start?.args.includes("--session-id") && start.args.join(" ").includes("--effort max --permission-mode auto"), start?.args.join(" "));
+  assert.equal(mag.sessions.where(id).lost, "");
+});
 
-test('claude falls over as it starts: its own words are there, and there is one start for one message', async () => {
-  const mag = await fresh()
-  behave(mag, 'broken')
-  const { id } = mag.sessions.start('', 'hello')
-  await settled(mag, id, 'closed')
-  await new Promise((done) => setTimeout(done, 300))
-  assert.equal(starts(mag).length, 1)
-  assert.deepEqual([now(mag, id).ended?.why, now(mag, id).ended?.said], ['start', 'claude: the disk is full'])
+test("claude falls over as it starts: its own words are there, and there is one start for one message", async () => {
+  const mag = await fresh();
+  behave(mag, "broken");
+  const { id } = mag.sessions.start("", "hello");
+  await settled(mag, id, "closed");
+  await new Promise(done => setTimeout(done, 300));
+  assert.equal(starts(mag).length, 1);
+  assert.deepEqual([now(mag, id).ended?.why, now(mag, id).ended?.said], ["start", "claude: the disk is full"]);
   // What is typed or drawn for a process that is gone does nothing.
-  mag.sessions.write(id, 'x')
-  mag.sessions.resize(id, 80, 20)
-  behave(mag, 'ok')
-  mag.sessions.send(id, 'hello again', 'owner')
-  await answered(mag, id, 'hello again')
-})
+  mag.sessions.write(id, "x");
+  mag.sessions.resize(id, 80, 20);
+  behave(mag, "ok");
+  mag.sessions.send(id, "hello again", "owner");
+  await answered(mag, id, "hello again");
+});
 
-test('what it asked in an earlier turn can be answered while it works; what it asks in this one, after it', async () => {
-  const mag = await fresh()
-  const { id } = mag.sessions.start('', 'hello')
-  await answered(mag, id, 'hello')
+test("what it asked in an earlier turn can be answered while it works; what it asks in this one, after it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
   const ask = (text: string) => {
-    const need: Need = { id: text, kind: 'ask', text, options: [], at: new Date().toISOString() }
-    mag.sessions.setNeeds(id, (needs) => [...needs, need])
-  }
-  const open = () => openNeeds(now(mag, id)).map((n) => n.text)
-  ask('Which name?')
-  assert.deepEqual(open(), ['Which name?'])
-  await new Promise((done) => setTimeout(done, 5))
-  mag.sessions.send(id, 'LONG', 'owner')
-  await settled(mag, id, 'working')
-  await new Promise((done) => setTimeout(done, 5))
-  ask('Which colour?')
-  assert.deepEqual(open(), ['Which name?'])
-  void mag.sessions.interrupt(id)
-  await settled(mag, id)
-  assert.deepEqual(open(), ['Which name?', 'Which colour?'])
-})
+    const need: Need = { id: text, kind: "ask", text, options: [], at: new Date().toISOString() };
+    mag.sessions.setNeeds(id, needs => [...needs, need]);
+  };
+  const open = () => openNeeds(now(mag, id)).map(n => n.text);
+  ask("Which name?");
+  assert.deepEqual(open(), ["Which name?"]);
+  await new Promise(done => setTimeout(done, 5));
+  mag.sessions.send(id, "LONG", "owner");
+  await settled(mag, id, "working");
+  await new Promise(done => setTimeout(done, 5));
+  ask("Which colour?");
+  assert.deepEqual(open(), ["Which name?"]);
+  void mag.sessions.interrupt(id);
+  await settled(mag, id);
+  assert.deepEqual(open(), ["Which name?", "Which colour?"]);
+});
 
-test('killed or fallen over in the middle of its work: it is not done, and goes on with its conversation', async () => {
-  const mag = await fresh()
-  const { id } = mag.sessions.start('', 'CRASH')
-  await settled(mag, id, 'closed')
-  assert.deepEqual([now(mag, id).ended?.why, markOf(now(mag, id))], ['work', 'failed'])
-  mag.sessions.send(id, 'go on', 'owner')
-  await answered(mag, id, 'go on')
-  assert.ok(starts(mag)[1]?.args.includes('--resume'))
-  assert.equal(markOf(now(mag, id)), 'unread')
-})
+test("killed or fallen over in the middle of its work: it is not done, and goes on with its conversation", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "CRASH");
+  await settled(mag, id, "closed");
+  assert.deepEqual([now(mag, id).ended?.why, markOf(now(mag, id))], ["work", "failed"]);
+  mag.sessions.send(id, "go on", "owner");
+  await answered(mag, id, "go on");
+  assert.ok(starts(mag)[1]?.args.includes("--resume"));
+  assert.equal(markOf(now(mag, id)), "unread");
+});
 
-test('/exit in the terminal is no accident: nothing is wrong, and the next message starts it again', async () => {
-  const mag = await fresh()
-  const { id } = mag.sessions.start('', 'hello')
-  await answered(mag, id, 'hello')
-  mag.sessions.write(id, '/exit\r')
-  await until('the process ends', () => !mag.sessions.running(id))
-  assert.equal(now(mag, id).ended, undefined)
-  mag.sessions.send(id, 'and more', 'owner')
-  await answered(mag, id, 'and more')
-  assert.equal(starts(mag).length, 2)
-})
+test("/exit in the terminal is no accident: nothing is wrong, and the next message starts it again", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.write(id, "/exit\r");
+  await until("the process ends", () => !mag.sessions.running(id));
+  assert.equal(now(mag, id).ended, undefined);
+  mag.sessions.send(id, "and more", "owner");
+  await answered(mag, id, "and more");
+  assert.equal(starts(mag).length, 2);
+});
 
-test('the conversation is not there any more: the chat begins anew, says so, and knows its topic', async () => {
-  const mag = await fresh()
-  const { id } = mag.sessions.start('', 'hello', { effort: 'high' })
-  await answered(mag, id, 'hello')
-  mag.sessions.rest(id)
-  rmSync(join(config, 'projects'), { recursive: true })
-  mag.sessions.send(id, 'a month later', 'owner')
-  await answered(mag, id, 'a month later')
-  const last = starts(mag).at(-1)
-  assert.ok(last?.args.includes('--session-id') && last.args.join(' ').includes('--effort high'), last?.args.join(' '))
-  const at = mag.sessions.where(id)
-  assert.equal(at.lost, at.resumeId)
-  assert.equal(createTranscripts().read(at.resumeId, at.cwd).items.length, 2)
-})
+test("the conversation is not there any more: the chat begins anew, says so, and knows its topic", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { effort: "high" });
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  rmSync(join(config, "projects"), { recursive: true });
+  mag.sessions.send(id, "a month later", "owner");
+  await answered(mag, id, "a month later");
+  const last = starts(mag).at(-1);
+  assert.ok(last?.args.includes("--session-id") && last.args.join(" ").includes("--effort high"), last?.args.join(" "));
+  const at = mag.sessions.where(id);
+  assert.equal(at.lost, at.resumeId);
+  assert.equal(createTranscripts().read(at.resumeId, at.cwd).items.length, 2);
+});
 
-test('its folder was renamed: it goes on in the one the topic has now, with its conversation', async () => {
-  const mag = await fresh()
-  const { id } = mag.sessions.start('', 'hello')
-  await answered(mag, id, 'hello')
-  mag.sessions.rest(id)
-  const before = mag.sessions.where(id).cwd
-  renameSync(before, `${before}-old`)
-  mkdirSync(`${before}-other`)
-  mag.sessions.send(id, 'still there?', 'owner')
-  await answered(mag, id, 'still there?')
-  assert.ok(starts(mag).at(-1)?.args.includes('--resume'))
-  assert.equal(starts(mag).at(-1)?.cwd.endsWith(mag.root.split('/').at(-1) ?? ''), true)
-})
+test("its folder was renamed: it goes on in the one the topic has now, with its conversation", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  const before = mag.sessions.where(id).cwd;
+  renameSync(before, `${before}-old`);
+  mkdirSync(`${before}-other`);
+  mag.sessions.send(id, "still there?", "owner");
+  await answered(mag, id, "still there?");
+  assert.ok(starts(mag).at(-1)?.args.includes("--resume"));
+  assert.equal(starts(mag).at(-1)?.cwd.endsWith(mag.root.split("/").at(-1) ?? ""), true);
+});
 
-test('it asks something before it starts: it needs the person, and nothing is typed into the question', async () => {
-  const mag = await fresh()
-  behave(mag, 'asks')
-  const { id } = mag.sessions.start('', 'hello')
-  await settled(mag, id, 'needs-you')
-  mag.sessions.send(id, '1 is what I say', 'owner')
-  assert.equal(starts(mag).length, 1)
-  mag.sessions.putAway(id)
-})
+test("it asks something before it starts: it needs the person, and nothing is typed into the question", async () => {
+  const mag = await fresh();
+  behave(mag, "asks");
+  const { id } = mag.sessions.start("", "hello");
+  await settled(mag, id, "needs-you");
+  mag.sessions.send(id, "1 is what I say", "owner");
+  assert.equal(starts(mag).length, 1);
+  mag.sessions.putAway(id);
+});
 
-test('its hooks are off: mag says that it does not hear it, and what is sent still goes in', async () => {
-  const mag = await fresh()
-  behave(mag, 'deaf')
-  const { id } = mag.sessions.start('', 'hello')
-  mag.sessions.send(id, 'the second', 'owner')
-  await until('it is known to be deaf', () => now(mag, id).deaf === true)
-  assert.equal(now(mag, id).status, 'your-turn')
-  const at = mag.sessions.where(id)
-  await until('both are answered', () => createTranscripts().read(at.resumeId, at.cwd).items.filter((i) => i.kind === 'assistant').length === 2)
-})
+test("its hooks are off: mag says that it does not hear it, and what is sent still goes in", async () => {
+  const mag = await fresh();
+  behave(mag, "deaf");
+  const { id } = mag.sessions.start("", "hello");
+  mag.sessions.send(id, "the second", "owner");
+  await until("it is known to be deaf", () => now(mag, id).deaf === true);
+  assert.equal(now(mag, id).status, "your-turn");
+  const at = mag.sessions.where(id);
+  await until("both are answered", () => createTranscripts().read(at.resumeId, at.cwd).items.filter(i => i.kind === "assistant").length === 2);
+});
 
-test('mag is closed or crashes in the middle of the work: the session is not done when mag is there again', async () => {
-  const mag = await fresh()
-  const { id } = mag.sessions.start('', 'LONG')
-  await settled(mag, id, 'working')
+test("mag is closed or crashes in the middle of the work: the session is not done when mag is there again", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "LONG");
+  await settled(mag, id, "working");
   // As the file is when mag crashes; another mag that has the workspace open may still run it.
-  const other = await open(mag.root, false)
-  assert.deepEqual([now(other, id).status, now(other, id).ended], ['closed', undefined])
-  other.quit()
-  const again = await open(mag.root)
-  assert.deepEqual([now(again, id).ended?.why, markOf(now(again, id))], ['mag', 'failed'])
-  again.quit()
-  mag.quit()
-  assert.equal(now(mag, id).ended?.why, 'mag')
-})
+  const other = await open(mag.root, false);
+  assert.deepEqual([now(other, id).status, now(other, id).ended], ["closed", undefined]);
+  other.quit();
+  const again = await open(mag.root);
+  assert.deepEqual([now(again, id).ended?.why, markOf(now(again, id))], ["mag", "failed"]);
+  again.quit();
+  mag.quit();
+  assert.equal(now(mag, id).ended?.why, "mag");
+});
 
-test('the topic reaches a session also when the person has a proxy', async () => {
-  const mag = await fresh()
-  const { id } = mag.sessions.start('', 'hello')
-  await answered(mag, id, 'hello')
-  assert.match(readFileSync(join(mag.root, 'context'), 'utf8'), /THE TOPIC/)
-})
+test("the topic reaches a session also when the person has a proxy", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  assert.match(readFileSync(join(mag.root, "context"), "utf8"), /THE TOPIC/);
+});
 
-test('a list of sessions that cannot be read is put aside, and mag opens', async () => {
-  const mag = await fresh()
-  const file = join(mag.root, '.mag', 'sessions.json')
-  writeFileSync(file, '<<<<<<< HEAD\n[]')
-  const again = await open(mag.root)
-  assert.deepEqual(again.sessions.list(), [])
-  assert.match(again.notices[0] ?? '', /sessions\.json\.broken/)
-  assert.match(readFileSync(`${file}.broken`, 'utf8'), /HEAD/)
-  again.quit()
-})
+test("a list of sessions that cannot be read is put aside, and mag opens", async () => {
+  const mag = await fresh();
+  const file = join(mag.root, ".mag", "sessions.json");
+  writeFileSync(file, "<<<<<<< HEAD\n[]");
+  const again = await open(mag.root);
+  assert.deepEqual(again.sessions.list(), []);
+  assert.match(again.notices[0] ?? "", /sessions\.json\.broken/);
+  assert.match(readFileSync(`${file}.broken`, "utf8"), /HEAD/);
+  again.quit();
+});
 
-test('stopped before its answer began, a message is not in front of the next one, nor in the chat', async () => {
-  const mag = await fresh()
-  const { id } = mag.sessions.start('', 'hello')
-  await answered(mag, id, 'hello')
-  const words = () => chatOf(mag.sessions, id).flatMap((i) => (i.kind === 'user' ? [i.text] : []))
+test("stopped before its answer began, a message is not in front of the next one, nor in the chat", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  const words = () => chatOf(mag.sessions, id).flatMap(i => (i.kind === "user" ? [i.text] : []));
   // From the chat: the words go back there, and the prompt is empty.
-  mag.sessions.send(id, 'LONG work\n\non the shop', 'owner')
-  await until('it works on it', () => words().length === 2)
-  assert.equal(await mag.sessions.interrupt(id), true)
-  mag.sessions.send(id, 'something else', 'owner')
-  await answered(mag, id, 'something else')
-  assert.deepEqual(words(), ['hello', 'something else'])
+  mag.sessions.send(id, "LONG work\n\non the shop", "owner");
+  await until("it works on it", () => words().length === 2);
+  assert.equal(await mag.sessions.interrupt(id), true);
+  mag.sessions.send(id, "something else", "owner");
+  await answered(mag, id, "something else");
+  assert.deepEqual(words(), ["hello", "something else"]);
   // In the terminal: the words stay where the person is, as a draft that mag's own message does not take along.
-  mag.sessions.send(id, 'LONG again', 'owner')
-  await until('it works on that', () => words().length === 3)
-  mag.sessions.write(id, '\x1b')
-  await settled(mag, id)
-  mag.sessions.send(id, 'a word from mag', 'mag')
-  await answered(mag, id, 'a word from mag')
-  assert.deepEqual(words(), ['hello', 'something else', 'a word from mag'])
+  mag.sessions.send(id, "LONG again", "owner");
+  await until("it works on that", () => words().length === 3);
+  mag.sessions.write(id, "\x1b");
+  await settled(mag, id);
+  mag.sessions.send(id, "a word from mag", "mag");
+  await answered(mag, id, "a word from mag");
+  assert.deepEqual(words(), ["hello", "something else", "a word from mag"]);
   // Nothing goes on: there is nothing to take back.
-  assert.equal(await mag.sessions.interrupt(id), false)
-})
+  assert.equal(await mag.sessions.interrupt(id), false);
+});

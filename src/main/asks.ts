@@ -1,67 +1,67 @@
-import { randomUUID } from 'node:crypto'
-import type { Ask, AskAnswer, HookEvent } from '../shared/types.ts'
+import { randomUUID } from "node:crypto";
+import type { Ask, AskAnswer, HookEvent } from "../shared/types.ts";
 
 // What the harness asks the person through its PermissionRequest hook: mag holds the hook's request open, shows the
 // ask in the chat, and answers it with the person's choice. Leaving an ask to the terminal (or not answering it in
 // time) sends no decision, and the harness asks in its own prompt.
 
 /** The hook's answer for a no. */
-const denied = (message: string): unknown => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message } } })
+const denied = (message: string): unknown => ({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message } } });
 
 /** The hook's answer for a choice; null for none (the harness's own prompt asks). */
 export const decisionFor = (ask: Ask, answer: AskAnswer): unknown => {
   const decide = (decision: Record<string, unknown>) => ({
-    hookSpecificOutput: { hookEventName: 'PermissionRequest', decision },
-  })
+    hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
+  });
   switch (answer.kind) {
-    case 'allow':
+    case "allow":
       return decide({
-        behavior: 'allow',
+        behavior: "allow",
         ...(answer.always && ask.suggestions.length > 0 && { updatedPermissions: ask.suggestions }),
-      })
-    case 'deny':
-      return denied(answer.message?.trim() || 'The user said no to this.')
-    case 'answers':
-      return decide({ behavior: 'allow', updatedInput: { ...ask.input, answers: answer.answers } })
-    case 'plan':
+      });
+    case "deny":
+      return denied(answer.message?.trim() || "The user said no to this.");
+    case "answers":
+      return decide({ behavior: "allow", updatedInput: { ...ask.input, answers: answer.answers } });
+    case "plan":
       return decide({
-        behavior: 'allow',
+        behavior: "allow",
         updatedInput: ask.input,
-        updatedPermissions: [{ type: 'setMode', mode: answer.mode, destination: 'session' }],
-      })
-    case 'terminal':
-      return null
+        updatedPermissions: [{ type: "setMode", mode: answer.mode, destination: "session" }],
+      });
+    case "terminal":
+      return null;
   }
-}
+};
 
-const TURN_OVER: ReadonlySet<string> = new Set(['Stop', 'StopFailure', 'Interrupt', 'SessionEnd'])
+const TURN_OVER: ReadonlySet<string> = new Set(["Stop", "StopFailure", "Interrupt", "SessionEnd"]);
 
 type Waiting = {
-  readonly ask: Ask
-  readonly answer: (body: unknown) => void
-}
+  readonly ask: Ask;
+  readonly answer: (body: unknown) => void;
+};
 
-export type Asks = ReturnType<typeof createAsks>
+export type Asks = ReturnType<typeof createAsks>;
 
 export const createAsks = (deps: {
-  readonly waitMs: number
-  readonly onChange: (asks: readonly Ask[]) => void
+  readonly waitMs: number;
+  readonly onChange: (asks: readonly Ask[]) => void;
   /** An ask came or went for the session; `waiting` says whether one is left. */
-  readonly onSession: (session: string, waiting: boolean) => void
+  readonly onSession: (session: string, waiting: boolean) => void;
 }) => {
-  const waiting = new Map<string, Waiting>()
+  const waiting = new Map<string, Waiting>();
 
-  const list = (): readonly Ask[] => [...waiting.values()].map((w) => w.ask)
+  const list = (): readonly Ask[] => [...waiting.values()].map(w => w.ask);
 
   /** `inTerminal`: the harness's own prompt asks now, so the session still waits. */
   const settle = (id: string, body: unknown, inTerminal = false) => {
-    const entry = waiting.get(id)
-    if (!entry) return
-    waiting.delete(id)
-    entry.answer(body)
-    deps.onChange(list())
-    deps.onSession(entry.ask.session, inTerminal || list().some((a) => a.session === entry.ask.session))
-  }
+    const entry = waiting.get(id);
+    if (!entry) return;
+    waiting.delete(id);
+    entry.answer(body);
+    deps.onChange(list());
+    deps.onSession(entry.ask.session, inTerminal || list().some(a => a.session === entry.ask.session));
+  };
 
   return {
     list,
@@ -72,45 +72,45 @@ export const createAsks = (deps: {
         const ask: Ask = {
           id: randomUUID(),
           session,
-          tool: event.tool_name ?? 'Tool',
+          tool: event.tool_name ?? "Tool",
           input: event.tool_input ?? {},
           suggestions: event.permission_suggestions ?? [],
           at: new Date().toISOString(),
-        }
-        const timer = setTimeout(() => settle(ask.id, null, true), deps.waitMs)
+        };
+        const timer = setTimeout(() => settle(ask.id, null, true), deps.waitMs);
         waiting.set(ask.id, {
           ask,
-          answer: (body) => {
-            clearTimeout(timer)
-            done(body)
+          answer(body) {
+            clearTimeout(timer);
+            done(body);
           },
-        })
-        void gone.then(() => settle(ask.id, null))
-        deps.onChange(list())
-        deps.onSession(session, true)
+        });
+        void gone.then(() => settle(ask.id, null));
+        deps.onChange(list());
+        deps.onSession(session, true);
       }),
 
-    answer: (id: string, answer: AskAnswer) => {
-      const entry = waiting.get(id)
-      if (entry) settle(id, decisionFor(entry.ask, answer), answer.kind === 'terminal')
+    answer(id: string, answer: AskAnswer) {
+      const entry = waiting.get(id);
+      if (entry) settle(id, decisionFor(entry.ask, answer), answer.kind === "terminal");
     },
 
     /** Whether the session waits for an answer. */
-    pending: (session: string): boolean => list().some((a) => a.session === session),
+    pending: (session: string): boolean => list().some(a => a.session === session),
 
     /** What an event says about the asks open for its session: answered in the terminal, or gone with the turn. */
-    passed: (session: string, event: HookEvent) => {
+    passed(session: string, event: HookEvent) {
       const over = (ask: Ask): boolean =>
-        TURN_OVER.has(event.hook_event_name) ||
-        (event.hook_event_name === 'PostToolUse' &&
-          ask.tool === event.tool_name &&
-          JSON.stringify(ask.input) === JSON.stringify(event.tool_input ?? {}))
-      for (const ask of list()) if (ask.session === session && over(ask)) settle(ask.id, null)
+        TURN_OVER.has(event.hook_event_name)
+        || (event.hook_event_name === "PostToolUse"
+          && ask.tool === event.tool_name
+          && JSON.stringify(ask.input) === JSON.stringify(event.tool_input ?? {}));
+      for (const ask of list()) if (ask.session === session && over(ask)) settle(ask.id, null);
     },
 
     /** The session's process ended: its asks go. */
-    drop: (session: string) => {
-      for (const entry of [...waiting.values()]) if (entry.ask.session === session) settle(entry.ask.id, null)
+    drop(session: string) {
+      for (const entry of [...waiting.values()]) if (entry.ask.session === session) settle(entry.ask.id, null);
     },
-  }
-}
+  };
+};

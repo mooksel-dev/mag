@@ -1,64 +1,64 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { sessionsFile } from './workspace.ts'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { sessionsFile } from "./workspace.ts";
 
 // sessions.json can be shared: two mags may be open on one workspace. Each writes only the sessions it changed and
 // takes everything else as the file has it. A session the file lacks was dropped by someone's older copy, and goes back
 // in; so a deleted one leaves its id there, marked, and no copy brings it back.
 
-type Row = { readonly id: string }
-type Deleted = Row & { readonly deleted: true }
+type Row = { readonly id: string };
+type Deleted = Row & { readonly deleted: true };
 
 export type SessionList<T extends Row> = {
-  readonly rows: readonly T[]
+  readonly rows: readonly T[];
   /** The ids of the sessions the person deleted. */
-  readonly deleted: ReadonlySet<string>
+  readonly deleted: ReadonlySet<string>;
   /** The file could not be read (cut off, a conflict of git in it): where it was put aside. */
-  readonly broken?: string
-}
+  readonly broken?: string;
+};
 
-const isDeleted = (row: Row): row is Deleted => 'deleted' in row
+const isDeleted = (row: Row): row is Deleted => "deleted" in row;
 
 const parse = <T extends Row>(text: string): readonly (T | Deleted)[] | null => {
   try {
-    const value: unknown = JSON.parse(text)
+    const value: unknown = JSON.parse(text);
     // A row that is no session (a null, a number) is left out, not a reason to lose the rest.
-    return Array.isArray(value) ? value.filter((row) => typeof row === 'object' && row !== null && typeof (row as Row).id === 'string') : null
+    return Array.isArray(value) ? value.filter(row => typeof row === "object" && row !== null && typeof (row as Row).id === "string") : null;
   } catch {
-    return null
+    return null;
   }
-}
+};
 
 export const readList = <T extends Row>(root: string): SessionList<T> => {
-  const file = sessionsFile(root)
-  const all = existsSync(file) ? parse<T>(readFileSync(file, 'utf8')) : []
+  const file = sessionsFile(root);
+  const all = existsSync(file) ? parse<T>(readFileSync(file, "utf8")) : [];
   if (all === null) {
-    const broken = `${file}.broken`
-    copyFileSync(file, broken)
-    return { rows: [], deleted: new Set(), broken }
+    const broken = `${file}.broken`;
+    copyFileSync(file, broken);
+    return { rows: [], deleted: new Set(), broken };
   }
   return {
     rows: all.filter((r): r is T => !isDeleted(r)),
-    deleted: new Set(all.filter(isDeleted).map((r) => r.id)),
-  }
-}
+    deleted: new Set(all.filter(isDeleted).map(r => r.id)),
+  };
+};
 
 export const writeList = (root: string, list: SessionList<Row>) => {
-  const file = sessionsFile(root)
-  mkdirSync(dirname(file), { recursive: true })
+  const file = sessionsFile(root);
+  mkdirSync(dirname(file), { recursive: true });
   // Its own name per process: two mags writing at once must not share the half-written file.
-  const draft = `${file}.${process.pid}.tmp`
-  const deleted: readonly Deleted[] = [...list.deleted].map((id) => ({ id, deleted: true }))
-  writeFileSync(draft, JSON.stringify([...list.rows, ...deleted], null, 2))
-  renameSync(draft, file)
-}
+  const draft = `${file}.${process.pid}.tmp`;
+  const deleted: readonly Deleted[] = [...list.deleted].map(id => ({ id, deleted: true }));
+  writeFileSync(draft, JSON.stringify([...list.rows, ...deleted], null, 2));
+  renameSync(draft, file);
+};
 
 /** The list to write: this mag's rows where it changed them, the file's everywhere else. */
 export const rowsToWrite = <T extends Row>(file: readonly T[], mine: readonly T[], changed: ReadonlySet<string>): readonly T[] => {
-  const own = new Map(mine.map((r) => [r.id, r]))
-  const there = new Set(file.map((r) => r.id))
-  return [...file.map((r) => (changed.has(r.id) ? own.get(r.id) ?? r : r)), ...mine.filter((r) => !there.has(r.id))]
-}
+  const own = new Map(mine.map(r => [r.id, r]));
+  const there = new Set(file.map(r => r.id));
+  return [...file.map(r => (changed.has(r.id) ? own.get(r.id) ?? r : r)), ...mine.filter(r => !there.has(r.id))];
+};
 
 /** The list to show: this mag's rows, with what another one added or changed since `seen` (each row as last read). */
 export const rowsToShow = <T extends Row>(
@@ -67,13 +67,13 @@ export const rowsToShow = <T extends Row>(
   changed: ReadonlySet<string>,
   seen: ReadonlyMap<string, string>,
 ): readonly T[] => {
-  const own = new Map(mine.map((r) => [r.id, r]))
-  const there = new Set(file.map((r) => r.id))
+  const own = new Map(mine.map(r => [r.id, r]));
+  const there = new Set(file.map(r => r.id));
   const pick = (row: T): T => {
-    const kept = own.get(row.id)
-    return kept && (changed.has(row.id) || seen.get(row.id) === JSON.stringify(row)) ? kept : row
-  }
-  return [...file.map(pick), ...mine.filter((r) => !there.has(r.id))]
-}
+    const kept = own.get(row.id);
+    return kept && (changed.has(row.id) || seen.get(row.id) === JSON.stringify(row)) ? kept : row;
+  };
+  return [...file.map(pick), ...mine.filter(r => !there.has(r.id))];
+};
 
-export const asSeen = (rows: readonly Row[]): ReadonlyMap<string, string> => new Map(rows.map((r) => [r.id, JSON.stringify(r)]))
+export const asSeen = (rows: readonly Row[]): ReadonlyMap<string, string> => new Map(rows.map(r => [r.id, JSON.stringify(r)]));
