@@ -1,6 +1,6 @@
 import React from 'react'
 import { runTitle } from '../../shared/schedule.ts'
-import { needWords } from '../../shared/needs.ts'
+import { needWords, openNeeds } from '../../shared/needs.ts'
 import { markOf } from '../../shared/status.ts'
 import { ago, clock, shortClock } from '../../shared/time.ts'
 import {
@@ -337,7 +337,7 @@ const aboutSession = (root: Topic, session: Session): string =>
   [
     wayTo(root, session.topic),
     session.name,
-    ...(session.needs ?? []).map((n) => `Waits for you: ${needWords(n)}`),
+    ...openNeeds(session).map((n) => `Waits for you: ${needWords(n)}`),
     session.waits?.length ? `Goes on by itself after ${session.waits.map((w) => `“${w.name}”`).join(', ')}` : '',
     session.lastMessage,
   ]

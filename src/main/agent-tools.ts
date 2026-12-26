@@ -78,7 +78,7 @@ const DRAW = [
 ].join('\n')
 
 const NEEDS = [
-  "Says what you wait for the person with, now that your turn ends: an answer, a choice, something only they can do (a payment, a sign-in, a look at a page). They see it above their message box and as a mark on this session, until it is settled.",
+  "Says what you wait for the person with, now that your turn ends: an answer, a choice, something only they can do (a payment, a sign-in, a look at a page). They see it at the end of this chat, on the topic's page and as a mark on this session, until it is settled. Several of them they answer in one message, or some now and the rest later.",
   'Every call gives the whole list as it is now: what is left out is taken off. Call it when you begin to wait for something, and again when that is settled, with what is left or with []. Not for a permission of a tool, nor for what you wait for from a machine or from another session.',
   'Do not repeat the list in your answer.',
 ].join('\n')
@@ -495,7 +495,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   const propose = (what: Pick<Need, 'kind' | 'text' | 'about' | 'start' | 'target'>, why: string): string => {
     const id = `p${createHash('sha1').update(`${what.kind}|${what.target ?? what.text}`).digest('hex').slice(0, 6)}`
     sessions.setNeeds(me.id, (needs) => [...needs.filter((n) => n.id !== id && n.kind !== 'seen'), { ...what, id, options: [], at: new Date().toISOString() }])
-    return `${why}Proposed to the person, not done: they see "${needWords({ ...what, id, options: [], at: '' })}" with a button above their message box. mag tells you what they chose. Do not ask it again in your answer.`.trim()
+    return `${why}Proposed to the person, not done: they see "${needWords({ ...what, id, options: [], at: '' })}" with a button at the end of this chat. mag tells you what they chose. Do not ask it again in your answer.`.trim()
   }
   const KINDS = { decided: 'force', rejected: 'dropped', leaning: 'leaning' } as const
 

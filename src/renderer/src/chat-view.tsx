@@ -7,6 +7,7 @@ import { comesBack, isTimer } from '../../shared/status.ts'
 import type { ChatItem } from '../../shared/transcript.ts'
 import { endedWords } from '../../shared/ended.ts'
 import { sameWords } from '../../shared/journal.ts'
+import { openNeeds } from '../../shared/needs.ts'
 import { rowsOf } from '../../shared/turns.ts'
 import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from '../../shared/types.ts'
 import { AskCard } from './ask-card.tsx'
@@ -15,7 +16,7 @@ import { useAway } from './around.ts'
 import { Conversation, PAGE, useCatalog, useChat, type Marks } from './conversation.tsx'
 import { DeafNote, EndedCard } from './ended.tsx'
 import { Dot } from './icons.tsx'
-import { NeedsBar } from './needs-bar.tsx'
+import { NeedsCard } from './needs-card.tsx'
 import { Sent } from './pictures.tsx'
 import { setSent, useSent, type Pending } from './drafts.ts'
 import { readAgain } from './read-again.ts'
@@ -36,9 +37,10 @@ const LAST_WORDS_MS = 1500
 /** What is left free above the place a chat opens at. */
 const ABOVE_PX = 14
 
-/** Where the answer at the end of the chat begins. */
+/** Where the answer at the end of the chat begins; null while what stands last is a message it has not answered. */
 const answerIn = (scroller: HTMLElement): Element | null => {
-  let first = [...scroller.querySelectorAll('.col > .msg-ai')].at(-1) ?? null
+  let first = [...scroller.querySelectorAll('.col > :is(.msg-ai, .msg-user)')].at(-1) ?? null
+  if (!first?.classList.contains('msg-ai')) return null
   while (first?.previousElementSibling?.classList.contains('msg-ai')) first = first.previousElementSibling
   return first
 }
@@ -71,9 +73,12 @@ const useStick = ({ opened, over, last }: Stick, ...changes: readonly unknown[])
     overAt.current = 0
     setBelow(false)
   }, [opened])
+  // A turn that ended in sight, not a chat opened after its end: that one may have been read.
+  const before = React.useRef({ opened, over })
   React.useLayoutEffect(() => {
-    if (over) overAt.current = Date.now()
-  }, [over])
+    if (over && !before.current.over && before.current.opened === opened) overAt.current = Date.now()
+    before.current = { opened, over }
+  }, [opened, over])
   React.useLayoutEffect(() => {
     const element = scroller.current
     const isNew = known.current !== last
@@ -108,12 +113,46 @@ const useStick = ({ opened, over, last }: Stick, ...changes: readonly unknown[])
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
     if (stick.current) setBelow(false)
   }
-  const toEnd = () => {
+  /** The person said something: from here on it goes with the end. */
+  const follow = () => {
     stick.current = true
+    overAt.current = 0
+  }
+  const toEnd = () => {
+    follow()
     setBelow(false)
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
   }
-  return { scroller, stick, onScroll, below, toEnd }
+  return { scroller, stick, onScroll, below, toEnd, follow }
+}
+
+/** What of the card with the questions has to be in sight, for it to count as seen. */
+const CARD_PX = 48
+
+/** The card with the questions at the end of the chat: whether it is scrolled out of sight, and the way to it. */
+const useCard = (scroller: React.RefObject<HTMLDivElement | null>, questions: string) => {
+  const card = React.useRef<HTMLDivElement>(null)
+  const [cardBelow, setCardBelow] = React.useState(false)
+  React.useEffect(() => {
+    setCardBelow(false)
+    if (!card.current || questions.endsWith('|')) return
+    const observer = new IntersectionObserver(
+      (seen) => {
+        const last = seen.at(-1)
+        if (last) setCardBelow(!last.isIntersecting && last.boundingClientRect.top > (last.rootBounds?.top ?? 0))
+      },
+      { root: scroller.current, rootMargin: `0px 0px -${CARD_PX}px` },
+    )
+    observer.observe(card.current)
+    return () => observer.disconnect()
+  }, [questions])
+  const toCard = () => {
+    const element = scroller.current
+    if (!element || !card.current) return
+    const top = card.current.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop - ABOVE_PX
+    element.scrollTo({ top, behavior: 'smooth' })
+  }
+  return { card, cardBelow, toCard }
 }
 
 const SessionLink: React.FC<{ readonly session: Session; readonly onSession: (id: string) => void }> = (props) => (
@@ -237,9 +276,13 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   // A closed one is opened for it, as for a message.
   const isFree = (session.status === 'your-turn' || closed) && !compacted
   const away = useAway(session)
+  const needs = openNeeds(session)
+  // What its last words ask stands in them.
+  const questions = needs.filter((n) => n.kind !== 'seen')
   const live = session.status === 'working' || session.status === 'needs-you'
   const at = { opened: `${id}|${away.until}`, over: session.status === 'your-turn', last: lastSaid(items) }
-  const { scroller, stick, onScroll, below, toEnd } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title)
+  const { scroller, stick, onScroll, below, toEnd, follow } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, needs.map((n) => n.id).join())
+  const { card, cardBelow, toCard } = useCard(scroller, `${id}|${questions.map((n) => n.id).join()}`)
 
   React.useEffect(() => setLimit(PAGE), [id])
 
@@ -271,18 +314,23 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   }, [props.target])
 
   const known = (): ReadonlySet<string> => new Set(items.flatMap((i) => (i.kind === 'user' || i.kind === 'command' ? [i.id] : [])))
-  const send = (text: string) => {
-    stick.current = true
+  /** Shows a message before the transcript has it; what comes back takes it away. */
+  const said = (text: string) => {
+    follow()
     setSent(id, [...pending, { text, known: known() }])
+    return () => setSent(id, pending)
+  }
+  const send = (text: string) => {
+    said(text)
     void api().invoke('session:send', id, text)
   }
   const resend = (message: { readonly id: string; readonly text: string }) => {
-    stick.current = true
+    follow()
     setSent(id, [{ text: message.text, known: known() }])
     void api().invoke('message:resend', message.id)
   }
   const command = (text: string) => {
-    stick.current = true
+    follow()
     void api().invoke('session:send', id, text)
   }
   const compact = () => {
@@ -290,7 +338,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     command('/compact')
   }
   const answer = (ask: Ask, value: AskAnswer) => {
-    stick.current = true
+    follow()
     void api().invoke('ask:answer', ask.id, value)
     if (value.kind === 'terminal') props.onTerminal()
   }
@@ -361,15 +409,22 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
             </div>
           ) : null}
           {session.status === 'your-turn' && !working && pending.length === 0 ? <GoesOn session={session} onSession={props.onSession} /> : null}
+          <NeedsCard ref={card} session={session} onSaid={said} />
           {asks.map((a) => (
             <AskCard key={a.id} ask={a} onAnswer={(value) => answer(a, value)} onTerminal={() => answer(a, { kind: 'terminal' })} />
           ))}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
         </div>
       </div>
-      {below ? (
+      {below || cardBelow ? (
         <div className="below">
-          <button onClick={toEnd}>New answer below</button>
+          {below ? (
+            <button onClick={toEnd}>New answer below</button>
+          ) : (
+            <button className="asks" onClick={toCard}>
+              {questions.length === 1 ? '1 question below' : `${questions.length} questions below`}
+            </button>
+          )}
         </div>
       ) : null}
       {session.status === 'needs-you' && asks.length === 0 && screen.read && !screen.ask && !screen.goesOn ? (
@@ -385,7 +440,6 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           </button>
         </div>
       ) : null}
-      {working || session.status === 'needs-you' ? null : <NeedsBar session={session} />}
       <Composer
         draftKey={`session:${id}`}
         autoFocus

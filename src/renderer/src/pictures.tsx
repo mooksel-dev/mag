@@ -1,6 +1,7 @@
 import React from 'react'
 import { api } from '../../preload/api.ts'
 import { endingOf, picturesIn } from '../../shared/pictures.ts'
+import { Words } from './clamp.tsx'
 import { CloseIcon } from './icons.tsx'
 
 // Pictures in the chat: beside the message being written, and in the messages that were sent.
@@ -54,7 +55,7 @@ export const Sent: React.FC<{ readonly text: string }> = (props) => {
   return (
     <>
       <Pictures paths={pictures} />
-      {text}
+      <Words text={text} />
     </>
   )
 }
