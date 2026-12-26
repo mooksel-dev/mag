@@ -12,7 +12,17 @@ export const DRAWING_MAX_CHARS = 200_000;
 export const drawingUrl = (session: string, call: string): string =>
   `${DRAWING_SCHEME}://${encodeURIComponent(session)}/${encodeURIComponent(call)}`;
 
-export const isSvg = (code: string): boolean => /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(code);
+/** Whether the code is a picture as it is: an `<svg>`, after a declaration and comments at most. */
+export const isSvg = (code: string): boolean => {
+  let rest = code.trimStart().replace(/^<\?xml[^>]*>/i, "").trimStart();
+  // Comment by comment: one pattern for "any number of comments" takes for ever on a long text that only opens them.
+  while (rest.startsWith("<!--")) {
+    const end = rest.indexOf("-->");
+    if (end < 0) return false;
+    rest = rest.slice(end + 3).trimStart();
+  }
+  return /^<svg[\s>]/i.test(rest);
+};
 
 const DARK = `color-scheme:dark;--bg:#1d1c22;--surface:#29282f;--text:#ecebef;--muted:#aeacb7;--line:rgb(236 233 255/.16);
 --gray:#aeacb7;--blue:#78b9ff;--green:#55d6ab;--purple:#bda8ff;--red:#ff8f7a;--yellow:#f7c744;`;

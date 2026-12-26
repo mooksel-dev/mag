@@ -19,7 +19,8 @@ const file = __dirname + '/state.json'
 const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { plugins: {}, servers: {}, signed: [], ran: [] }
 const args = process.argv.slice(2)
 const input = args.at(-1) === '-' || args.includes('--values-stdin') ? fs.readFileSync(0, 'utf8') : ''
-const save = () => fs.writeFileSync(file, JSON.stringify(state))
+// Several of these run at once: none may read a file another one is half way through writing.
+const save = () => { fs.writeFileSync(file + '.' + process.pid, JSON.stringify(state)); fs.renameSync(file + '.' + process.pid, file) }
 if (args[1] !== 'list') { state.ran.push(input ? [...args, input] : args); save() }
 const say = (text) => process.stdout.write(text + '\\n')
 const result = (command, ok, message) => { say(JSON.stringify({ command, outcome: ok ? 'ok' : 'failed', message })); process.exitCode = ok ? 0 : 1 }

@@ -34,3 +34,11 @@ test("a saved page has its title, and a file name holds no path", () => {
   assert.equal(drawingFileName("a/b: \"c\"\n?"), "a b c");
   assert.equal(drawingFileName("  "), "Drawing");
 });
+
+test("a picture is told from a page in no time, however many comments only open", () => {
+  assert.equal(isSvg("<?xml version=\"1.0\"?>\n<!-- a --> <!-- b -->\n<svg viewBox=\"0 0 1 1\"></svg>"), true);
+  assert.equal(isSvg("<!-- a --><div></div>"), false);
+  const began = Date.now();
+  assert.equal(isSvg(`${"<!--".repeat(50_000)}<svg>`), false);
+  assert.ok(Date.now() - began < 500);
+});
