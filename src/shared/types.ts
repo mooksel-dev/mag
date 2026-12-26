@@ -132,6 +132,9 @@ export type Need = {
   readonly target?: string
 }
 
+/** What the person said to one of them: their words; "" takes it off. */
+export type NeedAnswer = { readonly need: string; readonly words: string }
+
 export type Session = {
   /** The harness's own session id: mag passes it with --session-id and resumes with --resume. */
   readonly id: string
@@ -140,6 +143,8 @@ export type Session = {
   readonly createdAt: string
   readonly lastActiveAt: string
   readonly status: SessionStatus
+  /** When it began the turn it is on, or the last one. */
+  readonly began?: string
   /** The last thing the agent said, from its Stop hook, cut to a line. */
   readonly lastMessage: string
   /** When it said that; a session that is closed or opened again was active since, and said nothing. */
@@ -505,7 +510,7 @@ export type ApiChannels = {
   readonly 'session:start': (topic: string, prompt: string, options?: StartOptions) => Session
   readonly 'session:open': (id: string) => Session
   /** The person's answer to what a session waits for: one of its options, or "" to take it off the list. */
-  readonly 'need:answer': (session: string, need: string, option: string) => void
+  readonly 'need:answer': (session: string, answers: readonly NeedAnswer[]) => void
   readonly 'session:put-away': (id: string) => void
   readonly 'session:bring-back': (id: string) => void
   /** Off the list for good; its conversation goes to the Trash. */

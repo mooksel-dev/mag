@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { endedWords } from '../shared/ended.ts'
 import { markOf } from '../shared/status.ts'
-import type { Session } from '../shared/types.ts'
+import { openNeeds } from '../shared/needs.ts'
+import type { Need, Session } from '../shared/types.ts'
 
 // The life of a session with a harness that fails: a stand-in for claude (stand-in/claude.mjs) in a real terminal, with
 // mag's real hooks. Whatever happens at whatever moment, four things have to hold: there are words that say what
@@ -120,6 +121,28 @@ test('claude falls over as it starts: its own words are there, and there is one 
   behave(mag, 'ok')
   mag.sessions.send(id, 'hello again', 'owner')
   await answered(mag, id, 'hello again')
+})
+
+test('what it asked in an earlier turn can be answered while it works; what it asks in this one, after it', async () => {
+  const mag = await fresh()
+  const { id } = mag.sessions.start('', 'hello')
+  await answered(mag, id, 'hello')
+  const ask = (text: string) => {
+    const need: Need = { id: text, kind: 'ask', text, options: [], at: new Date().toISOString() }
+    mag.sessions.setNeeds(id, (needs) => [...needs, need])
+  }
+  const open = () => openNeeds(now(mag, id)).map((n) => n.text)
+  ask('Which name?')
+  assert.deepEqual(open(), ['Which name?'])
+  await new Promise((done) => setTimeout(done, 5))
+  mag.sessions.send(id, 'LONG', 'owner')
+  await settled(mag, id, 'working')
+  await new Promise((done) => setTimeout(done, 5))
+  ask('Which colour?')
+  assert.deepEqual(open(), ['Which name?'])
+  void mag.sessions.interrupt(id)
+  await settled(mag, id)
+  assert.deepEqual(open(), ['Which name?', 'Which colour?'])
 })
 
 test('killed or fallen over in the middle of its work: it is not done, and goes on with its conversation', async () => {

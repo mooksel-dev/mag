@@ -378,8 +378,11 @@ export const createSessions = (deps: SessionsDeps) => {
   }
   const shown = (): readonly Session[] => list.map(publicView).map(asShown)
 
+  const begun = (before: SessionRecord, after: SessionRecord): SessionRecord =>
+    !AT_WORK.has(before.status) && AT_WORK.has(after.status) ? { ...after, began: now() } : after
+
   const update = (id: string, patch: (r: SessionRecord) => SessionRecord) => {
-    list = list.map((r) => (r.id === id ? patch(r) : r))
+    list = list.map((r) => (r.id === id ? begun(r, patch(r)) : r))
     sync([id])
   }
 

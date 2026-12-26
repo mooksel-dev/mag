@@ -10,7 +10,7 @@ import { isGoing, runName, runsOf } from '../shared/schedule.ts'
 import { markOf } from '../shared/status.ts'
 import { compactionsIn } from '../shared/transcript.ts'
 import { titlesTo } from '../shared/tree.ts'
-import type { ApiChannels, Chat, HookEvent, Schedule, Session, StartOptions, Workspace } from '../shared/types.ts'
+import type { ApiChannels, Chat, HookEvent, NeedAnswer, Schedule, Session, StartOptions, Workspace } from '../shared/types.ts'
 import { agentTools, FREE, standing } from './agent-tools.ts'
 import { createAsks } from './asks.ts'
 import { createCatalogs } from './catalog.ts'
@@ -367,12 +367,17 @@ const resend = (id: string) => {
  * The person's answer to what a session waits for. A session to start, close or open is mag's to do, and the agent is
  * told of it with its next step; the answer to a question is a message of theirs.
  */
-const answerNeed = async (session: string, id: string, option: string) => {
+const answerNeeds = async (session: string, answers: readonly NeedAnswer[]) => {
   await environment
   const { sessions, memory } = need()
-  const asked = sessions.list().find((s) => s.id === session)?.needs?.find((n) => n.id === id)
-  if (!asked) return
-  if (option !== '') {
+  const needs = sessions.list().find((s) => s.id === session)?.needs ?? []
+  for (const asked of needs) {
+    const words = answers.find((a) => a.need === asked.id)?.words
+    if (words === undefined) continue
+    if (words === '') {
+      memory.tellAlong(session, `The person took this off what you wait for: "${needWords(asked)}". Do not bring it up again by yourself.`)
+      continue
+    }
     if (asked.kind === 'start' && asked.start) {
       const { topic, message, options } = asked.start
       const started = sessions.start(topic, message, options, { name: asked.text, by: session })
@@ -382,10 +387,10 @@ const answerNeed = async (session: string, id: string, option: string) => {
     if (asked.kind === 'open' && asked.target) sessions.bringBack(asked.target)
     if (asked.kind === 'close' || asked.kind === 'open') memory.tellAlong(session, `The person ${asked.kind === 'close' ? 'closed' : 'opened'} the session "${asked.text}", as you proposed.`)
   }
+  const said = answerText(needs.filter((n) => n.kind === 'ask'), answers)
+  if (said) sessions.send(session, said, 'owner')
   // After it is done: what could not be done is still asked.
-  sessions.setNeeds(session, (needs) => needs.filter((n) => n.id !== id))
-  if (asked.kind === 'ask' && option !== '') sessions.send(session, answerText(asked, option), 'owner')
-  if (option === '') memory.tellAlong(session, `The person took this off what you wait for: "${needWords(asked)}". Do not bring it up again by yourself.`)
+  sessions.setNeeds(session, (now) => now.filter((n) => !answers.some((a) => a.need === n.id)))
 }
 
 /** What a call of the draw tool drew; null when the session has no such call. */
@@ -493,7 +498,7 @@ const registerIpc = () => {
     void shell.openPath(path)
   })
   handle('session:list', () => withWaits(need().sessions.shown()))
-  handle('need:answer', answerNeed)
+  handle('need:answer', answerNeeds)
   handle('session:start', async (topic, prompt, options) => {
     await environment
     return need().sessions.start(topic, prompt, options)

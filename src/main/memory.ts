@@ -226,11 +226,11 @@ export const createMemory = (deps: MemoryDeps) => {
   }
 
   /** What it waits for the person with, for it to say what of that their message settles. */
-  const openNeeds = (session: Session): string => {
+  const stillAsked = (session: Session): string => {
     const asked = (session.needs ?? []).filter((n) => n.kind === 'ask')
     return asked.length === 0
       ? ''
-      : `mag: you wait for the person with: ${asked.map((n) => `"${n.text}"`).join('; ')}. When their message settles some of it, call needs_person with what is left ([] for nothing).`
+      : `mag: not answered yet, and still on the person's screen: ${asked.map((n) => `"${n.text}"`).join('; ')}. It stays there by itself. Only when their message settles or changes some of it, call needs_person with all that is left ([] for nothing).`
   }
 
   /**
@@ -618,7 +618,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const paste = pasteNote(id, event.prompt ?? '')
       // They wrote after they were asked: whatever it was, they have seen it.
       deps.needs?.(id, (needs) => needs.filter((n) => n.kind !== 'seen'))
-      return [paste, openNeeds(session), told].filter(Boolean).join('\n\n')
+      return [paste, stillAsked(session), told].filter(Boolean).join('\n\n')
     },
 
     /** The person's message that has these words; null when they said no such thing. */

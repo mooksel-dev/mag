@@ -3,6 +3,7 @@ import { api } from '../../preload/api.ts'
 import { inWords } from '../../shared/pictures.ts'
 import { pastLead, type Entry } from '../../shared/decisions.ts'
 import { nextLabel, runsOf, runTitle } from '../../shared/schedule.ts'
+import { openNeeds } from '../../shared/needs.ts'
 import { isStuck, resultsOf, saidAt } from '../../shared/results.ts'
 import { firstLine, markOf, saidLine } from '../../shared/status.ts'
 import { clock, dayLabel, since, timeOf } from '../../shared/time.ts'
@@ -12,7 +13,7 @@ import type { Above, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, Top
 import { whenLabel } from '../../shared/when.ts'
 import { useLastVisit } from './around.ts'
 import { ChevronIcon, ClockIcon, Dot, TopicIcon } from './icons.tsx'
-import { NeedRow } from './needs-bar.tsx'
+import { NeedsCard } from './needs-card.tsx'
 import { Prose } from './prose.tsx'
 import { readAgain, useReadAgain } from './read-again.ts'
 import type { Doc } from './viewer.tsx'
@@ -237,6 +238,9 @@ export type TopicSectionsProps = {
   readonly onWrite: (text: string) => void
 }
 
+/** When a session last asked something. */
+const askedAt = (session: Session): string => openNeeds(session).reduce((at, n) => (n.at > at ? n.at : at), '')
+
 export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const { page, topic, sessions } = props
   const newFrom = useLastVisit(props.workspace.root, topic.path)
@@ -247,9 +251,10 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const mine = tasks.filter((t) => WAITS_ON_YOU.test(t.group))
   const next = tasks.filter((t) => !WAITS_ON_YOU.test(t.group))
   const stuck = sessions.filter((s) => isWithin(topic.path, s.topic) && isStuck(s))
-  const asked = stuck
-    .flatMap((session) => (session.needs ?? []).map((need) => ({ session, need })))
-    .sort((a, b) => b.need.at.localeCompare(a.need.at))
+  // Also of one that works again: on an answer to another question of its own.
+  const asking = sessions
+    .filter((s) => isWithin(topic.path, s.topic) && openNeeds(s).length > 0)
+    .sort((a, b) => askedAt(b).localeCompare(askedAt(a)))
   const placeOf = (s: Session): string => (s.topic === topic.path ? '' : titleOf(props.workspace.tree, s.topic))
   const force = page.decisions.filter((e) => e.kind === 'force' || e.kind === 'leaning')
   const dropped = page.decisions.filter((e) => e.kind === 'dropped')
@@ -277,7 +282,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
       ) : null}
       <div className="cols">
         <div>
-          {stuck.length + mine.length + page.questions.length > 0 ? (
+          {stuck.length + asking.length + mine.length + page.questions.length > 0 ? (
             <Section title="Needs you">
               {page.questions.map((q) => (
                 <WhichCard key={q.id} question={q} />
@@ -285,14 +290,8 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               {stuck.filter((s) => markOf(s) === 'failed' || s.status === 'needs-you').map((s) => (
                 <WorkRow key={s.id} session={s} place={placeOf(s)} onOpen={() => props.onSession(s.id)} />
               ))}
-              {asked.map(({ session, need }) => (
-                <NeedRow
-                  key={`${session.id}:${need.id}`}
-                  need={need}
-                  session={session.id}
-                  from={[placeOf(session), session.name].filter(Boolean).join(' › ')}
-                  onOpen={() => props.onSession(session.id)}
-                />
+              {asking.map((s) => (
+                <NeedsCard key={s.id} session={s} from={[placeOf(s), s.name].filter(Boolean).join(' › ')} onOpen={() => props.onSession(s.id)} />
               ))}
               {mine.map((item) => (
                 <Task key={item.text} item={item} onFile={onFile} onWrite={props.onWrite} />

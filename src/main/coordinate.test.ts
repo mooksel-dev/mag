@@ -647,7 +647,7 @@ test('a turn that ends with a question to the person waits for them, until they 
   set('giver', { needs: [{ id: 'n1', kind: 'ask', text: 'Pay for the domain', options: [], at: at(1) }] })
   memory.told('giver', said('Shall I go on?'))
   assert.deepEqual(needs('giver'), ['ask: Pay for the domain'])
-  assert.match(memory.told('giver', event('UserPromptSubmit', { prompt: 'Paid' })), /you wait for the person with: "Pay for the domain".*call needs_person/)
+  assert.match(memory.told('giver', event('UserPromptSubmit', { prompt: 'Paid' })), /not answered yet, and still on the person's screen: "Pay for the domain".*call needs_person/)
   start('work')
   say('work', 'Look at the names', 'agent', 'giver')
   memory.told('work', said('Which one?'))

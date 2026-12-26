@@ -45,10 +45,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   behind), a red `!` broke off on an error, a blue dot has an answer you have not read, a clock goes on by itself later
   (a timer, or work it gave to another session), a check is done. A session without a mark is not active. "N need you"
   and ⌘J go through the ones that need you.
-- **What waits for you** stands over the message box until you answer: a question the session asked, with buttons when
-  there are answers to pick from, or a session it proposes to start or close. The `?` stays on the session also after
-  you have read the answer. The page of its topic, and of every topic above, has each question in full under Needs you,
-  with the same buttons: you can answer there without opening the session.
+- **What waits for you** stands at the end of the chat until you answer: a question the session asked, with buttons when
+  there are answers to pick from, or a session it proposes to start or close. It scrolls with the chat; when it is out
+  of sight, a button over the message box says how many questions are below. One question is answered with a click. When
+  there are several, a click marks an answer, the pencil adds your own words, and all you marked goes as one message;
+  the others stay, also while the session works. The `?` stays on the session also after you have read the answer. The
+  page of its topic, and of every topic above, has the questions in full under Needs you: you can answer there the same
+  way, without opening the session.
 - **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
   decisions, a topic's state, tasks and files, and what you or Claude said in any session. It leads to the very place.
   Any form of a word will do. `+` and `⋯` show on a row under the pointer; a right-click opens the same menu.

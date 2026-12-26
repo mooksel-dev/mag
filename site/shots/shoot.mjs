@@ -113,7 +113,7 @@ const shootIn = async (theme, port) => {
     }
     const question = async (name) => {
       await session('Download screen')
-      await m.until(() => document.querySelector('.needs-bar') !== null)
+      await m.until(() => document.querySelector('.needs-card') !== null)
       await sleep(600)
       await settle()
       await save(name, await sheet())
