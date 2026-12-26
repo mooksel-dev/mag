@@ -150,7 +150,7 @@ test('what was said before /clear stays in the chat', () => {
   const { memory, talks } = setUp([session('a')], { a: ['old'] })
   talks.old = [user('u1', 'first', 1)]
   talks.a = [user('u2', 'second', 2)]
-  assert.deepEqual(memory.chat('a')?.items.map((i) => ('text' in i ? i.text : '')), ['first', 'The conversation was cleared here.', 'second'])
+  assert.deepEqual(memory.chat('a')?.items.map((i) => ('text' in i ? i.text : '')), ['first', 'Cleared', 'second'])
 })
 
 const CHAT = session('a', { topic: 'pay', chat: true, name: 'Pay' })

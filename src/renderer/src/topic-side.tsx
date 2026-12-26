@@ -429,7 +429,7 @@ const Marks: React.FC<{ readonly sessions: readonly Session[] }> = (props) => {
   )
 }
 
-const MARK_WORDS: Readonly<Record<string, string>> = { needs: 'needs you', failed: 'stopped', working: 'working' }
+const MARK_WORDS: Readonly<Record<string, string>> = { failed: 'stopped', working: 'working' }
 
 type WorkRowProps = {
   readonly session: Session

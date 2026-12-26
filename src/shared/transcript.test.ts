@@ -44,7 +44,7 @@ test('chat: what was said and done, without thinking, reminders or subagents', (
   const items = parseTranscript(TRANSCRIPT)
   assert.deepEqual(
     items.map((i) => i.kind),
-    ['user', 'tool', 'tool', 'assistant', 'command', 'output', 'command', 'output', 'assistant', 'note'],
+    ['user', 'tool', 'tool', 'assistant', 'command', 'command', 'note'],
   )
   assert.deepEqual(items[0], { kind: 'user', id: 'u1', text: 'Fix the tests', images: 0, at: 't1' })
   const bash = items[1]
@@ -59,11 +59,9 @@ test('chat: what was said and done, without thinking, reminders or subagents', (
   assert.equal(edit.summary, 'c.ts')
   assert.deepEqual(edit.edit, { before: 'x', after: 'y' })
   assert.equal(edit.done, false)
-  assert.equal(items[4].kind === 'command' && items[4].text, '/model opus')
-  assert.equal(items[5].kind === 'output' && items[5].text, '## Context Usage\n\n| a | b |')
-  assert.equal(items[6].kind === 'command' && items[6].text, '/context')
-  assert.deepEqual(items[7], { kind: 'output', id: 'o3', text: '## Context Usage\n\n| a | b |', markdown: true })
-  assert.equal(items[9].kind === 'note' && items[9].text, 'Interrupted.')
+  assert.deepEqual(items[4], { kind: 'command', id: 'c1', text: '/model opus', at: '', output: { text: '## Context Usage\n\n| a | b |', markdown: false } })
+  assert.deepEqual(items[5], { kind: 'command', id: 'c2', text: '/context', at: '', output: { text: '## Context Usage\n\n| a | b |', markdown: true } })
+  assert.equal(items[6].kind === 'note' && items[6].text, 'Interrupted')
 })
 
 test('the context in use: the last real request, not a synthetic reply', () => {
@@ -95,8 +93,9 @@ test('what the harness puts in the person\'s place is not shown as their words',
   const note = '“pnpm test” finished'
   assert.deepEqual(
     items.map((i) => [i.kind, 'text' in i ? i.text : '']),
-    [['note', note], ['note', note], ['user', 'Real words'], ['command', '! git status'], ['output', 'clean'], ['user', 'What does <task-notification> mean?']],
+    [['note', note], ['note', note], ['user', 'Real words'], ['command', '! git status'], ['user', 'What does <task-notification> mean?']],
   )
+  assert.deepEqual(items[3]?.kind === 'command' && items[3].output, { text: 'clean', markdown: false })
 })
 
 test('the index: what came out, the person\'s messages, and a search over both sides', () => {
@@ -197,15 +196,35 @@ test('a compaction is one note, whoever asked for it, and how full the chat is s
   const shown = (r: ReturnType<typeof read>) => r.items.map((i) => (i.kind === 'tool' ? i.name : i.text))
 
   const plain = read(answer('a', 210_000), summary, user('c', command()), done)
-  assert.deepEqual(shown(plain), ['ok', 'The conversation was compacted here.'])
+  assert.deepEqual(shown(plain), ['ok', 'Compacted'])
   assert.deepEqual([plain.usage, compactionsIn(plain.items)], [{ tokens: 0, model: 'haiku' }, 1])
   assert.equal(read(answer('a', 210_000), summary, answer('b', 45_000)).usage.tokens, 45_000)
   // What the person asked to keep stays in sight.
-  assert.deepEqual(shown(read(summary, user('c', command('keep the prices')), done)), ['The conversation was compacted here.', '/compact keep the prices'])
+  assert.deepEqual(shown(read(summary, user('c', command('keep the prices')), done)), ['Compacted', '/compact keep the prices'])
   // One that did nothing says why.
   const cancelled = read(answer('a', 210_000), user('c', command()), { type: 'system', subtype: 'local_command', uuid: 'x', content: '<local-command-stdout>Compaction canceled.</local-command-stdout>' })
-  assert.deepEqual(shown(cancelled), ['ok', '/compact', 'Compaction canceled.'])
+  assert.deepEqual(shown(cancelled), ['ok', '/compact'])
+  const last = cancelled.items.at(-1)
+  assert.equal(last?.kind === 'command' && last.output?.text, 'Compaction canceled.')
   assert.deepEqual([cancelled.usage.tokens, compactionsIn(cancelled.items)], [210_000, 1])
+})
+
+test('a prompt behind a command is told from a command of the harness, and a request that failed from an answer', () => {
+  const read = (...lines: readonly object[]) => parseTranscript(lines.map((l) => JSON.stringify({ timestamp: 't', ...l })).join('\n'))
+  const user = (uuid: string, content: string, more = {}) => ({ type: 'user', uuid, message: { role: 'user', content }, ...more })
+  const synthetic = (uuid: string, text: string, isApiErrorMessage: boolean) => ({ type: 'assistant', uuid, isApiErrorMessage, message: { model: '<synthetic>', content: [{ type: 'text', text }] } })
+  const items = read(
+    user('p', '<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>the shop</command-args>'),
+    user('m', '# Review what changed', { isMeta: true }),
+    synthetic('e', 'API Error: Overloaded', true),
+    synthetic('f', 'No response requested.', false),
+    user('o', '<local-command-stdout>Nobody asked</local-command-stdout>'),
+  )
+  assert.deepEqual(items, [
+    { kind: 'command', id: 'p', at: 't', text: '/review the shop', prompt: true },
+    { kind: 'note', id: 'e:0', text: 'API Error: Overloaded', at: 't', failed: true },
+    { kind: 'note', id: 'o', text: 'Nobody asked', at: 't' },
+  ])
 })
 
 test('what ended in the background is said in words, not as the harness puts it', () => {

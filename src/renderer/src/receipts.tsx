@@ -18,6 +18,27 @@ const LATER: Readonly<Record<Exclude<Receipt['state'], 'there'>, string>> = {
   undone: 'taken back',
 }
 
+type LeadProps = { readonly title?: string; readonly open?: boolean; readonly onOpen: () => void; readonly children: React.ReactNode }
+
+/** Words that open something. No <button>: that is a box of its own, and a long decision would not flow with the rest of the line. */
+const Lead: React.FC<LeadProps> = (props) => (
+  <span
+    className="lead"
+    role="button"
+    tabIndex={0}
+    title={props.title}
+    aria-expanded={props.open}
+    onClick={props.onOpen}
+    onKeyDown={(e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      props.onOpen()
+    }}
+  >
+    {props.children}
+  </span>
+)
+
 type ReceiptViewProps = {
   readonly receipt: Receipt
   /** The topic of the session it is shown in. */
@@ -50,9 +71,9 @@ const ReceiptView: React.FC<ReceiptViewProps> = (props) => {
         <b>{DONE[receipt.kind]}</b>
         {receipt.mine ? <span className="in" title="Claude decided this itself; your word goes before it">by Claude</span> : null}
         {receipt.topic === props.topic ? null : <span className="in">in {receipt.title}</span>}
-        <button className="lead" title={`${receipt.text.replace(/\*\*/g, '')}\n\nOpen the file`} onClick={() => props.onFile(receipt.file)}>
+        <Lead title={`${receipt.text.replace(/\*\*/g, '')}\n\nOpen the file`} onOpen={() => props.onFile(receipt.file)}>
           {receipt.lead}
-        </button>
+        </Lead>
       </p>
       {receipt.replaced.length > 0 ? <p className="old">instead of: {receipt.replaced.join(' ')}</p> : null}
       {receipt.amended.map((a) => (
@@ -169,9 +190,9 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; re
       <p>
         <b>Description</b>
         {note.topic === props.topic ? null : <span className="in">of {note.title}</span>}
-        <button className="lead" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Lead open={open} onOpen={() => setOpen(!open)}>
           {note.came.length + note.gone.length === 0 ? 'its summary changed' : [note.came.length > 0 ? `${note.came.length} new` : '', note.gone.length > 0 ? `${note.gone.length} gone` : ''].filter(Boolean).join(', ') + ' of its lines'}
-        </button>
+        </Lead>
       </p>
       {open ? (
         <div className="lines">

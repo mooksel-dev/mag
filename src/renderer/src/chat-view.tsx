@@ -156,8 +156,8 @@ const BEGINS_MS = 5000
 const turnStart = (items: readonly ChatItem[]): string =>
   items.reduce((at, item) => (item.kind === 'user' || item.kind === 'command' || (item.kind === 'note' && item.task) ? item.at || at : at), '')
 
-/** The last thing the agent said. */
-const lastSaid = (items: readonly ChatItem[]): string => items.reduce((id, item) => (item.kind === 'assistant' ? item.id : id), '')
+/** The last thing the agent said, or why it could not. */
+const lastSaid = (items: readonly ChatItem[]): string => items.reduce((id, item) => (item.kind === 'assistant' || (item.kind === 'note' && item.failed) ? item.id : id), '')
 
 /** "Working… 3m 12s": a long answer writes nothing to the transcript until it is whole, and time says it isn't stuck. */
 const WorkingFor: React.FC<{ readonly since: string; readonly compacting?: boolean }> = (props) => {

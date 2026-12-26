@@ -1,6 +1,6 @@
 import React from 'react'
 import { shortClock } from '../../shared/time.ts'
-import { didOf, outsideIn, workTime, type Did, type Row } from '../../shared/turns.ts'
+import { didOf, knownDids, outsideIn, workTime, type Did, type Row } from '../../shared/turns.ts'
 import { Around } from './around.ts'
 import { ChevronIcon } from './icons.tsx'
 
@@ -23,8 +23,9 @@ export const Work: React.FC<WorkProps> = (props) => {
   const time = workTime(row.ms)
   const outside = outsideIn(row.tools)
   const steps = `${row.tools.length} step${row.tools.length === 1 ? '' : 's'}`
+  const dids = knownDids(didOf(row.tools), nameOf)
   const word = (did: Did): React.ReactNode => {
-    const name = (did.session && nameOf(did.session)) || did.name || (did.session ? 'a session' : '')
+    const name = (did.session && nameOf(did.session)) || did.name
     if (!name) return did.text
     return (
       <>
@@ -53,13 +54,13 @@ export const Work: React.FC<WorkProps> = (props) => {
         </button>
         <span>
           {time ? <b>{time} of work</b> : null}
-          {didOf(row.tools).map((did, i) => (
+          {dids.map((did, i) => (
             <React.Fragment key={i}>
               {i > 0 || time ? ' · ' : ''}
               {word(did)}
             </React.Fragment>
           ))}
-          {time || didOf(row.tools).length > 0 ? ' · ' : ''}
+          {time || dids.length > 0 ? ' · ' : ''}
           {steps}
         </span>
       </div>

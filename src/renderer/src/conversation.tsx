@@ -3,17 +3,19 @@ import { api } from '../../preload/api.ts'
 import { endsIn, type EndNote } from '../../shared/ends.ts'
 import { picturesIn } from '../../shared/pictures.ts'
 import { dayLabel, shortClock } from '../../shared/time.ts'
-import type { ChatItem } from '../../shared/transcript.ts'
+import type { ChatCommand, ChatItem } from '../../shared/transcript.ts'
 import { holds, rowAt, rowId, rowsOf, type Row } from '../../shared/turns.ts'
 import type { Catalog, Chat, Disagreement, MessageNote, Topic } from '../../shared/types.ts'
 import type { Away } from './around.ts'
 import { Clamp } from './clamp.tsx'
 import { Drawing } from './drawing.tsx'
+import { Dot } from './icons.tsx'
 import { Pictures } from './pictures.tsx'
 import { Prose } from './prose.tsx'
 import { useReadAgain } from './read-again.ts'
 import { Receipts } from './receipts.tsx'
 import { Steps } from './steps.tsx'
+import { Trace } from './trace.tsx'
 import { WhichCard } from './which-card.tsx'
 import { Aside, Work } from './work.tsx'
 
@@ -93,8 +95,37 @@ type RowViewProps = {
   readonly marks?: Marks
   /** The message the person goes to: what holds it is open. */
   readonly found?: string
+  /** Nothing came after it yet. */
+  readonly last?: boolean
   readonly onFile: (path: string) => void
   readonly onSession?: (id: string) => void
+}
+
+/** A line of so many characters has room in the chat. */
+const LINE_FITS = 80
+
+/** A command the person ran and what it printed: in the line when that is short, folded under it when it is not. */
+const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean; readonly onFile: (path: string) => void }> = (props) => {
+  const { id, text, output } = props.command
+  const lines = output && !output.markdown ? output.text.split('\n').length : 0
+  const beside = lines === 1 ? output?.text : lines > 1 ? `${lines} lines` : ''
+  const isLong = text.includes('\n') || text.length + (beside?.length ?? 0) > LINE_FITS
+  return (
+    <Trace
+      id={id}
+      long={isLong}
+      open={props.open && lines !== 1}
+      line={
+        <>
+          <code>{text}</code> {beside}
+        </>
+      }
+    >
+      {output && lines !== 1 ? (
+        <div className="output">{output.markdown ? <Prose text={output.text} onFile={props.onFile} /> : <pre>{output.text}</pre>}</div>
+      ) : null}
+    </Trace>
+  )
 }
 
 /** The message mag wakes a session with, as the person needs it: which work ended. */
@@ -162,6 +193,10 @@ const RowView: React.FC<RowViewProps> = (props) => {
     const question = props.marks?.questions[row.question]
     return question ? <WhichCard question={question} /> : null
   }
+  if (row.kind === 'settings') {
+    const set = [row.model && `Model ${row.model}`, row.effort && `Effort ${row.effort}`].filter(Boolean).join(' · ')
+    return <Trace id={row.id} title={shortClock(row.at)} line={set} />
+  }
   const item = row.item
   if (item.kind === 'user') {
     const ends = endsIn(item.text)
@@ -194,12 +229,32 @@ const RowView: React.FC<RowViewProps> = (props) => {
       </div>
     )
   }
-  if (item.kind === 'command') return <code className="said-command">{item.text}</code>
-  if (item.kind === 'output') {
-    return <div className="output">{item.markdown ? <Prose text={item.text} onFile={props.onFile} /> : <pre>{item.text}</pre>}</div>
+  if (item.kind === 'command') {
+    // A skill, or a prompt of the person's own: they said it, in fewer words.
+    if (item.prompt) {
+      return (
+        <div className="msg-user" data-item={item.id}>
+          <Clamp text={item.text} />
+        </div>
+      )
+    }
+    return <Command command={item} open={props.last === true || props.found === item.id} onFile={props.onFile} />
   }
-  return <div className="note">{item.text}</div>
+  if (item.cut) return <div className="fromline">{item.text}</div>
+  if (item.failed) {
+    return (
+      <div className="note failed" data-item={item.id}>
+        <Dot mark="failed" />
+        <span>{item.text}</span>
+      </div>
+    )
+  }
+  return <Trace id={item.id} long={item.text.length > LINE_FITS} line={item.text} />
 }
+
+/** What the person wrote or set themself is not new to them. */
+const isOwn = (row: Row): boolean =>
+  row.kind === 'settings' || (row.kind === 'item' && (row.item.kind === 'command' || (row.item.kind === 'user' && !endsIn(row.item.text))))
 
 type ConversationProps = {
   /** The session whose conversation it is. */
@@ -235,8 +290,7 @@ export const Conversation: React.FC<ConversationProps> = (props) => {
     return { day: newDay ? dayLabel(at) : '', past: from !== undefined && last !== '' && last < from }
   })
   const { from: left, until } = props.away ?? { from: '', until: '' }
-  // What the person wrote themself is not new to them.
-  const isNew = (row: Row): boolean => left !== '' && rowAt(row) > left && rowAt(row) <= until && !(row.kind === 'item' && (row.item.kind === 'command' || (row.item.kind === 'user' && !endsIn(row.item.text))))
+  const isNew = (row: Row): boolean => left !== '' && rowAt(row) > left && rowAt(row) <= until && !isOwn(row)
   const firstNew = shown.findIndex(isNew)
   const begins = dated.map((d) => d.past).lastIndexOf(true) + 1
   const origin = props.origin ? <div className="fromline">{props.origin}</div> : null
@@ -248,18 +302,23 @@ export const Conversation: React.FC<ConversationProps> = (props) => {
         </button>
       ) : null}
       {shown.map((row, i) => {
+        const view = (
+          <RowView
+            row={row}
+            last={i === shown.length - 1}
+            session={props.session}
+            marks={props.marks}
+            found={props.found}
+            onFile={props.onFile}
+            onSession={props.onSession}
+          />
+        )
         return (
           <React.Fragment key={rowId(row)}>
             {i === begins ? origin : null}
             {dated[i]?.day ? <div className="day">{dated[i].day}</div> : null}
             {i === firstNew && i > 0 ? <div className="since">New since you last looked · {shortClock(left)}</div> : null}
-            {dated[i]?.past ? (
-              <div className="past">
-                <RowView row={row} session={props.session} marks={props.marks} found={props.found} onFile={props.onFile} onSession={props.onSession} />
-              </div>
-            ) : (
-              <RowView row={row} session={props.session} marks={props.marks} found={props.found} onFile={props.onFile} onSession={props.onSession} />
-            )}
+            {dated[i]?.past ? <div className="past">{view}</div> : view}
           </React.Fragment>
         )
       })}
