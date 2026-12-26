@@ -42,6 +42,8 @@ export const FoldIcon = icon(<path d="M5 3l3 3 3-3M5 13l3-3 3 3" />)
 export const PanelIcon = icon(<path d="M3.500 3h9A1.300 1.300 0 0 1 13.800 4.300v7.400A1.300 1.300 0 0 1 12.500 13h-9A1.300 1.300 0 0 1 2.200 11.700V4.300A1.300 1.300 0 0 1 3.500 3ZM9.800 3v10" />)
 export const ListIcon = icon(<path d="M2.500 4h.01M5.500 4h8M2.500 8h.01M5.500 8h8M2.500 12h.01M5.500 12h8" />)
 export const ArrowUpIcon = icon(<path strokeWidth="1.900" d="M8 13V3.500M4 7l4-4 4 4" />)
+/** A session's turn, broken off. */
+export const StopIcon = icon(<rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" stroke="none" />)
 export const CaretIcon: React.FC = () => (
   <svg className="cv" viewBox="0 0 10 10" aria-hidden>
     <path d="M1.500 3 5 6.800 8.500 3Z" fill="currentColor" />

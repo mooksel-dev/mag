@@ -408,7 +408,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           model={chat.model}
           onCommand={command}
           onMode={(mode) => void api().invoke('session:mode', id, mode)}
-          onCompact={isOffered ? undefined : isFree ? compact : null}
+          onCompact={isFree ? compact : null}
         />
       </Composer>
     </div>
