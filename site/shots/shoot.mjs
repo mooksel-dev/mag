@@ -61,11 +61,13 @@ const shootIn = async (theme, port) => {
     await topic('trail-app/offline-maps')
     await m.until(() => document.querySelector('.composer, textarea') !== null)
     await sleep(600)
-    await m.invoke('topic:say', 'trail-app/offline-maps', ASK_TILES)
+    await session('First version')
+    const first = (await m.invoke('session:list')).find((s) => s.name === 'First version')
+    await m.invoke('session:send', first.id, ASK_TILES)
     await m.until(async () => {
       const list = await globalThis.mag.invoke('session:list')
       const is = (name, test) => list.some((s) => s.name === name && test(s))
-      return is('Offline maps', (s) => s.status === 'your-turn') && is('Download screen', (s) => s.needs?.length > 0) && is('Tile storage', (s) => s.status === 'working')
+      return is('First version', (s) => s.status === 'your-turn') && is('Download screen', (s) => s.needs?.length > 0) && is('Tile storage', (s) => s.status === 'working')
     })
     // A window nobody sees reads its chat again only now and then.
     await m.until(() => document.querySelectorAll('.receipt').length === 2 && document.querySelector('.page .prow.needs') !== null)

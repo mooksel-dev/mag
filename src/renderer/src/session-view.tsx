@@ -27,13 +27,6 @@ type SessionViewProps = {
   /** A message to bring into sight. */
   readonly goTo?: Target | null
   readonly view: View
-  /** In place of the way to it and its name: a topic's own chat has the topic's. */
-  readonly crumbs?: React.ReactNode
-  /** More buttons at the end of the header. */
-  readonly tools?: React.ReactNode
-  /** Beside the conversation. */
-  readonly side?: React.ReactNode
-  readonly placeholder?: string
   readonly terminals: Terminals
   readonly onView: (view: View) => void
   readonly onTopic: (path: string) => void
@@ -105,15 +98,13 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
   return (
     <>
       <header className="head">
-        {props.crumbs ?? (
-          <Crumbs
-            tree={props.tree}
-            topic={session.topic}
-            via={props.schedule ? { title: props.schedule.title, onOpen: props.onSchedule } : undefined}
-            current={session.name}
-            onTopic={props.onTopic}
-          />
-        )}
+        <Crumbs
+          tree={props.tree}
+          topic={session.topic}
+          via={props.schedule ? { title: props.schedule.title, onOpen: props.onSchedule } : undefined}
+          current={session.name}
+          onTopic={props.onTopic}
+        />
         <div className="seg big">
           <button
             className={view === 'chat' ? 'on' : ''}
@@ -161,47 +152,42 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
             />
           ) : null}
         </span>
-        {props.tools}
       </header>
-      <div className="beside">
-        <div className="talk">
-          {view === 'chat' ? (
-            <ChatView
-              session={session}
-              parent={props.parent}
-              by={props.by}
-              chat={chat}
-              tree={props.tree}
-              placeholder={props.placeholder}
-              asks={props.asks}
-              first={props.first}
-              target={target}
-              terminals={props.terminals}
-              onTerminal={() => props.onView('terminal')}
-              onFile={props.onFile}
-              onSession={props.onSession}
-            />
-          ) : null}
-          {/* Kept while the chat is shown, so the session's screen is there the moment it is needed. */}
-          <div className="terminal-host" hidden={view === 'chat'} ref={host} />
-          {view === 'terminal' && !running ? (
-            <div className="terminal-over">
-              {session.ended ? (
-                <EndedCard brief ended={session.ended} action={{ label: 'Start it again', run: open }} />
-              ) : (
-                <div className="stopped">
-                  <div>
-                    <span>Claude Code was closed here. The conversation is kept.</span>
-                  </div>
-                  <button className="btn" onClick={open}>
-                    Open it again
-                  </button>
+      <div className="talk">
+        {view === 'chat' ? (
+          <ChatView
+            session={session}
+            parent={props.parent}
+            by={props.by}
+            chat={chat}
+            tree={props.tree}
+            asks={props.asks}
+            first={props.first}
+            target={target}
+            terminals={props.terminals}
+            onTerminal={() => props.onView('terminal')}
+            onFile={props.onFile}
+            onSession={props.onSession}
+          />
+        ) : null}
+        {/* Kept while the chat is shown, so the session's screen is there the moment it is needed. */}
+        <div className="terminal-host" hidden={view === 'chat'} ref={host} />
+        {view === 'terminal' && !running ? (
+          <div className="terminal-over">
+            {session.ended ? (
+              <EndedCard brief ended={session.ended} action={{ label: 'Start it again', run: open }} />
+            ) : (
+              <div className="stopped">
+                <div>
+                  <span>Claude Code was closed here. The conversation is kept.</span>
                 </div>
-              )}
-            </div>
-          ) : null}
-        </div>
-        {props.side}
+                <button className="btn" onClick={open}>
+                  Open it again
+                </button>
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
     </>
   )

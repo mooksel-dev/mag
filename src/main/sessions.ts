@@ -211,8 +211,6 @@ export type StartedBy = {
   /** A run the person asked for, not the clock. */
   readonly hand?: boolean
   readonly by?: string
-  /** It is the topic's permanent chat. */
-  readonly chat?: true
 }
 
 /** How a session's process starts: new, on with its own conversation, or with a copy of its parent's. */
@@ -250,9 +248,13 @@ const withoutMag = (s: SessionRecord, at: string): SessionRecord => ({
   ...(isCutOff(s) && !s.hidden && { ended: { why: 'mag' as const, said: '', at } }),
 })
 
+/** Up to 0.1.1 a topic had one chat of its own, named as the topic. It is a session like any other now. */
+const asSession = ({ chat, ...record }: SessionRecord & { readonly chat?: true }): SessionRecord =>
+  chat ? { ...record, name: 'Topic chat' } : record
+
 /** Nothing runs in this mag when it starts: every session is closed until it is opened again. */
 const atStart = (rows: readonly SessionRecord[], alone: boolean): readonly SessionRecord[] =>
-  rows.map((s) => ({ ...(alone ? withoutMag(s, s.lastActiveAt) : { ...s, status: 'closed' as const, background: [] }), hidden: startsHidden(s) }))
+  rows.map(asSession).map((s) => ({ ...(alone ? withoutMag(s, s.lastActiveAt) : { ...s, status: 'closed' as const, background: [] }), hidden: startsHidden(s) }))
 
 /** A session's name from a text: its first line, cut short; "" for no text. */
 export const nameFrom = (text: string): string => {
@@ -648,7 +650,6 @@ export const createSessions = (deps: SessionsDeps) => {
         ...(from.schedule && { schedule: from.schedule }),
         ...(from.hand && { hand: true as const }),
         ...(from.by && { by: from.by }),
-        ...(from.chat && { chat: true as const }),
       }
       list = [...list, record]
       deps.onSay?.(publicView(record), prompt, from.schedule ? 'schedule' : from.by ? 'agent' : 'owner', from.by)
@@ -690,12 +691,6 @@ export const createSessions = (deps: SessionsDeps) => {
     where: (id: string): Where => {
       const record = find(id)
       return { resumeId: record.resumeId, cwd: folderOf(record), earlier: record.earlier ?? [], lost: record.lost ?? '' }
-    },
-
-    /** The topic's permanent chat: of the sessions that were it, the last one. */
-    chatOf: (topic: string): Session | null => {
-      const last = list.filter((r) => r.chat && r.topic === topic).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)
-      return last ? publicView(last) : null
     },
 
     /**
@@ -758,10 +753,7 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     /** Lists the session under another topic. It goes on in its folder, with the context it already got. */
-    move: (id: string, topic: string) => {
-      if (find(id).chat) throw new Error("A topic's own chat stays with its topic")
-      update(id, (r) => ({ ...r, topic }))
-    },
+    move: (id: string, topic: string) => update(id, (r) => ({ ...r, topic })),
 
     /** What the session waits for the person with, changed. */
     setNeeds: (id: string, next: (needs: readonly Need[]) => readonly Need[]) => {

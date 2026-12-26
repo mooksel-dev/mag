@@ -86,11 +86,13 @@ test('an event that is no start of anything does not change which conversation t
   assert.equal(sessions.where('1').resumeId, 'h1')
 })
 
-test('a topic\'s chat is the last of the sessions that were it, and stays with the topic', () => {
-  const sessions = stored([{ id: '1', chat: true }, { id: '2', chat: true }, { id: '3' }, { id: '4', chat: true, topic: 'other' }])
-  assert.equal(sessions.chatOf('t')?.id, '2')
-  assert.equal(sessions.chatOf('none'), null)
-  assert.throws(() => sessions.move('2', 'other'), /stays with its topic/)
+test('what was a topic\'s own chat is a session like any other, with a name that says what it was', () => {
+  const chat = { id: '1', name: 'Payments', chat: true }
+  const sessions = stored([chat, { id: '2', name: 'Payments' }])
+  assert.deepEqual(sessions.list().map((s) => [s.name, 'chat' in s]), [['Topic chat', false], ['Payments', false]])
+  sessions.move('1', 'other')
+  sessions.rename('1', 'How we take money')
+  assert.deepEqual(sessions.list().map((s) => [s.topic, s.name])[0], ['other', 'How we take money'])
 })
 
 test('a compaction keeps what the session runs in the background', () => {

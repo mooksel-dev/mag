@@ -2,7 +2,7 @@ import { PaneHandle, usePaneWidth } from './ui/PaneHandle.tsx'
 import React from 'react'
 import { api } from '../../preload/api.ts'
 import type { Target } from '../../shared/search.ts'
-import { findTopic, flatten, isTopicChat, topicChat } from '../../shared/tree.ts'
+import { findTopic, flatten } from '../../shared/tree.ts'
 import { isTimer, markOf } from '../../shared/status.ts'
 import type { Ask, BackgroundTask, Schedule, Session, StartOptions, Workspace } from '../../shared/types.ts'
 import { Around } from './around.ts'
@@ -20,7 +20,7 @@ import { SchedulePage } from './schedule-page.tsx'
 import { SessionView, type View } from './session-view.tsx'
 import { Sidebar, type RowKind } from './sidebar.tsx'
 import { createTerminals } from './terminals.ts'
-import { NewSessionPage, NewTopicPage, TopicView } from './topic-view.tsx'
+import { NewTopicPage, TopicView } from './topic-view.tsx'
 import { Viewer, type Doc } from './viewer.tsx'
 
 const TERMINALS = createTerminals(api())
@@ -146,18 +146,14 @@ export const App: React.FC = () => {
   }, [toast])
 
   const go = (to: Place, message?: string) => {
-    // A topic's own chat is the topic.
-    const chat = to.kind === 'session' ? sessions.find((s) => s.id === to.id && isTopicChat(s, sessions)) : undefined
-    const next: Place = chat ? { kind: 'topic', path: chat.topic } : to
     setDoc(null)
     setNaming(null)
     setFound(message ? { id: message } : null)
-    setPlace(next)
-    if (next.kind === 'topic' || next.kind === 'session') localStorage.setItem(PLACE_KEY, JSON.stringify(next))
+    setPlace(to)
+    if (to.kind === 'topic' || to.kind === 'session') localStorage.setItem(PLACE_KEY, JSON.stringify(to))
   }
 
-  const topicPath = workspace && place.kind === 'topic' && findTopic(workspace.tree, place.path) ? place.path : null
-  const session = place.kind === 'session' ? sessions.find((s) => s.id === place.id) ?? null : topicPath !== null ? topicChat(sessions, topicPath) : null
+  const session = place.kind === 'session' ? sessions.find((s) => s.id === place.id) ?? null : null
   const viewed = looking && session ? session.id : null
 
   // When they went away from it, for the line above what came since.
@@ -252,11 +248,10 @@ export const App: React.FC = () => {
     go({ kind: 'session', id: next.id })
   }
 
-  /** A message to a topic with no chat yet begins it. */
-  const startChat = async (topic: string, text: string, options: StartOptions) => {
-    const chat = await api().invoke('topic:say', topic, text, options)
-    setStarted({ id: chat.id, text })
-    chooseView('chat')
+  /** Where a session of the topic is started: its page, ready to be written in. */
+  const startIn = (topic: string) => {
+    go({ kind: 'topic', path: topic })
+    focusComposer()
   }
 
   /** What ending the session would stop; "" when nothing goes on in it. */
@@ -273,7 +268,7 @@ export const App: React.FC = () => {
     await api().invoke('session:put-away', target.id)
     if (place.kind === 'session' && place.id === target.id) go({ kind: 'topic', path: target.topic })
     setToast({
-      text: target.chat ? `The chat of “${target.name}” is closed` : `“${target.name}” is closed`,
+      text: `“${target.name}” is closed`,
       action: { label: 'Undo', run: () => void api().invoke('session:bring-back', target.id) },
     })
   }
@@ -294,21 +289,6 @@ export const App: React.FC = () => {
     }
   }
 
-  const transcriptItems = (target: Session): readonly MenuItem[] => [
-    { label: 'Show transcript in Finder', onPick: () => void api().invoke('session:reveal', target.id) },
-    {
-      label: 'Copy session id',
-      onPick: () => {
-        void api().invoke('session:copy-id', target.id)
-        setToast({ text: 'Copied. claude --resume <id> opens it in any terminal.' })
-      },
-    },
-  ]
-  const awayItem = (target: Session, label: string): MenuItem =>
-    target.hidden
-      ? { label: 'Open again', onPick: () => void api().invoke('session:bring-back', target.id) }
-      : { label, onPick: () => void putAway(target) }
-
   const sessionItems = (target: Session): readonly MenuItem[] => [
     ...(target.schedule && schedules.some((s) => s.id === target.schedule)
       ? ([{ label: 'Go to its schedule', onPick: () => go({ kind: 'schedule', id: target.schedule ?? '' }) }, 'line'] as const)
@@ -319,9 +299,18 @@ export const App: React.FC = () => {
     { label: 'Rename', onPick: () => setNaming({ kind: 'session', id: target.id }) },
     { label: 'Move to topic…', onPick: () => setJump({ kind: 'move', session: target.id }) },
     'line',
-    ...transcriptItems(target),
+    { label: 'Show transcript in Finder', onPick: () => void api().invoke('session:reveal', target.id) },
+    {
+      label: 'Copy session id',
+      onPick: () => {
+        void api().invoke('session:copy-id', target.id)
+        setToast({ text: 'Copied. claude --resume <id> opens it in any terminal.' })
+      },
+    },
     'line',
-    awayItem(target, 'Close'),
+    target.hidden
+      ? { label: 'Open again', onPick: () => void api().invoke('session:bring-back', target.id) }
+      : { label: 'Close', onPick: () => void putAway(target) },
     { label: 'Delete…', danger: true, onPick: () => void remove(target) },
   ]
 
@@ -366,12 +355,8 @@ export const App: React.FC = () => {
     { label: 'Delete…', danger: true, onPick: () => void removeSchedule(target) },
   ]
 
-  /** What there is to do with the topic's own chat, which has no row of its own. */
-  const chatItems = (chat: Session | null): readonly MenuItem[] =>
-    chat ? ['line', ...transcriptItems(chat), awayItem(chat, 'Close its chat'), { label: 'Delete its chat…', danger: true, onPick: () => void remove(chat) }] : []
-
   const topicItems = (path: string): readonly MenuItem[] => [
-    { label: 'New session here', onPick: () => go({ kind: 'new-session', topic: path }) },
+    { label: 'New session here', onPick: () => startIn(path) },
     { label: 'New schedule', onPick: () => go({ kind: 'new-schedule', topic: path }) },
     { label: path === '' ? 'New topic' : 'New subtopic', onPick: () => go({ kind: 'new-topic', parent: path }) },
     'line',
@@ -389,7 +374,6 @@ export const App: React.FC = () => {
         if (page) void api().invoke('path:open', page.dir)
       },
     },
-    ...chatItems(topicChat(sessions, path)),
     ...(path === '' ? (['line', { label: 'Open another workspace…', onPick: () => void choose() }] as const) : []),
   ]
 
@@ -435,7 +419,7 @@ export const App: React.FC = () => {
         naming={naming?.kind === 'session' ? naming.id : null}
         menuKey={menu?.key ?? null}
         onPlace={go}
-        onStartIn={(topic) => go({ kind: 'new-session', topic })}
+        onStartIn={startIn}
         onNamed={(id, name) => {
           setNaming(null)
           void api().invoke('session:rename', id, name)
@@ -504,31 +488,15 @@ export const App: React.FC = () => {
               if (!name) return toTopic(here.path)
               const made = await api().invoke('topic:create', here.path, name)
               addFresh(workspace.root, made)
-              go({ kind: 'topic', path: made })
-              focusComposer()
+              startIn(made)
             }}
-          />
-        ) : place.kind === 'new-session' ? (
-          <NewSessionPage
-            topic={here}
-            workspace={workspace}
-            onTopic={toTopic}
-            onStart={(text, options) => void start(here.path, text, options)}
-            onDoc={setDoc}
           />
         ) : (
           <TopicView
             topic={here}
             workspace={workspace}
-            chat={topicChat(sessions, here.path)}
             sessions={sessions}
             schedules={schedules}
-            asks={asks.filter((a) => a.session === session?.id)}
-            first={started !== null && started.id === session?.id ? started.text : null}
-            goTo={found}
-            view={view}
-            terminals={TERMINALS}
-            onView={chooseView}
             naming={naming?.kind === 'topic' && naming.id === here.path}
             onNamed={(title) => {
               setNaming(null)
@@ -539,7 +507,7 @@ export const App: React.FC = () => {
             onSchedule={(id) => go({ kind: 'schedule', id })}
             onMenu={(x, y) => openMenu('topic', here.path, x, y)}
             onDoc={setDoc}
-            onStart={(text, options) => void startChat(here.path, text, options)}
+            onStart={(text, options) => void start(here.path, text, options)}
           />
         )}
       </main>

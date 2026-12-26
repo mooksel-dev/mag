@@ -39,7 +39,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
     send: write('send'), interrupt: write('interrupt'), rename: write('rename'), move: write('move'), putAway: write('putAway'), bringBack: write('bringBack'),
     mode: async (_id: string, wanted: PermissionMode) => wanted,
     setNeeds: (id: string, next: (needs: readonly Need[]) => readonly Need[]) => void (needs = next(needs)),
-    where: (id: string) => ({ resumeId: id, cwd: root, earlier: [] }), chatOf: () => null,
+    where: (id: string) => ({ resumeId: id, cwd: root, earlier: [] }),
   }
   const schedules = createSchedules({
     root, stateFile: join(root, 'data', 'schedules.json'), now: () => new Date(2026, 11, 22, 8), start: () => undefined, isGoing: () => false, onChange: () => undefined,

@@ -29,7 +29,7 @@ import { chainOf, filesOf, filesOnOffer, historyOf, read, resolveCwd, scanTopic,
 
 export type MemoryDeps = {
   readonly root: string
-  readonly sessions: Pick<Sessions, 'list' | 'where' | 'chatOf'>
+  readonly sessions: Pick<Sessions, 'list' | 'where'>
   /** A conversation by the harness's id. */
   readonly readChat: (resumeId: string, cwd: string) => Chat
   /** How a session stands, in words. */
@@ -159,7 +159,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const shown = new Map<string, number>()
   /** The last decision of a topic that some session was told its description does not know, so that it is told once. */
   const staleTold = new Map<string, string>()
-  /** What each session is to hear with its next step, and which wakes nobody. */
+  /** What a session, or the next one of a topic ("topic:pay"), is to hear with its next step, and which wakes nobody. */
   const asides = new Map<string, readonly string[]>()
   const starts = new Map<string, { readonly at: number; readonly conversation: string; readonly context: Context }>()
 
@@ -177,28 +177,31 @@ export const createMemory = (deps: MemoryDeps) => {
       .sort((a, b) => a.at.localeCompare(b.at))
 
   const inTopic = (topic: string): readonly Session[] => sessions.list().filter((s) => s.topic === topic)
-  const isChat = (session: Session): boolean => session.chat === true && sessions.chatOf(session.topic)?.id === session.id
 
-  /** What waits in the session itself, and for the topic's chat also in the sessions that do nothing now. */
-  const unsortedFor = (session: Session, prompt = ''): readonly Unsorted[] => {
+  const hasRoom = (m: Unsorted): boolean => (shown.get(m.id) ?? 0) < SHOWN_MAX
+
+  /** What waits in the session itself. */
+  const unsortedOf = (session: Session, prompt = ''): readonly Unsorted[] => {
     const text = sameWords(prompt)
     const own = journal.of(session.id).messages.filter(isWaiting)
     const current = [...own].reverse().find((m) => sameWords(m.text) === text)
-    const others = isChat(session) ? waitingIn(inTopic(session.topic).filter((s) => s.id !== session.id && !isBusy(s))) : []
-    const nameOf = (id: string) => sessionOf(id)?.name ?? 'another session'
-    return [
-      ...own.filter((m) => m !== current).map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: '' })),
-      ...others.map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: nameOf(m.session) })),
-    ].filter((m) => (shown.get(m.id) ?? 0) < SHOWN_MAX)
+    return own.filter((m) => m !== current).map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: '' })).filter(hasRoom)
   }
+
+  /** What waits in the other sessions of its topic that do nothing now: nobody goes on there, so one that starts looks at it. */
+  const unsortedBeside = (session: Session): readonly Unsorted[] =>
+    waitingIn(inTopic(session.topic).filter((s) => s.id !== session.id && !isBusy(s)))
+      .map((m) => ({ id: m.id, text: m.text, answers: m.answers, where: sessionOf(m.session)?.name ?? 'another session' }))
+      .filter(hasRoom)
 
   /** Nothing is written while a session plans, so what waits is not brought up then: it would be shown its few times in vain. */
   const isPlanning = (session: Session, event?: HookEvent): boolean => (event?.permission_mode ?? session.info?.mode) === 'plan'
 
   /** What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one. */
   const toldNow = (session: Session, unsorted: readonly Unsorted[]): string => {
-    const parts = [(asides.get(session.id) ?? []).map((text) => `mag: ${text}`).join('\n'), news.told(session.id, session.topic)]
+    const parts = [[session.id, `topic:${session.topic}`].flatMap((to) => asides.get(to) ?? []).map((text) => `mag: ${text}`).join('\n'), news.told(session.id, session.topic)]
     asides.delete(session.id)
+    asides.delete(`topic:${session.topic}`)
     const room = () => TOLD_MAX - parts.join('\n\n').length
     parts.push(ends.along(session.id, room()))
     const waiting = [
@@ -229,7 +232,7 @@ export const createMemory = (deps: MemoryDeps) => {
     const line = (own: string, seen: readonly string[] = []): readonly string[] => {
       const session = seen.includes(own) ? undefined : sessionOf(own)
       if (!session) return seen
-      const next = session.parent ?? session.by ?? sessions.chatOf(session.topic)?.id
+      const next = session.parent ?? session.by
       return next ? line(next, [...seen, own]) : [...seen, own]
     }
     const theirs = line(id).flatMap((own) => journal.of(own).messages.filter((m) => m.by === 'owner' || (m.by === 'schedule' && own === id)))
@@ -306,6 +309,8 @@ export const createMemory = (deps: MemoryDeps) => {
     state: b.undone ? 'undone' : read(b.file) === b.after ? 'there' : 'changed',
   })
 
+  const tellAlong = (to: string, text: string) => void asides.set(to, [...(asides.get(to) ?? []), text])
+
   const countShown = (list: readonly Unsorted[]) => {
     for (const m of list.slice(0, 8)) shown.set(m.id, (shown.get(m.id) ?? 0) + 1)
   }
@@ -318,17 +323,15 @@ export const createMemory = (deps: MemoryDeps) => {
       .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
       .map((s) => {
         const place = s.topic === session.topic ? '' : ` in "${decisions.titleOf(s.topic)}"`
-        return `- ${s.chat ? 'the chat of the topic' : `"${s.name}"`}${place} · ${deps.standing(s)}${s.lastMessage ? ` · ${s.lastMessage}` : ''}`
+        return `- "${s.name}"${place} · ${deps.standing(s)}${s.lastMessage ? ` · ${s.lastMessage}` : ''}`
       })
 
   const contextOf = (id: string, relation: string, isCompacted: boolean): Context => {
     const session = sessionOf(id)
     if (!session) return topicContext(root, '')
-    const chat = isChat(session)
-    const unsorted = isPlanning(session) ? [] : unsortedFor(session)
+    const unsorted = isPlanning(session) ? [] : [...unsortedOf(session), ...unsortedBeside(session)]
     countShown(unsorted)
     const context = topicContext(root, session.topic, {
-      role: chat ? 'chat' : 'work',
       ...(relation && { relation }),
       work: workIn(session),
       unsorted,
@@ -575,12 +578,12 @@ export const createMemory = (deps: MemoryDeps) => {
         const planned = event.tool_name === 'ExitPlanMode'
         news.own(id, session.topic, writes(event))
         if (planned) refresh(id)
-        return toldNow(session, planned ? unsortedFor(session) : [])
+        return toldNow(session, planned ? unsortedOf(session) : [])
       }
       if (name !== 'UserPromptSubmit' || isCommand(event.prompt ?? '')) return ''
       ends.taken(id, event.prompt ?? '')
       refresh(id)
-      const told = toldNow(session, isPlanning(session, event) ? [] : unsortedFor(session, event.prompt))
+      const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt))
       if (isWake(event.prompt ?? '')) return told
       const paste = pasteNote(id, event.prompt ?? '')
       // They wrote after they were asked: whatever it was, they have seen it.
@@ -592,7 +595,9 @@ export const createMemory = (deps: MemoryDeps) => {
     personSaid,
 
     /** Something the session is to know that is no reason to wake it: it comes with its next step. */
-    tellAlong: (id: string, text: string) => void asides.set(id, [...(asides.get(id) ?? []), text]),
+    tellAlong,
+    /** The same for a topic: the first of its sessions that does something, or a new one, hears it. */
+    tellTopic: (topic: string, text: string) => tellAlong(`topic:${topic}`, text),
 
     /** The sessions that wait for work they gave to others. */
     waits: ends.waits,

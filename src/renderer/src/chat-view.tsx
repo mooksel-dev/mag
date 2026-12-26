@@ -132,8 +132,6 @@ type ChatViewProps = {
   readonly by: Session | null
   readonly chat: Chat
   readonly tree: Topic
-  /** What its box says while the session does nothing. */
-  readonly placeholder?: string
   readonly asks: readonly Ask[]
   /** The message the session was started with, until the transcript has it. */
   readonly first: string | null
@@ -395,7 +393,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
       <Composer
         draftKey={`session:${id}`}
         autoFocus
-        placeholder={session.status === 'working' ? 'Queue a follow-up…' : props.placeholder ?? 'Message Claude…'}
+        placeholder={session.status === 'working' ? 'Queue a follow-up…' : 'Message Claude…'}
         onSend={send}
         commands={catalog.commands}
         top={isOffered ? <CompactOffer tokens={chat.tokens} onCompact={compact} onLater={offer.later} /> : undefined}

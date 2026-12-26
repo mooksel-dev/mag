@@ -147,13 +147,3 @@ test('older runs have a row while they work, ask, or once the person wrote there
   assert.deepEqual(rows({}).map((r) => [r.session.id, r.run?.more]), [['run 7', 2], ['run 5', 0], ['run 2', 0], ['run 1', 0]])
   assert.equal(rows({ keep: 'run 3' }).some((r) => r.session.id === 'run 3'), true)
 })
-
-test('a topic\'s chat is the topic\'s own row: its mark is there, and the topic has a line', () => {
-  const chat = session('talk', 'shop', { chat: true, unread: true })
-  const tree = buildTree(input({ sessions: [chat, session('c', 'shop/arch')] }))
-  assert.deepEqual(tree.nodes.map((n) => [n.topic.path, n.chat?.id, n.rows.length, n.kids.length]), [['shop', 'talk', 0, 1]])
-  assert.deepEqual(countMarks(tree.nodes[0].live).unread, 1)
-  // Its folder is gone: the conversation is still listed.
-  assert.deepEqual(buildTree(input({ sessions: [session('lost', 'was/here', { chat: true })] })).rows.map((r) => r.session.id), ['lost'])
-  assert.deepEqual(findTargets(ROOT, [chat], [], 'shop').map((t) => t.kind), ['topic', 'topic'])
-})

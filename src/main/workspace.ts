@@ -209,10 +209,10 @@ const asNeighbour = (root: string, topic: Topic): Neighbour => ({
   dir: dirOf(root, topic.path),
 })
 
-export type Situation = Pick<ContextInput, 'role' | 'relation' | 'work' | 'unsorted'>
+export type Situation = Pick<ContextInput, 'relation' | 'work' | 'unsorted'>
 
 /** What a session of the topic starts with. */
-export const topicContext = (root: string, topic: string, situation: Situation = { role: 'none' }): Context => {
+export const topicContext = (root: string, topic: string, situation: Situation = {}): Context => {
   const tree = scanTopic(root)
   const chain: readonly ContextTopic[] = chainOf(topic).map((t) => {
     const paths = topicPaths(root, t)

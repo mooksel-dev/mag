@@ -383,7 +383,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   }
 
   const line = (s: Session): string => {
-    const notes = [s.id === me.id ? 'this session' : '', s.chat ? "the topic's own chat" : '', s.schedule ? `run of ${s.schedule}` : '', s.parent ? `child of ${s.parent}` : ''].filter(Boolean)
+    const notes = [s.id === me.id ? 'this session' : '', s.schedule ? `run of ${s.schedule}` : '', s.parent ? `child of ${s.parent}` : ''].filter(Boolean)
     return `- ${s.id} · ${s.topic || '(workspace)'} · "${s.name}" · ${standing(s, deps.asks())} · ${s.lastActiveAt}${notes.length > 0 ? ` · ${notes.join(', ')}` : ''}${s.lastMessage ? `\n  ${s.lastMessage}` : ''}`
   }
 
@@ -630,7 +630,6 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const given = modeIn(args)
       const mode = given && allowed(given)
       if (args.active === false) notWorking(another(session.id))
-      if (topic !== undefined && session.chat) throw new Error("That is a topic's own chat: it stays with its topic")
       if (maybe(args, 'name')) sessions.rename(session.id, str(args, 'name'))
       if (topic !== undefined) sessions.move(session.id, topic)
       const turns = args.active !== undefined && (args.active === true) === (session.hidden === true)
@@ -646,7 +645,6 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     },
     delete_session: async (args) => {
       const session = notWorking(another(str(args, 'session')))
-      if (session.chat) throw new Error("That is a topic's own chat: only the person deletes it")
       const unsaid = notSaid(args)
       if (unsaid) throw new Error(`${unsaid}Nothing was deleted: ask them, or close it instead`)
       await deps.deleteSession(session.id)

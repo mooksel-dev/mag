@@ -343,18 +343,6 @@ const chatOf = (id: string): Chat => {
   return chat
 }
 
-/** A message to a topic goes into its permanent chat; the first one starts it. */
-const sayToTopic = (topic: string, text: string, options: StartOptions = {}): Session => {
-  const { root, sessions } = need()
-  const chat = sessions.chatOf(topic)
-  if (chat) {
-    sessions.send(chat.id, text, 'owner')
-    return sessions.chatOf(topic) ?? chat
-  }
-  const title = titlesTo(scanTopic(root), topic).at(-1)?.title ?? scanTopic(root).title
-  return sessions.start(topic, text, options, { name: title, chat: true })
-}
-
 const resend = (id: string) => {
   const { memory, sessions } = need()
   const message = memory.journal.find(id)
@@ -436,18 +424,13 @@ const registerIpc = () => {
   })
   handle('topic:create', (parent, name) => createTopic(need().root, parent, name))
   handle('topic:rename', (topic, title) => {
-    const { root, memory, sessions } = need()
+    const { root, memory } = need()
     const before = memory.decisions.titleOf(topic)
     renameTopic(root, topic, title)
-    const chat = sessions.chatOf(topic)
     const after = memory.decisions.titleOf(topic)
-    if (chat && before !== after) memory.tellAlong(chat.id, [`The person renamed this topic: "${before}" is "${after}" now.`, memory.renamed(topic, before)].filter(Boolean).join(' '))
+    if (before !== after) memory.tellTopic(topic, [`The person renamed this topic: "${before}" is "${after}" now.`, memory.renamed(topic, before)].filter(Boolean).join(' '))
   })
   handle('topic:page', (topic, stamp) => current?.memory.page(topic, stamp) ?? null)
-  handle('topic:say', async (topic, text, options) => {
-    await environment
-    return sayToTopic(topic, text, options)
-  })
   handle('topic:use-file', (topic, key, path) => keepFileAt(need().root, topic, key, path))
   handle('topic:gets', (topic) => need().memory.startsWith(topic))
   handle('decision:undo', (change) => need().memory.decisions.undo(change))

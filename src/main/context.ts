@@ -51,8 +51,6 @@ export type ContextInput = {
   readonly backlogFile: string
   readonly children: readonly Neighbour[]
   readonly siblings: readonly Neighbour[]
-  /** The topic's permanent chat, a session of work under it, or neither: a text to look at. */
-  readonly role: 'chat' | 'work' | 'none'
   /** What this session is to the one it was started from. */
   readonly relation?: string
   /** The work under the topic as it stands now, a line each. */
@@ -131,24 +129,21 @@ const snipEnd = (text: string, max: number): string => {
 /** The messages to sort, as the model is shown them. */
 export const unsortedLines = (list: readonly Unsorted[], max = 8): readonly string[] => [
   ...list.slice(0, max).map((m) => {
-    // The session itself still has the conversation; the topic's chat has not seen another one's.
+    // The session itself still has the conversation; another one's it has not seen.
     const room = m.where ? 600 : 220
     return `- ${m.id}${m.where ? ` (in the session "${m.where}")` : ''}: "${snip(m.text, room)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, room)}"` : ''}`
   }),
   ...(list.length > max ? [`(and ${list.length - max} more, after these)`] : []),
 ]
 
-/** What only the person may order, and what a session does by itself. */
+/** What a session does by itself, and what only the person may order. */
 const HOW_WORK_GOES = [
+  '- You do the work you were given to its end, also what it has to wait for (a build, a deployment), and end with the result. When another session gave it to you, mag passes your last message on to that one.',
+  "- Whoever gives work out coordinates it. When that is you, you look at what comes back against what was decided and against the rest of it, and keep the topic's files true; what changes files or takes many steps goes to those sessions and to agents, so that this conversation does not fill up.",
   '- A session is a piece of work the person will come back to and write in again ("the English version", "the payments page"). What only its result matters of, a search, a check, one small fix, a build to wait for, goes to an agent of your own (the Agent tool): it leaves nothing behind in the list of sessions.',
   '- Sessions are opened, closed and opened again by the person\'s word only: on their screen, or in a message of theirs, whose words you give to start_session or update_session as `quote`. One message may ask for several ("one for each language"), or for all of a project ("open sessions as you need them"); then you go on without asking again. Without such words the same call puts it before them as a proposal, with a button. Propose only what they would come back to.',
   '- When your turn ends and something waits for the person (an answer, a choice, a thing only they can do), needs_person says so: mag marks this session until it is settled. Call it again when that changes. What a message of theirs settled is taken off by you.',
 ].join('\n')
-
-const HOW_THE_CHAT_WORKS =
-  "- You are the one who coordinates: you talk with the person, give work out, look at what comes back against what was decided, and keep the topic's files true. Work that changes files or takes many steps goes to a session or to an agent, so that this conversation stays about the topic and does not fill up. A question you can answer, or a look at a file, stays here."
-const HOW_A_PIECE_WORKS =
-  '- You do this piece of work to its end, also what it has to wait for (a build, a deployment), and end with the result. mag passes your last message on to the session that gave you the work.'
 
 const HOW_DECISIONS_ARE_KEPT = [
   '### How this topic remembers',
@@ -172,19 +167,13 @@ const howPlaced = (project: string): string =>
 
 const opening = (input: ContextInput, topic: ContextTopic): string => {
   const path = input.chain.map((p) => p.title).join(' › ')
-  const role =
-    input.role === 'chat'
-      ? " This session is the topic's own permanent chat: here the person talks to the topic as a whole, and its other sessions are work under it."
-      : input.role === 'work'
-        ? " This session is work under the topic; the topic's permanent chat is another session."
-        : ''
   const files = [
     `${topic.contextFile} (what it is)`,
     `${input.stateFile} (where the work stands${input.state.trim() ? '' : '; not written yet'})`,
     `${topic.decisionsFile} (what was decided${topic.decisions.trim() ? '' : '; nothing yet'})`,
     ...(input.backlog.trim() ? [`${input.backlogFile} (open tasks; ticked off and added to as the work goes)`] : []),
   ]
-  return `You are in the topic "${path}" of a mag workspace.${role} Its files: ${files.join(', ')}.`
+  return `You are in the topic "${path}" of a mag workspace. Its files: ${files.join(', ')}.`
 }
 
 /** Rules and decisions of the topics above, the closest one with the most room. */
@@ -218,11 +207,6 @@ export const buildContext = (input: ContextInput): Context => {
     topic.body.trim() ? `### What it is\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : '',
     neighbours ? `### Nearby topics (their files have the rest)\n${fitProse(neighbours, NEIGHBOURS_SHARE, `${topic.dir} and beside it`)}` : '',
   ]
-  const work = [
-    '### How work goes here',
-    ...(input.role === 'chat' ? [HOW_THE_CHAT_WORKS] : input.role === 'work' ? [HOW_A_PIECE_WORKS] : []),
-    HOW_WORK_GOES,
-  ].join('\n')
   const above = inPages(PART_MAX, 2, (room) => aboveText(input.chain.slice(0, -1), room))
   const own = topic.decisions.trim() ? inPages(PART_MAX, 2, (room) => fitDecisions(topic.decisions, room, topic.decisionsFile)) : []
   const open = input.backlog.trim()
@@ -240,7 +224,7 @@ export const buildContext = (input: ContextInput): Context => {
     above[page] ? `${pageTitle(`Above the topic "${name}": what its parent topics say, which holds here too`, page + 1, above.length)}\n\n${above[page]}` : ''
   return {
     topic: first.filter(Boolean).join('\n\n'),
-    ways: `## How it works in mag\n\n${work}\n\n${HOW_DECISIONS_ARE_KEPT}${input.project ? `\n${howPlaced(input.project)}` : ''}`,
+    ways: `## How it works in mag\n\n### How work goes here\n${HOW_WORK_GOES}\n\n${HOW_DECISIONS_ARE_KEPT}${input.project ? `\n${howPlaced(input.project)}` : ''}`,
     above: abovePart(0),
     'above-2': abovePart(1),
     decisions: ownPart(0),

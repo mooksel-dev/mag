@@ -22,18 +22,32 @@ const HERE_ALL_ALONG: Away = { from: '', until: '' }
  * What came between these two is new to the person. It stays so while they are here: what comes under their eyes is not
  * new, and the line does not jump while they read.
  */
-export const useAway = (session: Session | null): Away => {
+export const useAway = (session: Session): Away => {
   const { viewed } = React.useContext(Around)
-  const id = session?.id ?? ''
-  const isViewed = id !== '' && viewed === id
+  const id = session.id
+  const isViewed = viewed === id
   const kept = React.useRef<{ readonly id: string; readonly viewed: boolean; readonly away: Away }>({ id: '', viewed: false, away: HERE_ALL_ALONG })
   const last = kept.current
   if (last.id !== id || last.viewed !== isViewed) {
-    const cameBack = isViewed && session?.looked
+    const cameBack = isViewed && session.looked
     const away = cameBack ? { from: session.looked ?? '', until: new Date().toISOString() } : last.id === id ? last.away : HERE_ALL_ALONG
     kept.current = { id, viewed: isViewed, away }
   }
   return kept.current.away
+}
+
+const visitsKey = (root: string): string => `mag.visits:${root}`
+const visits = (root: string): Readonly<Record<string, string>> => JSON.parse(localStorage.getItem(visitsKey(root)) ?? '{}') as Readonly<Record<string, string>>
+
+/** When the person was at a topic's page last before this time; "" for never. What was decided since is new to them. */
+export const useLastVisit = (root: string, topic: string): string => {
+  const [before] = React.useState(() => visits(root)[topic] ?? '')
+  React.useEffect(() => {
+    const note = () => localStorage.setItem(visitsKey(root), JSON.stringify({ ...visits(root), [topic]: new Date().toISOString() }))
+    note()
+    return note
+  }, [root, topic])
+  return before
 }
 
 const ID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g

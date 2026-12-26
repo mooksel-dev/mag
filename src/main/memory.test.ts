@@ -30,7 +30,6 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
     sessions: {
       list: () => live.sessions,
       where: (id: string) => ({ resumeId: id, cwd: root, earlier: earlier[id] ?? [] }),
-      chatOf: (topic: string) => live.sessions.find((s) => s.chat && s.topic === topic) ?? null,
     } as never,
     readChat: (id): Chat => ({ stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: '' }),
     standing: (s) => s.status,
@@ -152,7 +151,6 @@ test('what was said before /clear stays in the chat', () => {
   assert.deepEqual(memory.chat('a')?.items.map((i) => ('text' in i ? i.text : '')), ['first', 'Cleared', 'second'])
 })
 
-const CHAT = session('a', { topic: 'pay', chat: true, name: 'Pay' })
 const cleared: ChatItem = { kind: 'command', id: 'c', text: '/clear', at: at(5) }
 
 test('of a run what was said stays, also when the harness deleted its conversation', () => {
@@ -173,23 +171,23 @@ test('the parts of one start are told apart from those of the next, however soon
 })
 
 test('a conversation in which nothing was said leaves no line in the chat: the person went back from it', () => {
-  const { memory, talks } = setUp([CHAT], { a: ['fresh'] })
+  const { memory, talks } = setUp([session('a')], { a: ['fresh'] })
   talks.fresh = [cleared]
   talks.a = [user('u1', 'Which one?', 1), said('a1', 'Cents?', 2)]
   assert.deepEqual(memory.chat('a')?.items.map((i) => ('text' in i ? i.text : '')), ['Which one?', 'Cents?'])
 })
 
 test('a session the harness compacted is told that what was said is a look away', () => {
-  const { memory, talks } = setUp([CHAT])
+  const { memory, talks } = setUp([session('a')])
   talks.a = [user('u1', 'Which one?', 1), said('a1', 'Cents?', 2)]
   assert.equal(memory.context('a', 'said', () => '', 'a'), '')
-  const later = setUp([CHAT])
+  const later = setUp([session('a')])
   assert.match(later.memory.context('a', 'said', () => '', 'a', true), /was compacted[\s\S]*read_session \(session "a", `find`/)
 })
 
 test('a decision made before a /clear keeps its receipt and its Undo after it', () => {
   const earlier: Record<string, readonly string[]> = {}
-  const { memory, talks, record, file } = setUp([CHAT], earlier)
+  const { memory, talks, record, file } = setUp([session('a')], earlier)
   talks.a = [user('u1', 'Take Postgres', 1), said('a1', 'Done.', 2)]
   memory.refresh('a')
   record('a', 'Postgres', 'Take Postgres')
@@ -225,7 +223,7 @@ test('the state is not written over what the session has not seen', () => {
 })
 
 test('a session starts with the rules above, what is in force, and the other sessions of its topic', () => {
-  const { memory, talks, file, record } = setUp([session('a'), session('chat', { chat: true, name: 'Pay' }), session('kid', { topic: 'pay/refunds', lastMessage: 'Half done' })])
+  const { memory, talks, file, record } = setUp([session('a'), session('new'), session('kid', { topic: 'pay/refunds', lastMessage: 'Half done' })])
   writeFileSync(file('', 'context.md'), '---\ntitle: Shop\n---\nEverything in English.\n')
   talks.a = [user('u1', 'Take Postgres', 1), user('u2', 'and think of retries', 2)]
   record('a', 'Postgres for the ledger', 'Take Postgres')
@@ -233,9 +231,28 @@ test('a session starts with the rules above, what is in force, and the other ses
   assert.match(part('kid', 'above'), /Everything in English\.[\s\S]*Postgres for the ledger/)
   assert.doesNotMatch(part('kid', 'state'), /Other sessions/)
   assert.match(part('a', 'state'), /"Session kid" in "Refunds" · your-turn · Half done/)
-  assert.match(part('chat', 'decisions'), /Postgres for the ledger/)
-  assert.match(part('chat', 'state'), /"Session a" · your-turn[\s\S]*"Session kid" in "Refunds" · your-turn · Half done|"Session kid" in "Refunds" · your-turn · Half done[\s\S]*"Session a" · your-turn/)
-  assert.match(part('chat', 'state'), /in the session "Session a"\): "and think of retries"/)
+  assert.match(part('new', 'decisions'), /Postgres for the ledger/)
+  assert.match(part('new', 'state'), /"Session a" · your-turn/)
+})
+
+test('a message left unsorted in a session that does nothing goes to the next one that starts in the topic, once each start', () => {
+  const { memory, talks, live } = setUp([session('a'), session('new'), session('kid', { topic: 'pay/refunds' })])
+  talks.a = [user('u1', 'Take Postgres', 1)]
+  memory.refresh('a')
+  assert.match(memory.context('new', 'state', () => ''), /in the session "Session a"\): "Take Postgres"/)
+  assert.doesNotMatch(memory.context('kid', 'state', () => ''), /Take Postgres/)
+  // With its next messages the new one only hears of its own.
+  assert.doesNotMatch(memory.told('new', prompt('Go on')), /Take Postgres/)
+  live.sessions = live.sessions.map((s) => (s.id === 'a' ? { ...s, status: 'working' as const } : s))
+  assert.doesNotMatch(memory.context('new', 'state', () => '', 'next'), /Take Postgres/)
+})
+
+test('that a topic was renamed is heard by the first of its sessions that does something, and by no other', () => {
+  const { memory } = setUp([session('a'), session('b'), session('kid', { topic: 'pay/refunds' })])
+  memory.tellTopic('pay', 'The person renamed this topic.')
+  assert.equal(memory.told('kid', prompt('Go on')), '')
+  assert.match(memory.told('b', prompt('Go on')), /mag: The person renamed this topic\./)
+  assert.equal(memory.told('a', prompt('Go on')), '')
 })
 
 test('a new decision is shown next to what was turned down before: it may take it up again', () => {
