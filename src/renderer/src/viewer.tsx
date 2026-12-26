@@ -1,13 +1,15 @@
 import { Markdown } from './ui/Markdown.tsx'
 import React from 'react'
 import { api } from '../../preload/api.ts'
+import { hits, stems } from '../../shared/find.ts'
 import type { FileView, Workspace } from '../../shared/types.ts'
 import { CloseIcon, EditIcon } from './icons.tsx'
 import { codePart } from './mermaid.tsx'
 
 /** What the viewer shows: a file, or the text a new session of a topic gets. */
 export type Doc =
-  | { readonly kind: 'file'; readonly path: string; readonly session?: string; readonly topic?: string }
+  /** `find`: the words it was found by, to bring their place into sight. */
+  | { readonly kind: 'file'; readonly path: string; readonly session?: string; readonly topic?: string; readonly find?: string }
   | { readonly kind: 'gets'; readonly topic: string }
 
 const PARTS = { code: codePart }
@@ -46,9 +48,23 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
     }
   }, [doc, props.workspace])
 
+  const shown = React.useRef<HTMLElement>(null)
+  const query = doc.kind === 'file' ? doc.find ?? '' : ''
+  const isRead = file !== null
+  React.useEffect(() => {
+    const words = stems(query)
+    if (!isRead || words.length === 0) return
+    const blocks = [...(shown.current?.querySelectorAll('.doc :is(p, li, td, h1, h2, h3, h4, h5, h6)') ?? [])]
+    const count = (el: Element): number => hits(el.textContent ?? '', words)
+    // Of a list in a list the inner item: it comes later, and has the words too.
+    const best = blocks.reduce<Element | null>((top, el) => (count(el) > 0 && (!top || count(el) > count(top) || (count(el) === count(top) && top.contains(el))) ? el : top), null)
+    best?.scrollIntoView({ block: 'center' })
+    best?.classList.add('found')
+  }, [doc, isRead, query])
+
   const markdown = doc.kind === 'gets' || /\.(md|markdown)$/i.test(file?.name ?? '')
   return (
-    <aside className="sheet viewer">
+    <aside className="sheet viewer" ref={shown}>
       <div className="head">
         <b>{file?.name ?? ''}</b>
         <span title={file?.path}>{file?.path ? <bdi>{home(file.path)}</bdi> : null}</span>

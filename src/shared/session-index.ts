@@ -30,15 +30,15 @@ export const outcomes = (items: readonly ChatItem[]): readonly Outcome[] => {
 }
 
 /** `mine`: the person typed it. Another session's agent, or a program, writes where they do, and is not them. */
-export type Said = { readonly id: string; readonly text: string; readonly mine: boolean }
+export type Said = { readonly id: string; readonly text: string; readonly mine: boolean; readonly at: string }
 
-const saidOf = (item: ChatItem): readonly Said[] =>
+export const saidOf = (item: ChatItem): readonly Said[] =>
   // What mag asks about work that ended, and "nothing needed" to it, is nothing anybody said.
   (item.kind === 'user' && !endsIn(item.text)) || (item.kind === 'assistant' && !isNothingNeeded(item.text))
     ? [
         item.kind === 'user'
-          ? { id: item.id, text: inWords(item.text).replace(AGENT_WROTE, '').trim(), mine: !item.sent && !AGENT_WROTE.test(item.text) }
-          : { id: item.id, text: item.text.trim(), mine: false },
+          ? { id: item.id, text: inWords(item.text).replace(AGENT_WROTE, '').trim(), mine: !item.sent && !AGENT_WROTE.test(item.text), at: item.at }
+          : { id: item.id, text: item.text.trim(), mine: false, at: item.at },
       ]
     : []
 

@@ -22,6 +22,7 @@ import { findClaude } from './find-claude.ts'
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from './hook-server.ts'
 import { loginEnv } from './login-env.ts'
 import { answerMcp } from './mcp.ts'
+import { createFind, type Find } from './find.ts'
 import { createMemory, type MemoryHub } from './memory.ts'
 import { openedBy } from './one-mag.ts'
 import { keepPicture, readPicture } from './pictures.ts'
@@ -83,6 +84,7 @@ type State = {
   readonly root: string
   readonly sessions: Sessions
   readonly memory: MemoryHub
+  readonly find: Find
   readonly connectors: ConnectorsHub
   readonly schedules: Schedules
   readonly clock: NodeJS.Timeout
@@ -217,6 +219,15 @@ const openWorkspace = (root: string): Workspace => {
     needs: sessions.setNeeds,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
   })
+  const find = createFind({
+    root,
+    sessions: sessions.shown,
+    conversations: (id) => {
+      const { earlier, resumeId, cwd } = sessions.where(id)
+      return { ids: [...earlier, resumeId], cwd }
+    },
+    decisionsOf: memory.decisions.own,
+  })
   const connectors = createConnectors({
     bin: CLAUDE_BIN,
     root,
@@ -250,7 +261,7 @@ const openWorkspace = (root: string): Workspace => {
     reread = setTimeout(() => current?.sessions === sessions && sessions.reread(), LIST_DEBOUNCE_MS)
   })
   const clock = setInterval(schedules.tick, SCHEDULES_TICK_MS)
-  current = { root, sessions, memory, connectors, schedules, clock, watchers: [watcher, list], left: opened.gone }
+  current = { root, sessions, memory, find, connectors, schedules, clock, watchers: [watcher, list], left: opened.gone }
   memory.catchUp(opened.alone)
   savePrefs({ root })
   app.dock?.setBadge(badgeOf(sessions.shown()))
@@ -463,6 +474,8 @@ const registerIpc = () => {
     ])
   })
   handle('file:list', () => filesOfTopics(need().root))
+  handle('find:written', (query) => need().find.written(query))
+  handle('find:said', (query) => need().find.said(query))
   handle('path:reveal', (path) => shell.showItemInFolder(path))
   handle('claude:find', async () => {
     await environment

@@ -242,6 +242,13 @@ export type Receipt = {
   readonly state: 'there' | 'amended' | 'edited' | 'replaced' | 'gone' | 'undone'
 }
 
+/** A place in the workspace that has the words looked for; `text` is cut to them. */
+export type Found =
+  | { readonly kind: 'decision'; readonly topic: string; readonly entry: string; readonly text: string; readonly at: string }
+  /** The topic's state, tasks or description, or a file in its folder. */
+  | { readonly kind: 'note'; readonly topic: string; readonly name: string; readonly path: string; readonly text: string }
+  | { readonly kind: 'said'; readonly session: string; readonly item: string; readonly mine: boolean; readonly text: string; readonly at: string }
+
 /** Two statements that do not agree, as the person is asked about them. */
 export type Disagreement = {
   readonly id: string
@@ -484,6 +491,10 @@ export type ApiChannels = {
   readonly 'file:read': (path: string, from?: { readonly session?: string; readonly topic?: string }) => FileView
   /** What stands in the topics' folders beside the files mag keeps: reports, notes. */
   readonly 'file:list': () => readonly TopicFile[]
+  /** The decisions and notes of all topics that have these words. */
+  readonly 'find:written': (query: string) => readonly Found[]
+  /** What was said with these words in any session; the first call after mag starts reads them all, and takes longer. */
+  readonly 'find:said': (query: string) => readonly Found[]
   readonly 'claude:find': () => FoundClaude
   readonly 'update:get': () => UpdateState
   /** Asks whether to restart now, when something would stop with mag, and goes on with the new version. */

@@ -49,8 +49,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   there are answers to pick from, or a session it proposes to start or close. The `?` stays on the session also after
   you have read the answer. The page of its topic, and of every topic above, has each question in full under Needs you,
   with the same buttons: you can answer there without opening the session.
-- **⌘K** finds a topic, a session, a schedule, or a file in a topic's folder. `+` and `⋯` show on a row under the
-  pointer; a right-click opens the same menu.
+- **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
+  decisions, a topic's state, tasks and files, and what you or Claude said in any session. It leads to the very place.
+  Any form of a word will do. `+` and `⋯` show on a row under the pointer; a right-click opens the same menu.
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
   brings it back.
   Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
