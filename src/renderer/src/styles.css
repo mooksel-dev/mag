@@ -268,6 +268,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .needs-bar { max-width: 736px; width: calc(100% - 32px); margin: 0 auto 8px; padding: 4px 8px 4px 14px; background: var(--sun-bg); border-radius: var(--r-block); max-height: 38vh; overflow-y: auto; flex: none }
 .need { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0 } .need + .need { border-top: 1px solid var(--sun-line) }
 .need > .dot { margin-top: 4px } .need .x { flex: 1; min-width: 0; font-size: 14px; line-height: 21px; overflow-wrap: anywhere } .need .x > span { font-weight: 500 }
+.need .asked { font-weight: 500; text-align: left; line-height: inherit; overflow-wrap: anywhere } .need .asked:hover { text-decoration: underline }
+.tpage .need { gap: 9px } .tpage .need + .need { border-top-color: var(--line) } .tpage .need:first-of-type { padding-top: 2px }
 .need small { display: block; color: var(--muted); font-size: 13px; line-height: 19px } .need .link { font-size: 13px } .need .bad { color: var(--coral) }
 .need pre { margin: 6px 0 2px; padding: 8px 10px; max-height: 220px; overflow-y: auto; background: var(--inset); border-radius: var(--r-ctl); font: 12.5px/1.5 var(--f-body); white-space: pre-wrap }
 .need .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0 2px } .need > .btn { flex: none; margin-top: -3px } .needs-bar > .link { display: block; margin: 0 0 6px 24px; font-size: 13px }

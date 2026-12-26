@@ -47,7 +47,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   and ⌘J go through the ones that need you.
 - **What waits for you** stands over the message box until you answer: a question the session asked, with buttons when
   there are answers to pick from, or a session it proposes to start or close. The `?` stays on the session also after
-  you have read the answer, and its topic's page lists it under Needs you.
+  you have read the answer. The page of its topic, and of every topic above, has each question in full under Needs you,
+  with the same buttons: you can answer there without opening the session.
 - **⌘K** finds a topic, a session, a schedule, or a file in a topic's folder. `+` and `⋯` show on a row under the
   pointer; a right-click opens the same menu.
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
