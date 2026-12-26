@@ -113,7 +113,8 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
         return reply(res, 200, text === "" ? null : { hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: text } });
       } catch (error) {
         handlers.failed?.(error);
-        return reply(res, 500, { error: String(error) });
+        // What went wrong is written down by mag; the caller is not told how mag is built.
+        return reply(res, 500, { error: "mag could not answer" });
       }
     });
     server.on("error", fail);
