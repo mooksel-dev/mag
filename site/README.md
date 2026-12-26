@@ -5,8 +5,8 @@ One static page: what mag is and where to download it. No build, no scripts, no 
     python3 -m http.server 4848 --directory site/public
 
 - `public/index.html`, `public/style.css`: the page. It follows the system's light or dark theme.
-- `public/_headers`: headers for Cloudflare Pages. The policy allows only the page's own pictures and styles, so a script
-  or a font from elsewhere will not load.
+- Each page says in its head what it may load (`Content-Security-Policy`): only its own pictures and styles, so a script or
+  a font from elsewhere will not load.
 - The download buttons lead to `releases/latest/download/mag-mac-arm64.dmg` and `mag-mac-x64.dmg`. A new release needs no
   change here as long as its files keep these names.
 - The page promises only what the app does. When the app changes, check the text against the main README.
@@ -28,5 +28,6 @@ of its own, so a mag that is open is left alone. Then look at the pictures: when
 
 ## Going live
 
-Cloudflare Pages deploys `main` through its GitHub app: root directory `site`, no build command, output `public`. There
-are no keys in the repository.
+`.github/workflows/site.yml` puts `public` on GitHub Pages when it changes on `main`, and after a release. It first asks
+for both downloads the page links to and publishes nothing while one of them is missing. There are no keys in the
+repository; the domain is set in the repository's Pages settings.
