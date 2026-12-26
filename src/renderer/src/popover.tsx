@@ -1,5 +1,5 @@
 import React from 'react'
-import { CaretIcon } from './icons.tsx'
+import { CaretIcon, CheckIcon } from './icons.tsx'
 
 /** Calls back on a press outside the element, or Esc. */
 export const useDismiss = (open: boolean, ref: React.RefObject<HTMLElement | null>, onClose: () => void) => {
@@ -70,7 +70,7 @@ type PickProps = {
 
 export const Pick: React.FC<PickProps> = (props) => (
   <button type="button" className="pi" onClick={props.onPick}>
-    <span className="ck">{props.on ? '✓' : ''}</span>
+    <span className="ck">{props.on ? <CheckIcon /> : null}</span>
     <span>
       {props.label}
       {props.note ? <small>{props.note}</small> : null}

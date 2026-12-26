@@ -18,7 +18,7 @@ import {
 } from '../../shared/tree.ts'
 import type { Schedule, Session, Topic, Workspace } from '../../shared/types.ts'
 import { freshTopics } from './fresh.ts'
-import { ClockIcon, DotsIcon, Dot, FoldIcon, LayersIcon, PlugIcon, PlusIcon, SearchIcon } from './icons.tsx'
+import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, PlusIcon, SearchIcon, UnfoldAllIcon } from './icons.tsx'
 import { topicOf, type Place } from './place.ts'
 import { ThemePick } from './theme-pick.tsx'
 import { UpdateLine } from './update-line.tsx'
@@ -188,10 +188,10 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
           </button>
         </div>
         <span className="sp" />
-        <button className="iconbtn" title={anyOpen ? 'Fold all' : 'Unfold'} onClick={foldAll}>
-          <FoldIcon />
+        <button className="iconbtn" title={anyOpen ? 'Fold all' : 'Unfold all'} aria-label={anyOpen ? 'Fold all' : 'Unfold all'} onClick={foldAll}>
+          {anyOpen ? <FoldAllIcon /> : <UnfoldAllIcon />}
         </button>
-        <button className="iconbtn" title="New topic" onClick={() => props.onPlace({ kind: 'new-topic', parent: '' })}>
+        <button className="iconbtn" title="New topic" aria-label="New topic" onClick={() => props.onPlace({ kind: 'new-topic', parent: '' })}>
           <PlusIcon />
         </button>
       </div>
@@ -230,7 +230,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
           title="Services and plugins your sessions can use"
           onClick={() => props.onPlace({ kind: 'connectors' })}
         >
-          <PlugIcon />
+          <ConnectorsIcon />
           Connectors
         </button>
         <span className="sp" />
@@ -257,8 +257,6 @@ const wayTo = (root: Topic, path: string): string =>
 
 type ActionsProps = {
   readonly add: string
-  /** What the first button shows; a plus when left out. */
-  readonly icon?: React.ReactNode
   readonly onAdd: () => void
   readonly onMenu: (x: number, y: number) => void
 }
@@ -270,24 +268,26 @@ const RowActions: React.FC<ActionsProps> = (props) => (
       className="rowbtn"
       tabIndex={-1}
       title={props.add}
+      aria-label={props.add}
       onClick={(e) => {
         e.stopPropagation()
         props.onAdd()
       }}
     >
-      {props.icon ?? <PlusIcon size={13} />}
+      <PlusIcon size={14} />
     </button>
     <button
       className="rowbtn"
       tabIndex={-1}
       title="Actions"
+      aria-label="Actions"
       onClick={(e) => {
         e.stopPropagation()
         const box = e.currentTarget.getBoundingClientRect()
         props.onMenu(box.left, box.bottom + 4)
       }}
     >
-      <DotsIcon size={13} />
+      <DotsIcon size={14} />
     </button>
   </>
 )
@@ -487,7 +487,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
         }}
       >
         <span
-          className={`tw ${node.foldable ? 'can' : ''} ${node.foldable && !node.open ? 'closed' : ''}`}
+          className={`tw ${node.foldable ? 'can' : ''} ${node.open ? 'open' : ''}`}
           title={node.foldable ? (node.open ? 'Fold' : 'Unfold') : undefined}
           onClick={(e) => {
             if (!node.foldable) return
@@ -495,7 +495,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
             props.onFold(path, node.open)
           }}
         >
-          <LayersIcon />
+          {node.foldable ? <ChevronIcon /> : null}
         </span>
         <span className="name">
           {node.lead.length > 0 ? (

@@ -202,6 +202,7 @@ const ConnectionRow: React.FC<RowProps> = (props) => {
         <button
           className="iconbtn"
           title="Actions"
+          aria-label="Actions"
           onClick={(e) => {
             const box = e.currentTarget.getBoundingClientRect()
             props.onMenu(box.left, box.bottom + 4)

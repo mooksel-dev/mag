@@ -134,6 +134,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
           <button
             className="iconbtn idx"
             title="In this session  ⌘F"
+            aria-label="In this session"
             aria-expanded={indexOpen}
             onClick={() => setIndexOpen(!indexOpen)}
           >
