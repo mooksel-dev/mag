@@ -1,0 +1,70 @@
+name: Site
+
+# Puts site/public on GitHub Pages, at mag.mooksel.dev: when it changes on main, and after a release, because the page
+# waits for the first one.
+on:
+  push:
+    branches: [main]
+    paths: ['site/public/**', '.github/workflows/site.yml']
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  ready:
+    # The page is not put up while its download buttons lead nowhere.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      downloads: ${{ steps.look.outputs.downloads }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        run: |
+          urls=$(grep -oE 'https://github\.com/[^"]+\.dmg' site/public/index.html | sort -u)
+          [ -n "$urls" ] || { echo "::error::No download link in site/public/index.html"; exit 1; }
+          downloads=true
+          for url in $urls; do
+            code=$(curl -sIL --retry 3 -o /dev/null -w '%{http_code}' "$url")
+            echo "$code $url"
+            case "$code" in
+              200) ;;
+              404) downloads=false ;;
+              *) echo "::error::GitHub answered $code for $url"; exit 1 ;;
+            esac
+          done
+          [ "$downloads" = true ] || echo "::notice::Not published: the latest release does not have every file the page links to."
+          echo "downloads=$downloads" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: ready
+    if: needs.ready.outputs.downloads == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/public
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
