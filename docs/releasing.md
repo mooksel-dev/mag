@@ -36,3 +36,11 @@ They are in the environment `release`, which only tags `v*` can use, and only th
 
 All of them have to come from the team in `APPLE_TEAM_ID`. Installed copies take an update only from the team that signed
 them, so another team would cut off everyone who has mag.
+
+## Merging
+
+GitHub signs the commit of a merged pull request with the address in the account of whoever merges it, for everyone to
+read. Keep yours private in [your settings](https://github.com/settings/emails) before you merge anything here.
+
+Branches in this repository are named `pr/<what>`; others are refused. Contributors work in their forks and name them as
+they like.
