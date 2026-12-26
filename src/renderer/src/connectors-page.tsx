@@ -457,13 +457,19 @@ export const ConnectorsPage: React.FC<ConnectorsPageProps> = (props) => {
   const itemsOf = (c: Connection): readonly MenuItem[] => {
     const signed = c.servers.filter(s => s.state === "on" && !isOnClaudeAi(s.name) && /^https?:/.test(s.target));
     return [
-      { label: "Check again", onPick() {
-        api().invoke("connectors:refresh");
-      } },
+      {
+        label: "Check again",
+        onPick() {
+          api().invoke("connectors:refresh");
+        },
+      },
       ...(c.options
-        ? [{ label: "Options…", onPick() {
-            return setAsking(c.key);
-          } }]
+        ? [{
+            label: "Options…",
+            onPick() {
+              return setAsking(c.key);
+            },
+          }]
         : []),
       ...signed.map(s => ({
         label: signed.length === 1 ? "Sign out" : `Sign out of ${serverTitle(s.name)}`,
@@ -472,19 +478,29 @@ export const ConnectorsPage: React.FC<ConnectorsPageProps> = (props) => {
         },
       })),
       ...(c.origin === "claude.ai"
-        ? [{ label: "Manage on claude.ai", onPick() {
-            window.open(CLAUDE_AI_CONNECTORS, "_blank");
-          } }]
+        ? [{
+            label: "Manage on claude.ai",
+            onPick() {
+              window.open(CLAUDE_AI_CONNECTORS, "_blank");
+            },
+          }]
         : []),
       ...(c.origin === "plugin" && c.removable
-        ? [{ label: c.on ? "Turn off" : "Turn on", onPick() {
-            api().invoke("connectors:turn", c.key, !c.on);
-          } }]
+        ? [{
+            label: c.on ? "Turn off" : "Turn on",
+            onPick() {
+              api().invoke("connectors:turn", c.key, !c.on);
+            },
+          }]
         : []),
       ...(c.removable
-        ? (["line", { label: "Remove…", danger: true, onPick() {
-            return remove(c);
-          } }] as const)
+        ? (["line", {
+            label: "Remove…",
+            danger: true,
+            onPick() {
+              return remove(c);
+            },
+          }] as const)
         : []),
     ];
   };

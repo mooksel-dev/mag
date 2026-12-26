@@ -158,9 +158,12 @@ export const App: React.FC = () => {
 
   // When they went away from it, for the line above what came since.
   React.useEffect(() => (viewed ? () => void api().invoke("session:left", viewed) : undefined), [viewed]);
-  const around = React.useMemo(() => ({ viewed, nameOf(id: string) {
-    return sessions.find(s => s.id === id)?.name ?? "";
-  } }), [viewed, sessions]);
+  const around = React.useMemo(() => ({
+    viewed,
+    nameOf(id: string) {
+      return sessions.find(s => s.id === id)?.name ?? "";
+    },
+  }), [viewed, sessions]);
 
   // What the person is looking at is read.
   React.useEffect(() => {
@@ -285,9 +288,12 @@ export const App: React.FC = () => {
     if (place.kind === "session" && place.id === target.id) go({ kind: "topic", path: target.topic });
     setToast({
       text: `“${target.name}” is closed`,
-      action: { label: "Undo", run() {
-        api().invoke("session:bring-back", target.id);
-      } },
+      action: {
+        label: "Undo",
+        run() {
+          api().invoke("session:bring-back", target.id);
+        },
+      },
     });
   };
 
@@ -309,27 +315,45 @@ export const App: React.FC = () => {
 
   const sessionItems = (target: Session): readonly MenuItem[] => [
     ...(target.schedule && schedules.some(s => s.id === target.schedule)
-      ? ([{ label: "Go to its schedule", onPick() {
-          return go({ kind: "schedule", id: target.schedule ?? "" });
-        } }, "line"] as const)
+      ? ([{
+          label: "Go to its schedule",
+          onPick() {
+            return go({ kind: "schedule", id: target.schedule ?? "" });
+          },
+        }, "line"] as const)
       : []),
-    { label: "New child session", onPick() {
-      return go({ kind: "child", parent: target.id, fork: false });
-    } },
-    { label: "Fork", onPick() {
-      return go({ kind: "child", parent: target.id, fork: true });
-    } },
+    {
+      label: "New child session",
+      onPick() {
+        return go({ kind: "child", parent: target.id, fork: false });
+      },
+    },
+    {
+      label: "Fork",
+      onPick() {
+        return go({ kind: "child", parent: target.id, fork: true });
+      },
+    },
     "line",
-    { label: "Rename", onPick() {
-      return setNaming({ kind: "session", id: target.id });
-    } },
-    { label: "Move to topic…", onPick() {
-      return setJump({ kind: "move", session: target.id });
-    } },
+    {
+      label: "Rename",
+      onPick() {
+        return setNaming({ kind: "session", id: target.id });
+      },
+    },
+    {
+      label: "Move to topic…",
+      onPick() {
+        return setJump({ kind: "move", session: target.id });
+      },
+    },
     "line",
-    { label: "Show transcript in Finder", onPick() {
-      api().invoke("session:reveal", target.id);
-    } },
+    {
+      label: "Show transcript in Finder",
+      onPick() {
+        api().invoke("session:reveal", target.id);
+      },
+    },
     {
       label: "Copy session id",
       onPick() {
@@ -339,15 +363,25 @@ export const App: React.FC = () => {
     },
     "line",
     target.hidden
-      ? { label: "Open again", onPick() {
-          api().invoke("session:bring-back", target.id);
-        } }
-      : { label: "Close", onPick() {
-          putAway(target);
-        } },
-    { label: "Delete…", danger: true, onPick() {
-      remove(target);
-    } },
+      ? {
+          label: "Open again",
+          onPick() {
+            api().invoke("session:bring-back", target.id);
+          },
+        }
+      : {
+          label: "Close",
+          onPick() {
+            putAway(target);
+          },
+        },
+    {
+      label: "Delete…",
+      danger: true,
+      onPick() {
+        remove(target);
+      },
+    },
   ];
 
   const runSchedule = async (id: string) => {
@@ -376,9 +410,12 @@ export const App: React.FC = () => {
   };
 
   const scheduleItems = (target: Schedule): readonly MenuItem[] => [
-    { label: "Run now", onPick() {
-      runSchedule(target.id);
-    } },
+    {
+      label: "Run now",
+      onPick() {
+        runSchedule(target.id);
+      },
+    },
     {
       label: target.on ? "Turn off" : "Turn on",
       onPick() {
@@ -388,28 +425,47 @@ export const App: React.FC = () => {
       },
     },
     "line",
-    { label: "Show in Finder", onPick() {
-      api().invoke("path:reveal", target.file);
-    } },
-    { label: "Open the file", onPick() {
-      api().invoke("path:open", target.file);
-    } },
+    {
+      label: "Show in Finder",
+      onPick() {
+        api().invoke("path:reveal", target.file);
+      },
+    },
+    {
+      label: "Open the file",
+      onPick() {
+        api().invoke("path:open", target.file);
+      },
+    },
     "line",
-    { label: "Delete…", danger: true, onPick() {
-      removeSchedule(target);
-    } },
+    {
+      label: "Delete…",
+      danger: true,
+      onPick() {
+        removeSchedule(target);
+      },
+    },
   ];
 
   const topicItems = (path: string): readonly MenuItem[] => [
-    { label: "New session here", onPick() {
-      return startIn(path);
-    } },
-    { label: "New schedule", onPick() {
-      return go({ kind: "new-schedule", topic: path });
-    } },
-    { label: path === "" ? "New topic" : "New subtopic", onPick() {
-      return go({ kind: "new-topic", parent: path });
-    } },
+    {
+      label: "New session here",
+      onPick() {
+        return startIn(path);
+      },
+    },
+    {
+      label: "New schedule",
+      onPick() {
+        return go({ kind: "new-schedule", topic: path });
+      },
+    },
+    {
+      label: path === "" ? "New topic" : "New subtopic",
+      onPick() {
+        return go({ kind: "new-topic", parent: path });
+      },
+    },
     "line",
     {
       label: "Rename",
@@ -426,9 +482,12 @@ export const App: React.FC = () => {
       },
     },
     ...(path === ""
-      ? (["line", { label: "Open another workspace…", onPick() {
-          choose();
-        } }] as const)
+      ? (["line", {
+          label: "Open another workspace…",
+          onPick() {
+            choose();
+          },
+        }] as const)
       : []),
   ];
 

@@ -24,18 +24,30 @@ const workspace = (ids: readonly string[]) => {
   const file = join(root, ".mag/sessions.json");
   const write = (rows: readonly StoredSession[]) => writeFileSync(file, JSON.stringify(rows));
   write(ids.map(row));
-  const mag = () => createSessions({ root, settings: "{}", tools: "{}", cwdOf() {
-    return "/";
-  }, harnessTitle() {
-    return "Cart total";
-  }, onData() {
-    return undefined;
-  }, onChange() {
-    return undefined;
-  } });
-  return { write, mag, rows() {
-    return JSON.parse(readFileSync(file, "utf8")) as readonly StoredSession[];
-  } };
+  const mag = () => createSessions({
+    root,
+    settings: "{}",
+    tools: "{}",
+    cwdOf() {
+      return "/";
+    },
+    harnessTitle() {
+      return "Cart total";
+    },
+    onData() {
+      return undefined;
+    },
+    onChange() {
+      return undefined;
+    },
+  });
+  return {
+    write,
+    mag,
+    rows() {
+      return JSON.parse(readFileSync(file, "utf8")) as readonly StoredSession[];
+    },
+  };
 };
 
 test("two mags on one workspace keep each other’s changes", () => {

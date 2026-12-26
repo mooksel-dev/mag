@@ -145,9 +145,18 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
     return { text: answer.result?.content[0]?.text ?? "", failed: answer.result?.isError ?? true };
   };
   const said = (text: string, by: Author = "owner", from = "me") => void memory.journal.said(from, { topic: "pay", by, text });
-  return { root, server, schedules, memory, log, call, said, needs() {
-    return needs;
-  } };
+  return {
+    root,
+    server,
+    schedules,
+    memory,
+    log,
+    call,
+    said,
+    needs() {
+      return needs;
+    },
+  };
 };
 
 test("the protocol: a greeting, the list, nothing for a notification, an error for the unknown", async () => {

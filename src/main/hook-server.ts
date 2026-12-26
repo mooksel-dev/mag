@@ -114,9 +114,12 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
     server.on("error", fail);
     server.listen(0, "127.0.0.1", () => {
       const port = (server.address() as AddressInfo).port;
-      done({ port, close() {
-        return server.close();
-      } });
+      done({
+        port,
+        close() {
+          return server.close();
+        },
+      });
     });
   });
 

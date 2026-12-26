@@ -752,11 +752,15 @@ const start = async () => {
   powerMonitor.on("resume", () => current?.schedules.tick());
   registerIpc();
   serveDrawings(drawingOf);
-  setMenu({ open: showWindow, quit() {
-    askToQuit();
-  }, lookForUpdates() {
-    lookForUpdates();
-  } });
+  setMenu({
+    open: showWindow,
+    quit() {
+      askToQuit();
+    },
+    lookForUpdates() {
+      lookForUpdates();
+    },
+  });
   // The window first: whatever is wrong with the workspace is said in it.
   createWindow();
   app.on("activate", showWindow);

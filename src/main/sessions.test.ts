@@ -145,11 +145,14 @@ test("a compaction keeps what the session runs in the background", () => {
 test("a compaction shows while it runs, also when the harness says nothing of its end", async () => {
   let ended = 0;
   let list: readonly Session[] = [];
-  const sessions = stored([{ id: "1" }], { compactions() {
-    return ended;
-  }, onChange(now) {
-    (list = now);
-  } });
+  const sessions = stored([{ id: "1" }], {
+    compactions() {
+      return ended;
+    },
+    onChange(now) {
+      (list = now);
+    },
+  });
   const seen = () => [list[0]?.status, list[0]?.compacting !== undefined];
   const compact = (trigger: string) => sessions.hook("1", event("PreCompact", "h1", { trigger }));
   sessions.hook("1", event("SessionStart", "h1", { source: "resume" }));

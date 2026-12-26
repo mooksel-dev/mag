@@ -33,15 +33,20 @@ export const createUpdates = (native: NativeUpdater | null, onChange: (state: Up
     state = next;
     onChange(state);
   };
-  if (!native) return { state() {
-    return state;
-  }, async look() {
-    return state;
-  }, install() {
-    return undefined;
-  }, dispose() {
-    return undefined;
-  } };
+  if (!native) return {
+    state() {
+      return state;
+    },
+    async look() {
+      return state;
+    },
+    install() {
+      return undefined;
+    },
+    dispose() {
+      return undefined;
+    },
+  };
 
   const { feed, mac } = native;
   feed.autoDownload = true;

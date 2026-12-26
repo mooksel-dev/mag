@@ -537,9 +537,12 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
   };
 
   // A copy: the reader goes on changing its own.
-  return { line: take, read() {
-    return { items: [...items], usage };
-  } };
+  return {
+    line: take,
+    read() {
+      return { items: [...items], usage };
+    },
+  };
 };
 
 const VERBS: Readonly<Record<string, readonly [done: string, doing: string]>> = {

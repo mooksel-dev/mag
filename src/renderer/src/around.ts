@@ -11,9 +11,12 @@ type AroundValue = {
   nameOf(id: string): string;
 };
 
-export const Around = React.createContext<AroundValue>({ viewed: null, nameOf() {
-  return "";
-} });
+export const Around = React.createContext<AroundValue>({
+  viewed: null,
+  nameOf() {
+    return "";
+  },
+});
 
 /** The time the person was away from a session: from when they left it until they came back. */
 export type Away = { readonly from: string; readonly until: string };

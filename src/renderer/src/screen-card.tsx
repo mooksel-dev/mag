@@ -95,9 +95,15 @@ export const useScreenAsk = (session: Session, free: boolean, terminals: Termina
     setBusy(false);
   };
 
-  return { ask, read, busy, goesOn: answeredAt > 0 && !ask, pick(index) {
-    pick(index);
-  } };
+  return {
+    ask,
+    read,
+    busy,
+    goesOn: answeredAt > 0 && !ask,
+    pick(index) {
+      pick(index);
+    },
+  };
 };
 
 type ScreenCardProps = {
