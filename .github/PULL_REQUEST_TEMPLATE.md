@@ -2,5 +2,5 @@
 
 ## How it was checked
 
-<!-- pnpm typecheck, pnpm test; pnpm run app and pnpm smoke when it touches starting, sessions or packing. A picture for
+<!-- pnpm lint, pnpm typecheck, pnpm test; pnpm run app and pnpm smoke when it touches starting, sessions or packing. A picture for
 what is seen, without private names in it. -->

@@ -14,7 +14,9 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **A session is a piece of work that lasts.** Only you open and close them: with a click, or by saying so in one. It
   does the work itself or gives parts of it to other sessions, and then what they come to goes back to it. One that
   thinks another is needed proposes it, with a button. Small errands go to agents inside the session. mag never stops a
-  session by itself; one whose process is gone (you quit mag) goes on with your next message (`claude --resume`).
+  session by itself, with one exception: when a schedule starts a run, its earlier runs make room (see
+  [Schedules](#schedules)). A session whose process is gone (you quit mag) goes on with your next message
+  (`claude --resume`).
 - **A session can have children.** `+` on a session starts one beside it: clean (it gets the topic's context and the
   path of its parent's transcript) or a fork that begins with the parent's whole conversation (`--fork-session`).
 - **The topic remembers.** What you decide in any of its sessions is written at once into the
@@ -22,12 +24,13 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **It keeps its work together.** Open sessions are told when a decision they work by changes, and work that ends comes
   back to the session that gave it. See [how a topic coordinates](memory.md#how-a-topic-coordinates).
 - **Context goes in through the harness's own hooks.** `SessionStart` hooks, one for each part, hand the session what
-  holds for it: the topic, the rules and decisions of the topics above, the topic's own decisions, and its state with
-  what else is open. They run on startup, resume, `/clear` and compaction. After a compaction they also say that the
-  rest of the talk is not lost, and with which tool to look it up; before it, a hook says what the summary has to keep.
-- **Status comes from hooks too.** `UserPromptSubmit`, `PostToolUse`, `PermissionRequest`, `Stop`, `Interrupt`,
-  `Notification` and `SessionEnd` tell mag whether a session works, needs you (a permission, a question, a plan) or
-  ended its turn.
+  holds for it: the topic, how work goes in mag, the rules and decisions of the topics above, the topic's own
+  decisions, and its state with what else is open. They run on startup, resume, `/clear` and compaction. After a
+  compaction they also say that the rest of the talk is not lost, and with which tool to look it up; before it, a
+  `PreCompact` hook says what the summary has to keep.
+- **Status comes from hooks too.** `UserPromptSubmit`, `PostToolUse`, `PermissionRequest`, `Stop`, `StopFailure`,
+  `Interrupt`, `Notification`, `PreCompact`, `PostCompact` and `SessionEnd` tell mag whether a session works, needs you
+  (a permission, a question, a plan), ended its turn, broke off on an error or compacts its conversation.
 - **Schedules start sessions by themselves.** A schedule is a file in its topic: when, and the first message of the
   session it starts then.
 - **An agent can do in mag what you can:** list and start sessions, make topics and schedules, add connectors. Ask any
@@ -124,8 +127,9 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
 - **In the tree** stand its runs, among the topic's sessions, with a clock that leads to the schedule. Runs that were
   not read are one row with the number of the others. A run is an ordinary session: open it, write to it, fork it.
 - **Runs know the ones before them:** each is told what the last three said and where their transcripts are.
-- **Tidying up:** when a new run starts, the earlier ones you have read are closed, and unread ones stay without a
-  process. One you wrote to, or that still works, stays as it is.
+- **Tidying up:** when a new run starts, the earlier ones that are done and read are closed. One you have not read, one
+  that broke off and one that still asks you something stay in the tree, without a process. One you wrote to, one that
+  still works or waits for a permission, and one that waits for a timer or for work it gave out stay as they are.
 - **While mag runs,** with its window open or closed. A time missed while mag was quit or the computer slept is made up
   once, unless the next one is within the hour. A time that comes while the last run still works, or waits for you, is
   skipped, and the page says so.
@@ -147,8 +151,18 @@ Payments". It has your actions in this workspace:
   you which of two statements holds;
 - **the chat:** draw a picture in it, put before you what it waits for.
 
-What only looks, and what keeps the memory, is allowed at once. The rest goes through Claude Code's permissions, as any
-other tool: asked in "Ask first", decided by itself in Auto. A few things stay yours:
+Some of these tools run without asking, whatever the permission mode:
+
+- what only looks: listing and reading topics, sessions, schedules and connectors, searching the catalog, and drawing;
+- what keeps the memory, which you see under your message and can undo: `record_decision`, `no_decision`,
+  `write_state`, `write_context`, `ask_which_holds`;
+- `needs_person`, which only says what the session waits for;
+- `start_session` and `update_session`: mag itself looks for your words before a session is opened or closed, and no
+  session gets a higher permission mode than the one that asks.
+
+The rest goes through Claude Code's permissions, as any other tool: asked in "Ask first", decided by itself in Auto. So
+do creating and renaming a topic, writing to a session, interrupting or deleting one, everything that changes a
+schedule or a connector, and reloading connectors. A few things stay yours:
 
 - opening and closing sessions: the agent quotes the words with which you asked for it, and mag looks them up; without
   them you get a proposal with a button, and nothing is deleted;

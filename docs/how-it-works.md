@@ -32,6 +32,156 @@
   when you quit mag, or at once with Restart. Besides that mag sends nothing anywhere: what goes to a model, goes there
   from Claude Code.
 
+## What mag needs from Claude Code
+
+mag is written against Claude Code 2.1. It checks no version: the first screen only shows what `claude --version` says
+and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It relies on these:
+
+- **Flags** of an interactive `claude` (`launchArgs` and `launch` in `src/main/sessions.ts`): `--session-id`,
+  `--resume`, `--fork-session`, `--name`, `--model`, `--effort`, `--permission-mode`, `--settings`, `--mcp-config`, and
+  a first message after `--`.
+- **Hooks** (`hookSettings` in `src/main/hook-server.ts`): command hooks on `SessionStart` and `PreCompact`; HTTP hooks
+  on `UserPromptSubmit`, `PostToolUse`, `Stop`, `StopFailure`, `Interrupt`, `Notification`, `PreCompact`, `PostCompact`,
+  `SessionEnd` and `PermissionRequest`; `additionalContext` in a hook's answer; and `permissions.allow` in `--settings`
+  for the tools of mag that run without asking.
+- **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment.
+- **The transcript** in `~/.claude/projects/<folder>/<id>.jsonl`, or under `CLAUDE_CONFIG_DIR` when that is set. mag
+  only reads it; what it does not know it leaves out (`src/shared/transcript.ts`).
+- **The terminal's screen:** the footer's words for the permission mode and the effort
+  (`src/shared/session-info.ts`), and the questions Claude Code asks only there (`src/shared/screen-ask.ts`). These two
+  read what Claude Code 2.1 draws, so another version can show them differently; the terminal itself always works.
+- **Keys:** Esc stops a turn, Shift+Tab switches the permission mode, Ctrl+S puts a draft aside.
+- **Commands** for the Connectors page and the pickers: `claude mcp list`, `add-json`, `remove`, `login` and `logout`;
+  `claude plugin list`, `install`, `uninstall` and `configure`; and a short `claude -p` that lists the models and the
+  slash commands (`src/main/catalog.ts`).
+
+## The life of a message
+
+From Enter in the window to the answer in the chat. The names are files under `src` and what they export.
+
+1. **The window.** `Composer` (`renderer/src/composer.tsx`) takes Enter and gives the text to `ChatView`
+   (`renderer/src/chat-view.tsx`). It shows the message at once and calls `api().invoke("session:send", id, text)`. The
+   first message of a new session goes through `"session:start"` instead (`renderer/src/app.tsx`).
+2. **The bridge.** `preload/index.ts` passes the call to `ipcRenderer.invoke`. In the main process `registerIpc`
+   (`main/index.ts`) has a handler for every line of `ApiChannels` (`shared/types.ts`); this one calls
+   `sessions.send(id, text, "owner")`.
+3. **The journal first.** `send` (`main/sessions.ts`) calls `onSay`, and `said` in `main/journal.ts` appends the
+   message to `.mag/journal/<session>.jsonl` before anything is typed. A message the harness never takes is not lost.
+4. **Into the terminal.** With no process, `goOn` starts `claude --resume` with the message as its first one. While the
+   session starts or asks something, the message waits in a queue. Otherwise `typeInto` writes it to the
+   pseudo-terminal (`main/proc.ts`) and presses Enter: a long message of the person key by key, one of an agent or of
+   mag as a paste.
+5. **Hooks come back.** Claude Code posts `UserPromptSubmit` to `/event` on mag's server (`main/hook-server.ts`), with
+   `x-mag-session`. The handler in `main/index.ts` gives it to `sessions.hook`, where `nextStatus`
+   (`shared/status.ts`) makes the session `working`, and to `memory.told` (`main/memory.ts`), whose answer goes back as
+   `additionalContext`: decisions that changed, messages not sorted yet. `PostToolUse` follows each step.
+   `PermissionRequest` goes to `/permission` and is held open by `createAsks` (`main/asks.ts`) until the person
+   answers (`"ask:answer"`). `Stop` ends the turn: the status becomes `your-turn`, and its `last_assistant_message`
+   is the session's line in the tree.
+6. **The list changes.** Every change of a session is written to `.mag/sessions.json` (`main/session-file.ts`) and
+   sent to the window on `sessions:changed`.
+7. **The chat is read from the transcript.** `useChat` (`renderer/src/conversation.tsx`) asks `"session:chat"` every
+   second while the session runs, and at once when its status changes. `createTranscripts` (`main/transcript.ts`) reads
+   only what was added to the file, and `transcriptReader` (`shared/transcript.ts`) turns its lines into `ChatItem`s.
+   `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent). The
+   call carries a stamp and returns `null` when nothing changed. `rowsOf` (`shared/turns.ts`) folds the items into the
+   rows the chat draws, and `Markdown` (`renderer/src/ui/markdown-view.tsx`) draws the answer.
+
+The terminal view shows the same process: its output comes on `pty:data` into an xterm (`renderer/src/terminals.ts`),
+and keys go back on `pty:input`.
+
+## The modules
+
+Factories (`createSessions`, `createMemory`, …) are put together in `src/main/index.ts`. Only `index.ts`,
+`drawings.ts` and `menu.ts` load Electron, so the tests run the rest in plain Node.
+
+### `src/main`
+
+| File | What it is responsible for |
+|---|---|
+| `index.ts` | the app: the window, the IPC handlers, opening a workspace, quitting, and wiring everything below |
+| `sessions.ts` | the sessions: starting and resuming `claude`, typing messages, status from hooks, closing, deleting |
+| `session-file.ts` | reading and writing `.mag/sessions.json`, also when two mags share it |
+| `proc.ts` | a program in a pseudo-terminal (node-pty) |
+| `hook-server.ts` | the HTTP server for hooks and for mag's tools, and the settings a session is started with |
+| `asks.ts` | permission requests and questions held open until the person answers |
+| `context.ts` | the text a session is given at its start, in parts |
+| `workspace.ts` | the `.mag` folder: topics, their files and paths, the working folder |
+| `frontmatter.ts` | the front matter of a `context.md` |
+| `memory.ts` | the topic's memory: the page, the chat with its receipts, what each session is told |
+| `decisions.ts` | recording, changing and undoing decisions in the topics' files |
+| `journal.ts` | writing the journal of the person's words |
+| `news.ts` | telling open sessions what changed in the decisions they work by |
+| `ends.ts` | telling a session that work it gave out has ended |
+| `outside.ts` | decisions that changed in a file without mag |
+| `people.ts` | whose decision it is, in a repository several people commit to |
+| `left.ts` | copies of what the runs of schedules said |
+| `safe-write.ts` | changing a file that others write to at the same time |
+| `transcript.ts` | finding and reading Claude Code's transcripts |
+| `find.ts` | the search over what is written and what was said |
+| `schedules.ts`, `schedule-files.ts` | running schedules by the clock; their files |
+| `agent-tools.ts`, `mcp.ts` | mag's tools for agents; the part of MCP they need |
+| `connectors.ts`, `catalog.ts` | the Connectors page over `claude mcp` and `claude plugin`; what can be picked |
+| `drawings.ts` | serving and checking what the `draw` tool drew |
+| `pictures.ts`, `files.ts` | pictures put to a message; a file for the viewer |
+| `login-env.ts`, `find-claude.ts` | the environment of the login shell; whether there is a `claude` |
+| `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
+| `one-mag.ts` | whether another mag has the workspace open |
+| `stand-in/claude.mjs` | the stand-in for `claude` that the tests and `pnpm smoke` run |
+
+### `src/shared`
+
+Logic without side effects: no file system, no Electron, no DOM. Both sides and the tests load it.
+
+| File | What it is responsible for |
+|---|---|
+| `types.ts` | the types both sides share, and `ApiChannels`: every call from the window to the main process |
+| `status.ts` | a session's status after a hook event, and its mark |
+| `transcript.ts`, `turns.ts`, `tail.ts` | a transcript as chat items; items as rows; only what was said |
+| `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |
+| `journal.ts` | the journal's lines, and reading them |
+| `needs.ts` | what a session waits for the person with |
+| `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal |
+| `ends.ts`, `ended.ts`, `news.ts` | words for work that ended, a process that ended, decisions that changed |
+| `schedule.ts`, `when.ts` | runs and permission modes of schedules; cron lines and moments |
+| `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |
+| `server-draft.ts` | a server of the person's own, read from its guide |
+| `tree.ts`, `search.ts`, `find.ts` | the sidebar's tree, ⌘K by name, finding words in a text |
+| `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for ⌘F |
+| `session-info.ts`, `start-mode.ts` | model, effort, mode and context of a session; a topic's starting mode |
+| `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures in a message; a drawing's page |
+| `outside-steps.ts` | which steps changed something outside this computer |
+| `topic-files.ts`, `quit.ts`, `time.ts` | the backlog as a list; what quitting cuts off; times in words |
+
+### `src/renderer/src`
+
+| File | What it is responsible for |
+|---|---|
+| `main.tsx`, `app.tsx` | the entry; the window's state, its keys, and which place is shown |
+| `sidebar.tsx`, `palette.tsx`, `crumbs.tsx` | the tree, ⌘K, the way down to a place |
+| `topic-view.tsx`, `topic-page.tsx` | a topic: its page and the box that starts a session |
+| `session-view.tsx`, `chat-view.tsx` | a session as chat or terminal; the chat |
+| `conversation.tsx` | reading the chat (`useChat`) and drawing its rows |
+| `composer.tsx`, `drafts.ts` | the message box, and what is typed and not sent |
+| `run-bar.tsx`, `start-options.ts` | model, effort, permission mode and context under the box |
+| `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |
+| `needs-card.tsx`, `which-card.tsx` | what a session waits for; two statements to pick from |
+| `receipts.tsx`, `work.tsx`, `steps.tsx`, `trace.tsx`, `ended.tsx` | what stands under and between messages |
+| `prose.tsx`, `mermaid.tsx`, `drawing.tsx`, `pictures.tsx`, `clamp.tsx` | text, diagrams and pictures in the chat |
+| `terminals.ts` | one xterm per session |
+| `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
+| `viewer.tsx`, `index-menu.tsx` | a file beside the chat; ⌘F |
+| `first-screen.tsx`, `update-line.tsx` | before there is a workspace; a newer mag |
+| `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), panes, tokens |
+| the rest | small parts: menus, popovers, icons, the theme, stored view state |
+
+### `src/preload`
+
+| File | What it is responsible for |
+|---|---|
+| `index.ts` | the bridge: `window.mag` with `invoke`, the terminal's `write` and `resize`, and the listeners |
+| `api.ts` | `api()`, the typed way to that bridge from the window |
+
 ## Variables
 
 For development and tests; in everyday use none of them is needed.
@@ -42,6 +192,18 @@ For development and tests; in everyday use none of them is needed.
 | `MAG_WORKSPACE` | opens this workspace without asking |
 | `MAG_USER_DATA` | another folder for the app's own data (settings, window state, which schedules are on) |
 | `MAG_BACKGROUND=1` | starts without showing the window |
+| `MAG_LOGIN_ENV=1` | reads the login shell's environment also when mag was started from a terminal |
+| `MAG_GATHER_MS` | how long ends of work are gathered before a session is told of them, in place of twenty seconds |
+| `MAG_SHOTS_KEEP` | for `site/shots/shoot.mjs`: keeps the folder it made, to look into |
+
+mag sets two itself, in the environment of each session's process, and reads neither:
+
+| Variable | What it is |
+|---|---|
+| `MAG_SESSION` | mag's id of the session; the hooks send it back as `x-mag-session` |
+| `MAG_KEY` | the key the session shows mag's tools, as `x-mag-key`; new with every start |
+
+`site/shots/app.mjs` sets `MAG_SHOTS_NODE` for its own stand-in (`site/shots/claude`): the Node to run it with.
 
 A build that is not packaged (`pnpm dev`) keeps its data in a folder of its own, `mag-dev`, so that it does not touch
 the workspace you have open in the app you use.
