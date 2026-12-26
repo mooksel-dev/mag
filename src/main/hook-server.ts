@@ -69,9 +69,14 @@ const parse = (text: string): unknown => {
   }
 };
 
+const SESSION_ID = /^[\w-]{1,128}$/;
+
 const parseEvent = (text: string): HookEvent | null => {
   const value = parse(text);
-  return typeof value === "object" && value !== null && "hook_event_name" in value ? (value as HookEvent) : null;
+  if (typeof value !== "object" || value === null || !("hook_event_name" in value)) return null;
+  const event = value as HookEvent;
+  // The harness's id of the conversation names files: it is an id, or the event is not the harness's.
+  return event.session_id === undefined || SESSION_ID.test(event.session_id) ? event : null;
 };
 
 const answerTools = async (handlers: HookHandlers, req: IncomingMessage, res: ServerResponse) => {
