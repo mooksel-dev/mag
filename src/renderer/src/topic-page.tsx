@@ -11,7 +11,7 @@ import { countMarks, isLive, isWithin } from '../../shared/tree.ts'
 import type { Above, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, TopicPage, Workspace } from '../../shared/types.ts'
 import { whenLabel } from '../../shared/when.ts'
 import { useLastVisit } from './around.ts'
-import { ClockIcon, Dot, TopicIcon } from './icons.tsx'
+import { ChevronIcon, ClockIcon, Dot, TopicIcon } from './icons.tsx'
 import { NeedRow } from './needs-bar.tsx'
 import { Prose } from './prose.tsx'
 import { readAgain, useReadAgain } from './read-again.ts'
@@ -28,9 +28,6 @@ const RULES_SHOWN = 4
 const FILES_SHOWN = 4
 const RESULTS_SHOWN = 8
 const RESULTS_MORE = 20
-/** The state is cut at this height, unless it is only a little taller. */
-const STATE_MAX_PX = 400
-const STATE_SPARE_PX = 120
 
 /** The topic's page, read again and again: a session or an editor changes the files at any time. */
 export const useTopicPage = (topic: string, workspace: Workspace): TopicPage | null => {
@@ -97,35 +94,32 @@ const Section: React.FC<SectionProps> = (props) => (
   </section>
 )
 
+/** A part that is there for the sessions more than for the person: a line, until it is asked for. */
+const FoldedSection: React.FC<SectionProps> = (props) => {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <section className="folded">
+      <h3>
+        <button className={open ? 'open' : ''} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="chev">
+            <ChevronIcon />
+          </span>
+          {props.title}
+          {props.note ? <small>{props.note}</small> : null}
+        </button>
+        <span className="sp" />
+        {props.action}
+      </h3>
+      {open ? props.children : null}
+    </section>
+  )
+}
+
 const Link: React.FC<{ readonly onClick: () => void; readonly title?: string; readonly children: React.ReactNode }> = (props) => (
   <button className="link" title={props.title} onClick={props.onClick}>
     {props.children}
   </button>
 )
-
-/** The state cut at a height, faded when there is more. */
-const State: React.FC<{ readonly text: string; readonly onFile: (path: string) => void }> = (props) => {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const [long, setLong] = React.useState(false)
-  const [open, setOpen] = React.useState(false)
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    // A few lines over the height are shown too: a fold that hides two lines only costs a click.
-    if (el) setLong(!open && el.scrollHeight > STATE_MAX_PX + STATE_SPARE_PX)
-  }, [props.text, open])
-  return (
-    <>
-      <div className={`state ${long ? 'long' : ''}`} style={long ? { maxHeight: STATE_MAX_PX } : undefined} ref={ref}>
-        <Prose text={props.text} onFile={props.onFile} />
-      </div>
-      {long ? (
-        <button className="fold" onClick={() => setOpen(true)}>
-          Show all of it
-        </button>
-      ) : null}
-    </>
-  )
-}
 
 type EntriesProps = {
   readonly entries: readonly Entry[]
@@ -314,9 +308,11 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
             </Section>
           ) : null}
           {page.state ? (
-            <Section title="State" note={`written ${since(page.stateAt)}`} action={<Link onClick={() => open(page.stateFile)}>Open</Link>}>
-              <State text={page.state.replace(/^# .*\n+/, '')} onFile={onFile} />
-            </Section>
+            <FoldedSection title="State" note={`written ${since(page.stateAt)}`} action={<Link onClick={() => open(page.stateFile)}>Open</Link>}>
+              <div className="state">
+                <Prose text={page.state.replace(/^# .*\n+/, '')} onFile={onFile} />
+              </div>
+            </FoldedSection>
           ) : null}
         </div>
         <div>
@@ -373,11 +369,11 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
             </p>
           ))}
           {page.above.length > 0 ? (
-            <Section title="Holds from above">
+            <FoldedSection title="Holds from above" note={[...page.above].reverse().map((a) => a.title).join(', ')}>
               {[...page.above].reverse().map((a) => (
                 <FromAbove key={a.topic} above={a} onTopic={props.onTopic} onOpen={open} onFile={onFile} />
               ))}
-            </Section>
+            </FoldedSection>
           ) : null}
         </div>
       </div>

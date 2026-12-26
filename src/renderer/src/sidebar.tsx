@@ -136,7 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   }
   const quiet = [
     tree.quietTopics > 0 ? `${tree.quietTopics} more topic${tree.quietTopics === 1 ? '' : 's'}` : '',
-    tree.putAway > 0 ? `${tree.putAway} session${tree.putAway === 1 ? '' : 's'}` : '',
+    tree.putAway > 0 ? `${tree.putAway} closed session${tree.putAway === 1 ? '' : 's'}` : '',
   ].filter(Boolean)
 
   return (
@@ -180,7 +180,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
           </button>
           <button
             className={filter === 'all' ? 'on' : ''}
-            title="Every topic and every session"
+            title={['Every topic and every session', filter === 'active' ? quiet.join(', ') : ''].filter(Boolean).join('\n')}
             onClick={() => setFilter('all')}
           >
             All
@@ -209,13 +209,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
               <Node key={node.topic.path} {...row} node={node} />
             ))}
           </div>
-          {filter === 'active' && quiet.length > 0 ? (
-            <button
-              className="hidden-line"
-              title="Show every topic and every session"
-              onClick={() => setFilter('all')}
-            >
-              <span>{quiet.join(' · ')}</span>
+          {filter === 'active' && tree.nodes.length + tree.rows.length === 0 && quiet.length > 0 ? (
+            <button className="hidden-line" title="Every topic and every session" onClick={() => setFilter('all')}>
+              <span>Nothing is active</span>
               <b>Show all</b>
             </button>
           ) : null}
