@@ -1,4 +1,5 @@
 import React from 'react'
+import { useHeld, useStored } from './sidebar-state.ts'
 import { runTitle } from '../../shared/schedule.ts'
 import { needWords, openNeeds } from '../../shared/needs.ts'
 import { markOf } from '../../shared/status.ts'
@@ -48,31 +49,6 @@ type SidebarProps = {
 const STICKY_DEPTH = 3
 
 type Folded = Readonly<Record<string, boolean>>
-
-/** View state that outlives the window, per workspace. */
-const useStored = <T,>(key: string, start: T): readonly [T, (next: T) => void] => {
-  const [value, setValue] = React.useState<T>(() => {
-    const raw = localStorage.getItem(key)
-    return raw === null ? start : (JSON.parse(raw) as T)
-  })
-  return [
-    value,
-    (next) => {
-      localStorage.setItem(key, JSON.stringify(next))
-      setValue(next)
-    },
-  ]
-}
-
-/**
- * The value as it was when the pointer came over the list, so no row moves from under it; the newest again when the
- * pointer leaves, or when `release` says the person's own action needs it.
- */
-const useHeld = <T,>(value: T, over: boolean, release: (held: T) => boolean): T => {
-  const held = React.useRef(value)
-  if (!over || release(held.current)) held.current = value
-  return held.current
-}
 
 /** Which topics there are, and in what order: another title moves no row. */
 const pathsIn = (tree: Topic): string =>
