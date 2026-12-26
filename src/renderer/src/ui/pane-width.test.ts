@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clampWidth, dragWidth, maxWidth, parseWidth } from "./paneWidth.ts";
+import { clampWidth, dragWidth, maxWidth, parseWidth } from "./pane-width.ts";
 
 test("maxWidth: a share of the container, leaving the main column its room, never below the minimum", () => {
   assert.equal(maxWidth("rail", 1500), 600);

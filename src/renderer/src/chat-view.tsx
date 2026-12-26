@@ -5,7 +5,7 @@ import { tokensLabel } from "../../shared/session-info.ts";
 import { clock, took } from "../../shared/time.ts";
 import { comesBack, isTimer } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
-import { endedWords } from "../../shared/ended.ts";
+import { endedWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
 import { openNeeds } from "../../shared/needs.ts";
 import { rowsOf } from "../../shared/turns.ts";

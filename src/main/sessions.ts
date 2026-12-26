@@ -3,7 +3,7 @@ import { chmodSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
-import { lastLines, whyEnded, type Ended } from "../shared/ended.ts";
+import { lastLines, whyEnded, type Ended } from "../shared/process-end.ts";
 import { EMPTY_INFO, footerInfo, infoFromHook, isMode, stripAnsi } from "../shared/session-info.ts";
 import { backgroundAfter, comesBack, failedAfter, isTimer, nextStatus, saidLine, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";

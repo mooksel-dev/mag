@@ -1,5 +1,5 @@
 import React from "react";
-import { endedWords, type Ended } from "../../shared/ended.ts";
+import { endedWords, type Ended } from "../../shared/process-end.ts";
 import { Dot } from "./icons.tsx";
 
 type EndedCardProps = {

@@ -1,6 +1,6 @@
 // Markdown an agent wrote, as React elements: no HTML from the text ever reaches the page.
 import { Fragment, type ReactNode } from "react";
-import { CodeFrame } from "./CodeFrame.ts";
+import { CodeFrame } from "./code-frame.ts";
 import { parseMarkdown, refHref, safeHref, type Block, type Inline, type Ref } from "./markdown.ts";
 
 /**
