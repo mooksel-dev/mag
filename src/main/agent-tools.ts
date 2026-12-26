@@ -620,9 +620,9 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       if (target.status === 'needs-you') return 'It goes in once the person has answered what the session asks.'
       return isUnder(me, target) ? 'Sent.' : 'Sent. You are told here when its turn ends.'
     },
-    interrupt_session: (args) => {
-      sessions.interrupt(another(str(args, 'session')).id)
-      return 'Interrupted.'
+    interrupt_session: async (args) => {
+      const isBack = await sessions.interrupt(another(str(args, 'session')).id)
+      return isBack ? 'Interrupted before it began to answer: it does not have its last message in the conversation any more.' : 'Interrupted.'
     },
     update_session: async (args) => {
       const session = sessionAt(str(args, 'session'))

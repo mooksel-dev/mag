@@ -39,9 +39,13 @@ const fire = async (name, more = {}) => {
     } else await fetch(hook.url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mag-session': process.env.MAG_SESSION }, body: event }).catch(() => undefined)
   }
 }
+/** Each line follows the one before it; a message that was stopped is not followed by anything. */
+let leaf = null
 const line = (entry) => {
+  const uuid = randomUUID()
   mkdirSync(dir, { recursive: true })
-  appendFileSync(file, `${JSON.stringify({ uuid: randomUUID(), sessionId: id, timestamp: new Date().toISOString(), ...entry })}\n`)
+  appendFileSync(file, `${JSON.stringify({ uuid, parentUuid: leaf, sessionId: id, timestamp: new Date().toISOString(), ...entry })}\n`)
+  leaf = uuid
 }
 /** A tool of mag, as an agent calls it. */
 const callTool = async (name, input) => {
@@ -56,7 +60,10 @@ const callTool = async (name, input) => {
   await fire('PostToolUse', { tool_name: `mcp__mag__${name}`, tool_input: input, tool_response: result })
   appendFileSync(join(home, 'tools'), `${JSON.stringify({ session: process.env.MAG_SESSION, name, result })}\n`)
 }
+/** The message that has no answer yet, and the line it follows. */
+let open = null
 const turn = async (text) => {
+  open = { text, after: leaf }
   line({ type: 'user', message: { role: 'user', content: text }, origin: { kind: 'human' }, promptSource: 'typed' })
   await fire('UserPromptSubmit', { prompt: text })
   // In the middle of its work: it goes on until it is killed, or falls over by itself.
@@ -66,6 +73,7 @@ const turn = async (text) => {
   const does = existsSync(join(home, 'script')) ? JSON.parse(readFileSync(join(home, 'script'), 'utf8')).find((s) => text.includes(s.on)) : undefined
   for (const [name, input] of does?.calls ?? []) await callTool(name, input)
   if (does?.wait) await sleep(does.wait)
+  open = null
   const said = does?.say ?? `Answer to: ${text}`
   line({ type: 'assistant', message: { id: randomUUID(), role: 'assistant', model: 'claude-stand-in', content: [{ type: 'text', text: said }], usage: { input_tokens: 10 } } })
   await fire('Stop', { last_assistant_message: said })
@@ -73,14 +81,32 @@ const turn = async (text) => {
 
 process.stdin.setRawMode?.(true)
 let typed = ''
+let aside = ''
 process.stdin.on('data', async (data) => {
   for (const c of data.toString('utf8').replace(/\x1b\[20[01]~/g, '')) {
+    // Stopped before it is answered, the message is out of the conversation and in the prompt again.
+    if (c === '\x1b') {
+      if (!open) continue
+      typed = open.text
+      leaf = open.after
+      open = null
+      await fire('Interrupt', { reason: 'stop' })
+      continue
+    }
+    if (c === '\x13') {
+      ;[typed, aside] = typed ? ['', typed] : [aside, '']
+      continue
+    }
+    if (c === '\x15') {
+      typed = typed.endsWith('\n') ? typed.slice(0, -1) : typed.replace(/[^\n]*$/, '')
+      continue
+    }
     if (c !== '\r') {
       typed += c
       continue
     }
     const text = typed
-    typed = ''
+    ;[typed, aside] = [aside, '']
     if (text === '/exit') {
       await fire('SessionEnd', { reason: 'prompt_input_exit' })
       process.exit(0)

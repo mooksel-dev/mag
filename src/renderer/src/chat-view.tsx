@@ -17,6 +17,7 @@ import { DeafNote, EndedCard } from './ended.tsx'
 import { Dot } from './icons.tsx'
 import { NeedsBar } from './needs-bar.tsx'
 import { Sent } from './pictures.tsx'
+import { setSent, useSent, type Pending } from './drafts.ts'
 import { readAgain } from './read-again.ts'
 import { RunBar, StartBar } from './run-bar.tsx'
 import { ScreenCard, useScreenAsk } from './screen-card.tsx'
@@ -139,9 +140,8 @@ type ChatViewProps = {
   readonly onTerminal: () => void
   readonly onFile: (path: string) => void
   readonly onSession: (id: string) => void
+  readonly onStop: () => void
 }
-
-type Pending = { readonly session: string; readonly text: string; readonly after: number }
 
 /** A turn shorter than this needs no clock. */
 const WORTH_SAYING_MS = 10_000
@@ -205,7 +205,7 @@ const GoesOn: React.FC<{ readonly session: Session; readonly onSession: (id: str
 
 /** Whether the transcript has the message; once the turn is over, any later word of the person's stands for it. */
 const hasArrived = (sent: Pending, items: readonly ChatItem[], turnOver: boolean): boolean => {
-  const later = items.slice(sent.after).filter((i) => i.kind === 'user' || i.kind === 'command')
+  const later = items.flatMap((i) => ((i.kind === 'user' || i.kind === 'command') && !sent.known.has(i.id) ? [i] : []))
   return later.some((i) => sameWords(i.text) === sameWords(sent.text)) || (turnOver && later.length > 0)
 }
 
@@ -216,10 +216,10 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const catalog = useCatalog('session', id)
   const [limit, setLimit] = React.useState(PAGE)
   /** What was sent and is not in the transcript yet: shown at once, as the harness writes it only when it takes it. */
-  const [sent, setSent] = React.useState<readonly Pending[]>([])
+  const sent = useSent(id)
   const closed = session.status === 'closed'
   // What a closed session never took is in the journal: `chat.unsent` has it.
-  const pending = closed ? [] : sent.filter((p) => p.session === id && !hasArrived(p, items, session.status === 'your-turn'))
+  const pending = closed ? [] : sent.filter((p) => !hasArrived(p, items, session.status === 'your-turn'))
   const unsent = chat.unsent ?? []
   const unsaid = props.first !== null && !items.some((i) => i.kind === 'user' && i.at >= session.createdAt) ? props.first : null
   const first = closed ? null : unsaid
@@ -245,7 +245,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
 
   // The harness quit before it took them: they stand at the end, to be sent again or dropped.
   React.useEffect(() => {
-    if (closed) setSent([])
+    if (closed) setSent(id, [])
   }, [id, closed])
 
   const marks = React.useMemo((): Marks | undefined => {
@@ -270,14 +270,15 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     return () => cancelAnimationFrame(frame)
   }, [props.target])
 
+  const known = (): ReadonlySet<string> => new Set(items.flatMap((i) => (i.kind === 'user' || i.kind === 'command' ? [i.id] : [])))
   const send = (text: string) => {
     stick.current = true
-    setSent([...pending, { session: id, text, after: items.length }])
+    setSent(id, [...pending, { text, known: known() }])
     void api().invoke('session:send', id, text)
   }
   const resend = (message: { readonly id: string; readonly text: string }) => {
     stick.current = true
-    setSent([{ session: id, text: message.text, after: items.length }])
+    setSent(id, [{ text: message.text, known: known() }])
     void api().invoke('message:resend', message.id)
   }
   const command = (text: string) => {
@@ -391,7 +392,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         placeholder={session.status === 'working' ? 'Queue a follow-up…' : 'Message Claude…'}
         onSend={send}
         commands={catalog.commands}
-        onInterrupt={session.status === 'working' ? () => void api().invoke('session:interrupt', id) : undefined}
+        onInterrupt={session.status === 'working' ? props.onStop : undefined}
       >
         <RunBar
           session={session}

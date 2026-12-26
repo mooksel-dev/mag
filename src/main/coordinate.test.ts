@@ -683,3 +683,28 @@ test('something said along comes with the next step, once', () => {
   assert.match(memory.told('giver', TOOL), /^mag: The person closed the session "Taxes"/)
   assert.equal(memory.told('giver', TOOL), '')
 })
+
+test('a message stopped before its answer began is out of the chat and the journal, and its words are given back once they are the person\'s', () => {
+  const { memory, talks } = setUp([session('work')])
+  const user = (id: string, text: string): ChatItem => ({ kind: 'user', id, text, images: 0, at: at(1) })
+  const shown = () => (memory.chat('work')?.items ?? []).map((i) => i.id)
+  const send = (id: string, text: string, by: 'owner' | 'agent') => {
+    memory.journal.said('work', { topic: 'shop/pay', by, text })
+    talks.work = [...(talks.work ?? []), user(id, text)]
+    memory.told('work', event('UserPromptSubmit', { prompt: text }))
+  }
+  send('one', 'We ship maps', 'owner')
+  const stamp = memory.chat('work')?.stamp
+  assert.equal(memory.takenBack('work', Date.parse(at(2))), 'We ship maps')
+  assert.deepEqual(memory.journal.of('work').messages.map((m) => m.dropped), [true])
+  assert.deepEqual(shown(), ['one'])
+  assert.equal(memory.giveBack('work'), 'We ship maps')
+  assert.deepEqual(shown(), [])
+  assert.ok(memory.chat('work', stamp))
+  // An agent's words are not put into the person's mouth.
+  talks.work = []
+  send('two', 'Do the rest', 'agent')
+  assert.equal(memory.takenBack('work', Date.parse(at(2))), 'Do the rest')
+  assert.equal(memory.giveBack('work'), '')
+  assert.deepEqual(shown(), ['two'])
+})

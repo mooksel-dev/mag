@@ -203,6 +203,7 @@ const openWorkspace = (root: string): Workspace => {
     onDied: (id, status) => memory.died(id, status),
     onPutAway: (id, status) => memory.stopped(id, 'The person closed it before it was done.', status),
     onRemove: (id, status) => memory.removed(id, status),
+    takenBack: (id, at) => memory.takenBack(id, at),
     onSay: (session, text, by, from) => {
       const heard = session.status === 'starting' && !sessions.running(session.id) ? '' : memory.lastSaid(session.id)
       memory.journal.said(session.id, { topic: session.topic, by, text, answers: heard, ...(from && { from }) })
@@ -515,7 +516,10 @@ const registerIpc = () => {
     const ended = sessions.list().find((s) => s.id === id)?.ended
     if (ended) sessions.send(id, endedWords(ended).goOn, 'mag')
   })
-  handle('session:interrupt', (id) => need().sessions.interrupt(id))
+  handle('session:interrupt', async (id) => {
+    const { sessions, memory } = need()
+    return (await sessions.interrupt(id)) ? memory.giveBack(id) : ''
+  })
   handle('session:copy-id', (id) => clipboard.writeText(need().sessions.where(id).resumeId))
   handle('session:reveal', (id) => {
     const at = need().sessions.where(id)

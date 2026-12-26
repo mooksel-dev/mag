@@ -516,7 +516,8 @@ export type ApiChannels = {
   readonly 'session:seen': (id: string) => void
   /** The person went away from it: to another session, or from the window. */
   readonly 'session:left': (id: string) => void
-  readonly 'session:interrupt': (id: string) => void
+  /** Presses Esc. Returns the message when its answer had not begun: it is no longer in the conversation. */
+  readonly 'session:interrupt': (id: string) => string
   /** Has a session that was cut off in the middle of its work go on with it. */
   readonly 'session:go-on': (id: string) => void
   /** Copies the harness's own id of the session, for claude --resume. */

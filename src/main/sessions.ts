@@ -6,7 +6,7 @@ import { inWords } from '../shared/pictures.ts'
 import { lastLines, whyEnded, type Ended } from '../shared/ended.ts'
 import { EMPTY_INFO, footerInfo, infoFromHook, stripAnsi } from '../shared/session-info.ts'
 import { backgroundAfter, comesBack, failedAfter, isTimer, nextStatus, saidLine, unreadAfter } from '../shared/status.ts'
-import { afterSending, draftAfter, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from '../shared/draft.ts'
+import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from '../shared/draft.ts'
 import { isNothingNeeded, isWake } from '../shared/ends.ts'
 import type { Author } from '../shared/journal.ts'
 import type { HookEvent, Need, PermissionMode, Session, SessionInfo, StartOptions, StoredSession } from '../shared/types.ts'
@@ -48,6 +48,8 @@ export type SessionsDeps = {
   readonly onExit?: (id: string) => void
   /** A message is about to go into the session: written down first, so that a crash or a dead process cannot lose it. */
   readonly onSay?: (session: Session, text: string, by: Author, from?: string) => void
+  /** The text of the message that was stopped at this time before its answer began, which is no longer in the conversation; "" for none. */
+  readonly takenBack?: (id: string, at: number) => string
   /** The session's process ended by itself while it worked. */
   readonly onDied?: (id: string, status: Session['status']) => void
   /** The person put it away while it worked. */
@@ -124,6 +126,7 @@ export const sessionEnv = (
 /** What is typed in one go, and the pause after it: the harness takes a longer burst of keys for a paste. */
 const PIECE = 200
 const PIECE_MS = 8
+const EMPTY_PIECE = 50
 /** Longer than anyone types: that goes in as the paste it is. */
 const BY_HAND_MAX = 30_000
 const ENTER_MS = 150
@@ -176,6 +179,9 @@ const END_MS = 3000
 
 /** How long after an Esc the harness is given to say the turn ended. */
 const INTERRUPT_MS = 1500
+
+/** From the harness's word that a turn was stopped until its prompt and its transcript are as they stay. */
+const STOPPED_MS = 250
 
 /** How often the transcript is asked whether a compaction is over: of one that was cancelled the hooks say nothing. */
 const COMPACT_LOOK_MS = 1000
@@ -301,6 +307,8 @@ export const createSessions = (deps: SessionsDeps) => {
   const queued = new Map<string, readonly Typed[]>()
   /** What the person has typed in the terminal and not sent. */
   const drafts = new Map<string, Draft>()
+  /** Who waits to hear what became of the message whose turn they stop. */
+  const stopping = new Map<string, (isBack: boolean) => void>()
   /** The sessions whose turn mag began, to pass on what ended. */
   const woken = new Set<string>()
   /** Sessions whose harness has not said yet that it is ready: what is typed now would answer its first question. */
@@ -604,6 +612,33 @@ export const createSessions = (deps: SessionsDeps) => {
 
   const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
+  /**
+   * A turn was stopped. When its answer had not begun, the harness takes the message out of the conversation and puts it
+   * into its own prompt, where the next one would be typed behind it. Stopped from the chat it goes back there, so the
+   * prompt is emptied; stopped in the terminal it stands where the person is, as a draft of theirs.
+   */
+  const stopped = (id: string) => {
+    const pty = ptys.get(id)
+    const tell = stopping.get(id)
+    stopping.delete(id)
+    const at = Date.now()
+    if (pty) freeAt.set(id, Math.max(freeAt.get(id) ?? 0, at + STOPPED_MS + TYPE_GAP_MS))
+    setTimeout(() => {
+      const text = pty && ptys.get(id) === pty ? deps.takenBack?.(id, at) ?? '' : ''
+      if (pty && text) {
+        if (tell) empty(id, pty, text)
+        else drafts.set(id, { ...NO_DRAFT, text })
+      }
+      tell?.(text !== '')
+    }, STOPPED_MS)
+  }
+
+  const empty = (id: string, pty: Proc, text: string) => {
+    const pieces = emptying(text).match(new RegExp(`[\\s\\S]{1,${EMPTY_PIECE}}`, 'g')) ?? []
+    pieces.forEach((piece, i) => setTimeout(() => pty.write(piece), i * PIECE_MS))
+    freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + pieces.length * PIECE_MS + TYPE_GAP_MS))
+  }
+
   /** An event of another conversation in the same process: the session goes on in that one. */
   const follow = (record: SessionRecord, event: HookEvent): SessionRecord => {
     if (!isOther(record, event)) return record
@@ -776,10 +811,25 @@ export const createSessions = (deps: SessionsDeps) => {
       if (list.some((r) => r.id === id)) update(id, (r) => ({ ...r, looked: new Date().toISOString() }))
     },
 
-    /** Presses Esc in the session. The turn is the person's once nothing more is heard from it. */
-    interrupt: (id: string) => {
-      ptys.get(id)?.write('\x1b')
-      freeIfSilent(id, INTERRUPT_MS)
+    /**
+     * Presses Esc in the session. The turn is the person's once nothing more is heard from it. Says whether the message
+     * was taken back: its answer had not begun, and it is no longer in the conversation.
+     */
+    interrupt: (id: string): Promise<boolean> => {
+      const pty = ptys.get(id)
+      if (!pty) return Promise.resolve(false)
+      return new Promise((done) => {
+        stopping.get(id)?.(false)
+        stopping.set(id, done)
+        setTimeout(() => {
+          // Heard by now: what became of the message is told in a moment.
+          if (stopping.get(id) !== done) return
+          stopping.delete(id)
+          done(false)
+        }, INTERRUPT_MS).unref()
+        pty.write('\x1b')
+        freeIfSilent(id, INTERRUPT_MS)
+      })
     },
 
     /** The session this one was started from, while it is known. */
@@ -848,6 +898,7 @@ export const createSessions = (deps: SessionsDeps) => {
       const record = find(id)
       const title = record.untitled ? nameFrom(deps.harnessTitle(record.resumeId, record.cwd ?? '')) : ''
       if (title) update(id, (r) => ({ ...r, name: title, untitled: undefined }))
+      if (event.hook_event_name === 'Interrupt' && !event.agent_id) stopped(id)
       if (GOES_ON.has(event.hook_event_name) && record.status !== 'needs-you') flush(id)
     },
 

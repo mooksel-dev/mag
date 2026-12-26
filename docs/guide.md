@@ -81,7 +81,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   So is what Claude Code asks only in its terminal, such as whether to trust a folder: the chat reads it off the
   terminal's screen. A message sent while the session works says that it is in the queue until Claude Code takes it; one
   sent while it asks something goes in once you have answered. One that Claude Code never took, because mag or the
-  session quit first, stays in the chat with Send and Drop.
+  session quit first, stays in the chat with Send and Drop. Esc or the Stop button stops the session. A message Claude
+  had not begun to answer is then back in the box, to change and send again: Claude Code takes it out of the
+  conversation.
 - **When something breaks** the chat says what, and what to do: `claude` was not found or did not start, the session was
   closed or cut off in the middle of its work, its hooks do not reach mag.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the

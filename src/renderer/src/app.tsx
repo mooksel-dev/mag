@@ -9,7 +9,8 @@ import { ChildView, type Target as Message } from './chat-view.tsx'
 import { ConnectorsPage } from './connectors-page.tsx'
 import { ContextMenu, type MenuItem, type MenuState } from './context-menu.tsx'
 import { Crumbs } from './crumbs.tsx'
-import { focusComposer } from './drafts.ts'
+import { focusComposer, giveBack } from './drafts.ts'
+import { readAgain } from './read-again.ts'
 import { FirstScreen } from './first-screen.tsx'
 import { addFresh } from './fresh.ts'
 import { Palette, type Picked } from './palette.tsx'
@@ -175,6 +176,16 @@ export const App: React.FC = () => {
     if (next) go({ kind: 'session', id: next.id })
   }
 
+  /** Stops the turn. A message Claude had not begun to answer is no longer in the conversation: it is in the box again. */
+  const stop = async (id: string) => {
+    const message = await api().invoke('session:interrupt', id)
+    if (!message) return
+    setStarted((now) => (now?.id === id ? null : now))
+    giveBack(id, message)
+    readAgain()
+    focusComposer()
+  }
+
   const keys = React.useRef<(e: KeyboardEvent) => void>(() => undefined)
   keys.current = (e) => {
     if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
@@ -189,7 +200,7 @@ export const App: React.FC = () => {
     }
     if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('.terminal-host')) return
     if (doc) setDoc(null)
-    else if (view === 'chat' && session?.status === 'working') void api().invoke('session:interrupt', session.id)
+    else if (view === 'chat' && session?.status === 'working') void stop(session.id)
   }
   React.useEffect(() => {
     const key = (e: KeyboardEvent) => keys.current(e)
@@ -441,6 +452,7 @@ export const App: React.FC = () => {
             tree={workspace.tree}
             asks={asks.filter((a) => a.session === session.id)}
             first={started?.id === session.id ? started.text : null}
+            onStop={() => void stop(session.id)}
             goTo={found}
             view={view}
             terminals={TERMINALS}

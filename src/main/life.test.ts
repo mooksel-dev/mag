@@ -22,9 +22,15 @@ Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${bin}:${process.env.PATH
 
 const { hookSettings, startHookServer, toolsConfig } = await import('./hook-server.ts')
 const { createSessions, fixSpawnHelper } = await import('./sessions.ts')
+const { takenBackAt } = await import('../shared/transcript.ts')
 const { conversationAt, createTranscripts } = await import('./transcript.ts')
 const { ensureWorkspace } = await import('./workspace.ts')
 fixSpawnHelper()
+
+const chatOf = (sessions: ReturnType<typeof createSessions>, id: string) => {
+  const at = sessions.where(id)
+  return createTranscripts().read(at.resumeId, at.cwd).items
+}
 
 type Mag = Awaited<ReturnType<typeof open>>
 const open = async (root: string, alone = true) => {
@@ -45,6 +51,7 @@ const open = async (root: string, alone = true) => {
     cwdOf: () => join(root, 'now'), titleOf: () => 't', harnessTitle: () => '',
     writtenAt: conversationAt, onNotice: (text) => void notices.push(text),
     onData: () => undefined, onChange: () => undefined, onSay: (_, text) => void said.push(text),
+    takenBack: (id, at) => takenBackAt(chatOf(sessions, id), at)?.text ?? '',
   })
   ref.sessions = sessions
   const quit = () => {
@@ -219,4 +226,28 @@ test('a list of sessions that cannot be read is put aside, and mag opens', async
   assert.match(again.notices[0] ?? '', /sessions\.json\.broken/)
   assert.match(readFileSync(`${file}.broken`, 'utf8'), /HEAD/)
   again.quit()
+})
+
+test('stopped before its answer began, a message is not in front of the next one, nor in the chat', async () => {
+  const mag = await fresh()
+  const { id } = mag.sessions.start('', 'hello')
+  await answered(mag, id, 'hello')
+  const words = () => chatOf(mag.sessions, id).flatMap((i) => (i.kind === 'user' ? [i.text] : []))
+  // From the chat: the words go back there, and the prompt is empty.
+  mag.sessions.send(id, 'LONG work\n\non the shop', 'owner')
+  await until('it works on it', () => words().length === 2)
+  assert.equal(await mag.sessions.interrupt(id), true)
+  mag.sessions.send(id, 'something else', 'owner')
+  await answered(mag, id, 'something else')
+  assert.deepEqual(words(), ['hello', 'something else'])
+  // In the terminal: the words stay where the person is, as a draft that mag's own message does not take along.
+  mag.sessions.send(id, 'LONG again', 'owner')
+  await until('it works on that', () => words().length === 3)
+  mag.sessions.write(id, '\x1b')
+  await settled(mag, id)
+  mag.sessions.send(id, 'a word from mag', 'mag')
+  await answered(mag, id, 'a word from mag')
+  assert.deepEqual(words(), ['hello', 'something else', 'a word from mag'])
+  // Nothing goes on: there is nothing to take back.
+  assert.equal(await mag.sessions.interrupt(id), false)
 })

@@ -33,6 +33,7 @@ type SessionViewProps = {
   readonly onSession: (id: string) => void
   readonly onSchedule: () => void
   readonly onFile: (path: string) => void
+  readonly onStop: () => void
 }
 
 export const SessionView: React.FC<SessionViewProps> = (props) => {
@@ -168,6 +169,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
             onTerminal={() => props.onView('terminal')}
             onFile={props.onFile}
             onSession={props.onSession}
+            onStop={props.onStop}
           />
         ) : null}
         {/* Kept while the chat is shown, so the session's screen is there the moment it is needed. */}
