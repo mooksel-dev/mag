@@ -8,12 +8,12 @@ plugins, MCP servers and modes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/public/img/mag-claude-code-workspace-dark.webp">
-  <img alt="mag: topics and their sessions on the left, the chat of a topic in the middle, and its state, work and decisions on the right" src="site/public/img/mag-claude-code-workspace-light.webp">
+  <img alt="mag: topics and their sessions on the left, and the page of one topic: what needs you, its work, state and decisions" src="site/public/img/mag-claude-code-workspace-light.webp">
 </picture>
 
 - **Topics are folders.** A project, a feature, anything you work on: a folder with a `context.md`, nested as deep as you
-  like. Each has a chat of its own and the sessions that do its work.
-- **It remembers what you decided.** What you settle in a chat is written into the topic's list of decisions, resting on
+  like. Each has a page that shows how it stands, and the sessions that do its work.
+- **It remembers what you decided.** What you settle in a session is written into the topic's list of decisions, resting on
   your own words, with Undo. Every later session is told.
 - **You see what needs you.** One mark per session: it works, it waits for you, it has an answer you have not read, it
   broke off.
@@ -36,8 +36,8 @@ your terminal. mag has no account of its own, and uses your plan or key only thr
 3. Open mag and choose a workspace folder, usually the one that holds your repositories. mag adds a `.mag` folder there and
    touches nothing else in it.
 
-Then write to the workspace's own chat, or make a topic with `+`. mag updates itself: a newer version is downloaded in the
-background and goes in when you quit.
+Then make a topic with `+` for each thing you work on, and write what you want done: that starts a session. mag updates
+itself: a newer version is downloaded in the background and goes in when you quit.
 
 ## Read more
 
