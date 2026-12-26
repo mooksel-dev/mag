@@ -119,6 +119,18 @@ test('the index: what came out, the person\'s messages, and a search over both s
   assert.deepEqual(findMessages(items, 'NOTES').map((m) => m.mine), [false, true])
 })
 
+test('what another session or a program wrote is found, but is no message of the person', () => {
+  const items = parseTranscript(
+    [
+      line({ type: 'user', uuid: 'u1', message: { content: 'Order more paper' } }),
+      line({ type: 'user', uuid: 'u2', message: { content: '[Written by the agent of the session "Shop", not by the person]\n\nThe paper is here' } }),
+      line({ type: 'user', uuid: 'u3', promptSource: 'sdk', message: { content: 'Count the paper' } }),
+    ].join('\n'),
+  )
+  assert.deepEqual(myMessages(items).map((m) => m.id), ['u1'])
+  assert.deepEqual(findMessages(items, 'paper').map((m) => [m.text, m.mine]), [['Count the paper', false], ['The paper is here', false], ['Order more paper', true]])
+})
+
 test('a run of steps in one line, and a word for each', () => {
   const step = (name: string, done = true) => ({ kind: 'tool', id: name, name, summary: '', input: '', path: '', startedAt: '', tookMs: 0, edit: null, result: '', failed: false, done }) as unknown as ChatTool
   assert.equal(stepsSummary([step('Read'), step('Read'), step('Bash'), step('mcp__x__get_page')]), '4 steps · read 2 files, ran a command')
