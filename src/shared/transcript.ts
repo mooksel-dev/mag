@@ -272,6 +272,9 @@ const harnessNote = (value: string, origin: string): string | null => {
   return origin === "peer" || start.startsWith("Another Claude session sent a message") ? "A message from another session." : null;
 };
 
+/** Whether the harness wrote this prompt itself: a background task ended, or another session wrote. */
+export const isFromHarness = (prompt: string): boolean => harnessNote(prompt, "") !== null;
+
 /** A message sent while the session worked is kept as an attachment: read it as the user line it is. */
 const fromQueue = (line: Line): Line =>
   line.type === "attachment" && line.attachment?.type === "queued_command"
@@ -603,9 +606,13 @@ export const toolTitle = (name: string): string => {
 /** mag did not start the session: it put a card with it before the person. */
 export const isProposed = (name: string, done: boolean, result: string): boolean => name === "mcp__mag__start_session" && done && /\bProposed to the person\b/.test(result);
 
+/** The call put nothing before the person: it only took off what waits no more, here or in another session. */
+const isTakenOff = (name: string, result: string): boolean => name === "mcp__mag__needs_person" && /^(Nothing waits for them now|Taken off there)/.test(result);
+
 /** What a step did, in a word; the tool's own name for one mag has no word for. */
 export const toolVerb = (tool: Pick<ChatTool, "name" | "done"> & { readonly result?: string }): string => {
   if (tool.result !== undefined && isProposed(tool.name, tool.done, tool.result)) return "Proposed";
+  if (tool.result !== undefined && isTakenOff(tool.name, tool.result)) return "Took a question off";
   const verb = VERBS[tool.name];
   if (verb) return verb[tool.done ? 0 : 1];
   const [, server = "", name = ""] = /^mcp__(.+?)__(.+)$/.exec(tool.name) ?? [];

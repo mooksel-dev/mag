@@ -7,7 +7,7 @@ import { fieldsOf, readDrafts } from "../shared/server-draft.ts";
 import { modeLabel } from "../shared/session-info.ts";
 import { foundText, spokenIn } from "../shared/tail.ts";
 import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
-import { NEED_MAX, needWords, NEEDS_MAX, OPTION_MAX, OPTIONS_MAX } from "../shared/needs.ts";
+import { isOpen, NEED_MAX, needWords, NEEDS_MAX, OPTION_MAX, OPTIONS_MAX } from "../shared/needs.ts";
 import { PERMISSION_MODES, type Ask, type Chat, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
 import type { ConnectorsHub } from "./connectors.ts";
@@ -77,8 +77,9 @@ const DRAW = [
 ].join("\n");
 
 const NEEDS = [
-  "Says what you wait for the person with, now that your turn ends: an answer, a choice, something only they can do (a payment, a sign-in, a look at a page). They see it at the end of this chat, on the topic's page and as a mark on this session, until it is settled. Several of them they answer in one message, or some now and the rest later.",
+  "Says what you wait for the person with, now that your turn ends: an answer, a choice, something only they can do (a payment, a sign-in, a look at a page). They see it at the end of this chat, on the topic's page and as a mark on this session. Several of them they answer in one message, or some now and the rest later. When they write about something else instead, the mark goes, and mag tells you: call it again then with what still waits.",
   "Every call gives the whole list as it is now: what is left out is taken off. Call it when you begin to wait for something, and again when that is settled, with what is left or with []. Not for a permission of a tool, nor for what you wait for from a machine or from another session.",
+  "What another session waits for them with, and what is done or answered here, you take off there with `settled`.",
   "Do not repeat the list in your answer.",
 ].join("\n");
 
@@ -195,9 +196,10 @@ const TOOLS: readonly Tool[] = [
     free: true,
     description: NEEDS,
     input: {
+      settled: texts("What other sessions need not wait for any more: the ids in brackets after what they wait for, as list_sessions gives them"),
       waiting: {
         type: "array",
-        description: "Everything that waits for them, the most important first; [] for nothing",
+        description: "Everything this session waits for them with, the most important first; [] for nothing. Left out, together with `settled`: as it was",
         items: {
           type: "object",
           properties: {
@@ -208,7 +210,6 @@ const TOOLS: readonly Tool[] = [
         },
       },
     },
-    required: ["waiting"],
   },
   { name: "list_topics", title: "List topics", looks: true, description: "Every topic of the workspace: its path, title, summary and folder.", input: {} },
   {
@@ -383,7 +384,8 @@ export const standing = (session: Session, asks: readonly Ask[]): string => {
   if (session.ended) return `stopped: ${endedWords(session.ended).title}`;
   if (session.failed) return "stopped on an error";
   const behind = (session.background ?? []).map(t => `${t.type} "${t.label}"`);
-  if (session.needs?.length) return `its turn ended; waits for the person: ${session.needs.map(n => `"${needWords(n)}"`).join("; ")}`;
+  const needs = (session.needs ?? []).filter(isOpen);
+  if (needs.length > 0) return `its turn ended; waits for the person: ${needs.map(n => `"${needWords(n)}" (${n.id})`).join("; ")}`;
   return behind.length > 0 ? `its turn ended; still has ${behind.join(", ")}` : "its turn ended";
 };
 
@@ -646,7 +648,21 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       return `${line(session)}\n\n${chatText(deps.chatOf(session.id), last) || "Nothing is said yet."}`;
     },
     needs_person(args) {
-      const waiting = Array.isArray(args.waiting) ? (args.waiting as readonly Args[]) : [];
+      const settled = list(args, "settled").map((id) => {
+        const theirs = sessions.list().filter(s => s.id !== me.id && s.needs?.some(n => n.id === id && isOpen(n)));
+        if (theirs.length === 0) throw new Error(`No other session waits for the person with "${id}": list_sessions has the ids`);
+        return { id, theirs };
+      });
+      if (settled.length === 0 && !Array.isArray(args.waiting)) throw new Error("Give `waiting`, all that waits for them, or `settled`");
+      for (const { id, theirs } of settled) {
+        for (const s of theirs) {
+          const need = s.needs?.find(n => n.id === id);
+          sessions.setNeeds(s.id, needs => needs.map(n => (n.id === id ? { ...n, past: { settledIn: me.name } } : n)));
+          if (need) deps.memory.tellAlong(s.id, `you waited for the person with "${needWords(need)}". The session "${me.name}" says that this is settled, so it no longer marks this session.`);
+        }
+      }
+      if (!Array.isArray(args.waiting)) return "Taken off there.";
+      const waiting = args.waiting as readonly Args[];
       if (waiting.length > NEEDS_MAX) throw new Error(`${waiting.length} things at once are too many to take in: ${NEEDS_MAX} at most, what is needed first`);
       const at = new Date().toISOString();
       const next = waiting.map((w): Need => {
@@ -660,7 +676,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       // What stands there already keeps its time; proposals are the person's to answer.
       sessions.setNeeds(me.id, needs => [
         ...needs.filter(n => n.kind !== "ask" && n.kind !== "seen"),
-        ...next.map(n => needs.find(old => old.id === n.id && old.options.join() === n.options.join()) ?? n),
+        ...next.map(n => needs.find(old => old.id === n.id && isOpen(old) && old.options.join() === n.options.join()) ?? n),
       ]);
       return next.length > 0 ? "They see it until you call this again." : "Nothing waits for them now.";
     },
@@ -686,6 +702,8 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         throw new Error(`${AGENT_STARTED_MAX} sessions that agents started are working already: wait for one of them`);
       }
       const started = sessions.start(topic, message, options, { name, by: me.id });
+      // They said it in words instead of pressing the button.
+      sessions.setNeeds(me.id, needs => needs.filter(n => n.kind !== "start" || n.text !== name));
       return [`Started ${started.id} in ${topic || "the workspace"}. You are told here when its turn ends.`, deps.memory.behind(topic)].filter(Boolean).join("\n");
     },
     send_message(args) {

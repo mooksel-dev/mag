@@ -1,7 +1,7 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { isGoing, noteLabel, runName, runsOf } from "../../shared/schedule.ts";
-import { needWords } from "../../shared/needs.ts";
+import { isOpen, needWords } from "../../shared/needs.ts";
 import { markOf } from "../../shared/status.ts";
 import { clock, dayLabel, timeOf } from "../../shared/time.ts";
 import type { Schedule, ScheduleDraft, Session, StartOptions, Topic } from "../../shared/types.ts";
@@ -218,7 +218,7 @@ const standing = (s: Schedule): string => {
 /** What a run came to, in a line; one the person gave a name of its own says that too. */
 const outcomeOf = (schedule: Schedule, run: Session): string => {
   const own = run.name === runName(schedule.title, new Date(run.createdAt)) ? "" : run.name;
-  const asked = markOf(run) === "needs" ? run.needs?.[0] : undefined;
+  const asked = markOf(run) === "needs" ? run.needs?.find(isOpen) : undefined;
   const said = asked ? needWords(asked) : run.lastMessage;
   return [own, said].filter(Boolean).join(" · ") || (isGoing(run) ? "At work" : "It said nothing");
 };

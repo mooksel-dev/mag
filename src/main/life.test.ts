@@ -226,6 +226,19 @@ test("its folder was renamed: it goes on in the one the topic has now, with its 
   assert.equal(starts(mag).at(-1)?.cwd.endsWith(mag.root.split("/").at(-1) ?? ""), true);
 });
 
+test("nobody is asked any more whether to close a session that was closed by hand", async () => {
+  const mag = await fresh();
+  const [{ id }, { id: other }] = [mag.sessions.start("", "hello"), mag.sessions.start("", "hello")];
+  await answered(mag, id, "hello");
+  await answered(mag, other, "hello");
+  const need = (kind: "close" | "open", target: string): Need => ({ id: `${kind} ${target}`, kind, text: "It", target, options: [], at: "" });
+  mag.sessions.setNeeds(id, () => [need("close", other), need("close", "another"), need("open", other)]);
+  mag.sessions.putAway(other);
+  assert.deepEqual(now(mag, id).needs?.map(n => n.id), ["close another", `open ${other}`]);
+  mag.sessions.bringBack(other);
+  assert.deepEqual(now(mag, id).needs?.map(n => n.id), ["close another"]);
+});
+
 test("it asks something before it starts: it needs the person, and nothing is typed into the question", async () => {
   const mag = await fresh();
   behave(mag, "asks");

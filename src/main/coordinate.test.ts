@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { endsIn } from "../shared/ends.ts";
 import { newsNote } from "../shared/news.ts";
 import type { ChatItem } from "../shared/transcript.ts";
-import type { Chat, HookEvent, Session } from "../shared/types.ts";
+import type { Chat, HookEvent, Need, Session } from "../shared/types.ts";
 import { createMemory } from "./memory.ts";
 import { openedBy } from "./one-mag.ts";
 import { createTopic, ensureWorkspace, topicsDir } from "./workspace.ts";
@@ -93,7 +93,7 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
   };
   const start = (id: string) => void memory.context(id, "topic", () => "");
   const idOf = (topic: string, lead: string): string => memory.decisions.own(topic).find(e => e.lead.startsWith(lead))?.id ?? "";
-  const needs = (id: string) => (live.sessions.find(s => s.id === id)?.needs ?? []).map(n => `${n.kind}: ${n.text}`);
+  const needs = (id: string) => (live.sessions.find(s => s.id === id)?.needs ?? []).map(n => `${n.past ? "past " : ""}${n.kind}: ${n.text}`);
   return { root, needs, memory, live, talks, told, handled, clock, harness, file, set, say, record, start, idOf };
 };
 
@@ -670,11 +670,49 @@ test("a turn that ends with a question to the person waits for them, until they 
   set("giver", { needs: [{ id: "n1", kind: "ask", text: "Pay for the domain", options: [], at: at(1) }] });
   memory.told("giver", said("Shall I go on?"));
   assert.deepEqual(needs("giver"), ["ask: Pay for the domain"]);
-  assert.match(memory.told("giver", event("UserPromptSubmit", { prompt: "Paid" })), /not answered yet, and still on the person's screen: "Pay for the domain".*call needs_person/);
   start("work");
   say("work", "Look at the names", "agent", "giver");
   memory.told("work", said("Which one?"));
   assert.deepEqual(needs("work"), []);
+});
+
+const ask = (id: string, text: string): Need => ({ id, kind: "ask", text, options: [], at: at(1) });
+
+test("what the person writes past waits for them no more, and the agent hears that", () => {
+  const { memory, needs, say, start, set } = setUp([GIVER]);
+  start("giver");
+  set("giver", { needs: [ask("n1", "Pay for the domain"), { ...ask("p1", "Refunds"), kind: "start" }] });
+  memory.wroteOn("giver", "/compact");
+  assert.deepEqual(needs("giver"), ["ask: Pay for the domain", "start: Refunds"]);
+  memory.wroteOn("giver", "Why this domain?");
+  say("giver", "Why this domain?");
+  assert.deepEqual(needs("giver"), ["past ask: Pay for the domain", "past start: Refunds"]);
+  const told = memory.told("giver", event("UserPromptSubmit", { prompt: "Why this domain?" }));
+  assert.match(told, /waited for the person with "Pay for the domain"; "Start a session “Refunds”\?"\. They wrote on.*needs_person with all that is left.*propose again/);
+  assert.doesNotMatch(told, /still on the person's screen/);
+  // It is told once, and a question at the end of the answer is what waits now.
+  assert.doesNotMatch(memory.told("giver", event("UserPromptSubmit", { prompt: "Why this domain?" })), /wrote on/);
+  memory.told("giver", said("It is short. Shall I look for others?"));
+  assert.deepEqual(needs("giver"), ["past ask: Pay for the domain", "past start: Refunds", "seen: Shall I look for others?"]);
+});
+
+test("what they type in the terminal counts too; an answer with a button, a task that ended and another session do not", () => {
+  const { memory, needs, say, start, set } = setUp([GIVER]);
+  const prompts = [
+    "> Which name?\nTeapot",
+    "<task-notification>\n<summary>Agent \"Names\" finished</summary>\n</task-notification>",
+    "[Written by the agent of the session \"Work\", not by the person]\n\nThe names are free",
+  ];
+  start("giver");
+  set("giver", { needs: [ask("n1", "Pay for the domain")] });
+  // mag sends an answer by itself, and keeps what the person left.
+  say("giver", prompts[0] ?? "");
+  for (const prompt of prompts) {
+    assert.match(memory.told("giver", event("UserPromptSubmit", { prompt })), /still on the person's screen: "Pay for the domain".*call needs_person/);
+    assert.deepEqual(needs("giver"), ["ask: Pay for the domain"]);
+  }
+  assert.match(memory.told("giver", event("UserPromptSubmit", { prompt: "Look at the logo first" })), /They wrote on/);
+  assert.deepEqual(needs("giver"), ["past ask: Pay for the domain"]);
 });
 
 test("who waits for whom: until the given work is over, and not when the person took it over", async () => {

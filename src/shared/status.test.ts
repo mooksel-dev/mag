@@ -126,6 +126,9 @@ test("one mark per session: what needs you, then work, then what is new, then wo
   assert.equal(markOf(session({ unread: true, background })), "unread");
   assert.equal(markOf(session({ unread: true, background }), true), "working");
   assert.equal(markOf(session({ status: "closed" })), "done");
+  const need = { id: "n", kind: "ask", text: "Which name?", options: [], at: "" } as const;
+  assert.equal(markOf(session({ needs: [need] })), "needs");
+  assert.equal(markOf(session({ needs: [{ ...need, past: {} }] })), "done");
   assert.equal(markOf(session({ status: "closed", failed: true, hidden: true })), "quiet");
 });
 

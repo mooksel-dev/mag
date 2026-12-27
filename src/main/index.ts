@@ -393,6 +393,7 @@ const resend = (id: string) => {
   const message = memory.journal.find(id);
   if (!message) return;
   memory.journal.drop(id);
+  memory.wroteOn(message.session, message.text);
   sessions.send(message.session, message.text, "owner");
 };
 
@@ -574,7 +575,9 @@ const registerIpc = () => {
   handle("picture:read", path => readPicture(need().root, path));
   handle("session:send", async (id, text) => {
     await environment;
-    need().sessions.send(id, text, "owner");
+    const { memory, sessions } = need();
+    memory.wroteOn(id, text);
+    sessions.send(id, text, "owner");
   });
   handle("session:catalog", async (id) => {
     await environment;

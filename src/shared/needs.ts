@@ -49,12 +49,19 @@ export const answerText = (needs: readonly Need[], answers: readonly NeedAnswer[
     .flatMap(need => answers.filter(a => a.need === need.id && a.words !== "").map(a => `> ${need.text.replace(/\s+/g, " ")}\n${a.words}`))
     .join("\n\n");
 
+/** It still waits: nobody wrote past it, and no other session settled it. */
+export const isOpen = (need: Need): boolean => need.past === undefined;
+
+/** What went by, for the line the chat keeps of it between two turns: some of it may still matter. */
+export const pastNeeds = (session: Session): readonly Need[] =>
+  session.status === "your-turn" || session.status === "closed" ? (session.needs ?? []).filter(n => !isOpen(n)) : [];
+
 /**
  * What the person can answer now. While the session works, that is what it asked before: what it asks in the turn it is
  * on is explained by its answer, which is not there yet.
  */
 export const openNeeds = (session: Session): readonly Need[] => {
-  const needs = session.needs ?? [];
+  const needs = (session.needs ?? []).filter(isOpen);
   if (session.status === "your-turn" || session.status === "closed") return needs;
   return needs.filter(n => session.began !== undefined && n.at < session.began);
 };

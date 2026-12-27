@@ -63,8 +63,9 @@ to the one in bold.
   for the answer. The docs say "a permission, a question, a plan". In the code: `Ask`, `AskAnswer`, `createAsks`; the
   `PermissionRequest` hook; `ask:answer`.
 - **need:** What a session waits for you with after its turn: an answer, a choice, something only you can do, or a
-  session it proposes to start, close or open. It holds nothing up. The docs say "what waits for you". In the code:
-  `Need`, `Session.needs`; the tool is `needs_person`; `need:answer`.
+  session it proposes to start, close or open. It holds nothing up. The docs say "what waits for you". One you wrote
+  past, or that another session settled, is an earlier question: it marks nothing. In the code: `Need`, `Need.past`,
+  `Session.needs`; the tool is `needs_person`; `need:answer`.
 - **hook:** A call Claude Code makes to mag at an event of a session: it started, a tool ran, the turn ended. Status and
   context both come this way. In the code: `HookEvent`; `hookSettings` and `startHookServer` in
   `src/main/hook-server.ts`.

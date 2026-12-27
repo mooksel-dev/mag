@@ -130,6 +130,11 @@ export type Need = {
   readonly start?: { readonly topic: string; readonly message: string; readonly options: StartOptions };
   /** The session to close or open. */
   readonly target?: string;
+  /**
+   * It marks the session no more, and the chat keeps it in a line: the person wrote on without answering it, or another
+   * session says that it is settled (`settledIn`, its name).
+   */
+  readonly past?: { readonly settledIn?: string };
 };
 
 /** What the person said to one of them: their words; "" takes it off. */

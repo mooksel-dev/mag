@@ -275,6 +275,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .need .btns { gap: 6px; margin: 7px 0 2px } .need .btns:empty { display: none } .need > .btn { flex: none; margin-top: -3px } .need .btn.picked { border-color: transparent; box-shadow: 0 0 0 1.5px var(--sky) }
 .need textarea { display: block; width: calc(100% - 2px); margin: 6px 1px 3px; padding: 7px 10px; background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); outline: 0; resize: none; font: inherit; color: var(--text); field-sizing: content; max-height: 200px } .need textarea:focus { border-color: var(--muted) }
 .need .btns .iconbtn { height: 30px } .btns.answers { margin: 3px 0 7px 26px; gap: 10px } .btns.answers small { color: var(--muted); font-size: 13px } .needs-card > .bad { display: block; margin: 0 0 6px 26px; color: var(--coral); font-size: 13px }
+.past-needs { margin: 14px 0; color: var(--muted); font-size: 13px } .past-needs > button { display: flex; align-items: center; gap: 6px; color: inherit } .past-needs > button:hover { color: var(--text) } .past-needs > .open .ic { transform: rotate(90deg) }
+.past-needs .needs-card { margin: 8px 0 0; background: var(--inset) } .past-needs .need + .need { border-color: var(--line) } .past-needs .btns.answers, .past-needs .bad { margin-left: 0 }
 .goes-on .link { font-size: inherit }
 .stopped { display: flex; align-items: flex-start; gap: 12px; margin: 16px 0; padding: 12px 12px 12px 14px; border-radius: var(--r-block); box-shadow: inset 0 0 0 1px var(--line-2) }
 .stopped .dot { margin-top: 3px } .stopped > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px } .stopped b { font-weight: 600 } .stopped span:not(.dot) { color: var(--muted); font-size: 13px; line-height: 1.5 }

@@ -36,11 +36,12 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
   createTopic(root, "", "Pay");
   const me = session("me", { info: { model: "", effort: "", mode, contextSize: 0 } });
   const log: unknown[] = [];
-  let needs: readonly Need[] = [];
+  const waits = new Map<string, readonly Need[]>(others.map(s => [s.id, s.needs ?? []]));
+  const needsOf = (id: string): readonly Need[] => waits.get(id) ?? [];
   const write = (what: string) => (...args: readonly unknown[]) => void log.push([what, ...args]);
   const sessions = {
     list() {
-      return [me, ...others];
+      return [me, ...others].map(s => ({ ...s, needs: needsOf(s.id) }));
     },
     modeOf() {
       return mode;
@@ -59,7 +60,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
       return wanted;
     },
     setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
-      (needs = next(needs));
+      waits.set(id, next(needsOf(id)));
     },
     where(id: string) {
       return { resumeId: id, cwd: root, earlier: [] };
@@ -154,7 +155,11 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
     call,
     said,
     needs() {
-      return needs;
+      return needsOf("me");
+    },
+    needsOf,
+    setNeeds(next: (needs: readonly Need[]) => readonly Need[]) {
+      sessions.setNeeds("me", next);
     },
   };
 };
@@ -248,6 +253,38 @@ test("what waits for the person is one list, given whole", async () => {
   assert.match((await call("needs_person", { waiting: [{ what: "x".repeat(400) }] })).text, /300 is the most/);
   await call("needs_person", { waiting: [] });
   assert.deepEqual(needs(), []);
+});
+
+test("one the person wrote past is asked again as a new one", async () => {
+  const { call, needs, setNeeds } = setUp("auto");
+  await call("needs_person", { waiting: [{ what: "Pay for the domain" }] });
+  setNeeds(all => all.map(n => ({ ...n, at: "2026-01-01T10:00:00.000Z", past: {} })));
+  await call("needs_person", { waiting: [{ what: "Pay for the domain" }] });
+  assert.equal(needs()[0]?.past, undefined);
+  assert.notEqual(needs()[0]?.at, "2026-01-01T10:00:00.000Z");
+});
+
+test("a session takes off what another one waits for, and its own list stays as it is", async () => {
+  const domain: Need = { id: "n1", kind: "ask", text: "Pay for the domain", options: [], at: "" };
+  const { call, needs, needsOf } = setUp("auto", [session("names", { needs: [domain, { ...domain, id: "n2", text: "Which name?" }] })]);
+  await call("needs_person", { waiting: [{ what: "Look at the page" }] });
+  assert.match((await call("list_sessions")).text, /"Pay for the domain" \(n1\); "Which name\?" \(n2\)/);
+  assert.match((await call("needs_person", { settled: ["n1"] })).text, /Taken off there/);
+  assert.deepEqual(needsOf("names").map(n => n.past), [{ settledIn: "Session me" }, undefined]);
+  assert.deepEqual(needs().map(n => n.text), ["Look at the page"]);
+  assert.match((await call("list_sessions")).text, /waits for the person: "Which name\?" \(n2\)/);
+  assert.match((await call("needs_person", { settled: ["n1"] })).text, /No other session waits/);
+  assert.match((await call("needs_person", {})).text, /Give `waiting`/);
+});
+
+test("a proposal goes when they say it in words instead of pressing the button", async () => {
+  const { call, said, needs } = setUp("auto");
+  await call("start_session", PIECE);
+  await call("start_session", { ...PIECE, name: "Taxes" });
+  assert.deepEqual(needs().map(n => n.text), ["Refunds", "Taxes"]);
+  said("Open a session for refunds");
+  await call("start_session", { ...PIECE, quote: "Open a session for refunds" });
+  assert.deepEqual(needs().map(n => n.text), ["Taxes"]);
 });
 
 test("agents starting agents end somewhere", async () => {

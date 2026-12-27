@@ -138,6 +138,9 @@ test("a run of steps in one line, and a word for each", () => {
   assert.equal(toolVerb(step("mcp__claude_ai_Cloudflare__execute")), "Cloudflare: execute");
   const start = step("mcp__mag__start_session");
   assert.deepEqual([toolVerb({ ...start, result: "Started 1234abcd-1 in x." }), toolVerb({ ...start, result: "Proposed to the person, not done: they see it." })], ["Started", "Proposed"]);
+  const waits = step("mcp__mag__needs_person");
+  const said = ["They see it until you call this again.", "Nothing waits for them now.", "Taken off there."];
+  assert.deepEqual(said.map(result => toolVerb({ ...waits, result })), ["Asked you", "Took a question off", "Took a question off"]);
   assert.deepEqual([toolTitle("mcp__claude_ai_Linear__get_issue"), toolTitle("Bash")], ["claude ai Linear: get issue", "Bash"]);
 });
 

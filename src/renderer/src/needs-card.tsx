@@ -1,10 +1,10 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { answerText, needWords, openNeeds } from "../../shared/needs.ts";
+import { answerText, isOpen, needWords, openNeeds, pastNeeds } from "../../shared/needs.ts";
 import { since } from "../../shared/time.ts";
 import type { Need, NeedAnswer, Session } from "../../shared/types.ts";
 import { setPick, usePicks, type Picked } from "./drafts.ts";
-import { CloseIcon, Dot, EditIcon } from "./icons.tsx";
+import { ChevronIcon, CloseIcon, Dot, EditIcon } from "./icons.tsx";
 import { reasonOf } from "./reason.ts";
 
 // What a session waits for the person with: at the end of its chat, and on the topic's page. One question is answered
@@ -116,9 +116,31 @@ type NeedsCardProps = {
   readonly ref?: React.Ref<HTMLDivElement>;
 };
 
-export const NeedsCard: React.FC<NeedsCardProps> = (props) => {
-  const { session, from } = props;
-  const needs = openNeeds(session);
+export const NeedsCard: React.FC<NeedsCardProps> = props => <Questions {...props} needs={openNeeds(props.session)} />;
+
+/** What it asked before the talk went on: a line at the end of the chat, which opens to the same questions. */
+export const PastNeeds: React.FC<Pick<NeedsCardProps, "session" | "onSaid">> = (props) => {
+  const needs = pastNeeds(props.session);
+  const [shown, setShown] = React.useState(false);
+  if (needs.length === 0) return null;
+  return (
+    <div className="past-needs">
+      <button
+        className={shown ? "open" : ""}
+        aria-expanded={shown}
+        title="The chat went on, or it was settled elsewhere: nothing here waits for you"
+        onClick={() => setShown(!shown)}
+      >
+        <ChevronIcon />
+        {needs.length === 1 ? "1 earlier question" : `${needs.length} earlier questions`}
+      </button>
+      {shown ? <Questions {...props} needs={needs} /> : null}
+    </div>
+  );
+};
+
+const Questions: React.FC<NeedsCardProps & { readonly needs: readonly Need[] }> = (props) => {
+  const { session, from, needs } = props;
   const picks = usePicks(session.id);
   const [busy, setBusy] = React.useState(false);
   const [told, setTold] = React.useState("");
@@ -147,13 +169,13 @@ export const NeedsCard: React.FC<NeedsCardProps> = (props) => {
   };
 
   return (
-    <div className="needs-card" ref={props.ref} aria-label="Waits for you">
+    <div className="needs-card" ref={props.ref} aria-label={needs.some(isOpen) ? "Waits for you" : "Earlier questions"}>
       {needs.map((need, i) => {
         const does = DOES[need.kind];
         const say = (words: string) => void answer([{ need: need.id, words }]);
         return (
           <div key={need.id} className="need">
-            <Dot mark="needs" />
+            {isOpen(need) ? <Dot mark="needs" /> : null}
             <div className="x">
               {props.onOpen
                 ? (
@@ -166,6 +188,7 @@ export const NeedsCard: React.FC<NeedsCardProps> = (props) => {
                     <span>{need.kind === "seen" ? "Waits for your answer" : needWords(need)}</span>
                   )}
               {need.about ? <small>{need.about}</small> : null}
+              {need.past?.settledIn ? <small>{`Settled in “${need.past.settledIn}”`}</small> : null}
               {from && i === 0
                 ? (
                     <small>
