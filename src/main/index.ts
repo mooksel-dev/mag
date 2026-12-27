@@ -7,7 +7,7 @@ import { endedWords } from "../shared/process-end.ts";
 import { answerText, needWords } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
-import { markOf } from "../shared/status.ts";
+import { isBetweenTurns, markOf } from "../shared/status.ts";
 import { compactionsIn } from "../shared/transcript.ts";
 import type { ApiChannels, Chat, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
@@ -735,8 +735,10 @@ const start = async () => {
       return state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === "compact");
     },
     event(magId, event) {
-      ASKS.passed(magId, event);
       const state = current;
+      const status = state?.sessions.list().find(s => s.id === magId)?.status;
+      if (status && isBetweenTurns(status, event)) return "";
+      ASKS.passed(magId, event);
       if (!state) return "";
       state.sessions.hook(magId, event, ASKS.pending(magId));
       return state.memory.told(magId, event);

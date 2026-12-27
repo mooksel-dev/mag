@@ -88,6 +88,14 @@ export const unreadAfter = (current: boolean, event: HookEvent, background: read
   return isOver(event, background);
 };
 
+/**
+ * An error of the harness's own work between turns: it sums up a long conversation by itself, before its cache expires,
+ * and on a computer that sleeps that request breaks off. Nothing the session was asked for did. Every turn begins with a
+ * prompt, so the status tells the two apart.
+ */
+export const isBetweenTurns = (status: SessionStatus, event: HookEvent): boolean =>
+  event.hook_event_name === "StopFailure" && (status === "your-turn" || status === "closed");
+
 /** Whether the last turn broke off on an error (a limit, no connection, a lost login): so until the session goes on. */
 export const failedAfter = (current: boolean, event: HookEvent): boolean => {
   if (event.hook_event_name === "StopFailure") return true;
