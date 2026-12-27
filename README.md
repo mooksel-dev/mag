@@ -68,6 +68,17 @@ pnpm smoke            # starts that app and has a message answered in it, withou
 
 A build of your own is not notarised and takes no updates.
 
+To use mag as it is on `main`, without waiting for a release:
+
+```sh
+pnpm run install-app
+```
+
+It builds and checks the newest `main` in a folder of its own, so what you have checked out does not matter, and puts the app
+in Applications in the place of the mag that is there. When mag runs, that happens once you quit it, and the new one opens.
+Your workspace and settings stay. **mag > About mag** says which commit it was made from. To go back to the released one,
+download it again.
+
 ## What it does not do
 
 - Linux and Windows, or coding agents other than Claude Code.

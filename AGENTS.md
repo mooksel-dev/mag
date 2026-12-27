@@ -7,6 +7,7 @@ mag is an Electron app over Claude Code; [docs/how-it-works.md](docs/how-it-work
   packed, also `pnpm run app` and `pnpm smoke`.
 - Never start the app on the person's own workspace or data: `pnpm dev` with `MAG_WORKSPACE` and `MAG_USER_DATA` set to
   folders made for it, and `MAG_BACKGROUND=1` when nobody has to see the window.
+- `pnpm run install-app` replaces the mag the person works in: run it only when they ask for it.
 - Tests use the stand-in for `claude` in `src/main/stand-in`, never the real one.
 - This repository is public. No names of private projects, no home folders, no addresses, no keys: not in code, tests,
   pictures, commits or pull requests. Examples are about an invented shop.

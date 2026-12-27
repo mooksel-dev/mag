@@ -25,7 +25,8 @@
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json && tsc -p tsconfig.test.json",
     "test": "node --test \"src/**/*.test.ts\"",
     "app": "pnpm run build && electron-builder --mac dir --publish never -c.publish=null -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "install-app": "node scripts/install-app.mjs"
   },
   "dependencies": {
     "node-pty": "1.1.0"
