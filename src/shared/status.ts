@@ -1,4 +1,5 @@
 import { isNothingNeeded, isWake } from "./ends.ts";
+import { isOpen } from "./needs.ts";
 import type { BackgroundTask, HookEvent, Session, SessionStatus } from "./types.ts";
 
 // The notifications that mean the harness is waiting on the person, not merely idle.
@@ -112,7 +113,7 @@ export const markOf = (session: Session, viewed = false): Mark => {
   if (session.status === "working" || session.status === "starting") return "working";
   if (session.failed || session.ended) return "failed";
   // It asked, and nobody answered: also when that was read.
-  if (session.needs?.length) return "needs";
+  if (session.needs?.some(isOpen)) return "needs";
   if (session.unread && !viewed) return "unread";
   const background = session.background ?? [];
   if (background.some(t => !isTimer(t))) return "working";

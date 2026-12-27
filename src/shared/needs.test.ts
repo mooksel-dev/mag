@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerText, openNeeds, ownWords, questionIn } from "./needs.ts";
+import { answerText, openNeeds, ownWords, pastNeeds, questionIn } from "./needs.ts";
 import type { Need, Session } from "./types.ts";
 
 test("a text that ends with a question asks it; one further up, in code or in an address does not", () => {
@@ -37,4 +37,13 @@ test("while a session works, what it asked before can still be answered; what it
   assert.deepEqual(ids({ ...session, status: "needs-you" }), ["before"]);
   assert.deepEqual(ids({ ...session, status: "your-turn" }), ["before", "now"]);
   assert.deepEqual(ids({ ...session, began: undefined }), []);
+});
+
+test("what the talk went past waits no more, and between two turns it can still be found", () => {
+  const needs = [{ ...asked("old", "2026-01-01T10:00:00.000Z"), past: {} }, asked("new", "2026-01-01T10:01:00.000Z")];
+  const session = { status: "your-turn", began: "2026-01-01T10:05:00.000Z", needs } as unknown as Session;
+  assert.deepEqual(openNeeds(session).map(n => n.id), ["new"]);
+  assert.deepEqual(pastNeeds(session).map(n => n.id), ["old"]);
+  assert.deepEqual(pastNeeds({ ...session, status: "closed" }).map(n => n.id), ["old"]);
+  assert.deepEqual(pastNeeds({ ...session, status: "working" }), []);
 });

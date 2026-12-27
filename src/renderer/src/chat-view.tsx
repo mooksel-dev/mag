@@ -7,7 +7,7 @@ import { comesBack, isTimer } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { endedWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
-import { openNeeds } from "../../shared/needs.ts";
+import { openNeeds, pastNeeds } from "../../shared/needs.ts";
 import { rowsOf } from "../../shared/turns.ts";
 import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { AskCard } from "./ask-card.tsx";
@@ -16,7 +16,7 @@ import { useAway } from "./around.ts";
 import { Conversation, PAGE, useCatalog, useChat, type Marks } from "./conversation.tsx";
 import { DeafNote, EndedCard } from "./ended.tsx";
 import { Dot } from "./icons.tsx";
-import { NeedsCard } from "./needs-card.tsx";
+import { NeedsCard, PastNeeds } from "./needs-card.tsx";
 import { Sent } from "./pictures.tsx";
 import { setSent, useSent, type Pending } from "./drafts.ts";
 import { readAgain } from "./read-again.ts";
@@ -287,7 +287,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const questions = needs.filter(n => n.kind !== "seen");
   const live = session.status === "working" || session.status === "needs-you";
   const at = { opened: `${id}|${away.until}`, over: session.status === "your-turn", last: lastSaid(items) };
-  const { scroller, stick, onScroll, below, toEnd, follow } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, needs.map(n => n.id).join());
+  const { scroller, stick, onScroll, below, toEnd, follow } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, [...needs, ...pastNeeds(session)].map(n => n.id).join());
   const { card, cardBelow, toCard } = useCard(scroller, `${id}|${questions.map(n => n.id).join()}`);
 
   React.useEffect(() => setLimit(PAGE), [id]);
@@ -428,6 +428,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               )
             : null}
           {session.status === "your-turn" && !working && pending.length === 0 ? <GoesOn session={session} onSession={props.onSession} /> : null}
+          <PastNeeds key={`${id}|${session.began}`} session={session} onSaid={said} />
           <NeedsCard ref={card} session={session} onSaid={said} />
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />

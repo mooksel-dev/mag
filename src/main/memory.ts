@@ -4,18 +4,18 @@ import { basename } from "node:path";
 import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions.ts";
 import { isQuoted, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
-import { ownWords, questionIn } from "../shared/needs.ts";
+import { isOpen, needWords, openNeeds, ownWords, questionIn } from "../shared/needs.ts";
 import { isOver } from "../shared/status.ts";
 import { flatten, isWithin } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
 import { spokenIn } from "../shared/tail.ts";
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
-import { takenBackAt, type ChatItem } from "../shared/transcript.ts";
+import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, UNSORTED_MAX, unsortedLines, type Context, type ContextName, type Unsorted } from "./context.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
-import { createJournal, isCommand } from "./journal.ts";
+import { authorOf, createJournal, isCommand } from "./journal.ts";
 import { createLeft } from "./left.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
@@ -231,13 +231,38 @@ export const createMemory = (deps: MemoryDeps) => {
     return parts.filter(Boolean).join("\n\n");
   };
 
-  /** What it waits for the person with, for it to say what of that their message settles. */
+  /** What it waits for the person with, for it to say what of that is settled by what it is told now. */
   const stillAsked = (session: Session): string => {
-    const asked = (session.needs ?? []).filter(n => n.kind === "ask");
+    const asked = (session.needs ?? []).filter(n => n.kind === "ask" && isOpen(n));
     return asked.length === 0
       ? ""
-      : `mag: not answered yet, and still on the person's screen: ${asked.map(n => `"${n.text}"`).join("; ")}. It stays there by itself. Only when their message settles or changes some of it, call needs_person with all that is left ([] for nothing).`;
+      : `mag: not answered yet, and still on the person's screen: ${asked.map(n => `"${n.text}"`).join("; ")}. It stays there by itself. Only when this settles or changes some of it, call needs_person with all that is left ([] for nothing).`;
   };
+
+  /**
+   * The person wrote in the session instead of answering there what it waits for. The talk went on, so that marks it no
+   * more; the agent hears of it with its next step, and puts before them again what still waits.
+   */
+  const wroteOn = (id: string, text: string) => {
+    const session = sessionOf(id);
+    if (!session || isCommand(text)) return;
+    // What it asks in the turn it is on they have not seen yet.
+    const passed = openNeeds(session).filter(n => n.kind !== "seen");
+    if (passed.length === 0) return;
+    deps.needs?.(id, needs => needs.map(n => (passed.some(p => p.id === n.id) ? { ...n, past: {} } : n)));
+    tellAlong(
+      id,
+      [
+        `you waited for the person with ${passed.map(n => `"${needWords(n)}"`).join("; ")}. They wrote on instead of answering there, so it no longer marks this session.`,
+        "What of it still waits when this turn ends you put before them again: needs_person with all that is left, or [] when it is settled.",
+        ...(passed.some(n => n.kind !== "ask") ? ["What you proposed you propose again only when it is still wanted."] : []),
+      ].join(" "),
+    );
+  };
+
+  /** A prompt the person typed past mag, in the session's terminal. */
+  const isTypedThere = (id: string, prompt: string): boolean =>
+    !isFromHarness(prompt) && authorOf(prompt) === "owner" && !journal.of(id).messages.some(m => sameWords(m.text) === sameWords(prompt));
 
   /**
    * The person's message with these words, for what only they may order: in this session, or in one it comes from. A
@@ -270,7 +295,9 @@ export const createMemory = (deps: MemoryDeps) => {
     if (!asked || !talksToPerson(session.id)) return;
     const id = `s${hash(asked).slice(0, 6)}`;
     deps.needs?.(session.id, needs =>
-      needs.some(n => n.kind !== "seen") ? needs : [{ id, kind: "seen", text: asked, options: [], at: now().toISOString() }]);
+      needs.some(n => n.kind !== "seen" && isOpen(n))
+        ? needs
+        : [...needs.filter(n => n.kind !== "seen"), { id, kind: "seen", text: asked, options: [], at: now().toISOString() }]);
   };
 
   /** What was said in a run, without its steps: for the schedule's history, which goes further back than transcripts do. */
@@ -623,17 +650,22 @@ export const createMemory = (deps: MemoryDeps) => {
       }
       if (name !== "UserPromptSubmit" || isCommand(event.prompt ?? "")) return "";
       ends.taken(id, event.prompt ?? "");
+      const isWoken = isWake(event.prompt ?? "");
+      if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
       refresh(id);
+      const waits = stillAsked(sessionOf(id) ?? session);
       const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt));
-      if (isWake(event.prompt ?? "")) return told;
+      if (isWoken) return [waits, told].filter(Boolean).join("\n\n");
       const paste = pasteNote(id, event.prompt ?? "");
       // They wrote after they were asked: whatever it was, they have seen it.
       deps.needs?.(id, needs => needs.filter(n => n.kind !== "seen"));
-      return [paste, stillAsked(session), told].filter(Boolean).join("\n\n");
+      return [paste, waits, told].filter(Boolean).join("\n\n");
     },
 
     /** The person's message that has these words; null when they said no such thing. */
     personSaid,
+
+    wroteOn,
 
     /** Something the session is to know that is no reason to wake it: it comes with its next step. */
     tellAlong,

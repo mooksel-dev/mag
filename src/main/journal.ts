@@ -46,7 +46,8 @@ export const isCommand = (text: string): boolean => /^\/[\w:-]+(\s|$)|^!/.test(t
 const AGENT_WROTE = /^\[Written by the agent of the session "/;
 const MAG_WROTE = /^(Wrap up this session for the topic: rewrite |Bring this topic's files up to date from the sessions held since )/;
 
-const authorOf = (text: string): Author => (AGENT_WROTE.test(text) ? "agent" : MAG_WROTE.test(text) ? "mag" : "owner");
+/** Who wrote a message mag kept no record of, by how it begins. */
+export const authorOf = (text: string): Author => (AGENT_WROTE.test(text) ? "agent" : MAG_WROTE.test(text) ? "mag" : "owner");
 
 /** The harness may keep a long message a little differently from how mag typed it (a picture's place, a cut-off end). */
 const almostSame = (a: string, b: string): boolean =>

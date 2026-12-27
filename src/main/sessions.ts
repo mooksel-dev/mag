@@ -568,6 +568,19 @@ export const createSessions = (deps: SessionsDeps) => {
     }, COMPACT_LOOK_MS);
   };
 
+  const setNeeds = (id: string, next: (needs: readonly Need[]) => readonly Need[]) => {
+    const before = list.find(r => r.id === id)?.needs ?? [];
+    const after = next(before);
+    if (list.some(r => r.id === id) && JSON.stringify(before) !== JSON.stringify(after)) {
+      update(id, r => ({ ...r, needs: after.length > 0 ? after : undefined }));
+    }
+  };
+
+  /** A session was closed or opened, whoever did it: nobody has to be asked for that any more. */
+  const isDone = (kind: "close" | "open", target: string) => {
+    for (const r of list) if (r.needs?.some(n => n.kind === kind && n.target === target)) setNeeds(r.id, needs => needs.filter(n => n.kind !== kind || n.target !== target));
+  };
+
   const setInfo = (id: string, next: (info: SessionInfo) => SessionInfo) => {
     const record = list.find(r => r.id === id);
     if (!record) return;
@@ -780,6 +793,7 @@ export const createSessions = (deps: SessionsDeps) => {
     putAway(id: string) {
       if (isAtWork(id)) deps.onPutAway?.(id, doing(id));
       void end(id);
+      isDone("close", id);
       update(id, r => ({ ...r, status: "closed", background: [], unread: false, hidden: true, ended: undefined, needs: undefined }));
     },
 
@@ -802,12 +816,15 @@ export const createSessions = (deps: SessionsDeps) => {
         const shared = list.some(r => r.id !== id && (r.resumeId === own || r.earlier?.includes(own)));
         if (!shared) await discard(own, folderOf(record));
       }
+      isDone("close", id);
+      isDone("open", id);
       deleted = new Set([...deleted, id]);
       sync();
     },
 
     /** Into Active for good, also one that has not run here yet. */
     bringBack(id: string) {
+      isDone("open", id);
       return update(id, r => ({ ...r, hidden: false, info: r.info ?? EMPTY_INFO }));
     },
 
@@ -822,13 +839,7 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     /** What the session waits for the person with, changed. */
-    setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
-      const before = list.find(r => r.id === id)?.needs ?? [];
-      const after = next(before);
-      if (list.some(r => r.id === id) && JSON.stringify(before) !== JSON.stringify(after)) {
-        update(id, r => ({ ...r, needs: after.length > 0 ? after : undefined }));
-      }
-    },
+    setNeeds,
 
     seen(id: string) {
       if (list.some(r => r.id === id && r.unread)) update(id, r => ({ ...r, unread: false }));

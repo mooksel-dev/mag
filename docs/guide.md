@@ -52,7 +52,10 @@ How mag looks and what each part does. The memory of a topic and how its session
   there are answers to pick from, or a session it proposes to start or close. It scrolls with the chat; when it is out
   of sight, a button over the message box says how many questions are below. One question is answered with a click. When
   there are several, a click marks an answer, the pencil adds your own words, and all you marked goes as one message;
-  the others stay, also while the session works. The `?` stays on the session also after you have read the answer. The
+  the others stay, also while the session works. The `?` stays on the session also after you have read the answer. When
+  you write about something else instead, the talk has gone on: the questions fold into one line, "2 earlier questions",
+  and the `?` goes. Claude is told, and asks again what still waits. It is the same when another session says that a
+  thing is settled; the line then names that session. You can still open the line and answer there. The
   page of its topic, and of every topic above, has the questions in full under Needs you: you can answer there the same
   way, without opening the session.
 - **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
@@ -156,7 +159,7 @@ Some of these tools run without asking, whatever the permission mode:
 - what only looks: listing and reading topics, sessions, schedules and connectors, searching the catalog, and drawing;
 - what keeps the memory, which you see under your message and can undo: `record_decision`, `no_decision`,
   `write_state`, `write_context`, `ask_which_holds`;
-- `needs_person`, which only says what the session waits for;
+- `needs_person`, which only says what the session waits for, and what another one need not wait for any more;
 - `start_session` and `update_session`: mag itself looks for your words before a session is opened or closed, and no
   session gets a higher permission mode than the one that asks.
 
