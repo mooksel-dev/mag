@@ -29,15 +29,35 @@ if (from && !isKnown(from)) die(`No conversation found with session ID: ${from}`
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const hooks = JSON.parse(arg("--settings") ?? "{}").hooks ?? {};
+/** Returns what the last HTTP hook answered. */
 const fire = async (name, more = {}) => {
-  if (mode === "deaf") return;
+  let answer = "";
+  if (mode === "deaf") return answer;
   const event = JSON.stringify({ hook_event_name: name, session_id: id, cwd: process.cwd(), ...more });
   for (const hook of (hooks[name] ?? []).flatMap(group => group.hooks)) {
     if (hook.type === "command") {
       const { stdout } = spawnSync("/bin/sh", ["-c", hook.command], { input: event, encoding: "utf8" });
       if (stdout) appendFileSync(join(home, "context"), `${stdout}\n`);
-    } else await fetch(hook.url, { method: "POST", headers: { "content-type": "application/json", "x-mag-session": process.env.MAG_SESSION }, body: event }).catch(() => undefined);
+    } else answer = await fetch(hook.url, { method: "POST", headers: { "content-type": "application/json", "x-mag-session": process.env.MAG_SESSION }, body: event }).then(r => r.text(), () => "");
   }
+  return answer;
+};
+/** The model it was told to run with; "" for none. */
+let model = arg("--model") ?? "";
+/** The model it asks about in its terminal: whatever is typed next, its Enter is taken for the answer. */
+let asksFor = "";
+const switchTo = async (to) => {
+  const before = model;
+  model = to;
+  await fire("PostModelSwitch", { source: "command", from_model: before, to_model: to });
+};
+/** A command of its own is no turn: nothing says that it began or is done. */
+const COMMANDS = /^\/(model|effort|context)\b\s*(\S*)/;
+const run = async ([, name, to]) => {
+  if (name !== "model") return;
+  const answer = await fire("PreModelSwitch", { source: "command", from_model: model, to_model: to });
+  if ((answer && JSON.parse(answer).hookSpecificOutput?.permissionDecision === "allow")) return switchTo(to);
+  asksFor = to;
 };
 /** Each line follows the one before it; a message that was stopped is not followed by anything. */
 let leaf = null;
@@ -63,6 +83,8 @@ const callTool = async (name, input) => {
 /** The message that has no answer yet, and the line it follows. */
 let open = null;
 const turn = async (text) => {
+  const command = COMMANDS.exec(text);
+  if (command) return run(command);
   open = { text, after: leaf };
   line({ type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, promptSource: "typed" });
   await fire("UserPromptSubmit", { prompt: text });
@@ -76,7 +98,7 @@ const turn = async (text) => {
   open = null;
   const said = does?.say ?? `Answer to: ${text}`;
   line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: said }], usage: { input_tokens: 10 } } });
-  await fire("Stop", { last_assistant_message: said });
+  await fire("Stop", { last_assistant_message: said, ...(model && { model }) });
 };
 
 process.stdin.setRawMode?.(true);
@@ -108,6 +130,12 @@ process.stdin.on("data", async (data) => {
     }
     const text = typed
     ;[typed, aside] = [aside, ""];
+    if (asksFor) {
+      const to = asksFor;
+      asksFor = "";
+      await switchTo(to);
+      continue;
+    }
     if (text === "/exit") {
       await fire("SessionEnd", { reason: "prompt_input_exit" });
       process.exit(0);

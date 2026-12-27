@@ -584,6 +584,7 @@ const registerIpc = () => {
     return CATALOGS.of(need().sessions.where(id).cwd);
   });
   handle("session:mode", (id, mode) => need().sessions.mode(id, mode));
+  handle("session:pick", (id, pick) => need().sessions.pick(id, pick));
   handle("schedule:list", () => need().schedules.list());
   handle("schedule:save", (topic, draft, id, on) => {
     const { schedules } = need();
@@ -750,6 +751,9 @@ const start = async () => {
       if (!current?.sessions.list().some(s => s.id === magId)) return Promise.resolve(null);
       current.sessions.hook(magId, event, true);
       return ASKS.ask(magId, event, gone);
+    },
+    switching(magId, event) {
+      return event.source === "command" && current?.sessions.isSwitching(magId) === true;
     },
     tools: answerAgent,
     failed: unexpected,

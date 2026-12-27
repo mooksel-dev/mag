@@ -50,6 +50,9 @@ const open = async (root: string, alone = true) => {
     async permission() {
       return null;
     },
+    switching(id) {
+      return ref.sessions?.isSwitching(id) === true;
+    },
     async tools() {
       return undefined;
     },
@@ -195,6 +198,63 @@ test("/exit in the terminal is no accident: nothing is wrong, and the next messa
   mag.sessions.send(id, "and more", "owner");
   await answered(mag, id, "and more");
   assert.equal(starts(mag).length, 2);
+});
+
+const SONNET = { value: "sonnet", model: "claude-sonnet-5-6" };
+
+test("another model for a session without a process: it is shown at once, starts nothing, and the next message goes in with it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  mag.sessions.pick(id, { model: SONNET });
+  mag.sessions.pick(id, { effort: "low" });
+  assert.deepEqual([now(mag, id).info?.model, now(mag, id).info?.effort, now(mag, id).status], ["claude-sonnet-5-6", "low", "closed"]);
+  assert.deepEqual([mag.sessions.running(id), starts(mag).length], [false, 1]);
+  mag.sessions.send(id, "go on", "owner");
+  await answered(mag, id, "go on");
+  assert.match(starts(mag).at(-1)?.args.join(" ") ?? "", /--resume .*--model sonnet --effort low/);
+  // The harness keeps it with the conversation: said again, it would undo a later switch in the terminal.
+  mag.sessions.rest(id);
+  mag.sessions.send(id, "and on", "owner");
+  await answered(mag, id, "and on");
+  assert.equal(starts(mag).at(-1)?.args.includes("--model"), false);
+});
+
+test("another model while it runs: the harness takes it without a question that only its terminal shows", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { model: "opus" });
+  await answered(mag, id, "hello");
+  assert.equal(now(mag, id).info?.model, "opus");
+  mag.sessions.pick(id, { model: SONNET });
+  assert.deepEqual([now(mag, id).info?.model, now(mag, id).status], ["claude-sonnet-5-6", "your-turn"]);
+  await until("the harness switched", () => now(mag, id).info?.model === "sonnet");
+  assert.equal(now(mag, id).status, "your-turn");
+  // Asked there, it would take this message for the answer, and Claude would never see it.
+  mag.sessions.send(id, "and more", "owner");
+  await answered(mag, id, "and more");
+  assert.equal(starts(mag).length, 1);
+});
+
+test("a switch the person types in the terminal is asked about there, where they see it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { model: "opus" });
+  await answered(mag, id, "hello");
+  mag.sessions.write(id, "/model sonnet\r");
+  await new Promise(done => setTimeout(done, 500));
+  assert.equal(now(mag, id).info?.model, "opus");
+  mag.sessions.write(id, "\r");
+  await until("the harness switched", () => now(mag, id).info?.model === "sonnet");
+});
+
+test("a command is no turn: a session that starts for one is not at work after it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  mag.sessions.send(id, "/context", "owner");
+  await until("it started", () => now(mag, id).status !== "starting");
+  assert.equal(now(mag, id).status, "your-turn");
 });
 
 test("the conversation is not there any more: the chat begins anew, says so, and knows its topic", async () => {

@@ -42,8 +42,11 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
   a first message after `--`.
 - **Hooks** (`hookSettings` in `src/main/hook-server.ts`): command hooks on `SessionStart` and `PreCompact`; HTTP hooks
   on `UserPromptSubmit`, `PostToolUse`, `Stop`, `StopFailure`, `Interrupt`, `Notification`, `PreCompact`, `PostCompact`,
-  `SessionEnd` and `PermissionRequest`; `additionalContext` in a hook's answer; and `permissions.allow` in `--settings`
-  for the tools of mag that run without asking.
+  `PreModelSwitch`, `PostModelSwitch`, `SessionEnd` and `PermissionRequest`; `additionalContext` in a hook's answer; and
+  `permissions.allow` in `--settings` for the tools of mag that run without asking.
+- **`/model` and `/effort`** typed into a session that runs. While its cache is warm Claude Code asks in its terminal
+  whether to switch the model; for a switch mag typed, the `PreModelSwitch` hook answers that it may, as the picker has
+  said what it costs.
 - **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment.
 - **The transcript** in `~/.claude/projects/<folder>/<id>.jsonl`, or under `CLAUDE_CONFIG_DIR` when that is set. mag
   only reads it; what it does not know it leaves out (`src/shared/transcript.ts`).

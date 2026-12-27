@@ -1,12 +1,13 @@
 import React from "react";
 import { EMPTY_INFO, modeLabel, modelLabel, tokensLabel } from "../../shared/session-info.ts";
-import type { Catalog, ModelChoice, PermissionMode, Session, StartOptions } from "../../shared/types.ts";
+import type { Catalog, ModelChoice, PermissionMode, Repick, Session, StartOptions } from "../../shared/types.ts";
 import { Pick, Popover } from "./popover.tsx";
 
-// Model, effort, permission mode and context, under the composer. In a session a pick goes to it as the terminal would
-// do it: /model and /effort typed in, Shift+Tab pressed for the mode; what is shown is what its hooks and its terminal
-// last said. For a new session the picks go on its command line, and what is not picked stays Claude Code's default;
-// its topic keeps the permission mode for the next one.
+// Model, effort, permission mode and context, under the composer. In a session a pick is shown at once and goes to it as
+// the terminal would do it: /model and /effort typed in, Shift+Tab pressed for the mode; from then on what is shown is
+// what its hooks and its terminal say. One without a process gets it with its next start. For a new session the picks go
+// on its command line, and what is not picked stays Claude Code's default; its topic keeps the permission mode for the
+// next one.
 
 const ALL_EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
 const MODES: readonly PermissionMode[] = ["default", "acceptEdits", "plan", "auto"];
@@ -43,7 +44,7 @@ type ChipsProps = {
   readonly effort: string;
   readonly mode: PermissionMode | "";
   readonly modeDisabled?: boolean;
-  onModel(value: string): void;
+  onModel(choice: ModelChoice): void;
   onEffort(value: string): void;
   onMode(value: PermissionMode): void;
   /** For a new session: back to what Claude Code's own settings say. */
@@ -68,7 +69,7 @@ const Chips: React.FC<ChipsProps> = (props) => {
                 note={m.description}
                 onPick={() => {
                   close();
-                  props.onModel(m.value);
+                  props.onModel(m);
                 }}
               />
             ))}
@@ -166,6 +167,7 @@ type RunBarProps = {
   /** The model the transcript last shows, while the hooks have not said. */
   readonly model: string;
   onCommand(text: string): void;
+  onPick(pick: Repick): void;
   onMode(mode: PermissionMode): void;
   /** Compacts the chat; null while the session is busy. */
   readonly onCompact: (() => void) | null;
@@ -176,7 +178,10 @@ export const RunBar: React.FC<RunBarProps> = (props) => {
   const model = info.model || props.model;
   const models = props.catalog.models.filter(m => m.value !== "default");
   const current = models.find(m => m.model === model) ?? models.find(m => bare(m.model) === bare(model));
-  const running = props.session.status === "working" || props.session.status === "your-turn";
+  const { status } = props.session;
+  const runs = status !== "closed";
+  // Claude Code would ask about it first, in its terminal. A pick here is the answer, so it has to be read here.
+  const again = props.tokens > 0 ? `The next answer reads the whole chat anew (${tokensLabel(props.tokens)}). ` : "";
   const share = info.contextSize > 0 ? Math.min(100, Math.round((props.tokens / info.contextSize) * 100)) : null;
   return (
     <>
@@ -185,12 +190,12 @@ export const RunBar: React.FC<RunBarProps> = (props) => {
         problem={props.catalog.problem}
         current={current}
         modelText={model ? modelLabel(bare(model)) : "Model"}
-        modelNote="Also becomes Claude Code's default for new sessions."
+        modelNote={again + (runs ? "Also becomes Claude Code's default for new sessions." : "For this session only.")}
         effort={info.effort}
         mode={info.mode}
-        modeDisabled={!running}
-        onModel={v => props.onCommand(`/model ${v}`)}
-        onEffort={v => props.onCommand(`/effort ${v}`)}
+        modeDisabled={status !== "working" && status !== "your-turn"}
+        onModel={model => props.onPick({ model })}
+        onEffort={effort => props.onPick({ effort })}
         onMode={props.onMode}
       />
       <span className="sp" />
@@ -284,7 +289,7 @@ export const StartBar: React.FC<StartBarProps> = (props) => {
         modelNote={props.notes?.model ?? "For this session only."}
         effort={props.options.effort ?? ""}
         mode={props.options.mode ?? ""}
-        onModel={model => props.onChange({ ...props.options, model })}
+        onModel={model => props.onChange({ ...props.options, model: model.value })}
         onEffort={effort => props.onChange({ ...props.options, effort })}
         onMode={mode => props.onChange({ ...props.options, mode })}
         onDefaultMode={() => props.onChange({ ...props.options, mode: undefined })}

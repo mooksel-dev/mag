@@ -480,6 +480,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           tokens={chat.tokens}
           model={chat.model}
           onCommand={command}
+          onPick={pick => void api().invoke("session:pick", id, pick)}
           onMode={mode => void api().invoke("session:mode", id, mode)}
           onCompact={isFree ? compact : null}
         />

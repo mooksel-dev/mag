@@ -93,6 +93,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   session quit first, stays in the chat with Send and Drop. Esc or the Stop button stops the session. A message Claude
   had not begun to answer is then back in the box, to change and send again: Claude Code takes it out of the
   conversation.
+- **Another model or effort** is picked under the box and holds at once, also in the middle of a turn. A session that
+  does not run is not started for it: your next message goes in with it. The list of models says what a switch costs and
+  whether new sessions get that model too.
 - **When something breaks** the chat says what, and what to do: `claude` was not found or did not start, the session was
   closed or cut off in the middle of its work, its hooks do not reach mag.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the

@@ -10,8 +10,9 @@ import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, ty
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
 import type { Author } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
-import type { HookEvent, Need, PermissionMode, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
+import type { HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
+import { isCommand } from "./journal.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
 import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
 import { asCommand, loginShell } from "./login-shell.ts";
@@ -192,8 +193,12 @@ const STOPPED_MS = 250;
 /** How often the transcript is asked whether a compaction is over: of one that was cancelled the hooks say nothing. */
 const COMPACT_LOOK_MS = 1000;
 
-/** How long after its start a session may take to begin on its first message; a local command says nothing at all. */
+/** How long after its start a session may take to begin on its first message. */
 const OPENING_MS = 20_000;
+
+/** The command that switches the model, and how long after it was sent the harness may take to come to it. */
+const SWITCHES = /^\/model\s+\S/;
+const SWITCH_MS = 30_000;
 
 /** How often a session that starts is looked at: whether it asks something first, or started without mag hearing it. */
 const START_LOOK_MS = 1000;
@@ -281,7 +286,7 @@ const isOther = (record: SessionRecord, event: HookEvent): boolean =>
   OPENS.has(event.hook_event_name) && !event.agent_id && Boolean(event.session_id) && event.session_id !== record.resumeId;
 
 const publicView = (record: SessionRecord): Session => {
-  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, lost: _lost, ...session } = record;
+  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, nextModel: _nextModel, lost: _lost, ...session } = record;
   return session;
 };
 
@@ -332,6 +337,10 @@ export const createSessions = (deps: SessionsDeps) => {
   const saidModes = new Map<string, PermissionMode>();
   /** When the next message may be typed there. */
   const freeAt = new Map<string, number>();
+  /** The sessions mag gave a /model to, and when. */
+  const switching = new Map<string, number>();
+  /** The model each session had until its last switch. */
+  const switchedFrom = new Map<string, string>();
 
   /** Sessions that compact their conversation now because the person asked, and since when. */
   const compacting = new Map<string, string>();
@@ -340,7 +349,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, compacting, cutOff, woken]) kept.delete(id);
+    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken]) kept.delete(id);
   };
 
   /** Ends the session's process, if it runs; done when the process is gone. */
@@ -411,13 +420,14 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /**
    * What a session had that the harness does not bring back by itself. Resuming, it restores the model and the
-   * permission mode, but not the effort; and nothing at all in a new conversation.
+   * permission mode, but not the effort, nor what was picked meanwhile; and nothing at all in a new conversation.
    */
   const asItWas = (record: SessionRecord, how: Launch["kind"]): StartOptions => {
     const { model, mode, effort } = record.info ?? EMPTY_INFO;
     const had: StartOptions = { ...record.picked, ...(model && { model }), ...(mode && { mode }), ...(EFFORTS.has(effort) && { effort }) };
-    if (how === "new") return had;
-    return had.effort ? { effort: had.effort } : {};
+    const next = record.nextModel ? { model: record.nextModel } : {};
+    if (how === "new") return { ...had, ...next };
+    return { ...(had.effort && { effort: had.effort }), ...next };
   };
 
   /** How to start it, as things are: a conversation that is not there any more cannot be gone on with. */
@@ -502,7 +512,9 @@ export const createSessions = (deps: SessionsDeps) => {
     ptys.set(record.id, pty);
     booting.add(record.id);
     tails.delete(record.id);
-    if (prompt) opening.add(record.id);
+    if (prompt) noteSent(record.id, prompt);
+    // A command of the harness's own is no turn, and nothing says that it is done. One that is a turn says so itself.
+    if (prompt && !isCommand(prompt)) opening.add(record.id);
     watchStart(record.id, pty);
     output.set(record.id, "");
     pty.onData((data) => {
@@ -531,6 +543,11 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   const now = () => new Date().toISOString();
+
+  /** Notes what the harness is about to ask about, because mag sent it. */
+  const noteSent = (id: string, text: string) => {
+    if (SWITCHES.test(text)) switching.set(id, Date.now());
+  };
 
   /** Its status; "starting" also while the harness asks something before it starts, which the list shows as a question. */
   const doing = (id: string): Session["status"] => (booting.has(id) ? "starting" : (list.find(r => r.id === id)?.status ?? "closed"));
@@ -620,6 +637,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** What the person is writing there themself is put aside first, else it would be sent with it. */
   const typeNow = (id: string, pty: Proc, message: Typed) => {
+    noteSent(id, message.text);
     const draft = drafts.get(id) ?? NO_DRAFT;
     // The next one waits until this one is in: their keys would mix.
     const hold = (took: number) => freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + took + TYPE_GAP_MS));
@@ -660,6 +678,21 @@ export const createSessions = (deps: SessionsDeps) => {
     const pieces = emptying(text).match(new RegExp(`[\\s\\S]{1,${EMPTY_PIECE}}`, "g")) ?? [];
     pieces.forEach((piece, i) => setTimeout(() => pty.write(piece), i * PIECE_MS));
     freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + pieces.length * PIECE_MS + TYPE_GAP_MS));
+  };
+
+  /**
+   * Sends a message, as if typed: resumes the session with it when its process is gone, and holds it until the
+   * harness is ready when the process is still starting.
+   */
+  const send = (id: string, text: string, by: Author, from?: string) => {
+    deps.onSay?.(publicView(find(id)), text, by, from);
+    const pty = ptys.get(id);
+    if (!pty) return goOn(id, text);
+    if (booting.has(id) || queued.has(id) || find(id).status === "needs-you") {
+      queued.set(id, [...(queued.get(id) ?? []), { text, own: by === "owner" }]);
+      return;
+    }
+    type(id, pty, { text, own: by === "owner" });
   };
 
   /** An event of another conversation in the same process: the session goes on in that one. */
@@ -768,19 +801,33 @@ export const createSessions = (deps: SessionsDeps) => {
       return { resumeId: record.resumeId, cwd: folderOf(record), earlier: record.earlier ?? [], lost: record.lost ?? "" };
     },
 
+    send,
+
     /**
-     * Sends a message, as if typed: resumes the session with it when its process is gone, and holds it until the
-     * harness is ready when the process is still starting.
+     * Another model or effort for the session. It is shown at once; a harness that runs takes it as a command, also in
+     * the middle of a turn, and one that does not is not started for it: the next message starts it so.
      */
-    send(id: string, text: string, by: Author, from?: string) {
-      deps.onSay?.(publicView(find(id)), text, by, from);
-      const pty = ptys.get(id);
-      if (!pty) return goOn(id, text);
-      if (booting.has(id) || queued.has(id) || find(id).status === "needs-you") {
-        queued.set(id, [...(queued.get(id) ?? []), { text, own: by === "owner" }]);
-        return;
-      }
-      type(id, pty, { text, own: by === "owner" });
+    pick(id: string, { model, effort }: Repick) {
+      const runs = ptys.has(id);
+      // What the footer said until now is not so any more.
+      if (runs && !booting.has(id)) tails.delete(id);
+      update(id, r => ({
+        ...r,
+        info: { ...(r.info ?? EMPTY_INFO), ...(model && { model: model.model }), ...(effort && { effort }) },
+        ...(model && !runs && { nextModel: model.value }),
+      }));
+      if (model && runs) send(id, `/model ${model.value}`, "owner");
+      if (effort && runs) send(id, `/effort ${effort}`, "owner");
+    },
+
+    /**
+     * Whether the switch of the model the harness is about to make is one mag sent. While its cache is warm the harness
+     * asks in its terminal whether to go on; nobody would see that, and the next message would be taken for the answer.
+     */
+    isSwitching(id: string): boolean {
+      const sent = switching.get(id) ?? 0;
+      switching.delete(id);
+      return Date.now() - sent < SWITCH_MS;
     },
 
     /** The session goes on in the conversation this event is from. Before anything is told to it, which is about that one. */
@@ -912,9 +959,11 @@ export const createSessions = (deps: SessionsDeps) => {
       noteCompaction(id, event);
       const pending = queued.get(id);
       if (event.hook_event_name === "SessionStart") booting.delete(id);
-      const opens = event.hook_event_name === "SessionStart" && (opening.delete(id) || pending !== undefined);
+      const opens = event.hook_event_name === "SessionStart" && (opening.delete(id) || (pending ?? []).some(m => !isCommand(m.text)));
       // The harness reports its start before its prompt is drawn; give it a moment. What is sent meanwhile waits its turn.
       if (event.hook_event_name === "SessionStart" && pending) setTimeout(() => flush(id), DRAWN_MS);
+      if (event.to_model) switchedFrom.set(id, event.from_model ?? "");
+      else if (event.model && event.model !== switchedFrom.get(id)) switchedFrom.delete(id);
       const background = backgroundAfter(find(id).background ?? [], event);
       // The first message of a run is its recipe; one after its first answer is someone's.
       const talked = (r: SessionRecord) => r.schedule !== undefined && event.hook_event_name === "UserPromptSubmit" && r.lastMessage !== "";
@@ -923,7 +972,9 @@ export const createSessions = (deps: SessionsDeps) => {
         ...(talked(r) && { talked: true }),
         deaf: undefined,
         background,
-        info: infoFromHook(r.info ?? EMPTY_INFO, event),
+        info: infoFromHook(r.info ?? EMPTY_INFO, event, switchedFrom.get(id)),
+        // It runs with it now.
+        ...(event.hook_event_name === "SessionStart" && { nextModel: undefined }),
         status: asking ? "needs-you" : nextStatus(r.status, event, opens),
         unread: unreadAfter(r.unread ?? false, event, background, woken.has(id)),
         failed: failedAfter(r.failed ?? false, event),

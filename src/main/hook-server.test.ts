@@ -27,6 +27,9 @@ test("an event whose conversation id is no id is not the harness's", async () =>
     async permission() {
       return null;
     },
+    switching() {
+      return false;
+    },
     async tools() {
       return undefined;
     },
@@ -36,6 +39,34 @@ test("an event whose conversation id is no id is not the harness's", async () =>
   try {
     assert.deepEqual([await post("0b9c6e1e-7c1f-4c57-9d0a-1f2e3d4c5b6a"), await post("../../elsewhere"), await post("")], [200, 400, 400]);
     assert.deepEqual(seen, ["0b9c6e1e-7c1f-4c57-9d0a-1f2e3d4c5b6a"]);
+  } finally {
+    hooks.close();
+  }
+});
+
+test("a switch of the model that is the person's pick needs no answer in the terminal; any other is left to the harness", async () => {
+  const hooks = await startHookServer({
+    context() {
+      return "";
+    },
+    event() {
+      return "";
+    },
+    async permission() {
+      return null;
+    },
+    switching(id) {
+      return id === "picked";
+    },
+    async tools() {
+      return undefined;
+    },
+  });
+  const ask = (id: string) =>
+    fetch(`http://127.0.0.1:${hooks.port}/switch`, { method: "POST", headers: { "x-mag-session": id }, body: JSON.stringify({ hook_event_name: "PreModelSwitch", session_id: "h" }) }).then(r => r.text());
+  try {
+    assert.deepEqual(JSON.parse(await ask("picked")), { hookSpecificOutput: { hookEventName: "PreModelSwitch", permissionDecision: "allow" } });
+    assert.equal(await ask("other"), "");
   } finally {
     hooks.close();
   }

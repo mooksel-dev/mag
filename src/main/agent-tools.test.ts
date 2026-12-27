@@ -386,6 +386,9 @@ test("the server: only with a key of a session, never for a page in a browser", 
     async permission() {
       return null;
     },
+    switching() {
+      return false;
+    },
     async tools(key, message) {
       return key === "good" ? answerMcp(server, message) : undefined;
     },

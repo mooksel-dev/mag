@@ -363,12 +363,17 @@ export type StoredSession = Session & {
   readonly untitled?: boolean;
   /** What the person picked for it when it was started, for a start that has to be made again. */
   readonly picked?: Picked;
+  /** The model the person picked for it while it had no process, as --model takes it: its next start goes on with it. */
+  readonly nextModel?: string;
   /** The conversation it had to begin anew with, because the harness no longer had the one before. */
   readonly lost?: string;
 };
 
 /** What can be picked for a session on its command line. */
 export type Picked = Pick<StartOptions, "model" | "effort" | "mode">;
+
+/** What the person picks for a session that is there already. */
+export type Repick = { readonly model?: Pick<ModelChoice, "value" | "model">; readonly effort?: string };
 
 /** The hook events mag listens to, as the harness names them. */
 export type HookEvent = {
@@ -386,6 +391,9 @@ export type HookEvent = {
   /** The event is a subagent's, not the session's own. */
   readonly agent_id?: string;
   readonly model?: string;
+  /** Of a switch of the model: what it was, and what it is from the next request on. */
+  readonly from_model?: string;
+  readonly to_model?: string;
   readonly effort?: { readonly level?: string };
   readonly permission_mode?: string;
   readonly context_window?: { readonly context_window_size?: number };
@@ -551,6 +559,8 @@ export type ApiChannels = {
   "session:catalog"(id: string): Catalog;
   /** Switches the session's permission mode, as Shift+Tab does; returns the mode it got to. */
   "session:mode"(id: string, mode: PermissionMode): PermissionMode | "";
+  /** Another model or effort for the session: shown at once, without starting it for that. */
+  "session:pick"(id: string, pick: Repick): void;
   "schedule:list"(): readonly Schedule[];
   /** Writes the schedule's file, a new one without an id; returns its id. `on` turns it on or off, as it was when left out. */
   "schedule:save"(topic: string, draft: ScheduleDraft, id?: string, on?: boolean): string;

@@ -30,6 +30,8 @@ type HookHandlers = {
    * prompt. `gone` resolves when the harness stops waiting (it was interrupted, it timed out, it quit).
    */
   permission(magId: string, event: HookEvent, gone: Promise<void>): Promise<unknown>;
+  /** Whether the switch of the model that is about to be made is the person's pick in mag: nothing is left to confirm. */
+  switching(magId: string, event: HookEvent): boolean;
   /** A message to mag's tools from the session with this key; null when it wants no answer, undefined for no such key. */
   tools(key: string, message: unknown): Promise<unknown>;
   /** A request could not be answered: nobody reads the 500 the harness gets. */
@@ -105,6 +107,9 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
           if (res.writableEnded || res.destroyed) return;
           return reply(res, 200, answer);
         }
+        if (req.url?.startsWith("/switch")) {
+          return reply(res, 200, handlers.switching(magId, event) ? { hookSpecificOutput: { hookEventName: event.hook_event_name, permissionDecision: "allow" } } : null);
+        }
         const part = CONTEXT_PARTS.find(name => req.url === `/context/${name}`);
         // Every part's hook brings the same event: it is told once.
         const told = part === undefined || part === CONTEXT_PARTS[0] ? handlers.event(magId, event) : "";
@@ -144,6 +149,7 @@ const STATUS_EVENTS = [
   "Interrupt",
   "Notification",
   "PostCompact",
+  "PostModelSwitch",
   "SessionEnd",
 ] as const;
 
@@ -180,6 +186,7 @@ export const hookSettings = (port: number, free: readonly string[] = []): string
       SessionStart: [{ hooks: CONTEXT_PARTS.map(part => ({ type: "command", command: curl(part), timeout: 10 })) }],
       ...Object.fromEntries(STATUS_EVENTS.map(name => [name, [{ hooks: [http] }]])),
       PreCompact: [{ hooks: [http, { type: "command", command: `echo '${WHAT_TO_KEEP}'`, timeout: 5 }] }],
+      PreModelSwitch: [{ hooks: [{ ...http, url: `${base}/switch` }] }],
       PermissionRequest: [{ hooks: [{ ...http, url: `${base}/permission`, timeout: PERMISSION_TIMEOUT_S }] }],
     },
   });
