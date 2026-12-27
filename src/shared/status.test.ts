@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENDS_MARK, NOTHING_NEEDED } from "./ends.ts";
-import { backgroundAfter, failedAfter, firstLine, markOf, nextStatus, saidLine, unreadAfter } from "./status.ts";
+import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, markOf, nextStatus, saidLine, unreadAfter } from "./status.ts";
 import type { Session } from "./types.ts";
 
 const event = (hook_event_name: string, extra: Record<string, string> = {}) => ({ hook_event_name, session_id: "s", ...extra });
@@ -127,6 +127,14 @@ test("one mark per session: what needs you, then work, then what is new, then wo
   assert.equal(markOf(session({ unread: true, background }), true), "working");
   assert.equal(markOf(session({ status: "closed" })), "done");
   assert.equal(markOf(session({ status: "closed", failed: true, hidden: true })), "quiet");
+});
+
+test("an error between two turns is the harness's own: no turn broke off", () => {
+  assert.equal(isBetweenTurns("your-turn", event("StopFailure")), true);
+  assert.equal(isBetweenTurns("closed", event("StopFailure")), true);
+  assert.equal(isBetweenTurns("working", event("StopFailure")), false);
+  assert.equal(isBetweenTurns("needs-you", event("StopFailure")), false);
+  assert.equal(isBetweenTurns("your-turn", event("Stop")), false);
 });
 
 test("a turn that broke off on an error says so, read or not, until the session goes on", () => {
