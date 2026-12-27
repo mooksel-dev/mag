@@ -10,9 +10,12 @@ const MODES: ReadonlySet<string> = new Set(PERMISSION_MODES);
 
 export const isMode = (value: unknown): value is PermissionMode => typeof value === "string" && MODES.has(value);
 
-/** The session's info after a hook event: what the event says, the rest as it was. */
-export const infoFromHook = (info: SessionInfo, event: HookEvent): SessionInfo => ({
-  model: event.model || info.model,
+/**
+ * The session's info after a hook event: what the event says, the rest as it was. `before`: the model it had until a
+ * switch; the step that was under way then still names that one.
+ */
+export const infoFromHook = (info: SessionInfo, event: HookEvent, before = ""): SessionInfo => ({
+  model: event.to_model || (event.model !== before && event.model) || info.model,
   effort: event.effort?.level || info.effort,
   mode: isMode(event.permission_mode) ? event.permission_mode : info.mode,
   contextSize: event.context_window?.context_window_size || info.contextSize,

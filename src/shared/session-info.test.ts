@@ -19,6 +19,14 @@ test("info from a hook: what it says, the rest kept", () => {
   });
 });
 
+test("a switch of the model counts at once: the step that was under way still names the one before", () => {
+  const was = { ...EMPTY_INFO, model: "claude-opus-5-6" };
+  const now = infoFromHook(was, { hook_event_name: "PostModelSwitch", session_id: "h", from_model: "claude-opus-5-6", to_model: "claude-sonnet-5-6" });
+  assert.equal(now.model, "claude-sonnet-5-6");
+  assert.equal(infoFromHook(now, { hook_event_name: "PostToolUse", session_id: "h", model: "claude-opus-5-6" }, "claude-opus-5-6").model, "claude-sonnet-5-6");
+  assert.equal(infoFromHook(now, { hook_event_name: "PostToolUse", session_id: "h", model: "claude-opus-5-6" }).model, "claude-opus-5-6");
+});
+
 test("the footer: the mode and effort drawn last", () => {
   const screen
     = "\x1b[2m⏵⏵ auto mode on\x1b[22m (shift+tab to cycle) · ← for agents\x1b[39m◐ medium · /effort"
