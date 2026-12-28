@@ -140,6 +140,12 @@ const keysOf = (text: string): readonly string[] =>
   text.split("\n").flatMap((line, i) => [...(i > 0 ? ["\n"] : []), ...(line.match(new RegExp(`[\\s\\S]{1,${PIECE}}`, "gu")) ?? [])]);
 
 /**
+ * The harness lists files or commands for the name a message ends with, and takes Enter for a pick there: the message
+ * would stay in its prompt. A space after the name closes the list. A command that is the whole message runs as it is.
+ */
+const LIST_OPEN = /(^|\s)@(\S*|"[^"\n]*")$|\s\/\S*$/;
+
+/**
  * Types a message into the harness's prompt and presses Enter; says how long that takes. A long message of the person's
  * goes in key by key: the harness marks a paste as somebody else's text, which it is not. One of an agent or of mag
  * goes in as a paste. So does one that begins with "!" and goes on: typed, that is a command for the shell.
@@ -152,15 +158,15 @@ export const asText = (text: string): string => text.replace(/\r\n?/g, "\n").rep
 
 const typeInto = (pty: Proc, typed: Typed): number => {
   const { own } = typed;
-  const text = asText(typed.text);
+  const words = asText(typed.text);
+  const text = LIST_OPEN.test(words) ? `${words} ` : words;
   const isLong = text.includes("\n") || text.length > PIECE;
   if (!isLong || !own || text.length > BY_HAND_MAX || text.startsWith("!")) {
     pty.write(text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
     setTimeout(() => pty.write("\r"), ENTER_MS);
     return ENTER_MS;
   }
-  // A list of files or commands that is open at the end would take Enter for a pick; a space closes it.
-  const keys = keysOf(/(^|\s)([@/]\S*|@"[^"\n]*")$/.test(text) ? `${text} ` : text);
+  const keys = keysOf(text);
   keys.forEach((key, i) => setTimeout(() => pty.write(key), i * PIECE_MS));
   const whole = keys.length * PIECE_MS + ENTER_MS;
   setTimeout(() => pty.write("\r"), whole);

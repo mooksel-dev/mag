@@ -74,5 +74,11 @@ test("what the person has typed and not sent is put aside before mag types, and 
   sessions.send(id, "One\ntwo", "agent");
   await until(() => typed().endsWith("two\x1b[201~\r"));
   assert.ok(typed().endsWith(`${long} \r\x1b[200~One\ntwo\x1b[201~\r`), typed().slice(-300));
+  // Enter would pick the file from the list the harness opens for it, and the message would wait for the next one.
+  const picture = "@/shop/.mag/journal/pictures/a-1.png";
+  sessions.send(id, picture, "owner");
+  sessions.send(id, "/context", "owner");
+  await until(() => typed().endsWith("context\r"));
+  assert.ok(typed().endsWith(`${picture} \r/context\r`), typed().slice(-300));
   sessions.dispose();
 });
