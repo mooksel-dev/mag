@@ -264,6 +264,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .composer .refused { margin: 0 0 6px; color: var(--muted); font-size: 12.5px }
 .send { width: 30px; height: 30px; border-radius: 50%; background: var(--primary); color: var(--primary-text); display: grid; place-items: center; flex: none }
 .send:disabled { opacity: .35; cursor: default }
+.send.stop { background: var(--press); color: var(--text); margin-right: 4px } .send.stop:hover { background: var(--line-2) }
 .ring { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 7px; border-radius: var(--r-ctl); color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums }
 .ring:hover:not(:disabled), .ring[aria-expanded="true"] { background: var(--press); color: var(--muted) }
 .ring.tight { color: var(--text); font-weight: 600 }
