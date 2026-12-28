@@ -1,45 +1,51 @@
 import React from "react";
 import { sameWords } from "../../shared/journal.ts";
+import { keptText, readKept, type Written } from "../../shared/kept-drafts.ts";
 import { picturesIn } from "../../shared/pictures.ts";
 
-// What is typed and not sent yet, kept per place (a session, a topic, a new child) while the window lives, so looking
-// at something else loses nothing. A page can put a message there for the person to send.
+// What is typed and not sent yet, kept per place (a session, a topic, a new child), so looking at something else loses
+// nothing, and neither does quitting the app. A page can put a message there for the person to send.
 
-const TEXTS = new Map<string, string>();
+const KEPT_KEY = "mag.drafts";
+/** Typing writes them down once it rests for this long. */
+const KEEP_MS = 300;
+
+/** By place, the one written last at the end. */
+const DRAFTS = new Map(readKept(localStorage.getItem(KEPT_KEY)));
+const NOTHING_WRITTEN: Written = { text: "", pictures: [] };
 const LISTENERS = new Set<() => void>();
-
-export const setDraft = (key: string, text: string) => {
-  TEXTS.set(key, text);
-  for (const listener of LISTENERS) listener();
-};
 
 const subscribe = (listener: () => void) => {
   LISTENERS.add(listener);
   return () => void LISTENERS.delete(listener);
 };
 
+const writtenAt = (key: string): Written => DRAFTS.get(key) ?? NOTHING_WRITTEN;
+
+/** A message taken into the box to say it in other words is not a draft: what stood there before is. */
+const keep = () => localStorage.setItem(KEPT_KEY, keptText(new Map([...DRAFTS].map(([key, written]) => [key, asideAt(key) ?? written]))));
+let keeping: ReturnType<typeof setTimeout> | undefined;
+window.addEventListener("pagehide", keep);
+
+const write = (key: string, written: Written) => {
+  DRAFTS.delete(key);
+  DRAFTS.set(key, written);
+  clearTimeout(keeping);
+  keeping = setTimeout(keep, KEEP_MS);
+  for (const listener of LISTENERS) listener();
+};
+
+export const setDraft = (key: string, text: string) => write(key, { ...writtenAt(key), text });
+
 export const useDraft = (key: string): readonly [string, (text: string) => void] => {
-  const text = React.useSyncExternalStore(subscribe, () => TEXTS.get(key) ?? "");
+  const text = React.useSyncExternalStore(subscribe, () => writtenAt(key).text);
   return [text, next => setDraft(key, next)];
 };
 
 /** The pictures put to a message not sent yet, by the same places. */
-const PICTURES = new Map<string, readonly string[]>();
-const NONE: readonly string[] = [];
+export const setPictures = (key: string, change: (paths: readonly string[]) => readonly string[]) => write(key, { ...writtenAt(key), pictures: change(writtenAt(key).pictures) });
 
-export const setPictures = (key: string, change: (paths: readonly string[]) => readonly string[]) => {
-  PICTURES.set(key, change(PICTURES.get(key) ?? NONE));
-  for (const listener of LISTENERS) listener();
-};
-
-export const usePictures = (key: string): readonly string[] => React.useSyncExternalStore(subscribe, () => PICTURES.get(key) ?? NONE);
-
-type Written = { readonly text: string; readonly pictures: readonly string[] };
-const writtenAt = (key: string): Written => ({ text: TEXTS.get(key) ?? "", pictures: PICTURES.get(key) ?? NONE });
-const write = (key: string, { text, pictures }: Written) => {
-  setPictures(key, () => pictures);
-  setDraft(key, text);
-};
+export const usePictures = (key: string): readonly string[] => React.useSyncExternalStore(subscribe, () => writtenAt(key).pictures);
 
 /** What the message being written is to an earlier one: an answer to it, or what is said in its place. */
 export type Aim =
@@ -58,6 +64,10 @@ export type Aim =
   };
 
 const AIMS = new Map<string, Aim>();
+const asideAt = (key: string): Written | undefined => {
+  const aim = AIMS.get(key);
+  return aim && aim.kind !== "reply" ? aim.aside : undefined;
+};
 
 export const setAim = (key: string, aim: Aim | null) => {
   if (aim) AIMS.set(key, aim);
@@ -130,7 +140,7 @@ export const giveBack = (session: string, message: string) => {
   const { text, pictures: paths } = picturesIn(message);
   setSent(session, (SENT.get(session) ?? NOTHING).filter(p => sameWords(p.text) !== sameWords(message)));
   setPictures(key, now => [...paths, ...now]);
-  setDraft(key, [text, TEXTS.get(key) ?? ""].filter(part => part.trim()).join("\n"));
+  setDraft(key, [text, writtenAt(key).text].filter(part => part.trim()).join("\n"));
 };
 
 export const focusComposer = () =>

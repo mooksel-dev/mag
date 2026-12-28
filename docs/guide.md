@@ -123,8 +123,8 @@ own actions. No permission layer and no other prompt. A `claude` you start yours
 ## In the background
 
 Closing the window (⌘W) leaves mag running: sessions work on and schedules start their runs. Click mag in the Dock to
-get the window back as it was, with what you typed and did not send. The number on the Dock icon is how many sessions
-wait for you.
+get the window back as it was. What you typed and did not send stays in its box, also after you quit mag. The number
+on the Dock icon is how many sessions wait for you.
 
 ⌘Q quits mag and ends its sessions. When something is still going, or a schedule is on, mag first says what would stop.
 

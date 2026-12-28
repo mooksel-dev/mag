@@ -38,7 +38,8 @@ type TopicViewProps = {
 export const TopicView: React.FC<TopicViewProps> = (props) => {
   const { topic, workspace } = props;
   const page = useTopicPage(topic.path, workspace);
-  const draftKey = `topic:${topic.path}`;
+  // Two workspaces may each have a topic at the same path.
+  const draftKey = `topic:${workspace.root}\n${topic.path}`;
   return (
     <div className="chat on-topic">
       <header className="head">
