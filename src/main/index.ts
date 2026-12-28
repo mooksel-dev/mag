@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, watch, writeFileSync, type FSWatcher } from
 import { basename, join } from "node:path";
 import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, shell } from "electron";
 import electronUpdater from "electron-updater";
+import { rankFiles } from "../shared/at-files.ts";
 import { drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
 import { endedWords } from "../shared/process-end.ts";
 import { answerText, needWords } from "../shared/needs.ts";
@@ -12,6 +13,7 @@ import { isWithin } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
 import type { ApiChannels, Chat, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
+import { filesIn } from "./at-files.ts";
 import { createAsks } from "./asks.ts";
 import { createCatalogs } from "./catalog.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
@@ -561,6 +563,12 @@ const registerIpc = () => {
     ]);
   });
   handle("file:list", () => filesOfTopics(need().root));
+  handle("file:find", async (from, query) => {
+    await environment;
+    const { root, sessions } = need();
+    // A child that is not started yet asks with its parent, and runs where that one does.
+    return rankFiles(await filesIn(from.session ? sessions.where(from.session).cwd : resolveCwd(root, from.topic ?? "")), query);
+  });
   handle("find:written", query => need().find.written(query));
   handle("find:said", query => need().find.said(query));
   handle("path:reveal", path => shell.showItemInFolder(path));
