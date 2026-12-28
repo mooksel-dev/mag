@@ -89,7 +89,7 @@ const START = [
 ].join("\n");
 
 const RECORD = [
-  "Writes a decision of the person into the file of the topic it binds, where every later session finds it. For what will matter after today: a choice, a rule, a limit, an option turned down, a preference about how to work. Not for what this task needs now, the next step and who does it, or a wish to look at something.",
+  "Writes a decision of the person into the file of the topic it binds, where every later session finds it. For what will matter after today: a choice, a rule, a limit, an option turned down, a preference about how to work. Not for what this task needs now, the next step and who does it, or a wish to look at something. Nor for a way to build that you read out of a complaint: what they say is wrong or missing tells what troubles them. Record what they want to be so in the end; the way to it only when they named it.",
   "It is the person who decides. What you chose, proposed or advised is not a decision until they take it up; then the quote is their \"yes\", and the decision says what they agreed to. When they only took up a part, record that part.",
   "A decision may look like a question or a joke. When they ask what your proposal is for and you drop it, it is turned down (`rejected`). An idea of their own put as \"what if\" is `leaning`. Their question is then the quote. When a later message settles something leaned to, record it as decided in its place.",
   "One call for each separate thing: what may change apart stands apart. A message that settles four things is four calls; a decision that needs a semicolon is two.",
