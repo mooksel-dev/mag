@@ -73,14 +73,16 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Deleting a topic** is at the end of its menu. mag says first what goes with it: its subtopics, its sessions (those
   at work stop) and its schedules. The folder goes to the Trash, from where you can put it back by hand; the sessions
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
-- **A topic's page** has on the left what goes on: what needs you, the sessions, the subtopics, the schedules, the
-  state. Sessions are the topic's own, each by its name with what it asks or what it said last under it; those you
-  closed are behind one line. Each subtopic says how it stands with all that is under it (how many sessions need you,
-  work or were not read, open tasks, schedules), and has under it what its sessions ask you. Below is what the work in
-  the subtopics came to, by the day; the page of the workspace so shows what was done everywhere. Schedules lists every
-  schedule of the topic and of the topics under it, with where it is, when it runs and what its last run said; New makes
-  one. On the right is what the topic knows: the decisions, open tasks, the files in its folder, and what holds from the
-  topics above. A decision opens to your words it rests on and the way to the message;
+- **A topic's page** shows in full only what you have to answer; all else is a line, and what is there for reference
+  is folded. On the left is what goes on. Needs you has the questions of the topic's own sessions, whole, with their
+  answers. Sessions are the topic's own, a line each: the name, and beside it what the session said last; the latest
+  seven, the rest and those you closed behind a line. Each subtopic is a line with what it holds (sessions, open tasks,
+  schedules, subtopics) and marks for the sessions that need you, work or were not read; under it is what its sessions
+  ask you, a line each that opens to the whole question with its answers. Below is what the work in the subtopics came
+  to lately, by the day; the page of the workspace so shows what was done everywhere. Schedules lists every schedule of
+  the topic and of the topics under it, with where it is and when it runs; with none there is one line that makes one.
+  On the right is what the topic knows: the latest decisions and the open tasks, the files in its folder, and what holds
+  from the topics above. A decision opens to your words it rests on and the way to the message;
   one made since you last looked at the page says New. Start on a task puts it in the box. The state and what holds from
   above are there for the sessions more than for you, so each is one line that opens. A part with nothing in it is not
   shown; on a narrow window the two stand one under the other.
