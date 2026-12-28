@@ -160,6 +160,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `session-info.ts`, `start-mode.ts` | model, effort, mode and context of a session; a topic's starting mode |
 | `go-back.ts`, `reply.ts` | where a conversation can go back to, and reading the menu of `/rewind`; a reply's quote |
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures in a message; a drawing's page |
+| `kept-drafts.ts` | what is typed and not sent, as it is kept between two runs of the app |
 | `outside-steps.ts` | which steps changed something outside this computer |
 | `topic-files.ts`, `quit.ts`, `time.ts` | the backlog as a list; what quitting cuts off; times in words |
 

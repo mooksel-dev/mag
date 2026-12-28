@@ -29,6 +29,7 @@ type TopicViewProps = {
   onTopic(path: string): void;
   onSession(id: string, message?: string): void;
   onSchedule(id: string): void;
+  onNewSchedule(): void;
   onMenu(x: number, y: number): void;
   onDoc(doc: Doc): void;
   /** The first message of a new session in the topic. */
@@ -38,7 +39,8 @@ type TopicViewProps = {
 export const TopicView: React.FC<TopicViewProps> = (props) => {
   const { topic, workspace } = props;
   const page = useTopicPage(topic.path, workspace);
-  const draftKey = `topic:${topic.path}`;
+  // Two workspaces may each have a topic at the same path.
+  const draftKey = `topic:${workspace.root}\n${topic.path}`;
   return (
     <div className="chat on-topic">
       <header className="head">
@@ -73,6 +75,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
                   onTopic={props.onTopic}
                   onSession={props.onSession}
                   onSchedule={props.onSchedule}
+                  onNewSchedule={props.onNewSchedule}
                   onDoc={props.onDoc}
                   onWrite={(text) => {
                     setDraft(draftKey, text);
