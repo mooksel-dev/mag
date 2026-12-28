@@ -90,6 +90,8 @@ export type TopicPage = {
   readonly elsewhere: Elsewhere | null;
   /** What else stands in its folder, the latest first. */
   readonly files: readonly TopicFile[];
+  /** How many tasks are open in each topic right under this one, with the topics under that. */
+  readonly tasksBelow: Readonly<Record<string, number>>;
   readonly cwd: string;
 };
 

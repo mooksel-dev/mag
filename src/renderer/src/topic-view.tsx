@@ -29,6 +29,7 @@ type TopicViewProps = {
   onTopic(path: string): void;
   onSession(id: string, message?: string): void;
   onSchedule(id: string): void;
+  onNewSchedule(): void;
   onMenu(x: number, y: number): void;
   onDoc(doc: Doc): void;
   /** The first message of a new session in the topic. */
@@ -73,6 +74,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
                   onTopic={props.onTopic}
                   onSession={props.onSession}
                   onSchedule={props.onSchedule}
+                  onNewSchedule={props.onNewSchedule}
                   onDoc={props.onDoc}
                   onWrite={(text) => {
                     setDraft(draftKey, text);
