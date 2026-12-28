@@ -97,6 +97,7 @@ const ReceiptView: React.FC<ReceiptViewProps> = (props) => {
           also changed
           {a.topic === props.topic ? "" : ` in ${a.title}`}
           :
+          {" "}
           {a.lead}
         </p>
       ))}
@@ -105,6 +106,7 @@ const ReceiptView: React.FC<ReceiptViewProps> = (props) => {
           only here; elsewhere “
           {a.lead}
           ” holds, from
+          {" "}
           {a.title}
         </p>
       ))}

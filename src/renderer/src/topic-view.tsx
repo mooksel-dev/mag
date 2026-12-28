@@ -128,6 +128,7 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
                   {" "}
                   {way.join(" + ") || topic.title}
                   , about
+                  {" "}
                   {(size / CHARS_PER_TOKEN / 1000).toFixed(1)}
                   k tokens
                 </button>

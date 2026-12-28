@@ -46,8 +46,8 @@ const ClaudeLine: React.FC = () => {
               mag works through it:
               {" "}
               <a className="link" href={SETUP} target="_blank" rel="noreferrer">install it</a>
-              , and
-              run
+              , and run
+              {" "}
               <code>claude</code>
               {" "}
               in a terminal once to sign in.

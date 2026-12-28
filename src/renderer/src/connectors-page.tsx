@@ -184,6 +184,7 @@ const KeyHint: React.FC<{ readonly keys: readonly string[] }> = props => (
     {" "}
     <code>{props.keys.join(", ")}</code>
     , which
+    {" "}
     {props.keys.length === 1 ? "is" : "are"}
     {" "}
     not set. Add
