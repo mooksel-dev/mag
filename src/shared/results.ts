@@ -71,32 +71,31 @@ export const asksOf = (sessions: readonly Session[]): readonly Ask[] =>
 
 /** How a topic under this one stands, with all that is under it. */
 export type Branch = {
-  /** What stands in it and waits, in a few words each; none for a topic nothing goes on in. */
-  readonly counts: readonly { readonly word: string; readonly asks?: true }[];
-  readonly asks: readonly Ask[];
   /** The sessions the person works with there. */
   readonly live: readonly Session[];
+  /** How many of them wait for the person, work, broke off, were not read: only those there are. */
+  readonly marks: readonly { readonly mark: "needs" | "working" | "failed" | "unread"; readonly count: number }[];
+  /** What it holds, in a few words each; none for a topic that holds nothing. */
+  readonly holds: readonly string[];
+  /** The sessions that ask the person something, the one that asked last first. */
+  readonly asking: readonly Session[];
 };
 
-const some = (n: number, one: string, many = `${one}s`): string => (n === 0 ? "" : `${n} ${n === 1 ? one : many}`);
+const some = (n: number, one: string): string => (n === 0 ? "" : `${n} ${one}${n === 1 ? "" : "s"}`);
 
 /** `tasks`: how many tasks are open in it. */
 export const branchOf = (topic: Topic, sessions: readonly Session[], schedules: readonly Schedule[], tasks = 0): Branch => {
   const live = sessions.filter(s => isLive(s) && isWithin(topic.path, s.topic));
-  const marks = countMarks(live);
-  const words = [
-    some(marks.working, "working", "working"),
-    some(marks.failed, "stopped", "stopped"),
-    some(marks.unread, "unread", "unread"),
-    some(live.length, "session"),
-    some(tasks, "open task"),
-    some(schedules.filter(s => isWithin(topic.path, s.topic)).length, "schedule"),
-    some(flatten(topic).length - 1, "subtopic"),
-  ];
-  const needs = some(marks.needs, "needs you", "need you");
+  const counted = countMarks(live);
   return {
-    counts: [...(needs ? [{ word: needs, asks: true as const }] : []), ...words.filter(Boolean).map(word => ({ word }))],
-    asks: asksOf(live),
     live,
+    marks: (["needs", "working", "failed", "unread"] as const).map(mark => ({ mark, count: counted[mark] })).filter(m => m.count > 0),
+    holds: [
+      some(live.length, "session"),
+      some(tasks, "task"),
+      some(schedules.filter(s => isWithin(topic.path, s.topic)).length, "schedule"),
+      some(flatten(topic).length - 1, "subtopic"),
+    ].filter(Boolean),
+    asking: [...new Set(asksOf(live).map(a => a.session))],
   };
 };

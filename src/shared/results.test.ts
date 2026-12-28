@@ -89,8 +89,9 @@ test("A topic under the page says how it stands with all that is under it", () =
     session("talk", "talk", at(26, 9), { status: "working" }),
   ];
   const branch = branchOf(shop, sessions, [schedule("shop/mail/schedules/inbox.md", "shop/mail")], 4);
-  assert.deepEqual(branch.counts.map(c => c.word), ["1 needs you", "1 working", "1 unread", "3 sessions", "4 open tasks", "1 schedule", "2 subtopics"]);
-  assert.equal(branch.counts[0]?.asks, true);
-  assert.deepEqual(branch.asks.map(a => a.words), ["Which bank?"]);
-  assert.deepEqual(branchOf(topic("empty"), sessions, []).counts, []);
+  assert.deepEqual(branch.marks, [{ mark: "needs", count: 1 }, { mark: "working", count: 1 }, { mark: "unread", count: 1 }]);
+  assert.deepEqual(branch.holds, ["3 sessions", "4 tasks", "1 schedule", "2 subtopics"]);
+  assert.deepEqual(branch.asking.map(s => s.id), ["pay"]);
+  const empty = branchOf(topic("empty"), sessions, []);
+  assert.deepEqual([empty.marks, empty.holds, empty.asking], [[], [], []]);
 });

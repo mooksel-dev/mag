@@ -377,16 +377,17 @@ body.resizing { cursor: col-resize; user-select: none }
 .state { overflow: hidden; overflow-wrap: anywhere; color: var(--muted); max-width: 72ch }
 .tpage .mag-md { line-height: 21px } .tpage .mag-md p { white-space: normal; margin: 0 0 6px } .tpage .mag-md :is(ul, ol) { margin: 2px 0 6px; padding-left: 18px } .tpage .mag-md li { margin: 2px 0 }
 .prow.two { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: flex-start } .prow.two > :is(.dot, .ic) { margin-top: 3px } .prow.two > .marks { height: 21px }
-.prow + .fold { margin-top: 5px } .prow.two .x > span { display: block; overflow: hidden; text-overflow: ellipsis }
-.prow small.said { color: var(--muted); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere }
-.prow :is(small.asks, b.asks) { color: var(--sun-text); font-weight: 500 } .prow small.asks { white-space: normal; overflow-wrap: anywhere }
-.asks-of { margin: 0 0 6px 25px; padding-left: 10px; border-left: 1px solid var(--line-2) } .asks-of > button:not(.fold) { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 2px 0; font-size: 13px; line-height: 19px; color: var(--muted); text-align: left }
-.asks-of > button:not(.fold):hover { color: var(--text) } .asks-of span:not(.dot) { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .asks-of b { font-weight: 600; color: var(--text) } .asks-of .dot { flex: none; margin-top: 2.5px }
+.prow + .fold { margin-top: 5px } .prow .x > .said { margin-left: 10px; font-weight: 400; font-size: 13px; color: var(--faint) } .prow:is(.unread, .working) .x > .said { color: var(--muted) }
+.prow.needs .m { color: var(--sun-text) } .marks.counted { gap: 5px } .marks.counted b { margin: 0 3px 0 -2px; color: var(--muted) } .marks.counted .needs + b { color: var(--sun-text) }
+.tpage .none.aside { margin: 0 0 20px; font-size: 13px }
+.asks-of { margin: 0 0 6px 7px; padding-left: 17px; border-left: 1px solid var(--line-2) } .asks-of > button:not(.fold) { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 0; font-size: 13px; line-height: 19px; color: var(--muted); text-align: left }
+.asks-of > button:not(.fold):hover { color: var(--text) } .asks-of > button > span:not(.dot) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .asks-of i { font-style: normal; color: var(--faint) } .asks-of .needs-card { margin: 4px 0 8px }
+.todo .x { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
 .fold { display: block; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }
 .inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) }
 .grp { font-size: 12.5px; color: var(--faint); margin: 6px 0 1px }
-.dec > button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 6px; overflow-wrap: anywhere }
+.dec > button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; text-align: left; overflow: hidden; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 6px; overflow-wrap: anywhere }
 .dec > button em { font: 600 11.5px/1 var(--f-body); color: var(--sky); margin-right: 6px } .dec > button:hover { background: var(--hover) } .dec > button i { font-style: normal; color: var(--faint) } .dec.open > button { -webkit-line-clamp: none; font-weight: 550 }
 .dec .whole { color: var(--muted); padding: 1px 0 8px; overflow-wrap: anywhere } .dec .whole small { color: var(--faint); font-size: 12px }
 .todo { display: flex; gap: 10px; padding: 3px 0; align-items: baseline }
