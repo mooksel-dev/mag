@@ -37,6 +37,9 @@ const API: Api = {
   onConnectors(listener) {
     return subscribe("connectors:changed", listener);
   },
+  onChat(listener) {
+    return subscribe("chat:changed", listener);
+  },
   onNotice(listener) {
     return subscribe("notice", listener);
   },

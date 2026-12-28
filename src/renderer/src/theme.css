@@ -10,6 +10,9 @@
   --sun: #f7c744; --on-sun: #1d1a10; --sun-text: #f7c744; --sun-edge: #f7c744;
   --sun-bg: rgb(247 199 68 / .10); --sun-line: rgb(247 199 68 / .45);
   --mint: #55d6ab; --sky: #78b9ff; --coral: #ff8f7a; --lilac: #bda8ff;
+  /* code by its language: the hues above where one fits, two of its own for names */
+  --code-kw: var(--lilac); --code-str: var(--mint); --code-num: var(--sky); --code-com: var(--faint);
+  --code-fn: #ffb86b; --code-type: #67e8f9;
   --ink: 236 233 255; --line: rgb(var(--ink) / .075); --line-2: rgb(var(--ink) / .14);
   --hover: rgb(var(--ink) / .055); --press: rgb(var(--ink) / .10);
   --primary: #f1f0f4; --primary-text: #17161b;
@@ -34,6 +37,7 @@
     --sun: #f7c744; --on-sun: #1d1a10; --sun-text: #7a5200; --sun-edge: #a87600;
     --sun-bg: #fff8e0; --sun-line: #dcae33;
     --mint: #0a6e51; --sky: #1a62bd; --coral: #ad3820; --lilac: #6246c9;
+    --code-fn: #953800; --code-type: #0e7490;
     --ink: 24 20 40; --line: rgb(var(--ink) / .09); --line-2: rgb(var(--ink) / .17);
     --hover: rgb(var(--ink) / .05); --press: rgb(var(--ink) / .09);
     --primary: #1f1e25; --primary-text: #ffffff;

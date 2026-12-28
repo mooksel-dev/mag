@@ -31,6 +31,7 @@ import { setMenu } from "./menu.ts";
 import { createSchedules, type Schedules } from "./schedules.ts";
 import { CLAUDE_BIN, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from "./sessions.ts";
 import { readSettings, saveSettings, takeOver, type Settings } from "./settings.ts";
+import { createChatWatch } from "./chat-watch.ts";
 import { conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
 import { createUpdates, updateWords } from "./updates.ts";
 import {
@@ -74,6 +75,7 @@ const LIST_DEBOUNCE_MS = 100;
 /** Between two commands typed in a session: the first one works before the next is read. */
 const CATCH_UP_GAP_MS = 4000;
 const TRANSCRIPTS = createTranscripts();
+const CHAT_WATCH = createChatWatch(id => send("chat:changed", id));
 const CATALOGS = createCatalogs(CLAUDE_BIN, () => sessionEnv(process.env, {}));
 const ASKS = createAsks({
   waitMs: PERMISSION_WAIT_MS,
@@ -169,6 +171,7 @@ const closeWorkspace = () => {
   current?.sessions.dispose();
   current?.connectors.dispose();
   for (const watcher of current?.watchers ?? []) watcher.close();
+  CHAT_WATCH.close();
   current = null;
 };
 
@@ -580,7 +583,11 @@ const registerIpc = () => {
   });
   handle("pty:snapshot", id => need().sessions.snapshot(id));
   // The window asks again and again, also while mag quits.
-  handle("session:chat", (id, stamp) => current?.memory.chat(id, stamp) ?? null);
+  handle("session:chat", (id, stamp) => {
+    if (!current) return null;
+    CHAT_WATCH.read(id, current.memory.chatFiles(id));
+    return current.memory.chat(id, stamp);
+  });
   handle("drawing:save", saveDrawing);
   handle("picture:keep", (type, bytes) => keepPicture(need().root, type, bytes));
   handle("picture:read", path => readPicture(need().root, path));

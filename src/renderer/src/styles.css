@@ -177,6 +177,17 @@ body.resizing { cursor: col-resize; user-select: none }
 .mag-md code { background: rgb(var(--ink) / .08); border-radius: var(--r-tag); padding: 1px 5px }
 .mag-md pre { background: var(--inset); padding: 10px 12px }
 .mag-md pre code { background: none; padding: 0; line-height: 1.6 }
+/* code coloured by its language: highlight.js names the parts, the theme has the colours */
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-doctag, .hljs-meta .hljs-keyword { color: var(--code-kw) }
+.hljs-string, .hljs-regexp, .hljs-symbol, .hljs-bullet, .hljs-meta .hljs-string { color: var(--code-str) }
+.hljs-number, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-template-variable, .hljs-selector-attr, .hljs-selector-pseudo { color: var(--code-num) }
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--code-com); font-style: italic }
+.hljs-title, .hljs-title.function_, .hljs-section, .hljs-selector-id, .hljs-selector-class { color: var(--code-fn) }
+.hljs-type, .hljs-title.class_, .hljs-tag, .hljs-name, .hljs-params .hljs-type { color: var(--code-type) }
+.hljs-addition { color: var(--add) }
+.hljs-deletion { color: var(--del) }
+.hljs-emphasis { font-style: italic }
+.hljs-strong { font-weight: 600 }
 .mag-md code.path { color: var(--sky); cursor: pointer }
 .mag-md code.path:hover { text-decoration: underline }
 .mag-md .own-link { color: var(--sky); cursor: pointer }
@@ -456,7 +467,7 @@ section > .why, .draft .why, .card .why { margin: 4px 0 }
 /* the viewer */
 .viewer .head { padding-left: 20px } .viewer .head b { font: 600 14px/20px var(--f-head); white-space: nowrap } .viewer .head span { color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; flex: 1; text-align: left }
 .doc { flex: 1; overflow: auto; padding: 18px 34px 48px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere } .doc > .mag-md { max-width: 640px }
-.doc.code { padding: 14px 20px } .doc pre.plain { margin: 0; font: 12.5px/1.6 var(--f-mono); tab-size: 2 }
+.doc.code { padding: 14px 20px } .doc pre.plain { margin: 0; font: 12.5px/1.6 var(--f-mono); tab-size: 2 } .doc pre.plain code { font: inherit }
 .doc p.dim { color: var(--muted); font-size: 13px }
 
 .empty-app { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; -webkit-app-region: drag }
