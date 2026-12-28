@@ -277,17 +277,16 @@ export const Composer: React.FC<ComposerProps> = (props) => {
         />
         <div className="cfoot">
           {props.children}
-          {props.onInterrupt && !text.trim() && pictures.length === 0
+          {props.onInterrupt
             ? (
-                <button className="send" title="Stop  esc" aria-label="Stop" onClick={props.onInterrupt}>
+                <button className="send stop" title="Stop  esc" aria-label="Stop" onClick={props.onInterrupt}>
                   <StopIcon />
                 </button>
               )
-            : (
-                <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length === 0) || keeping > 0} onClick={() => send()}>
-                  <SendIcon />
-                </button>
-              )}
+            : null}
+          <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length === 0) || keeping > 0} onClick={() => send()}>
+            <SendIcon />
+          </button>
         </div>
       </div>
       {props.foot}

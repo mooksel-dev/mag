@@ -6,6 +6,7 @@ import { isQuoted, sameWords, wordCount, type Brief, type Message, type Choice, 
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords, questionIn } from "../shared/needs.ts";
 import { isOver } from "../shared/status.ts";
+import { parseBacklog } from "../shared/topic-files.ts";
 import { flatten, isWithin } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
 import { spokenIn } from "../shared/tail.ts";
@@ -478,11 +479,13 @@ export const createMemory = (deps: MemoryDeps) => {
     const elsewhere = outside.of(topic);
     const questions = openQuestions(topic);
     const files = filesOf(root, topic);
+    const below = scanTopic(root, topic).children.map(kid => ({ topic: kid.path, backlogs: flatten(kid).map(t => topicPaths(root, t.path).backlog) }));
     const next = [
       ...[paths, ...above.map(a => a.paths)].flatMap(p => [p.context, p.state, ...p.lists, p.backlog]).map(mark),
       ...here.map(s => `${journal.stamp(s.id)}${isBusy(s) ? "!" : ""}`),
       ...questions.map(q => `${q.id}:${q.sides.map(s => s.text.length).join()}`),
       files.map(f => `${f.path}:${f.at}`).join(),
+      below.map(b => `${b.topic}:${b.backlogs.map(mark).join()}`).join(),
       elsewhere ? `${elsewhere.since}:${[...elsewhere.added, ...elsewhere.gone, ...elsewhere.changed.map(c => c.after)].map(e => e.id).join()}` : "",
     ].join("|");
     if (stamp === next) return null;
@@ -522,6 +525,7 @@ export const createMemory = (deps: MemoryDeps) => {
       questions,
       elsewhere,
       files,
+      tasksBelow: Object.fromEntries(below.map(b => [b.topic, b.backlogs.reduce((sum, file) => sum + parseBacklog(read(file)).length, 0)])),
       cwd: resolveCwd(root, topic),
     };
   };

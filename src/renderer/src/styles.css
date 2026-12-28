@@ -264,6 +264,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .composer .refused { margin: 0 0 6px; color: var(--muted); font-size: 12.5px }
 .send { width: 30px; height: 30px; border-radius: 50%; background: var(--primary); color: var(--primary-text); display: grid; place-items: center; flex: none }
 .send:disabled { opacity: .35; cursor: default }
+.send.stop { background: var(--press); color: var(--text); margin-right: 4px } .send.stop:hover { background: var(--line-2) }
 .ring { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 7px; border-radius: var(--r-ctl); color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums }
 .ring:hover:not(:disabled), .ring[aria-expanded="true"] { background: var(--press); color: var(--muted) }
 .ring.tight { color: var(--text); font-weight: 600 }
@@ -361,7 +362,11 @@ body.resizing { cursor: col-resize; user-select: none }
 .state { overflow: hidden; overflow-wrap: anywhere; color: var(--muted); max-width: 72ch }
 .tpage .mag-md { line-height: 21px } .tpage .mag-md p { white-space: normal; margin: 0 0 6px } .tpage .mag-md :is(ul, ol) { margin: 2px 0 6px; padding-left: 18px } .tpage .mag-md li { margin: 2px 0 }
 .prow.two { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: flex-start } .prow.two > :is(.dot, .ic) { margin-top: 3px } .prow.two > .marks { height: 21px }
-.prow + .fold { margin-top: 5px } .prow.result .x { white-space: normal } .prow.result .x > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .prow.result:is(.done, .timer) .x { color: var(--text) }
+.prow + .fold { margin-top: 5px } .prow.two .x > span { display: block; overflow: hidden; text-overflow: ellipsis }
+.prow small.said { color: var(--muted); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere }
+.prow :is(small.asks, b.asks) { color: var(--sun-text); font-weight: 500 } .prow small.asks { white-space: normal; overflow-wrap: anywhere }
+.asks-of { margin: 0 0 6px 25px; padding-left: 10px; border-left: 1px solid var(--line-2) } .asks-of > button:not(.fold) { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 2px 0; font-size: 13px; line-height: 19px; color: var(--muted); text-align: left }
+.asks-of > button:not(.fold):hover { color: var(--text) } .asks-of span:not(.dot) { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .asks-of b { font-weight: 600; color: var(--text) } .asks-of .dot { flex: none; margin-top: 2.5px }
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
 .fold { display: block; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }
 .inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) }

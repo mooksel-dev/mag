@@ -161,6 +161,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `go-back.ts`, `reply.ts` | where a conversation can go back to, and reading the menu of `/rewind`; a reply's quote |
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures in a message; a drawing's page |
 | `at-files.ts` | a file being named with `@` in a message: where it is typed, which files fit, the best first |
+| `kept-drafts.ts` | what is typed and not sent, as it is kept between two runs of the app |
 | `outside-steps.ts` | which steps changed something outside this computer |
 | `topic-files.ts`, `quit.ts`, `time.ts` | the backlog as a list; what quitting cuts off; times in words |
 
