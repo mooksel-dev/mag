@@ -22,7 +22,7 @@ import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
 import type { Sessions } from "./sessions.ts";
-import { findTranscript } from "./transcript.ts";
+import { findTranscript, transcriptPath } from "./transcript.ts";
 import { chainOf, filesOf, filesOnOffer, historyOf, read, resolveCwd, scanTopic, topicContext, topicPaths, writtenAt } from "./workspace.ts";
 
 // The topic's memory: its files, the journal of the person's words, and what every session is told of them. Any
@@ -553,6 +553,11 @@ export const createMemory = (deps: MemoryDeps) => {
     decisions,
     refresh,
     chat,
+    /** The files that chat is read from: the conversation and the journal. */
+    chatFiles(id: string): readonly string[] {
+      const at = sessions.where(id);
+      return [transcriptPath(at.resumeId, at.cwd), journal.fileOf(id)];
+    },
     page,
 
     /**

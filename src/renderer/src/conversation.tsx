@@ -20,7 +20,8 @@ import { Trace } from "./trace.tsx";
 import { WhichCard } from "./which-card.tsx";
 import { Aside, Work } from "./work.tsx";
 
-const POLL_MS = 1000;
+/** The main process says when a chat changed; this is for what it could not see. */
+const LOOK_AGAIN_MS = 5000;
 export const PAGE = 200;
 /** So many steps of a finished turn are listed when it is opened; a longer one keeps its runs folded. */
 const LISTED_INSIDE = 16;
@@ -33,7 +34,7 @@ type Kept = { readonly id: string; readonly chat: Chat };
 /** The harness writes the end of a turn a moment after it says the turn ended. */
 const SETTLE_MS = 250;
 
-/** A session's chat, read from its transcript again and again while it can change, and at once when its status does. */
+/** A session's chat, read from its transcript whenever that is written to, and at once when the session's status changes. */
 export const useChat = (id: string, live: boolean, status: string): Chat => {
   const [kept, setKept] = React.useState<Kept>({ id, chat: EMPTY_CHAT });
   const reload = React.useRef<() => void>(() => undefined);
@@ -49,10 +50,11 @@ export const useChat = (id: string, live: boolean, status: string): Chat => {
     };
     void load();
     reload.current = () => void load();
-    if (!live) return () => void (alive = false);
-    const timer = setInterval(() => void load(), POLL_MS);
+    const off = api().onChat(changed => changed === id && void load());
+    const timer = live ? setInterval(() => void load(), LOOK_AGAIN_MS) : undefined;
     return () => {
       alive = false;
+      off();
       clearInterval(timer);
     };
   }, [id, live]);
