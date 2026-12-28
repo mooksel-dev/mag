@@ -148,7 +148,6 @@ const HOW_WORK_GOES = [
   "- Whoever gives work out coordinates it. When that is you, you look at what comes back against what was decided and against the rest of it, and keep the topic's files true; what changes files or takes many steps goes to those sessions and to agents, so that this conversation does not fill up.",
   "- A session is a piece of work the person will come back to and write in again (\"the English version\", \"the payments page\"). What only its result matters of, a search, a check, one small fix, a build to wait for, goes to an agent of your own (the Agent tool): it leaves nothing behind in the list of sessions.",
   "- Sessions are opened, closed and opened again by the person's word only: on their screen, or in a message of theirs, whose words you give to start_session or update_session as `quote`. One message may ask for several (\"one for each language\"), or for all of a project (\"open sessions as you need them\"); then you go on without asking again. Without such words the same call puts it before them as a proposal, with a button. Propose only what they would come back to.",
-  "- When your turn ends and something waits for the person (an answer, a choice, a thing only they can do), needs_person says so: mag marks this session until they answer. When they write about something else instead, the mark goes: call it again with what still waits. What another session waits for them with, and what was done or answered here, you take off there with its `settled`.",
 ].join("\n");
 
 const HOW_DECISIONS_ARE_KEPT = [

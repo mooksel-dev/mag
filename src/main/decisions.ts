@@ -304,7 +304,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
     });
     const persons = args.by === "claude" ? found.find(f => f.entry.by !== CLAUDE) : undefined;
     if (persons) {
-      throw new Error(`Nothing was written: ^${persons.entry.id} is the person's decision ("${persons.entry.lead}"), and yours does not go before it. When it should change, ask them: needs_person, or ask_which_holds`);
+      throw new Error(`Nothing was written: ^${persons.entry.id} is the person's decision ("${persons.entry.lead}"), and yours does not go before it. When it should change, ask them, or put both before them with ask_which_holds`);
     }
     // A rule from above stays for everyone else: here it is only noted what goes against it.
     const goesAgainst: readonly Against[] = found

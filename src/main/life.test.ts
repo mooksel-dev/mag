@@ -159,26 +159,26 @@ test("claude falls over as it starts: its own words are there, and there is one 
   await answered(mag, id, "hello again");
 });
 
-test("what it asked in an earlier turn can be answered while it works; what it asks in this one, after it", async () => {
+test("what it proposed in an earlier turn can be answered while it works; what it proposes in this one, after it", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "hello");
   await answered(mag, id, "hello");
-  const ask = (text: string) => {
-    const need: Need = { id: text, kind: "ask", text, options: [], at: new Date().toISOString() };
+  const propose = (text: string) => {
+    const need: Need = { id: text, kind: "start", text, at: new Date().toISOString() };
     mag.sessions.setNeeds(id, needs => [...needs, need]);
   };
   const open = () => openNeeds(now(mag, id)).map(n => n.text);
-  ask("Which name?");
-  assert.deepEqual(open(), ["Which name?"]);
+  propose("Names");
+  assert.deepEqual(open(), ["Names"]);
   await new Promise(done => setTimeout(done, 5));
   mag.sessions.send(id, "LONG", "owner");
   await settled(mag, id, "working");
   await new Promise(done => setTimeout(done, 5));
-  ask("Which colour?");
-  assert.deepEqual(open(), ["Which name?"]);
+  propose("Colours");
+  assert.deepEqual(open(), ["Names"]);
   void mag.sessions.interrupt(id);
   await settled(mag, id);
-  assert.deepEqual(open(), ["Which name?", "Which colour?"]);
+  assert.deepEqual(open(), ["Names", "Colours"]);
 });
 
 test("killed or fallen over in the middle of its work: it is not done, and goes on with its conversation", async () => {

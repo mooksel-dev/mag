@@ -1,5 +1,6 @@
 // What the made-up sessions say and do. A turn is found by words in its message. A step is a tool, its input, its
-// result and how long it took; "mag:…" is a call of mag's own tool, and what comes of it is real.
+// result and how long it took; "mag:…" is a call of mag's own tool, and what comes of it is real; "say" is said on the
+// way; AskUserQuestion is asked through the hook, as Claude Code asks, and waits for the answer.
 
 export const MODEL = "claude-opus-5-6";
 const efforts = ["low", "medium", "high", "xhigh", "max"];
@@ -78,12 +79,20 @@ Next is the list of saved areas. It needs the storage, so I'll start on it when 
       ["Write", { file_path: "src/offline/DownloadScreen.tsx", content: "export const DownloadScreen = …" }, "ok", 1200],
       ["Edit", { file_path: "src/map/MapScreen.tsx", old_string: "<MapToolbar />", new_string: "<MapToolbar />\n<DownloadButton area={visibleArea} />" }, "ok", 600],
       ["Bash", { command: "pnpm test offline", description: "Run the offline tests" }, "12 passed", 9000],
-      ["mag:needs_person", {
-        waiting: [{ what: "Wait for Wi-Fi by default?", options: ["Wait for Wi-Fi", "Start on any network"] }],
+      ["say", `The screen works: you move the map, the sheet shows the size of what's in view, and **Download** starts it. It keeps going when you leave the screen.
+
+One thing is your call. A typical area is about 200 MB, and abroad that can cost people real money on mobile data. I'd wait for Wi-Fi and offer "Download now anyway" next to it.`],
+      ["AskUserQuestion", {
+        questions: [{
+          question: "Wait for Wi-Fi by default?",
+          header: "Downloads",
+          multiSelect: false,
+          options: [
+            { label: "Wait for Wi-Fi", description: "With \"Download now anyway\" next to it" },
+            { label: "Start on any network", description: "And say how much data it takes" },
+          ],
+        }],
       }],
     ],
-    say: `The screen works: you move the map, the sheet shows the size of what's in view, and **Download** starts it. It keeps going when you leave the screen.
-
-One thing is your call. A typical area is about 200 MB, and abroad that can cost people real money on mobile data. I'd wait for Wi-Fi and offer "Download now anyway" next to it.`,
   },
 ];

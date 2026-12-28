@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksOf, branchOf, resultsOf, sessionsOf, type Results } from "./results.ts";
+import { branchOf, proposedBy, resultsOf, sessionsOf, type Results } from "./results.ts";
 import type { Need, Schedule, Session, Topic } from "./types.ts";
 
 const NOW = new Date("2026-12-26T18:00:00");
@@ -38,11 +38,11 @@ test("A session that was only closed or opened since keeps the day of its answer
 });
 
 test("One at work has come to nothing yet, and one that waits for the person is told of elsewhere", () => {
-  const need = { id: "n", kind: "ask", text: "Which?", options: [], at: at(26, 9) } as const;
+  const need = { id: "p", kind: "start", text: "Refunds", at: at(26, 9) } as const;
   const sessions = [
     session("first", "shop", at(26, 8), { status: "working" }),
     session("second", "shop", at(26, 9), { status: "working" }),
-    session("asks", "shop", at(26, 9), { needs: [need] }),
+    session("proposes", "shop", at(26, 9), { needs: [need] }),
     session("broke", "shop", at(26, 9), { failed: true }),
   ];
   assert.deepEqual(words(resultsOf("shop", sessions, [], 9, NOW)), { now: ["second", "first"], days: [], rest: 0 });
@@ -71,18 +71,17 @@ test("A topic's own sessions are those the person works with, then those they cl
   assert.deepEqual([own.open.map(s => s.id), own.closed.map(s => s.id)], [["mail", "page"], ["old"]]);
 });
 
-test("What sessions ask stands the newest first, and a question somebody wrote past is no question any more", () => {
-  const sessions = [
-    session("pay", "shop", at(26, 9), { needs: [ask("Which bank?", 9), { ...ask("Which colour?", 11), past: {} }] }),
-    session("mail", "shop", at(26, 9), { needs: [ask("Send it?", 10)] }),
-  ];
-  assert.deepEqual(asksOf(sessions).map(a => `${a.session.id}: ${a.words}`), ["mail: Send it?", "pay: Which bank?"]);
+test("What a session proposed stands in a line, and a question of before is none of it", () => {
+  const start: Need = { id: "p1", kind: "start", text: "Refunds", at: at(26, 9) };
+  assert.equal(proposedBy(session("pay", "shop", at(26, 9), { needs: [ask("Which bank?", 9), start] })), "Start a session “Refunds”?");
+  assert.equal(proposedBy(session("mail", "shop", at(26, 9), { needs: [ask("Send it?", 10)] })), "");
 });
 
 test("A topic under the page says how it stands with all that is under it", () => {
   const shop = topic("shop", [topic("shop/checkout"), topic("shop/mail")]);
   const sessions = [
-    session("pay", "shop/checkout", at(26, 9), { needs: [ask("Which bank?", 9)] }),
+    session("pay", "shop/checkout", at(26, 9), { status: "needs-you", needs: [ask("Which bank?", 9)] }),
+    session("asked", "shop/checkout", at(26, 9), { needs: [ask("Which colour?", 9)] }),
     session("page", "shop", at(26, 9), { status: "working" }),
     session("mail", "shop/mail", at(26, 9), { unread: true }),
     session("old", "shop", at(20, 9), { hidden: true }),
@@ -90,8 +89,8 @@ test("A topic under the page says how it stands with all that is under it", () =
   ];
   const branch = branchOf(shop, sessions, [schedule("shop/mail/schedules/inbox.md", "shop/mail")], 4);
   assert.deepEqual(branch.marks, [{ mark: "needs", count: 1 }, { mark: "working", count: 1 }, { mark: "unread", count: 1 }]);
-  assert.deepEqual(branch.holds, ["3 sessions", "4 tasks", "1 schedule", "2 subtopics"]);
-  assert.deepEqual(branch.asking.map(s => s.id), ["pay"]);
+  assert.deepEqual(branch.holds, ["4 sessions", "4 tasks", "1 schedule", "2 subtopics"]);
+  assert.deepEqual(branch.waiting.map(s => s.id), ["pay"]);
   const empty = branchOf(topic("empty"), sessions, []);
-  assert.deepEqual([empty.marks, empty.holds, empty.asking], [[], [], []]);
+  assert.deepEqual([empty.marks, empty.holds, empty.waiting], [[], [], []]);
 });

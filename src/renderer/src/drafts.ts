@@ -112,20 +112,6 @@ export const aimEdit = (key: string, message: string, words: string, more: Parti
   setAim(key, { kind: "edit", message, files: false, aside, ...more });
 };
 
-/** What is marked for a question and not sent: the answer picked, and their own words; null while there is no field for those. */
-export type Picked = { readonly option: string; readonly own: string | null };
-
-const PICKS = new Map<string, Readonly<Record<string, Picked>>>();
-const NO_PICKS: Readonly<Record<string, Picked>> = {};
-
-export const setPick = (session: string, need: string, pick: Picked | null) => {
-  const { [need]: _, ...others } = PICKS.get(session) ?? NO_PICKS;
-  PICKS.set(session, pick && (pick.option || pick.own !== null) ? { ...others, [need]: pick } : others);
-  for (const listener of LISTENERS) listener();
-};
-
-export const usePicks = (session: string): Readonly<Record<string, Picked>> => React.useSyncExternalStore(subscribe, () => PICKS.get(session) ?? NO_PICKS);
-
 /**
  * A message sent from a chat that its transcript does not have yet; `known`: what the person had said there before;
  * `instead`: the first message that leaves the conversation for it.

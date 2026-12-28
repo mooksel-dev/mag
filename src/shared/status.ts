@@ -112,7 +112,7 @@ export const markOf = (session: Session, viewed = false): Mark => {
   if (session.status === "needs-you") return "needs";
   if (session.status === "working" || session.status === "starting") return "working";
   if (session.failed || session.ended) return "failed";
-  // It asked, and nobody answered: also when that was read.
+  // It proposed a session, and the person pressed nothing: also when that was read.
   if (session.needs?.some(isOpen)) return "needs";
   if (session.unread && !viewed) return "unread";
   const background = session.background ?? [];

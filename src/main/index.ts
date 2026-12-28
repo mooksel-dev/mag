@@ -5,7 +5,7 @@ import electronUpdater from "electron-updater";
 import { rankFiles } from "../shared/at-files.ts";
 import { drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
 import { endedWords } from "../shared/process-end.ts";
-import { answerText, needWords } from "../shared/needs.ts";
+import { needWords } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { isBetweenTurns, markOf } from "../shared/status.ts";
@@ -445,8 +445,8 @@ const resend = (id: string) => {
 };
 
 /**
- * The person's answer to what a session waits for. A session to start, close or open is mag's to do, and the agent is
- * told of it with its next step; the answer to a question is a message of theirs.
+ * The person's answer to what a session proposed: a session to start, close or open is mag's to do, and the agent is
+ * told of it with its next step.
  */
 const answerNeeds = async (session: string, answers: readonly NeedAnswer[]) => {
   await environment;
@@ -468,8 +468,6 @@ const answerNeeds = async (session: string, answers: readonly NeedAnswer[]) => {
     if (asked.kind === "open" && asked.target) sessions.bringBack(asked.target);
     if (asked.kind === "close" || asked.kind === "open") memory.tellAlong(session, `The person ${asked.kind === "close" ? "closed" : "opened"} the session "${asked.text}", as you proposed.`);
   }
-  const said = answerText(needs.filter(n => n.kind === "ask"), answers);
-  if (said) sessions.send(session, said, "owner");
   // After it is done: what could not be done is still asked.
   sessions.setNeeds(session, now => now.filter(n => !answers.some(a => a.need === n.id)));
 };

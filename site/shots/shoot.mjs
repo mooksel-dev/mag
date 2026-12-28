@@ -73,12 +73,12 @@ const shootIn = async (theme, port) => {
     await m.until(async () => {
       const list = await globalThis.mag.invoke("session:list");
       const is = (name, test) => list.some(s => s.name === name && test(s));
-      return is("First version", s => s.status === "your-turn") && is("Download screen", s => s.needs?.length > 0) && is("Tile storage", s => s.status === "working");
+      return is("First version", s => s.status === "your-turn") && is("Download screen", s => s.status === "needs-you") && is("Tile storage", s => s.status === "working");
     });
     // A window nobody sees reads its chat again only now and then.
     await m.until(() => document.querySelectorAll(".receipt").length === 2);
     await topic("trail-app/offline-maps");
-    await m.until(() => document.querySelectorAll(".dec em").length === 2 && document.querySelector(".tpage .need") !== null);
+    await m.until(() => document.querySelectorAll(".dec em").length === 2 && document.querySelector(".tpage .prow.needs") !== null);
     await sleep(1200);
     await settle();
     await save("claude-code-workspace");
@@ -113,7 +113,7 @@ const shootIn = async (theme, port) => {
     };
     const question = async (name) => {
       await session("Download screen");
-      await m.until(() => document.querySelector(".needs-card") !== null);
+      await m.until(() => document.querySelector(".ask-card") !== null);
       await sleep(600);
       await settle();
       await save(name, await sheet());
@@ -142,7 +142,7 @@ const shootIn = async (theme, port) => {
     await dress();
     // The topic's page: the first picture on a phone.
     await topic("trail-app/offline-maps");
-    await m.until(() => document.querySelector(".tpage .need") !== null);
+    await m.until(() => document.querySelector(".tpage .prow.needs") !== null);
     await sleep(900);
     await settle();
     await save("topic-page", await sheet());

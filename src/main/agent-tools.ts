@@ -7,7 +7,7 @@ import { fieldsOf, readDrafts } from "../shared/server-draft.ts";
 import { modeLabel } from "../shared/session-info.ts";
 import { foundText, spokenIn } from "../shared/tail.ts";
 import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
-import { isOpen, NEED_MAX, needWords, NEEDS_MAX, OPTION_MAX, OPTIONS_MAX } from "../shared/needs.ts";
+import { isOpen, needWords } from "../shared/needs.ts";
 import { PERMISSION_MODES, type Ask, type Chat, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
 import type { ConnectorsHub } from "./connectors.ts";
@@ -74,13 +74,6 @@ const DRAW = [
   "Colours follow the light or dark theme by themselves when you use what mag has and set none of your own. Classes for SVG: <g class=\"node blue\"> holds one <rect rx=\"10\"> (or circle, path) with its <text>s and colours them together; the tones are gray (also without one), blue, green, purple, red, yellow. Text is 14px; class \"t\" is a bold title, \"s\" a small second line. class=\"arrow\" on a <line> or <path> draws a connector with a head at its end (\"arrow both\": at both ends, \"arrow dash\": dashed), \"link\" one without a head. For charts: \"fill\" and \"stroke\" (with \"tone blue\" and so on) for bars and lines, \"grid\" for axes. A node can hold others: draw the outer one first. In HTML the same colours are var(--bg), --surface, --text, --muted, --line, --gray, --blue, --green, --purple, --red, --yellow; class \"card\", buttons, inputs and tables are styled.",
   "Make room: a character is about 8 wide at 14px bold, 7 at 12.5px; leave 14 on each side of the words in a box, 40 and more between boxes, and lead arrows around boxes and words, from edge to edge. A tone says what kind of thing it is, two or three in a picture. Few words, in the language of the conversation; the explanation goes in your message, not in the picture.",
   "mag looks at the picture before it shows it, and tells you when words do not fit or a script fails: mend it and call again.",
-].join("\n");
-
-const NEEDS = [
-  "Says what you wait for the person with, now that your turn ends: an answer, a choice, something only they can do (a payment, a sign-in, a look at a page). They see it at the end of this chat, on the topic's page and as a mark on this session. Several of them they answer in one message, or some now and the rest later. When they write about something else instead, the mark goes, and mag tells you: call it again then with what still waits.",
-  "Every call gives the whole list as it is now: what is left out is taken off. Call it when you begin to wait for something, and again when that is settled, with what is left or with []. Not for a permission of a tool, nor for what you wait for from a machine or from another session.",
-  "What another session waits for them with, and what is done or answered here, you take off there with `settled`.",
-  "Do not repeat the list in your answer.",
 ].join("\n");
 
 const START = [
@@ -189,27 +182,6 @@ const TOOLS: readonly Tool[] = [
       proposal: text("Which one you would keep and why, one sentence. It is shown as your advice"),
     },
     required: ["entry", "why", "proposal"],
-  },
-  {
-    name: "needs_person",
-    title: "Say what waits for the person",
-    free: true,
-    description: NEEDS,
-    input: {
-      settled: texts("What other sessions need not wait for any more: the ids in brackets after what they wait for, as list_sessions gives them"),
-      waiting: {
-        type: "array",
-        description: "Everything this session waits for them with, the most important first; [] for nothing. Left out, together with `settled`: as it was",
-        items: {
-          type: "object",
-          properties: {
-            what: text(`What they are asked or have to do, one sentence in their language that can be understood without the conversation, ${NEED_MAX} characters at most`),
-            options: texts(`Answers to pick from, up to ${OPTIONS_MAX}, a few words each; what they pick comes to you as their message. Left out: they write, or do it`),
-          },
-          required: ["what"],
-        },
-      },
-    },
   },
   { name: "list_topics", title: "List topics", looks: true, description: "Every topic of the workspace: its path, title, summary and folder.", input: {} },
   {
@@ -385,7 +357,7 @@ export const standing = (session: Session, asks: readonly Ask[]): string => {
   if (session.failed) return "stopped on an error";
   const behind = (session.background ?? []).map(t => `${t.type} "${t.label}"`);
   const needs = (session.needs ?? []).filter(isOpen);
-  if (needs.length > 0) return `its turn ended; waits for the person: ${needs.map(n => `"${needWords(n)}" (${n.id})`).join("; ")}`;
+  if (needs.length > 0) return `its turn ended; proposed to the person: ${needs.map(n => `"${needWords(n)}"`).join("; ")}`;
   return behind.length > 0 ? `its turn ended; still has ${behind.join(", ")}` : "its turn ended";
 };
 
@@ -564,8 +536,8 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   /** Puts it before the person, for a press of a button; the same again changes the one that waits. */
   const propose = (what: Pick<Need, "kind" | "text" | "about" | "start" | "target">, why: string): string => {
     const id = `p${createHash("sha1").update(`${what.kind}|${what.target ?? what.text}`).digest("hex").slice(0, 6)}`;
-    sessions.setNeeds(me.id, needs => [...needs.filter(n => n.id !== id && n.kind !== "seen"), { ...what, id, options: [], at: new Date().toISOString() }]);
-    return `${why}Proposed to the person, not done: they see "${needWords({ ...what, id, options: [], at: "" })}" with a button at the end of this chat. mag tells you what they chose. Do not ask it again in your answer.`.trim();
+    sessions.setNeeds(me.id, needs => [...needs.filter(n => n.id !== id), { ...what, id, at: new Date().toISOString() }]);
+    return `${why}Proposed to the person, not done: they see "${needWords({ ...what, id, at: "" })}" with a button at the end of this chat. mag tells you what they chose. Do not ask it again in your answer.`.trim();
   };
   const KINDS = { decided: "force", rejected: "dropped", leaning: "leaning" } as const;
 
@@ -646,39 +618,6 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const words = maybe(args, "find");
       if (words) return foundText(spokenIn(deps.chatOf(session.id).items), words, typeof args.last === "number" ? last : FOUND_MESSAGES);
       return `${line(session)}\n\n${chatText(deps.chatOf(session.id), last) || "Nothing is said yet."}`;
-    },
-    needs_person(args) {
-      const settled = list(args, "settled").map((id) => {
-        const theirs = sessions.list().filter(s => s.id !== me.id && s.needs?.some(n => n.id === id && isOpen(n)));
-        if (theirs.length === 0) throw new Error(`No other session waits for the person with "${id}": list_sessions has the ids`);
-        return { id, theirs };
-      });
-      if (settled.length === 0 && !Array.isArray(args.waiting)) throw new Error("Give `waiting`, all that waits for them, or `settled`");
-      for (const { id, theirs } of settled) {
-        for (const s of theirs) {
-          const need = s.needs?.find(n => n.id === id);
-          sessions.setNeeds(s.id, needs => needs.map(n => (n.id === id ? { ...n, past: { settledIn: me.name } } : n)));
-          if (need) deps.memory.tellAlong(s.id, `you waited for the person with "${needWords(need)}". The session "${me.name}" says that this is settled, so it no longer marks this session.`);
-        }
-      }
-      if (!Array.isArray(args.waiting)) return "Taken off there.";
-      const waiting = args.waiting as readonly Args[];
-      if (waiting.length > NEEDS_MAX) throw new Error(`${waiting.length} things at once are too many to take in: ${NEEDS_MAX} at most, what is needed first`);
-      const at = new Date().toISOString();
-      const next = waiting.map((w): Need => {
-        const what = maybe(w, "what");
-        if (!what) throw new Error("Each of \"waiting\" has \"what\", a sentence");
-        if (what.length > NEED_MAX) throw new Error(`"${what.slice(0, 40)}…" is ${what.length} characters long, ${NEED_MAX} is the most: the rest belongs in your answer`);
-        const options = list(w, "options").filter(o => typeof o === "string" && o.trim() !== "").map(o => o.trim());
-        if (options.length > OPTIONS_MAX || options.some(o => o.length > OPTION_MAX)) throw new Error(`At most ${OPTIONS_MAX} options, ${OPTION_MAX} characters each`);
-        return { id: `n${createHash("sha1").update(what).digest("hex").slice(0, 6)}`, kind: "ask", text: what, options, at };
-      });
-      // What stands there already keeps its time; proposals are the person's to answer.
-      sessions.setNeeds(me.id, needs => [
-        ...needs.filter(n => n.kind !== "ask" && n.kind !== "seen"),
-        ...next.map(n => needs.find(old => old.id === n.id && isOpen(old) && old.options.join() === n.options.join()) ?? n),
-      ]);
-      return next.length > 0 ? "They see it until you call this again." : "Nothing waits for them now.";
     },
     start_session(args) {
       const name = maybe(args, "name") ?? "";
