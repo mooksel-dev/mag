@@ -15,7 +15,7 @@ import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
 import { isCommand } from "./journal.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
 import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
-import { asCommand, loginShell } from "./login-shell.ts";
+import { commandOf } from "./login-shell.ts";
 
 // The sessions of a workspace. Each is the harness's own interactive session (claude) in a pseudo-terminal; mag keeps
 // only which topic it belongs to, its harness id and folder to resume it, and the status its hooks report. The list
@@ -104,8 +104,8 @@ const pastProxy = (env: Readonly<Record<string, string>>): Record<string, string
 const NESTED_MARKER = "CLAUDECODE";
 const NESTED_PATTERNS: readonly RegExp[] = [/^CLAUDECODE$/, /^CLAUDE_/, /^AI_AGENT$/, /^MCP_/];
 // The person's own, also there: where their requests go and where their harness keeps its files. Without the address of
-// a gateway a session would send the gateway's key to Anthropic. The login shell does not bring these back: it reads
-// ~/.zprofile, and they are often in ~/.zshrc.
+// a gateway a session would send the gateway's key to Anthropic. Nothing brings these back: what mag has in its own
+// environment is all that a session gets.
 const OWN_PATTERNS: readonly RegExp[] = [/^CLAUDE_CODE_(USE|SKIP)_/, /^CLAUDE_CONFIG_DIR$/];
 
 const leftByParent = (name: string): boolean =>
@@ -492,17 +492,18 @@ export const createSessions = (deps: SessionsDeps) => {
       deps.settings,
       ...(prompt ? ["--", prompt] : []),
     ];
-    // Through the login shell, so the harness gets the person's PATH and environment as in their own terminal.
     const key = randomUUID();
     keys.set(record.id, key);
     const run = (): Proc => {
       try {
-        return runProc(loginShell(), asCommand(args), {
+        const env = sessionEnv(process.env, { [SESSION_ENV]: record.id, [KEY_ENV]: key, TERM: "xterm-256color", COLORTERM: "truecolor" });
+        const command = commandOf(args, env);
+        return runProc(command.file, command.args, {
           name: "xterm-256color",
           cols: 120,
           rows: 32,
           cwd: folderOf(record),
-          env: sessionEnv(process.env, { [SESSION_ENV]: record.id, [KEY_ENV]: key, TERM: "xterm-256color", COLORTERM: "truecolor" }),
+          env,
         });
       } catch (error) {
         return failedProc(error instanceof Error ? error.message : String(error));

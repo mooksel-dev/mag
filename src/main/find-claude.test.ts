@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { findClaude } from "./find-claude.ts";
 
-process.env.SHELL = "/bin/sh";
 const DIR = mkdtempSync(join(tmpdir(), "mag-find-"));
 const claude = (name: string, auth: string): string => {
   const file = join(DIR, name);
@@ -15,7 +14,7 @@ const claude = (name: string, auth: string): string => {
 };
 
 test("a claude that is there says its version, and whether it is signed in", async () => {
-  const env = { PATH: "/usr/bin:/bin" };
+  const env = { HOME: DIR, SHELL: "/bin/sh", PATH: "/usr/bin:/bin" };
   assert.deepEqual(await findClaude(claude("in", "echo '{ \"loggedIn\": true }'"), env), { version: "2.1.358", signedIn: true });
   assert.deepEqual(await findClaude(claude("out", "echo '{ \"loggedIn\": false }'; exit 1"), env), { version: "2.1.358", signedIn: false });
   // One that does not know the question is not called signed out.
