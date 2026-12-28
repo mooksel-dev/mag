@@ -24,10 +24,10 @@ export const isSvg = (code: string): boolean => {
   return /^<svg[\s>]/i.test(rest);
 };
 
-const DARK = `color-scheme:dark;--bg:#1d1c22;--surface:#29282f;--text:#ecebef;--muted:#aeacb7;--line:rgb(236 233 255/.16);
---gray:#aeacb7;--blue:#78b9ff;--green:#55d6ab;--purple:#bda8ff;--red:#ff8f7a;--yellow:#f7c744;`;
-const LIGHT = `color-scheme:light;--bg:#ffffff;--surface:#f2f2f5;--text:#1b1a20;--muted:#55535e;--line:rgb(24 20 40/.17);
---gray:#676571;--blue:#1a62bd;--green:#0a6e51;--purple:#6246c9;--red:#ad3820;--yellow:#8a5f00;`;
+const DARK = `color-scheme:dark;--bg:#19191b;--surface:#232326;--text:#e8e8ea;--muted:#a3a3aa;--line:rgb(255 255 255/.16);
+--gray:#a3a3aa;--blue:#78b9ff;--green:#55d6ab;--purple:#bda8ff;--red:#ff8f7a;--yellow:#f7c744;`;
+const LIGHT = `color-scheme:light;--bg:#ffffff;--surface:#f3f3f4;--text:#1a1a1c;--muted:#56565c;--line:rgb(20 20 24/.17);
+--gray:#6c6c73;--blue:#1a62bd;--green:#0a6e51;--purple:#6246c9;--red:#ad3820;--yellow:#8a5f00;`;
 
 export type DrawingTheme = "dark" | "light";
 

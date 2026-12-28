@@ -44,7 +44,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   just made is there too, until it gets a session. All adds every other topic and session, dimmer, with the time since
   it was last used. Rows stay where they are when a status
   changes. A folded topic shows the marks of what is inside it.
-- **Marks:** every active session has one. A yellow `?` needs you, a green ring works (or left something running
+- **Marks:** every active session has one. A yellow dot needs you, a green ring works (or left something running
   behind), a red `!` broke off on an error, a blue dot has an answer you have not read, a clock goes on by itself later
   (a timer, or work it gave to another session), a check is done. A session without a mark is not active. "N need you"
   and ⌘J go through the ones that need you.

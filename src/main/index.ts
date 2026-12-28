@@ -690,7 +690,7 @@ const createWindow = () => {
     minWidth: 960,
     minHeight: 600,
     title: "mag",
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#121116" : "#ededf0",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#131315" : "#f4f4f5",
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 18, y: 20 },
     show: process.env.MAG_BACKGROUND !== "1",

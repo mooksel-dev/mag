@@ -1,11 +1,12 @@
-/* mag's theme, over ui/tokens.css: the conversation is one lifted sheet on a darker desk; the sidebar lies on the
-   desk without borders. Dark is the base; light follows the app's native theme, which the button at the foot of the sidebar sets. */
+/* mag's theme, over ui/tokens.css: neutral greys, the system's face for everything, the sidebar on a darker desk with a
+   hairline between it and the sheet. Dark is the base; light follows the app's native theme, which the button at the foot
+   of the sidebar sets. */
 :root {
   /* surfaces, from the back to the front */
-  --desk: #121116; --sheet: #1d1c22; --block: #29282f; --block-2: #34333c; --inset: #141318; --pop: #2b2a32;
+  --desk: #131315; --sheet: #19191b; --block: #232326; --block-2: #2d2d31; --inset: #151517; --pop: #26262a;
   --sel: var(--block); --field: var(--block); --btn: var(--block-2); --btn-line: transparent; --seg-on: var(--block-2);
   /* text */
-  --text: #ecebef; --muted: #aeacb7; --faint: #9896a3;
+  --text: #e8e8ea; --muted: #a3a3aa; --faint: #84848c;
   /* hues, each with one meaning; sun is only what waits on you */
   --sun: #f7c744; --on-sun: #1d1a10; --sun-text: #f7c744; --sun-edge: #f7c744;
   --sun-bg: rgb(247 199 68 / .10); --sun-line: rgb(247 199 68 / .45);
@@ -13,17 +14,16 @@
   /* code by its language: the hues above where one fits, two of its own for names */
   --code-kw: var(--lilac); --code-str: var(--mint); --code-num: var(--sky); --code-com: var(--faint);
   --code-fn: #ffb86b; --code-type: #67e8f9;
-  --ink: 236 233 255; --line: rgb(var(--ink) / .075); --line-2: rgb(var(--ink) / .14);
+  --ink: 255 255 255; --line: rgb(var(--ink) / .075); --line-2: rgb(var(--ink) / .14);
   --hover: rgb(var(--ink) / .055); --press: rgb(var(--ink) / .10);
   --primary: #f1f0f4; --primary-text: #17161b;
-  /* elevation: three levels and no more */
-  --e-sheet: 0 0 0 1px rgb(var(--ink) / .055), 0 10px 30px -12px rgb(0 0 0 / .6);
-  --e-raised: 0 0 0 1px rgb(var(--ink) / .09), 0 6px 18px -8px rgb(0 0 0 / .45);
+  /* elevation: a hairline for what lies on the sheet, a shadow only for what opens over it */
+  --e-raised: 0 0 0 1px rgb(var(--ink) / .10);
   --e-pop: 0 0 0 1px rgb(var(--ink) / .12), 0 18px 48px -10px rgb(0 0 0 / .7);
-  --f-head: "Avenir Next", system-ui, sans-serif;
+  --f-head: system-ui, -apple-system, sans-serif;
   --f-body: system-ui, -apple-system, sans-serif;
   --f-mono: Menlo, Monaco, monospace;
-  --r-sheet: 14px; --r-block: 12px; --r-ctl: 8px; --r-tag: 5px;
+  --r-sheet: 10px; --r-block: 8px; --r-ctl: 6px; --r-tag: 4px;
   --t: 140ms ease;
   /* the names ui/ uses */
   --page: var(--sheet); --side: var(--desk); --text-2: var(--muted); --text-3: var(--faint);
@@ -31,18 +31,17 @@
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --desk: #ededf0; --sheet: #ffffff; --block: #f2f2f5; --block-2: #e6e6eb; --inset: #f5f5f8; --pop: #ffffff;
+    --desk: #f4f4f5; --sheet: #ffffff; --block: #f3f3f4; --block-2: #e8e8ea; --inset: #f6f6f7; --pop: #ffffff;
     --sel: #ffffff; --field: #ffffff; --btn: #ffffff; --btn-line: var(--line-2); --seg-on: #ffffff;
-    --text: #1b1a20; --muted: #55535e; --faint: #676571;
+    --text: #1a1a1c; --muted: #56565c; --faint: #6c6c73;
     --sun: #f7c744; --on-sun: #1d1a10; --sun-text: #7a5200; --sun-edge: #a87600;
     --sun-bg: #fff8e0; --sun-line: #dcae33;
     --mint: #0a6e51; --sky: #1a62bd; --coral: #ad3820; --lilac: #6246c9;
     --code-fn: #953800; --code-type: #0e7490;
-    --ink: 24 20 40; --line: rgb(var(--ink) / .09); --line-2: rgb(var(--ink) / .17);
+    --ink: 20 20 24; --line: rgb(var(--ink) / .09); --line-2: rgb(var(--ink) / .17);
     --hover: rgb(var(--ink) / .05); --press: rgb(var(--ink) / .09);
     --primary: #1f1e25; --primary-text: #ffffff;
-    --e-sheet: 0 0 0 1px rgb(var(--ink) / .07), 0 8px 24px -12px rgb(var(--ink) / .18);
-    --e-raised: 0 0 0 1px rgb(var(--ink) / .13), 0 6px 18px -8px rgb(var(--ink) / .16);
+    --e-raised: 0 0 0 1px rgb(var(--ink) / .14);
     --e-pop: 0 0 0 1px rgb(var(--ink) / .12), 0 18px 48px -10px rgb(var(--ink) / .3);
     color-scheme: light;
   }
