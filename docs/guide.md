@@ -88,7 +88,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   the last in a row stands whole, and "nothing needed" is not shown. What nobody said is one small line: a command with
   what it printed, which a click opens, a switch of the model or the effort, a task that ended. When Claude could not
   answer, the chat says why. A message of yours takes six lines until you open it. When you come back, a line says what
-  is new since you last looked, and the chat opens there; a long answer is shown from its beginning.
+  is new since you last looked, and the chat opens there; a long answer is shown from its beginning. A block of code is
+  in the colours of the language it names, with Copy in its corner; one that names none stays plain.
 - **A session** is shown as a chat, read from the transcript Claude Code writes, or as Claude Code's own terminal: the
   same process, switched at the top. Permissions, questions and plans are answered in the chat, or left to the terminal.
   So is what Claude Code asks only in its terminal, such as whether to trust a folder: the chat reads it off the
@@ -118,7 +119,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   `.mag/journal/pictures`, which git ignores, and names it at the end of the message as `@file`: Claude gets the picture
   itself, and the chat shows it.
 - **⌘F** opens what a session holds: what runs, which files came out, your messages, and a search.
-- **Files** a session names open beside it, to read; Edit opens them in your editor.
+- **Files** a session names open beside it, to read, code in the colours of its language; Edit opens them in your
+  editor.
 - **Connectors** (at the bottom of the sidebar, or ⌘K) shows what your Claude Code is connected to and adds more.
 
 What mag adds to the harness in the sessions it starts: the topic's context, the hooks, and one MCP server with mag's

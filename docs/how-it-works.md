@@ -93,7 +93,8 @@ From Enter in the window to the answer in the chat. The names are files under `s
    only what was added to the file, and `transcriptReader` (`shared/transcript.ts`) turns its lines into `ChatItem`s.
    `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent). The
    call carries a stamp and returns `null` when nothing changed. `rowsOf` (`shared/turns.ts`) folds the items into the
-   rows the chat draws, and `Markdown` (`renderer/src/ui/markdown-view.tsx`) draws the answer.
+   rows the chat draws, and `Markdown` (`renderer/src/ui/markdown-view.tsx`) draws the answer. A block of code is
+   coloured after the page has shown (`renderer/src/ui/highlight.ts`).
 
 The terminal view shows the same process: its output comes on `pty:data` into an xterm (`renderer/src/terminals.ts`),
 and keys go back on `pty:input`.
@@ -186,7 +187,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
 | `viewer.tsx`, `index-menu.tsx` | a file beside the chat; ⌘F |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace; a newer mag |
-| `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), panes, tokens |
+| `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), code in its colours (`highlight.ts`), panes, tokens |
 | the rest | small parts: menus, popovers, icons, the theme, stored view state |
 
 ### `src/preload`
