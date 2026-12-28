@@ -16,7 +16,9 @@ const isTool = (item: ChatItem): item is ChatTool => item.kind === "tool";
 
 /** What the session made, the latest first, each once. */
 export const outcomes = (items: readonly ChatItem[]): readonly Outcome[] => {
-  const found = items.filter(isTool).flatMap((tool): readonly Outcome[] => {
+  // Also what came out of a part the conversation went back from: that is still there.
+  const all = items.flatMap(i => (i.kind === "left" ? i.items : [i]));
+  const found = all.filter(isTool).flatMap((tool): readonly Outcome[] => {
     if (!tool.done || tool.failed) return [];
     if (WRITES.has(tool.name) && tool.path) {
       return [{ kind: "file", path: tool.path, name: tool.path.split("/").pop() ?? tool.path }];

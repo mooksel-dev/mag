@@ -23,6 +23,7 @@ Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${BIN}:${process.env.PATH
 
 const { hookSettings, startHookServer, toolsConfig } = await import("./hook-server.ts");
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
+const { promptsFrom } = await import("../shared/go-back.ts");
 const { takenBackAt } = await import("../shared/transcript.ts");
 const { conversationAt, createTranscripts } = await import("./transcript.ts");
 const { ensureWorkspace } = await import("./workspace.ts");
@@ -84,6 +85,9 @@ const open = async (root: string, alone = true) => {
     },
     takenBack(id, at) {
       return takenBackAt(chatOf(sessions, id), at)?.text ?? "";
+    },
+    promptsFrom(id, message) {
+      return promptsFrom(chatOf(sessions, id), message);
     },
   });
   ref.sessions = sessions;
@@ -375,4 +379,52 @@ test("stopped before its answer began, a message is not in front of the next one
   assert.deepEqual(words(), ["hello", "something else", "a word from mag"]);
   // Nothing goes on: there is nothing to take back.
   assert.equal(await mag.sessions.interrupt(id), false);
+});
+
+test("a conversation goes back to before a message, in the harness's own menu, and on from there", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "Order paper", {}, {});
+  await answered(mag, id, "Order paper");
+  const say = async (text: string) => {
+    mag.sessions.send(id, text, "owner");
+    await until(`an answer to ${text}`, () => now(mag, id).status === "your-turn" && talk().at(-1) === `Answer to: ${text}` && talk().at(-2) === text);
+  };
+  type Shown = string | readonly Shown[];
+  const shown = (items: ReturnType<typeof chatOf>): readonly Shown[] => items.flatMap((i): readonly Shown[] => (i.kind === "left" ? [shown(i.items)] : i.kind === "user" || i.kind === "assistant" ? [i.text] : []));
+  const talk = () => shown(chatOf(mag.sessions, id));
+  const find = (text: string) => chatOf(mag.sessions, id).filter(i => i.kind === "user" && i.text === text).at(-1)?.id ?? "";
+  const restores = () => (existsSync(join(mag.root, "restores")) ? readFileSync(join(mag.root, "restores"), "utf8").trim().split("\n") : []);
+  await say("yes");
+  await say("EDIT the list\nand sort it");
+  await say("yes");
+
+  // The same word was said twice: it is the first one that is meant. What another sends meanwhile waits.
+  const back = mag.sessions.goBack(id, find("EDIT the list\nand sort it"), true);
+  mag.sessions.send(id, "How is it going?", "agent");
+  assert.equal(await back, "");
+  await answered(mag, id, "How is it going?");
+  assert.deepEqual(restores(), ["Restore code and conversation"]);
+  const left = ["EDIT the list\nand sort it", "Answer to: EDIT the list\nand sort it", "yes", "Answer to: yes"];
+  assert.deepEqual(talk(), ["Order paper", "Answer to: Order paper", "yes", "Answer to: yes", left, "How is it going?", "Answer to: How is it going?"]);
+
+  // Files it has no copy of: nothing is changed, the menu is closed, and the next message is a message.
+  assert.match(await mag.sessions.goBack(id, find("yes"), true), /no copy of the files/);
+  assert.match(await mag.sessions.goBack(id, "nobody", false), /no longer in the conversation/);
+  await say("Go on");
+  assert.equal(talk().at(-2), "Go on");
+  assert.equal(restores().length, 1);
+
+  // Without a process it is started for it; while it works it is stopped.
+  mag.sessions.rest(id);
+  await settled(mag, id, "closed");
+  assert.equal(await mag.sessions.goBack(id, find("Go on"), false), "");
+  mag.sessions.send(id, "A LONG one", "owner");
+  await until("it works", () => now(mag, id).status === "working");
+  assert.equal(await mag.sessions.goBack(id, find("A LONG one"), false), "");
+  await say("A short one");
+  assert.deepEqual(talk().slice(-3), [["Go on", "Answer to: Go on"], "A short one", "Answer to: A short one"]);
+  // To the very first message there is nothing left before the new one.
+  assert.equal(await mag.sessions.goBack(id, find("Order paper"), false), "");
+  await say("Order glue");
+  assert.deepEqual(talk().slice(1), ["Order glue", "Answer to: Order glue"]);
 });

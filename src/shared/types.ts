@@ -549,6 +549,11 @@ export type ApiChannels = {
   /** The session's chat; null when it is still the one with this stamp. */
   "session:chat"(id: string, stamp?: string): Chat | null;
   "session:send"(id: string, text: string): void;
+  /**
+   * Takes the conversation back to before this message, `files` as well when it changed some since, and sends the text
+   * from there. Returns why it could not go back, and then nothing was sent; "" when it did.
+   */
+  "session:go-back"(id: string, message: string, text: string, files: boolean): string;
   /** Keeps a picture for a message; returns its path. */
   "picture:keep"(type: string, bytes: Uint8Array): string;
   /** A kept picture as a data: address; "" when it is gone. */

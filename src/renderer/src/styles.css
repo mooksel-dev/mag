@@ -146,6 +146,12 @@ body.resizing { cursor: col-resize; user-select: none }
 .msg-user { position: relative } .msg-user.other { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted) }
 .msg-user.unsent { background: none; box-shadow: inset 0 0 0 1px var(--line-2) } .msg-user.unsent .link { margin-left: 10px; font-size: 12px }
 .msg-user .unsorted { position: absolute; left: -16px; bottom: 9px; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--faint); opacity: .7 }
+.msg-user button.quoted { text-align: left; white-space: pre-wrap } .msg-user button.quoted:hover { color: var(--text) }
+.msg-ai { position: relative }
+.msg-acts { position: absolute; z-index: 2; display: flex; opacity: 0; pointer-events: none; color: var(--faint) }
+:is(.msg-user, .msg-ai):hover > .msg-acts, .msg-acts:focus-within { opacity: 1; pointer-events: auto }
+.msg-user > .msg-acts { right: 100%; bottom: 5px; padding-right: 6px } .msg-ai > .msg-acts { right: 0; top: 100%; margin-top: -3px }
+.msg-acts button { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--r-ctl) } .msg-acts button:hover { background: var(--press); color: var(--text) }
 .receipts { margin: -8px 0 16px; display: flex; flex-direction: column; gap: 3px }
 .receipt { font-size: 12.5px; line-height: 19px; color: var(--muted) } .receipt p { margin: 0; overflow-wrap: anywhere }
 .receipt > p:first-child, .receipt > .acts { display: inline } .receipt > .acts { white-space: nowrap }
@@ -251,6 +257,10 @@ body.resizing { cursor: col-resize; user-select: none }
 .composer .picture img { max-width: 120px; max-height: 72px }
 .picture i { display: grid; place-items: center; min-width: 72px; height: 56px; padding: 0 10px; color: var(--faint); font-size: 12px; font-style: normal }
 .picture .off { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--primary-text) }
+.aim { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; line-height: 18px } .aim > div { display: flex; align-items: center; gap: 7px } .aim .ic { flex: none }
+.aim span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .aim b { font-weight: 550; color: var(--text); margin-right: 4px }
+.aim > div button { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px } .aim > div button:hover { background: var(--press); color: var(--text) }
+.aim label { display: flex; align-items: center; gap: 7px; margin: 4px 0 0 21px; width: fit-content } .aim label input { margin: 0 } .aim p { margin: 4px 0 0 21px; color: var(--coral) }
 .composer .refused { margin: 0 0 6px; color: var(--muted); font-size: 12.5px }
 .send { width: 30px; height: 30px; border-radius: 50%; background: var(--primary); color: var(--primary-text); display: grid; place-items: center; flex: none }
 .send:disabled { opacity: .35; cursor: default }

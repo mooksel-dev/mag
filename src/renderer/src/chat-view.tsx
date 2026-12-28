@@ -8,8 +8,11 @@ import type { ChatItem } from "../../shared/transcript.ts";
 import { endedWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
 import { openNeeds, pastNeeds } from "../../shared/needs.ts";
+import { changesFiles, placesIn } from "../../shared/go-back.ts";
+import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
 import { rowsOf } from "../../shared/turns.ts";
 import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from "../../shared/types.ts";
+import { AimLine, TalkContext, type Talk } from "./acts.tsx";
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
 import { useAway } from "./around.ts";
@@ -18,7 +21,7 @@ import { DeafNote, EndedCard } from "./ended.tsx";
 import { Dot } from "./icons.tsx";
 import { NeedsCard, PastNeeds } from "./needs-card.tsx";
 import { Sent } from "./pictures.tsx";
-import { setSent, useSent, type Pending } from "./drafts.ts";
+import { aimBack, aimEdit, aimReply, cancelAim, focusComposer, setAim, setSent, useAim, useSent, type Aim, type Pending } from "./drafts.ts";
 import { readAgain } from "./read-again.ts";
 import { RunBar, StartBar } from "./run-bar.tsx";
 import { ScreenCard, useScreenAsk } from "./screen-card.tsx";
@@ -257,11 +260,18 @@ const hasArrived = (sent: Pending, items: readonly ChatItem[], turnOver: boolean
 export const ChatView: React.FC<ChatViewProps> = (props) => {
   const { session, chat, asks } = props;
   const id = session.id;
-  const items = chat.items;
+  const key = `session:${id}`;
   const catalog = useCatalog("session", id);
   const [limit, setLimit] = React.useState(PAGE);
   /** What was sent and is not in the transcript yet: shown at once, as the harness writes it only when it takes it. */
   const sent = useSent(id);
+  const aim = useAim(key);
+  // What leaves for a message that is on its way is gone at once.
+  const instead = sent.find(p => p.instead)?.instead;
+  const items = React.useMemo(() => {
+    const from = instead ? chat.items.findIndex(i => i.id === instead) : -1;
+    return from < 0 ? chat.items : chat.items.slice(0, from);
+  }, [chat.items, instead]);
   const closed = session.status === "closed";
   // What a closed session never took is in the journal: `chat.unsent` has it.
   const pending = closed ? [] : sent.filter(p => !hasArrived(p, items, session.status === "your-turn"));
@@ -302,20 +312,23 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     return chat.notes ? { notes: chat.notes, questions: chat.questions ?? {}, topic: session.topic, tree: props.tree, current: last } : undefined;
   }, [chat.notes, chat.questions, items, session.topic, session.status, props.tree]);
 
-  // To a message from the session's index: all rows up to it are drawn first.
-  React.useEffect(() => {
-    const target = props.target;
-    if (!target) return;
+  /** To a message: all rows up to it are drawn first. */
+  const goTo = (to: string): number => {
     stick.current = false;
     setLimit(now => Math.max(now, rowsOf(items).length));
-    const frame = requestAnimationFrame(() => {
-      const message = scroller.current?.querySelector(`[data-item="${CSS.escape(target.id)}"]`);
+    return requestAnimationFrame(() => {
+      const message = scroller.current?.querySelector(`[data-item="${CSS.escape(to)}"]`);
       if (!message) return;
       const tall = message.clientHeight > (scroller.current?.clientHeight ?? 0) * 0.8;
       message.scrollIntoView({ block: tall ? "start" : "center" });
       message.classList.remove("found");
       requestAnimationFrame(() => message.classList.add("found"));
     });
+  };
+  // From the session's index.
+  React.useEffect(() => {
+    if (!props.target) return;
+    const frame = goTo(props.target.id);
     return () => cancelAnimationFrame(frame);
   }, [props.target]);
 
@@ -326,10 +339,48 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     setSent(id, [...pending, { text, known: known() }]);
     return () => setSent(id, pending);
   };
-  const send = (text: string) => {
-    said(text);
-    void api().invoke("session:send", id, text);
+  /** Says it in the place of an earlier message; when that did not work, it is in the box again and says why. */
+  const sendInstead = async (text: string, to: Exclude<Aim, { readonly kind: "reply" }>) => {
+    cancelAim(key);
+    follow();
+    setSent(id, [{ text, known: known(), instead: to.message }]);
+    const why = await api().invoke("session:go-back", id, to.message, text, to.files).catch(() => "mag could not go back to that message.");
+    readAgain();
+    if (!why) return;
+    setSent(id, []);
+    aimEdit(key, to.message, text, { kind: to.kind, files: to.files, why });
   };
+  const send = (text: string) => {
+    if (aim && aim.kind !== "reply") return void sendInstead(text, aim);
+    const words = aim ? replyText(aim.quote, text) : text;
+    setAim(key, null);
+    said(words);
+    void api().invoke("session:send", id, words);
+  };
+  // While the session asks something, its terminal takes keys for the answer.
+  const canGoBack = asks.length === 0 && !screen.ask && session.status !== "needs-you" && session.status !== "starting" && pending.length === 0;
+  const places = React.useMemo(() => (canGoBack ? placesIn(items) : new Map<string, string>()), [items, canGoBack]);
+  const act = (aimAt: () => void) => {
+    aimAt();
+    focusComposer();
+  };
+  const talk: Talk = {
+    places,
+    onReply(text) {
+      act(() => aimReply(key, quoteOf(text)));
+    },
+    onEdit(text, message) {
+      act(() => aimEdit(key, message, text));
+    },
+    onBack(message) {
+      act(() => aimBack(key, message));
+    },
+    quoted(quote, item) {
+      return quotedFrom(items, quote, item);
+    },
+    onGo: goTo,
+  };
+  const leaving = aim && aim.kind !== "reply" ? aim.message : undefined;
   const resend = (message: { readonly id: string; readonly text: string }) => {
     follow();
     setSent(id, [{ text: message.text, known: known() }]);
@@ -364,23 +415,26 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     <div className="chat">
       <div className="scroll" ref={scroller} onScroll={onScroll}>
         <div className="col">
-          <Conversation
-            session={id}
-            items={items}
-            limit={limit}
-            live={live}
-            away={away}
-            found={props.target?.id}
-            marks={marks}
-            onEarlier={() => {
-              stick.current = false;
-              setLimit(limit + PAGE);
-            }}
-            onFile={props.onFile}
-            onSession={props.onSession}
-            from={session.fork ? session.createdAt : undefined}
-            origin={origin}
-          />
+          <TalkContext.Provider value={talk}>
+            <Conversation
+              session={id}
+              items={items}
+              limit={limit}
+              live={live}
+              away={away}
+              leaving={leaving}
+              found={props.target?.id}
+              marks={marks}
+              onEarlier={() => {
+                stick.current = false;
+                setLimit(limit + PAGE);
+              }}
+              onFile={props.onFile}
+              onSession={props.onSession}
+              from={session.fork ? session.createdAt : undefined}
+              origin={origin}
+            />
+          </TalkContext.Provider>
           {items.length === 0 && pending.length + unsent.length === 0 && !first && !working && !screen.ask ? <p className="blank">Nothing was said in this session yet.</p> : null}
           {first ? <div className="msg-user pending"><Sent text={first} /></div> : null}
           {session.deaf ? <DeafNote /> : null}
@@ -467,8 +521,10 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           )
         : null}
       <Composer
-        draftKey={`session:${id}`}
+        draftKey={key}
         autoFocus
+        aim={<AimLine draftKey={key} hasFiles={leaving !== undefined && changesFiles(items, leaving)} />}
+        onEscape={aim ? () => cancelAim(key) : undefined}
         placeholder={session.status === "working" ? "Queue a follow-up…" : "Message Claude…"}
         onSend={send}
         commands={catalog.commands}

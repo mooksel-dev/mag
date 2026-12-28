@@ -6,10 +6,12 @@ import {
   ChevronRight,
   Clock,
   Contrast,
+  Copy,
   Download,
   Ellipsis,
   FileText,
   Folder,
+  History,
   List,
   ListChevronsDownUp,
   ListChevronsUpDown,
@@ -17,6 +19,7 @@ import {
   Pencil,
   Plug,
   Plus,
+  Reply,
   Search,
   Square,
   X,
@@ -45,10 +48,15 @@ export const ClockIcon = icon(Clock, 14);
 export const ConnectorsIcon = icon(Plug, 14);
 export const SearchIcon = icon(Search, 14);
 
+/** On a message: an answer to it, back to it, its text. */
+export const ReplyIcon = icon(Reply, 14);
+export const BackIcon = icon(History, 14);
+export const CopyIcon = icon(Copy, 14);
+
 export const PlusIcon = icon(Plus, 16);
 export const DotsIcon = icon(Ellipsis, 16);
 export const CloseIcon = icon(X, 16);
-/** Opens a file in the person's editor. */
+/** Opens a file in the person's editor, or takes a message of theirs into the box again. */
 export const EditIcon = icon(Pencil, 16);
 export const SaveIcon = icon(Download, 16);
 export const ExpandIcon = icon(Maximize2, 16);
