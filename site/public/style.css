@@ -79,8 +79,8 @@ h2 { font-weight: 650; font-size: clamp(27px, 2.7vw, 34px); line-height: 1.16; l
 
 .marks { list-style: none; padding: 0; display: grid; gap: 8px }
 .marks li { display: flex; align-items: center; gap: 12px }
-.marks i { flex: none; width: 18px; height: 18px; display: grid; place-items: center; font: 700 12px/1 var(--body) }
-.marks .needs { background: var(--sun); color: var(--on-sun); border-radius: 5px }
+.marks i { flex: none; width: 18px; height: 18px; display: grid; place-items: center }
+.marks .needs::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--sun) }
 .marks .works { border: 2.5px solid color-mix(in srgb, var(--mint) 30%, transparent); border-top-color: var(--mint); border-right-color: var(--mint); border-radius: 50% }
 .marks .unread::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--sky) }
 .marks .done::before { content: ""; width: 6px; height: 11px; margin-top: -4px; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; rotate: 42deg }
