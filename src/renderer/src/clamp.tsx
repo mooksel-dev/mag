@@ -1,23 +1,34 @@
 import React from "react";
+import { TalkContext } from "./acts.tsx";
 
 const QUOTED = /^> ?/;
 
+/** What a message answers; a click leads to it when it is a message of this chat. */
+const Quote: React.FC<{ readonly text: string; readonly item?: string }> = ({ text, item }) => {
+  const talk = React.useContext(TalkContext);
+  const from = talk && item ? talk.quoted(text, item) : "";
+  if (!talk || !from) return <span className="quoted">{text}</span>;
+  return (
+    <button className="quoted" title="Go to it" onClick={() => talk.onGo(from)}>
+      {text}
+    </button>
+  );
+};
+
 /** A message of the person's: what they answer to, quoted in it line by line, stands back from their own words. */
-export const Words: React.FC<{ readonly text: string }> = props =>
+export const Words: React.FC<{ readonly text: string; readonly item?: string }> = props =>
   // Either all of a part's lines are quoted, or none.
   props.text.split(/^((?:> ?.*(?:\n|$))+)/m).map((part, i) =>
     QUOTED.test(part)
       ? (
-          <span key={i} className="quoted">
-            {part.trimEnd().split("\n").map(line => line.replace(QUOTED, "")).join("\n")}
-          </span>
+          <Quote key={i} item={props.item} text={part.trimEnd().split("\n").map(line => line.replace(QUOTED, "")).join("\n")} />
         )
       : (
           part.replace(/\n+$/, "")
         ));
 
 /** Six lines of a long message; the rest when it is asked for. */
-export const Clamp: React.FC<{ readonly text: string }> = (props) => {
+export const Clamp: React.FC<{ readonly text: string; readonly item?: string }> = (props) => {
   const ref = React.useRef<HTMLDivElement>(null);
   const [more, setMore] = React.useState(false);
   const [open, setOpen] = React.useState(false);
@@ -33,7 +44,7 @@ export const Clamp: React.FC<{ readonly text: string }> = (props) => {
   return (
     <>
       <div ref={ref} className={open ? "" : "six"}>
-        <Words text={props.text} />
+        <Words text={props.text} item={props.item} />
       </div>
       {more || open
         ? (

@@ -34,6 +34,65 @@ export const setPictures = (key: string, change: (paths: readonly string[]) => r
 
 export const usePictures = (key: string): readonly string[] => React.useSyncExternalStore(subscribe, () => PICTURES.get(key) ?? NONE);
 
+type Written = { readonly text: string; readonly pictures: readonly string[] };
+const writtenAt = (key: string): Written => ({ text: TEXTS.get(key) ?? "", pictures: PICTURES.get(key) ?? NONE });
+const write = (key: string, { text, pictures }: Written) => {
+  setPictures(key, () => pictures);
+  setDraft(key, text);
+};
+
+/** What the message being written is to an earlier one: an answer to it, or what is said in its place. */
+export type Aim =
+  | { readonly kind: "reply"; readonly quote: string }
+  | {
+    /** A message of the person's in other words, or another one after an answer. */
+    readonly kind: "edit" | "back";
+    /** The first message that leaves the conversation. */
+    readonly message: string;
+    /** The files as they were then too. */
+    readonly files: boolean;
+    /** What stood in the box before it was taken for this. */
+    readonly aside?: Written;
+    /** Why it did not work when it was sent. */
+    readonly why?: string;
+  };
+
+const AIMS = new Map<string, Aim>();
+
+export const setAim = (key: string, aim: Aim | null) => {
+  if (aim) AIMS.set(key, aim);
+  else AIMS.delete(key);
+  for (const listener of LISTENERS) listener();
+};
+
+export const useAim = (key: string): Aim | null => React.useSyncExternalStore(subscribe, () => AIMS.get(key) ?? null);
+
+/** Lets go of it: the box is as it was. */
+export const cancelAim = (key: string) => {
+  const aim = AIMS.get(key);
+  if (aim && aim.kind !== "reply" && aim.aside) write(key, aim.aside);
+  setAim(key, null);
+};
+
+export const aimReply = (key: string, quote: string) => {
+  cancelAim(key);
+  setAim(key, { kind: "reply", quote });
+};
+
+/** The next message goes behind an answer: what is written already may be it. */
+export const aimBack = (key: string, message: string) => {
+  cancelAim(key);
+  setAim(key, { kind: "back", message, files: false });
+};
+
+/** Takes a message of the person's into the box; what stood there comes back once it is sent or let go of. */
+export const aimEdit = (key: string, message: string, words: string, more: Partial<Pick<Extract<Aim, { readonly kind: "edit" | "back" }>, "kind" | "files" | "why">> = {}) => {
+  cancelAim(key);
+  const aside = writtenAt(key);
+  write(key, picturesIn(words));
+  setAim(key, { kind: "edit", message, files: false, aside, ...more });
+};
+
 /** What is marked for a question and not sent: the answer picked, and their own words; null while there is no field for those. */
 export type Picked = { readonly option: string; readonly own: string | null };
 
@@ -48,8 +107,11 @@ export const setPick = (session: string, need: string, pick: Picked | null) => {
 
 export const usePicks = (session: string): Readonly<Record<string, Picked>> => React.useSyncExternalStore(subscribe, () => PICKS.get(session) ?? NO_PICKS);
 
-/** A message sent from a chat that its transcript does not have yet; `known`: what the person had said there before. */
-export type Pending = { readonly text: string; readonly known: ReadonlySet<string> };
+/**
+ * A message sent from a chat that its transcript does not have yet; `known`: what the person had said there before;
+ * `instead`: the first message that leaves the conversation for it.
+ */
+export type Pending = { readonly text: string; readonly known: ReadonlySet<string>; readonly instead?: string };
 
 const SENT = new Map<string, readonly Pending[]>();
 const NOTHING: readonly Pending[] = [];

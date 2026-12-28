@@ -208,7 +208,7 @@ test("a compaction is one note, whoever asked for it, and how full the chat is s
   const summary = user("s", "This session is being continued…", { isCompactSummary: true });
   const done = user("o", "<local-command-stdout>\u001b[2mCompacted (ctrl+o to see full summary)\u001b[22m\nPreCompact [http://127.0.0.1:1/event] completed successfully</local-command-stdout>");
   const read = (...lines: readonly object[]) => readTranscript(lines.map(l => JSON.stringify(l)).join("\n"));
-  const shown = (r: ReturnType<typeof read>) => r.items.map(i => (i.kind === "tool" ? i.name : i.text));
+  const shown = (r: ReturnType<typeof read>) => r.items.map(i => (i.kind === "tool" ? i.name : i.kind === "left" ? "" : i.text));
 
   const plain = read(answer("a", 210_000), summary, user("c", command()), done);
   assert.deepEqual(shown(plain), ["ok", "Compacted"]);
@@ -266,9 +266,9 @@ test("a message stopped before its answer began is not in the chat once another 
   assert.deepEqual(words(...talk, user("c", "b", "Order paper"), told("c"), user("d", "b", "Order paper and ink"), wentBack, answer("e", "d")), ["Hello", "…", "Order paper and ink", "…"]);
   // The first of a conversation: the next one follows what the harness wrote behind it.
   assert.deepEqual(words(user("a", null, "Order paper"), told("a"), user("c", "ha", "Order ink"), wentBack, answer("e", "c")), ["Order ink", "…"]);
-  // Left without an answer by a crash, or answered and gone back from: it was said.
+  // Left without an answer by a crash: it was said.
   assert.deepEqual(words(user("a", null, "Order paper"), told("a"), user("c", "ha", "Order ink"), answer("e", "c")), ["Order paper", "Order ink", "…"]);
-  assert.deepEqual(words(...talk, user("c", "ha", "Order ink"), wentBack), ["Hello", "…", "Order ink"]);
+  assert.deepEqual(words(...talk, user("c", "b", "Order paper"), user("d", "b", "And ink"), user("e", "d", "And glue")), ["Hello", "…", "And ink", "And glue"]);
 
   const stopped = (...lines: readonly string[]) => takenBackAt(parseTranscript([...talk, ...lines].join("\n")), Date.parse(at(20)))?.text;
   assert.equal(stopped(user("c", "b", "Order paper", 10), told("c")), "Order paper");
@@ -277,4 +277,28 @@ test("a message stopped before its answer began is not in the chat once another 
   const mark = (second: number) => user("i", "c", [{ type: "text", text: "[Request interrupted by user]" }], second);
   assert.equal(stopped(user("c", "b", "Order paper", 10), mark(20), user("q", "i", "And ink", 20)), undefined);
   assert.equal(stopped(user("c", "b", "Order paper", 10), mark(15), user("q", "i", "And ink", 15)), "And ink");
+});
+
+test("what a conversation went back from stands in one item where it was, and nothing of it is taken for said", () => {
+  const user = (uuid: string, parentUuid: string | null, content: unknown) => line({ type: "user", uuid, parentUuid, timestamp: `at ${uuid}`, message: { role: "user", content } });
+  const answer = (uuid: string, parentUuid: string, content: unknown = [{ type: "text", text: `Answer ${uuid}` }]) => line({ type: "assistant", uuid, parentUuid, timestamp: `at ${uuid}`, message: { id: uuid, role: "assistant", model: "m", content } });
+  const over = (uuid: string, parentUuid: string) => line({ type: "system", subtype: "turn_duration", uuid, parentUuid });
+  const wentBack = line({ type: "last-prompt", leafUuid: "0", explicit: true });
+  type Shown = string | readonly Shown[];
+  const shown = (items: ReturnType<typeof parseTranscript>): readonly Shown[] => items.map(i => (i.kind === "left" ? shown(i.items) : i.kind === "tool" ? i.name : i.text));
+  const read = (...lines: readonly string[]) => shown(parseTranscript(lines.join("\n")));
+  const talk = [user("a", null, "Order paper"), answer("b", "a"), over("c", "b"), user("d", "c", "Order ink"), answer("e", "d"), over("f", "e")];
+  assert.deepEqual(read(...talk, user("g", "c", "Order glue"), wentBack, answer("h", "g")), ["Order paper", "Answer b", ["Order ink", "Answer e"], "Order glue", "Answer h"]);
+  // Once more to the same place: one line for both. To the very start: a line after the message says so.
+  const again = [...talk, user("g", "c", "Order glue"), wentBack, answer("h", "g"), over("i", "h")];
+  assert.deepEqual(read(...again, user("j", "c", "Order tape"), wentBack), ["Order paper", "Answer b", ["Order ink", "Answer e", "Order glue", "Answer h"], "Order tape"]);
+  assert.deepEqual(read(...talk, user("g", "f", "Order glue"), wentBack, answer("h", "g")), [["Order paper", "Answer b", "Order ink", "Answer e"], "Order glue", "Answer h"]);
+  // With a command as the next message, and into the middle of a turn, whose late result finds no call.
+  assert.deepEqual(read(...talk, user("g", "c", "<command-message>tidy</command-message>\n<command-name>/tidy</command-name>"), wentBack), ["Order paper", "Answer b", ["Order ink", "Answer e"], "/tidy"]);
+  const call = (uuid: string, parentUuid: string) => answer(uuid, parentUuid, [{ type: "tool_use", id: `t${uuid}`, name: "Bash", input: {} }]);
+  const result = (uuid: string, parentUuid: string, of: string) => user(uuid, parentUuid, [{ type: "tool_result", tool_use_id: `t${of}`, content: "ok" }]);
+  const middle = line({ type: "attachment", uuid: "m", parentUuid: "l", timestamp: "at m", attachment: { type: "queued_command", prompt: "And tape" } });
+  assert.deepEqual(read(user("j", null, "Count"), call("k", "j"), result("l", "k", "k"), middle, call("n", "m"), user("o", "l", "And glue"), result("p", "n", "n")), ["Count", "Bash", ["And tape", "Bash"], "And glue"]);
+  // Two calls at once, their results in any order: nobody went back.
+  assert.deepEqual(read(user("j", null, "Count"), call("k", "j"), call("q", "k"), result("r", "k", "k"), user("o", "r", "And glue")), ["Count", "Bash", "Bash", "And glue"]);
 });

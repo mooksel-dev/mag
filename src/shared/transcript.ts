@@ -59,6 +59,8 @@ export type ChatItem =
     /** What was before it is out of the session's sight: a line across the chat. */
     readonly cut?: true;
   }
+  /** What stood here until the conversation went back to this place: out of the session's sight, and kept to look at. */
+  | { readonly kind: "left"; readonly id: string; readonly at: string; readonly items: readonly ChatItem[] }
   | ChatCommand
   | ChatTool;
 
@@ -328,6 +330,9 @@ const FILLER = "No response requested.";
 /** The chat in a transcript's text; lines it cannot read are skipped. */
 export const parseTranscript = (source: string): readonly ChatItem[] => readTranscript(source).items;
 
+const isSaid = (item: ChatItem): item is Extract<ChatItem, { readonly kind: "user" | "command" }> => item.kind === "user" || item.kind === "command";
+const isAnswer = (item: ChatItem): boolean => item.kind === "assistant" || item.kind === "tool";
+
 /** What a hook of mag's or the harness says in between, which answers nobody. */
 const isAside = (item: ChatItem): boolean => item.kind === "note" && !item.stopped && !item.failed && !item.task && !item.cut;
 
@@ -354,6 +359,15 @@ export const readTranscript = (source: string): Read => {
   return reader.read();
 };
 
+const lineIn = (raw: string): Line | null => {
+  if (!raw.startsWith("{")) return null;
+  try {
+    return JSON.parse(raw) as Line;
+  } catch {
+    return null;
+  }
+};
+
 /** Reads a transcript line by line: it only grows, so a long one is never read twice. */
 export const transcriptReader = (): { line(raw: string): void; read(): Read } => {
   let usage: Usage = { tokens: 0, model: "" };
@@ -363,17 +377,28 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
   const answerOf = new Map<string, string>();
   const wholeAt = new Map<string, number>();
   /**
-   * The last message while nothing has answered it. Stopped then, the harness takes it out of the conversation, but its
-   * line stays: the next message follows the same line as it did, or, when it was the first, a line says so after it.
+   * How many items there were after each line. The harness only adds to the file: when the conversation goes back, the
+   * next message follows an earlier line than the last. Gone back to its very start, a line after that message says so.
    */
-  let open: { readonly index: number; readonly parent: string } | null = null;
-  /** Where an unanswered message begins and ends, when another came after it. */
-  let passed: { readonly from: number; readonly to: number } | null = null;
-  const say = (item: ChatItem, before: typeof open, parent: string) => {
-    const isBack = before !== null && parent !== "" && before.parent === parent;
-    if (isBack) items.splice(before.index);
-    passed = before && !isBack ? { from: before.index, to: items.length } : null;
-    open = { index: items.length, parent };
+  const after = new Map<string, number>();
+  /** The last message while nothing has come after it, and whether it followed an earlier line. */
+  let open: { readonly index: number; readonly isBack: boolean } | null = null;
+  /** Takes these items out of the conversation; an answer among them is kept to look at. */
+  const leave = (from: number, to: number) => {
+    const taken = items.splice(from, to - from);
+    const isAnswered = taken.some(isAnswer);
+    const gone = taken.flatMap(i => (i.kind === "left" ? i.items : isAnswered ? [i] : []));
+    const first = gone.find(isSaid);
+    if (first) items.splice(from, 0, { kind: "left", id: `left:${first.id}`, at: first.at, items: gone });
+    for (const [line, count] of after) if (count > from) after.delete(line);
+    for (const [call, index] of tools) if (index >= from) tools.delete(call);
+  };
+  /** Adds what the person said behind the line it follows. */
+  const say = (item: ChatItem, parent: string) => {
+    const from = after.get(parent) ?? items.length;
+    const isBack = items.slice(from).some(isSaid);
+    if (isBack) leave(from, items.length);
+    open = { index: items.length, isBack };
     items.push(item);
   };
   const set = (index: number, patch: Partial<ChatTool>) => {
@@ -381,11 +406,11 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
   };
 
   /** A command is one item with what it printed, which the harness writes on a line of its own after it. */
-  const ran = (id: string, at: string, what: Ran): void => {
+  const ran = (id: string, at: string, what: Ran, parent: string): void => {
     const last = items.at(-1);
     if (!("printed" in what)) {
       // The /compact that worked is written after the compaction, with what it printed: the line across says it already.
-      if (what.text !== "/compact" || !isCompacted(last)) items.push({ kind: "command", id, at, ...what });
+      if (what.text !== "/compact" || !isCompacted(last)) say({ kind: "command", id, at, ...what }, parent);
       return;
     }
     if (!what.printed || COMPACT_DONE.test(what.printed)) return;
@@ -394,23 +419,14 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
     else items.push({ kind: "note", id, text: what.printed, at });
   };
 
-  const take = (raw: string): void => {
-    if (!raw.startsWith("{")) return;
-    const read = ((): Line | null => {
-      try {
-        return JSON.parse(raw) as Line;
-      } catch {
-        return null;
-      }
-    })();
-    if (!read || read.isSidechain) return;
-    if (read.type === "last-prompt" && read.explicit && open && passed) {
-      items.splice(passed.from, passed.to - passed.from);
-      open = { ...open, index: passed.from };
-      passed = null;
+  const take = (read: Line): void => {
+    if (read.type === "last-prompt" && read.explicit && open && !open.isBack) {
+      leave(0, open.index);
+      open = null;
       return;
     }
     const line = fromQueue(read);
+    const parent = line === read ? line.parentUuid ?? "" : "";
     const midTurn = line === read ? {} : { midTurn: true };
     const sent = SENT.has(line.promptSource ?? "") ? { sent: true as const } : {};
     const id = line.uuid ?? String(items.length);
@@ -419,7 +435,7 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
     // A slash command run in the terminal, and what it printed (with the terminal's colours).
     if (line.type === "system" && line.subtype === "local_command" && typeof line.content === "string") {
       open = null;
-      ran(id, at, commandRan(line.content));
+      ran(id, at, commandRan(line.content), parent);
       return;
     }
     // What a hook of mag's told the model: news of decisions show, in a line.
@@ -445,8 +461,6 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
       return;
     }
     if (line.type === "user" && line.isMeta) return;
-    const unanswered = open;
-    const parent = line === read ? line.parentUuid ?? "" : "";
     open = null;
 
     if (typeof content === "string") {
@@ -456,13 +470,13 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
       if (note !== null) {
         items.push({ kind: "note", id, text: note, at, task: true, ...midTurn });
       } else if (SHELL_TAG.test(said)) {
-        ran(id, at, shellRan(said));
+        ran(id, at, shellRan(said), parent);
       } else if (COMMAND_TAG.test(content.trim())) {
-        ran(id, at, commandRan(content));
+        ran(id, at, commandRan(content), parent);
       } else if (INTERRUPTED.test(content)) {
         items.push({ kind: "note", id, text: "Interrupted", at, stopped: true });
       } else if (said) {
-        say({ kind: "user", id, text: said, images: 0, at, ...midTurn, ...sent }, unanswered, parent);
+        say({ kind: "user", id, text: said, images: 0, at, ...midTurn, ...sent }, parent);
       }
       return;
     }
@@ -492,8 +506,8 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
       if (note !== null) items.push({ kind: "note", id, text: note, at, task: true, ...midTurn });
       else if (INTERRUPTED.test(typed)) items.push({ kind: "note", id, text: "Interrupted", at, stopped: true });
       else if (COMMAND_TAG.test(typed.trim())) {
-        ran(id, at, commandRan(typed));
-      } else if (typed.trim() || images > 0) say({ kind: "user", id, text: typed, images, at, ...midTurn, ...sent }, unanswered, parent);
+        ran(id, at, commandRan(typed), parent);
+      } else if (typed.trim() || images > 0) say({ kind: "user", id, text: typed, images, at, ...midTurn, ...sent }, parent);
       return;
     }
 
@@ -541,7 +555,14 @@ export const transcriptReader = (): { line(raw: string): void; read(): Read } =>
 
   // A copy: the reader goes on changing its own.
   return {
-    line: take,
+    line(raw) {
+      const line = lineIn(raw);
+      if (!line || line.isSidechain) return;
+      const last = items.at(-1);
+      take(line);
+      // One that says nothing stands where the line before it does.
+      if (line.uuid) after.set(line.uuid, items.at(-1) === last ? after.get(line.parentUuid ?? "") ?? items.length : items.length);
+    },
     read() {
       return { items: [...items], usage };
     },

@@ -114,6 +114,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `memory.ts` | the topic's memory: the page, the chat with its receipts, what each session is told |
 | `decisions.ts` | recording, changing and undoing decisions in the topics' files |
 | `journal.ts` | writing the journal of the person's words |
+| `go-back.ts` | taking a conversation back in Claude Code's own menu, read off its terminal |
 | `news.ts` | telling open sessions what changed in the decisions they work by |
 | `ends.ts` | telling a session that work it gave out has ended |
 | `outside.ts` | decisions that changed in a file without mag |
@@ -152,6 +153,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `tree.ts`, `search.ts`, `find.ts` | the sidebar's tree, ⌘K by name, finding words in a text |
 | `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for ⌘F |
 | `session-info.ts`, `start-mode.ts` | model, effort, mode and context of a session; a topic's starting mode |
+| `go-back.ts`, `reply.ts` | where a conversation can go back to, and reading the menu of `/rewind`; a reply's quote |
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures in a message; a drawing's page |
 | `outside-steps.ts` | which steps changed something outside this computer |
 | `topic-files.ts`, `quit.ts`, `time.ts` | the backlog as a list; what quitting cuts off; times in words |
@@ -166,6 +168,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `session-view.tsx`, `chat-view.tsx` | a session as chat or terminal; the chat |
 | `conversation.tsx` | reading the chat (`useChat`) and drawing its rows |
 | `composer.tsx`, `drafts.ts` | the message box, and what is typed and not sent |
+| `acts.tsx` | what one can do with a message: reply, edit, go back to it, copy |
 | `run-bar.tsx`, `start-options.ts` | model, effort, permission mode and context under the box |
 | `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |
 | `needs-card.tsx`, `which-card.tsx` | what a session waits for; two statements to pick from |

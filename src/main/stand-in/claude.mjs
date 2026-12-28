@@ -80,13 +80,58 @@ const callTool = async (name, input) => {
   await fire("PostToolUse", { tool_name: `mcp__mag__${name}`, tool_input: input, tool_response: result });
   appendFileSync(join(home, "tools"), `${JSON.stringify({ session: process.env.MAG_SESSION, name, result })}\n`);
 };
+let typed = "";
 /** The message that has no answer yet, and the line it follows. */
 let open = null;
+/** What was said in the conversation, each with the line it follows: the list of /rewind. */
+let said = [];
+let wentBack = false;
+if (from && existsSync(file)) {
+  for (const entry of readFileSync(file, "utf8").trim().split("\n").map(l => JSON.parse(l))) {
+    if (!entry.uuid) continue;
+    if (entry.type === "user" && typeof entry.message.content === "string") said.push({ text: entry.message.content, after: entry.parentUuid });
+    leaf = entry.uuid;
+  }
+}
+/** The list of /rewind while it is open: where its pointer is, and in the question about a message, at which answer. */
+let menu = null;
+const answersTo = ({ text }) => [...(text.includes("EDIT") ? ["Restore code and conversation", "Restore conversation", "Restore code"] : ["Restore conversation"]), "Summarize from here", "Never mind"];
+const draw = () => {
+  if (!menu) return process.stdout.write("\x1b[2J\x1b[H❯ \r\n  auto mode on (shift+tab to cycle)");
+  const row = (isAt, text) => `  ${isAt ? "❯" : " "} ${text}`;
+  const at = said[menu.at];
+  const lines = menu.answer === null
+    ? ["  Restore the code and/or conversation to the point before…", "", ...said.flatMap((s, i) => [row(i === menu.at, s.text.includes("\n") ? `${s.text.split("\n")[0]}…` : s.text), "    No code changes"]), row(menu.at === said.length, "(current)"), "", "  ↑/↓ to navigate · enter to continue · esc to cancel"]
+    : ["", "  Restore to the point before you sent this message:", "", ...at.text.split("\n").map(l => `  │ ${l}`), "  │ (1s ago)", "", "  The conversation goes back to before this message.", "", ...answersTo(at).map((a, i) => row(i === menu.answer, `${i + 1}. ${a}`)), "", "  enter to confirm · esc to go back"];
+  process.stdout.write(`\x1b[2J\x1b[H${"▔".repeat(60)}\r\n  Rewind\r\n${lines.join("\r\n")}`);
+};
+const menuKey = (key) => {
+  const answers = menu.answer === null ? [] : answersTo(said[menu.at]);
+  const step = key === "\x1b[A" ? -1 : key === "\x1b[B" ? 1 : 0;
+  if (step && menu.answer === null) menu.at = Math.min(said.length, Math.max(0, menu.at + step));
+  else if (step) menu.answer = Math.min(answers.length - 1, Math.max(0, menu.answer + step));
+  else if (key === "\x1b") menu = menu.answer === null ? null : { ...menu, answer: null };
+  else if (key === "\r" && menu.answer === null) menu = menu.at < said.length ? { ...menu, answer: 0 } : null;
+  else if (key === "\r") {
+    appendFileSync(join(home, "restores"), `${answers[menu.answer]}\n`);
+    const { text, after } = said[menu.at];
+    typed = text;
+    // Back at the very start there is no line to follow.
+    if (menu.at > 0) leaf = after;
+    said = said.slice(0, menu.at);
+    wentBack = true;
+    menu = null;
+  }
+  draw();
+};
 const turn = async (text) => {
   const command = COMMANDS.exec(text);
   if (command) return run(command);
   open = { text, after: leaf };
+  said.push(open);
   line({ type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, promptSource: "typed" });
+  if (wentBack) appendFileSync(file, `${JSON.stringify({ type: "last-prompt", leafUuid: "0", explicit: true, sessionId: id })}\n`);
+  wentBack = false;
   await fire("UserPromptSubmit", { prompt: text });
   // In the middle of its work: it goes on until it is killed, or falls over by itself.
   if (text.includes("CRASH")) process.exit(3);
@@ -96,15 +141,15 @@ const turn = async (text) => {
   for (const [name, input] of does?.calls ?? []) await callTool(name, input);
   if (does?.wait) await sleep(does.wait);
   open = null;
-  const said = does?.say ?? `Answer to: ${text}`;
-  line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: said }], usage: { input_tokens: 10 } } });
-  await fire("Stop", { last_assistant_message: said, ...(model && { model }) });
+  const answer = does?.say ?? `Answer to: ${text}`;
+  line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: answer }], usage: { input_tokens: 10 } } });
+  await fire("Stop", { last_assistant_message: answer, ...(model && { model }) });
 };
 
 process.stdin.setRawMode?.(true);
-let typed = "";
 let aside = "";
 process.stdin.on("data", async (data) => {
+  if (menu) return menuKey(data.toString("utf8"));
   // eslint-disable-next-line no-control-regex
   for (const c of data.toString("utf8").replace(/\x1b\[20[01]~/g, "")) {
     // Stopped before it is answered, the message is out of the conversation and in the prompt again.
@@ -112,6 +157,7 @@ process.stdin.on("data", async (data) => {
       if (!open) continue;
       typed = open.text;
       leaf = open.after;
+      said.pop();
       open = null;
       await fire("Interrupt", { reason: "stop" });
       continue;
@@ -134,6 +180,11 @@ process.stdin.on("data", async (data) => {
       const to = asksFor;
       asksFor = "";
       await switchTo(to);
+      continue;
+    }
+    if (text === "/rewind") {
+      menu = { at: said.length, answer: null };
+      draw();
       continue;
     }
     if (text === "/exit") {

@@ -391,7 +391,7 @@ export const standing = (session: Session, asks: readonly Ask[]): string => {
 
 /** The latest messages of a chat, a step in a line, cut from the front when long. */
 export const chatText = (chat: Chat, last: number): string => {
-  const items = chat.items;
+  const items = chat.items.filter(i => i.kind !== "left");
   const spoken = items.flatMap((item, i) => (item.kind === "user" || item.kind === "assistant" ? [i] : []));
   const from = spoken.length > last ? spoken[spoken.length - last] ?? 0 : 0;
   const lines = items.slice(from).map((item) => {
