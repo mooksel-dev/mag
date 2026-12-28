@@ -1,4 +1,4 @@
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 // How mag starts a program of the person's: claude, above all. The environment it is given is that of their own terminal
@@ -18,9 +18,33 @@ const isProgram = (file: string): boolean => {
   }
 };
 
+const candidates = (program: string, path = ""): readonly string[] =>
+  isAbsolute(program) ? [program] : program.includes("/") ? [] : path.split(":").filter(isAbsolute).map(dir => join(dir, program));
+
 /** Where the environment's PATH has the program; "" for nowhere. */
-const placeOf = (program: string, path = ""): string =>
-  (isAbsolute(program) ? [program] : program.includes("/") ? [] : path.split(":").filter(isAbsolute).map(dir => join(dir, program))).find(isProgram) ?? "";
+export const placeOf = (program: string, path = ""): string => candidates(program, path).find(isProgram) ?? "";
+
+const real = (file: string): string => {
+  try {
+    return realpathSync(file);
+  } catch {
+    return file;
+  }
+};
+
+/**
+ * The same program further down the PATH, where it is another file than the first: a second installation, which another
+ * order of the folders would run. One file under two names, or a folder named twice, is not that.
+ */
+export const othersOf = (program: string, path = ""): readonly string[] => {
+  const [first, ...rest] = candidates(program, path).filter(isProgram);
+  if (!first) return [];
+  const seen = new Set([real(first)]);
+  return rest.filter((file) => {
+    const is = real(file);
+    return !seen.has(is) && seen.add(is) !== undefined;
+  });
+};
 
 type Command = { readonly file: string; readonly args: readonly string[] };
 

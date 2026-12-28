@@ -142,6 +142,12 @@ const turn = async (text) => {
     line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "API Error: 529 Overloaded. Try again in a moment." }] } });
     return fire("StopFailure", { error: "overloaded" });
   }
+  // The script that gives it a key failed: Claude Code's own words for it, which name no reason.
+  if (text.includes("NOKEY")) {
+    open = null;
+    line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "Your apiKeyHelper script is failing · This usually means you need to re-authenticate with your provider · Run /status to see the script's error output" }] } });
+    return fire("StopFailure", { error: "authentication_failed" });
+  }
   // What it does, when a test says so: calls of tools, and its last words. "\\n" there is a new line.
   const does = existsSync(join(home, "script")) ? JSON.parse(readFileSync(join(home, "script"), "utf8")).find(s => text.includes(s.on)) : undefined;
   for (const [name, input] of does?.calls ?? []) await callTool(name, input);

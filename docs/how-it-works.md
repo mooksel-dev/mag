@@ -9,8 +9,9 @@
 - Sessions run in a pseudo-terminal (node-pty), with the PATH and environment of your own terminal, and with the first
   `claude` that PATH has. An app opened from the Dock has neither, so mag asks your shell once, as it starts: an
   interactive login shell, which reads `~/.zprofile` and `~/.zshrc`. When that one does not answer within eight seconds
-  or ends before it does, mag asks a login shell that is not interactive. After a change in those files, quit mag and
-  open it again. When mag itself was started from inside a Claude Code session, the variables that session set for its
+  or ends before it does, mag asks a login shell that is not interactive. That one can have other folders first in its
+  PATH, and so another `claude` or `node` than your terminal: the Claude Code button at the bottom of the sidebar then
+  says "Not your terminal's environment". After a change in those files, quit mag and open it again. When mag itself was started from inside a Claude Code session, the variables that session set for its
   children are dropped.
 - mag's tools are served by the same HTTP server (`/mcp`), given to a session with `--mcp-config`. A session is known by
   a random key in its process's environment; the key is in no file. Where an organization manages the MCP servers
@@ -20,6 +21,13 @@
   its own origin (`mag-drawing://`) whose policy lets it load nothing and go nowhere: it has no network and does not
   reach mag.
 - What is on, and until when each schedule is done, is in the app's own data folder (`schedules.json`).
+- The Claude Code button at the bottom of the sidebar shows the `claude` that sessions run (its path and version), the
+  `node` their PATH has, where the environment is from, and any other `claude` further down the PATH. A path typed
+  there is run instead; it is kept in mag's settings, and sessions that run keep the one they were started with.
+- When Claude Code says that your `apiKeyHelper` script is failing, mag runs that script once more, as the session does:
+  by a shell, in the session's folder, with its environment. Under the error it shows the command, how it ended, what it
+  wrote to stderr and which `node` it got. What the script prints is a key: mag reads it only to take it out of the
+  rest, along with anything that looks like a key or token, and neither shows nor writes it. mag never signs in with it.
 - A permission is asked twice at once, in the chat and in the harness's terminal: mag holds the `PermissionRequest`
   hook open until you answer in either.
 - The Connectors page runs `claude mcp list`, `claude plugin list --json` and the like in the workspace folder, with
@@ -138,6 +146,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `at-files.ts` | the files of a folder, as git lists them, for `@` in the message box |
 | `login-env.ts`, `login-shell.ts` | the environment of your own terminal; starting a program of yours with it |
 | `find-claude.ts` | whether there is a `claude` |
+| `key-helper.ts` | why an `apiKeyHelper` fails: run once more, shown without the key |
 | `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
 | `one-mag.ts` | whether another mag has the workspace open |
 | `stand-in/claude.mjs` | the stand-in for `claude` that the tests and `pnpm smoke` run |
@@ -189,6 +198,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
 | `viewer.tsx`, `index-menu.tsx` | a file beside the chat; ⌘F |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace; a newer mag |
+| `claude-pick.tsx`, `helper-why.tsx` | which `claude` sessions run; why its key helper fails |
 | `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), code in its colours (`highlight.ts`), panes, tokens |
 | the rest | small parts: menus, popovers, icons, the theme, stored view state |
 
@@ -205,7 +215,7 @@ For development and tests; in everyday use none of them is needed.
 
 | Variable | What it does |
 |---|---|
-| `MAG_CLAUDE` | another `claude` to run, by path or name |
+| `MAG_CLAUDE` | another `claude` to run, by path or name; goes before the one set in the window |
 | `MAG_WORKSPACE` | opens this workspace without asking |
 | `MAG_USER_DATA` | another folder for the app's own data (settings, window state, which schedules are on) |
 | `MAG_BACKGROUND=1` | starts without showing the window |

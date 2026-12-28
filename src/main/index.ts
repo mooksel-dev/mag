@@ -11,7 +11,7 @@ import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { isBetweenTurns, markOf } from "../shared/status.ts";
 import { isWithin } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
-import type { ApiChannels, Chat, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
+import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
 import { filesIn } from "./at-files.ts";
 import { createAsks } from "./asks.ts";
@@ -22,7 +22,9 @@ import { allowDrawings, lookAtDrawing, pictureOf, serveDrawings } from "./drawin
 import { readFileView, runsWhenOpened } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
+import { checkHelper, helperOf } from "./key-helper.ts";
 import { loginEnv } from "./login-env.ts";
+import { othersOf, placeOf } from "./login-shell.ts";
 import { answerMcp } from "./mcp.ts";
 import { createFind, type Find } from "./find.ts";
 import { createMemory, type MemoryHub } from "./memory.ts";
@@ -30,7 +32,7 @@ import { openedBy } from "./one-mag.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
 import { setMenu } from "./menu.ts";
 import { createSchedules, type Schedules } from "./schedules.ts";
-import { CLAUDE_BIN, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from "./sessions.ts";
+import { chooseClaude, claudeBin, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from "./sessions.ts";
 import { readSettings, saveSettings, takeOver, type Settings } from "./settings.ts";
 import { createChatWatch } from "./chat-watch.ts";
 import { conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
@@ -79,7 +81,7 @@ const LIST_DEBOUNCE_MS = 100;
 const CATCH_UP_GAP_MS = 4000;
 const TRANSCRIPTS = createTranscripts();
 const CHAT_WATCH = createChatWatch(id => send("chat:changed", id));
-const CATALOGS = createCatalogs(CLAUDE_BIN, () => sessionEnv(process.env, {}));
+const CATALOGS = createCatalogs(claudeBin, () => sessionEnv(process.env, {}));
 const ASKS = createAsks({
   waitMs: PERMISSION_WAIT_MS,
   onChange(list) {
@@ -260,7 +262,7 @@ const openWorkspace = (root: string): Workspace => {
     decisionsOf: memory.decisions.own,
   });
   const connectors = createConnectors({
-    bin: CLAUDE_BIN,
+    bin: claudeBin,
     root,
     env() {
       return sessionEnv(process.env, {});
@@ -572,7 +574,20 @@ const registerIpc = () => {
   handle("path:reveal", path => shell.showItemInFolder(path));
   handle("claude:find", async () => {
     await environment;
-    return findClaude(CLAUDE_BIN, sessionEnv(process.env, {}));
+    return findClaude(claudeBin(), sessionEnv(process.env, {}));
+  });
+  handle("claude:here", claudeHere);
+  handle("claude:choose", (path) => {
+    savePrefs({ claude: path.trim() || undefined });
+    chooseClaude(path.trim());
+    return claudeHere();
+  });
+  handle("claude:helper", async (session) => {
+    await environment;
+    const { cwd } = need().sessions.where(session);
+    const env = sessionEnv(process.env, {});
+    const command = helperOf(cwd, env);
+    return command ? checkHelper(command, cwd, env) : null;
   });
   handle("update:get", () => UPDATES.state());
   handle("update:install", askToRestart);
@@ -786,9 +801,26 @@ const lookForUpdates = async () => {
  * was opened from Finder, so whatever starts one waits for it. One started from a terminal (SHLVL) has it already.
  */
 let environment: Promise<void> = Promise.resolve();
+let environmentFrom: EnvironmentFrom = "terminal";
 const readEnvironment = async () => {
   const theirs = await loginEnv(process.env);
-  if (theirs) Object.assign(process.env, theirs);
+  environmentFrom = theirs?.way ?? "system";
+  if (theirs) Object.assign(process.env, theirs.env);
+};
+
+const claudeHere = async (): Promise<ClaudeHere> => {
+  await environment;
+  const env = sessionEnv(process.env, {});
+  const bin = claudeBin();
+  return {
+    ...(await findClaude(bin, env)),
+    path: placeOf(bin, env.PATH),
+    others: othersOf(bin, env.PATH),
+    node: placeOf("node", env.PATH),
+    from: environmentFrom,
+    chosen: bin === "claude" ? "" : bin,
+    fixed: Boolean(process.env.MAG_CLAUDE),
+  };
 };
 
 const start = async () => {
@@ -797,6 +829,7 @@ const start = async () => {
   fixSpawnHelper();
   if (!process.env.SHLVL || process.env.MAG_LOGIN_ENV === "1") environment = readEnvironment().catch(unexpected);
   nativeTheme.themeSource = readPrefs().theme ?? "system";
+  chooseClaude(readPrefs().claude ?? "");
   hooks = await startHookServer({
     context(magId, event, part) {
       const state = need();

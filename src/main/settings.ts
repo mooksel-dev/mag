@@ -2,10 +2,11 @@ import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSyn
 import { join } from "node:path";
 import type { ThemeChoice } from "../shared/types.ts";
 
-// mag's settings on this computer, in the app's data folder: the workspace that is open, the theme. What is turned on is
+// mag's settings on this computer, in the app's data folder: the workspace that is open, the theme, a claude
+// chosen by hand. What is turned on is
 // in schedules.json beside them, and how the window looks in the window's own storage.
 
-export type Settings = { readonly root?: string; readonly theme?: ThemeChoice };
+export type Settings = { readonly root?: string; readonly theme?: ThemeChoice; readonly claude?: string };
 
 const SETTINGS_FILE = "settings.json";
 /** What the settings were called while the app was "mag v3". */

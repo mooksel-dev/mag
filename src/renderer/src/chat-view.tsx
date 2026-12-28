@@ -335,6 +335,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   };
   const lastOwn = items.filter(i => i.kind === "user" || i.kind === "command").at(-1);
   const talk: Talk = {
+    session: session.id,
     places,
     onReply(text) {
       act(() => aimReply(key, quoteOf(text)));

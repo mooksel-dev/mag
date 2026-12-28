@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Contrast,
+  SquareTerminal,
   Copy,
   Download,
   Ellipsis,
@@ -67,6 +68,7 @@ export const UnfoldAllIcon = icon(ListChevronsUpDown, 16);
 /** The topic's page beside its chat. */
 export const ListIcon = icon(List, 16);
 export const ThemeIcon = icon(Contrast, 16);
+export const ClaudeIcon = icon(SquareTerminal, 16);
 
 export const CheckIcon = icon(Check, 12);
 /** Leads out of mag. */
