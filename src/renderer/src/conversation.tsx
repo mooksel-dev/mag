@@ -7,6 +7,7 @@ import type { ChatCommand, ChatItem } from "../../shared/transcript.ts";
 import { holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
 import type { Catalog, Chat, Disagreement, MessageNote, Topic } from "../../shared/types.ts";
 import type { Away } from "./around.ts";
+import { Acts, TalkContext } from "./acts.tsx";
 import { Clamp } from "./clamp.tsx";
 import { Drawing } from "./drawing.tsx";
 import { Dot } from "./icons.tsx";
@@ -214,7 +215,7 @@ const RowView: React.FC<RowViewProps> = (props) => {
         <div className={`msg-user ${said.from ? "other" : ""}`} data-item={item.id}>
           {said.from ? <small>{said.from}</small> : null}
           <Pictures paths={pictures} />
-          {said.text ? <Clamp text={said.text} /> : null}
+          {said.text ? <Clamp text={said.text} item={item.id} /> : null}
           {item.images > 0
             ? (
                 <small>
@@ -225,6 +226,7 @@ const RowView: React.FC<RowViewProps> = (props) => {
                 </small>
               )
             : null}
+          <Acts item={item} text={said.text} mine={!said.from} />
         </div>
         {receipts(item.id)}
       </>
@@ -234,9 +236,11 @@ const RowView: React.FC<RowViewProps> = (props) => {
     return (
       <div className="msg-ai" data-item={item.id}>
         <Prose text={item.text} onFile={props.onFile} />
+        <Acts item={item} text={item.text} />
       </div>
     );
   }
+  if (item.kind === "left") return <Left {...props} item={item} />;
   if (item.kind === "command") {
     // A skill, or a prompt of the person's own: they said it, in fewer words.
     if (item.prompt) {
@@ -260,6 +264,20 @@ const RowView: React.FC<RowViewProps> = (props) => {
   return <Trace id={item.id} long={item.text.length > LINE_FITS} line={item.text} />;
 };
 
+type LeftProps = Omit<RowViewProps, "row"> & { readonly item: Extract<ChatItem, { readonly kind: "left" }> };
+
+/** What was said until the conversation went back to here: to read, and nothing more can be done with it. */
+const Left: React.FC<LeftProps> = ({ item, ...props }) => {
+  const count = item.items.filter(i => i.kind === "user" || i.kind === "command").length;
+  return (
+    <Trace id={item.id} title="Claude does not see this any more" line={`You went back here · ${count === 1 ? "1 message" : `${count} messages`} left the chat`}>
+      <TalkContext.Provider value={null}>
+        {rowsOf(item.items).map(row => <RowView key={rowId(row)} {...props} last={false} row={row} />)}
+      </TalkContext.Provider>
+    </Trace>
+  );
+};
+
 /** What the person wrote or set themself is not new to them. */
 const isOwn = (row: Row): boolean =>
   row.kind === "settings" || (row.kind === "item" && (row.item.kind === "command" || (row.item.kind === "user" && !endsIn(row.item.text))));
@@ -279,6 +297,8 @@ type ConversationProps = {
   onEarlier(): void;
   onFile(path: string): void;
   onSession?(id: string): void;
+  /** From this message on it leaves the conversation when what is being written is sent. */
+  readonly leaving?: string;
   /** Where a fork begins: what was said before this moment is its parent's. */
   readonly from?: string;
   /** The line drawn at that place, or at the top when nothing is before it. */
@@ -299,6 +319,8 @@ export const Conversation: React.FC<ConversationProps> = (props) => {
   });
   const { from: left, until } = props.away ?? { from: "", until: "" };
   const isNew = (row: Row): boolean => left !== "" && rowAt(row) > left && rowAt(row) <= until && !isOwn(row);
+  const leaving = props.leaving;
+  const leaves = leaving === undefined ? -1 : shown.findIndex(row => holds(row, leaving));
   const firstNew = shown.findIndex(isNew);
   const begins = dated.map(d => d.past).lastIndexOf(true) + 1;
   const origin = props.origin ? <div className="fromline">{props.origin}</div> : null;
@@ -336,7 +358,7 @@ export const Conversation: React.FC<ConversationProps> = (props) => {
                   </div>
                 )
               : null}
-            {dated[i]?.past ? <div className="past">{view}</div> : view}
+            {dated[i]?.past || (leaves >= 0 && i >= leaves) ? <div className="past">{view}</div> : view}
           </React.Fragment>
         );
       })}

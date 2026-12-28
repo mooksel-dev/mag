@@ -11,11 +11,12 @@ import { isNothingNeeded, isWake } from "../shared/ends.ts";
 import type { Author } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
 import type { HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
+import { goBackIn, type Size } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
 import { isCommand } from "./journal.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
 import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
-import { asCommand, loginShell } from "./login-shell.ts";
+import { commandOf } from "./login-shell.ts";
 
 // The sessions of a workspace. Each is the harness's own interactive session (claude) in a pseudo-terminal; mag keeps
 // only which topic it belongs to, its harness id and folder to resume it, and the status its hooks report. The list
@@ -52,6 +53,8 @@ type SessionsDeps = {
   onSay?(session: Session, text: string, by: Author, from?: string): void;
   /** The text of the message that was stopped at this time before its answer began, which is no longer in the conversation; "" for none. */
   takenBack?(id: string, at: number): string;
+  /** What was said from this message on, the latest first and it last; nothing when one cannot go back to it. */
+  promptsFrom?(id: string, message: string): readonly string[];
   /** The session's process ended by itself while it worked. */
   onDied?(id: string, status: Session["status"]): void;
   /** The person put it away while it worked. */
@@ -61,6 +64,8 @@ type SessionsDeps = {
 };
 
 const SNAPSHOT_LIMIT = 400_000;
+/** A terminal's size until it is shown. */
+const START_SIZE: Size = { cols: 120, rows: 32 };
 /** How much of the terminal's latest output is read for its footer (mode, effort). */
 const FOOTER_TAIL = 4000;
 /** Shift+Tab, as the terminal sends it. */
@@ -104,8 +109,8 @@ const pastProxy = (env: Readonly<Record<string, string>>): Record<string, string
 const NESTED_MARKER = "CLAUDECODE";
 const NESTED_PATTERNS: readonly RegExp[] = [/^CLAUDECODE$/, /^CLAUDE_/, /^AI_AGENT$/, /^MCP_/];
 // The person's own, also there: where their requests go and where their harness keeps its files. Without the address of
-// a gateway a session would send the gateway's key to Anthropic. The login shell does not bring these back: it reads
-// ~/.zprofile, and they are often in ~/.zshrc.
+// a gateway a session would send the gateway's key to Anthropic. Nothing brings these back: what mag has in its own
+// environment is all that a session gets.
 const OWN_PATTERNS: readonly RegExp[] = [/^CLAUDE_CODE_(USE|SKIP)_/, /^CLAUDE_CONFIG_DIR$/];
 
 const leftByParent = (name: string): boolean =>
@@ -195,6 +200,9 @@ const INTERRUPT_MS = 1500;
 
 /** From the harness's word that a turn was stopped until its prompt and its transcript are as they stay. */
 const STOPPED_MS = 250;
+
+/** How often a session is looked at that has to be free before its conversation goes back. */
+const FREE_LOOK_MS = 50;
 
 /** How often the transcript is asked whether a compaction is over: of one that was cancelled the hooks say nothing. */
 const COMPACT_LOOK_MS = 1000;
@@ -343,6 +351,10 @@ export const createSessions = (deps: SessionsDeps) => {
   const saidModes = new Map<string, PermissionMode>();
   /** When the next message may be typed there. */
   const freeAt = new Map<string, number>();
+  /** The size of each terminal that is not the one it starts with. */
+  const sizes = new Map<string, Size>();
+  /** The sessions whose conversation goes back now: what is typed there would go into the harness's menu. */
+  const goingBack = new Set<string>();
   /** The sessions mag gave a /model to, and when. */
   const switching = new Map<string, number>();
   /** The model each session had until its last switch. */
@@ -355,7 +367,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken]) kept.delete(id);
+    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes]) kept.delete(id);
   };
 
   /** Ends the session's process, if it runs; done when the process is gone. */
@@ -498,17 +510,17 @@ export const createSessions = (deps: SessionsDeps) => {
       deps.settings,
       ...(prompt ? ["--", prompt] : []),
     ];
-    // Through the login shell, so the harness gets the person's PATH and environment as in their own terminal.
     const key = randomUUID();
     keys.set(record.id, key);
     const run = (): Proc => {
       try {
-        return runProc(loginShell(), asCommand(args), {
+        const env = sessionEnv(process.env, { [SESSION_ENV]: record.id, [KEY_ENV]: key, TERM: "xterm-256color", COLORTERM: "truecolor" });
+        const command = commandOf(args, env);
+        return runProc(command.file, command.args, {
           name: "xterm-256color",
-          cols: 120,
-          rows: 32,
+          ...START_SIZE,
           cwd: folderOf(record),
-          env: sessionEnv(process.env, { [SESSION_ENV]: record.id, [KEY_ENV]: key, TERM: "xterm-256color", COLORTERM: "truecolor" }),
+          env,
         });
       } catch (error) {
         return failedProc(error instanceof Error ? error.message : String(error));
@@ -622,7 +634,7 @@ export const createSessions = (deps: SessionsDeps) => {
   const flush = (id: string) => {
     const pty = ptys.get(id);
     const texts = queued.get(id);
-    if (!pty || !texts) return;
+    if (!pty || !texts || goingBack.has(id)) return;
     queued.delete(id);
     texts.forEach(text => type(id, pty, text));
   };
@@ -694,11 +706,38 @@ export const createSessions = (deps: SessionsDeps) => {
     deps.onSay?.(publicView(find(id)), text, by, from);
     const pty = ptys.get(id);
     if (!pty) return goOn(id, text);
-    if (booting.has(id) || queued.has(id) || find(id).status === "needs-you") {
+    if (booting.has(id) || queued.has(id) || goingBack.has(id) || find(id).status === "needs-you") {
       queued.set(id, [...(queued.get(id) ?? []), { text, own: by === "owner" }]);
       return;
     }
     type(id, pty, { text, own: by === "owner" });
+  };
+
+  const interrupt = (id: string): Promise<boolean> => {
+    const pty = ptys.get(id);
+    if (!pty) return Promise.resolve(false);
+    return new Promise((done) => {
+      stopping.get(id)?.(false);
+      stopping.set(id, done);
+      setTimeout(() => {
+        // Heard by now: what became of the message is told in a moment.
+        if (stopping.get(id) !== done) return;
+        stopping.delete(id);
+        done(false);
+      }, INTERRUPT_MS).unref();
+      pty.write("\x1b");
+      freeIfSilent(id, INTERRUPT_MS);
+    });
+  };
+
+  /** Waits until the session's prompt takes text and nothing goes on; says whether it came to that. */
+  const isFree = async (id: string): Promise<boolean> => {
+    for (const end = Date.now() + START_MAX_MS; Date.now() < end; await sleep(FREE_LOOK_MS)) {
+      const status = doing(id);
+      if (status === "closed" || (status !== "working" && find(id).status === "needs-you")) return false;
+      if (status === "your-turn" && (freeAt.get(id) ?? 0) <= Date.now()) return true;
+    }
+    return false;
   };
 
   /** An event of another conversation in the same process: the session goes on in that one. */
@@ -794,7 +833,9 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     resize(id: string, cols: number, rows: number) {
-      if (cols > 0 && rows > 0) ptys.get(id)?.resize(cols, rows);
+      if (cols <= 0 || rows <= 0) return;
+      sizes.set(id, { cols, rows });
+      ptys.get(id)?.resize(cols, rows);
     },
 
     snapshot(id: string): string {
@@ -907,21 +948,37 @@ export const createSessions = (deps: SessionsDeps) => {
      * Presses Esc in the session. The turn is the person's once nothing more is heard from it. Says whether the message
      * was taken back: its answer had not begun, and it is no longer in the conversation.
      */
-    interrupt(id: string): Promise<boolean> {
-      const pty = ptys.get(id);
-      if (!pty) return Promise.resolve(false);
-      return new Promise((done) => {
-        stopping.get(id)?.(false);
-        stopping.set(id, done);
-        setTimeout(() => {
-          // Heard by now: what became of the message is told in a moment.
-          if (stopping.get(id) !== done) return;
-          stopping.delete(id);
-          done(false);
-        }, INTERRUPT_MS).unref();
-        pty.write("\x1b");
-        freeIfSilent(id, INTERRUPT_MS);
-      });
+    interrupt,
+
+    /**
+     * Takes the conversation back to before a message, as the harness's own /rewind does; `files`: what it changed in
+     * files since then too. A turn that goes on is stopped, a session without a process is started. Returns why it could
+     * not, "" when it did: the next message goes on from there.
+     */
+    async goBack(id: string, message: string, files: boolean): Promise<string> {
+      if (goingBack.has(id)) return "It is going back already.";
+      if (isDrafting(drafts.get(id) ?? NO_DRAFT)) return "Something is typed in the session's terminal and not sent. Send it or take it away first.";
+      const messages = deps.promptsFrom?.(id, message) ?? [];
+      if (messages.length === 0) return "That message is no longer in the conversation.";
+      goingBack.add(id);
+      try {
+        const isNew = !ptys.has(id);
+        if (isNew) goOn(id);
+        // Stopped before its answer began, the last message is out of the conversation already.
+        const gone = doing(id) === "working" && (await interrupt(id)) ? 1 : 0;
+        if (gone === messages.length) return "";
+        if (!(await isFree(id))) return "Claude Code is not ready to go back. Look in the terminal.";
+        if (isNew) await sleep(DRAWN_MS);
+        const pty = ptys.get(id);
+        if (!pty) return "Claude Code is not running.";
+        const why = await goBackIn(pty, { seen: output.get(id) ?? "", size: sizes.get(id) ?? START_SIZE, messages: messages.slice(gone), files });
+        // The harness puts the message into its prompt, to be sent again as it was.
+        if (!why) empty(id, pty, messages.at(-1) ?? "");
+        return why;
+      } finally {
+        goingBack.delete(id);
+        flush(id);
+      }
     },
 
     /** The session this one was started from, while it is known. */
@@ -938,7 +995,7 @@ export const createSessions = (deps: SessionsDeps) => {
       const pty = ptys.get(id);
       const current = () => list.find(r => r.id === id)?.info?.mode ?? "";
       // At a question Shift+Tab is an answer ("allow all edits"), not the mode.
-      if (!pty || booting.has(id) || find(id).status === "needs-you") return current();
+      if (!pty || booting.has(id) || goingBack.has(id) || find(id).status === "needs-you") return current();
       for (let step = 0; step < MODE_STEPS && current() !== target; step++) {
         pty.write(SHIFT_TAB);
         await sleep(MODE_STEP_MS);

@@ -10,6 +10,7 @@ import { flatten, isWithin } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
 import { spokenIn } from "../shared/tail.ts";
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
+import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, UNSORTED_MAX, unsortedLines, type Context, type ContextName, type Unsorted } from "./context.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
@@ -102,9 +103,15 @@ export const createMemory = (deps: MemoryDeps) => {
   /** The message of a session that was stopped before its answer began, until another one follows; `given`: its words are in the chat's box again. */
   const back = new Map<string, { readonly item: string; readonly text: string; readonly own: boolean; readonly given?: true }>();
 
+  /** The first message each session's conversation went back to before, until its transcript shows that with the next one. */
+  const wentBack = new Map<string, string>();
+
   /** The session's whole conversation: also what stood before each /clear. */
   const conversation = (id: string): Chat => {
-    const whole = wholeOf(id);
+    const all = wholeOf(id);
+    const to = wentBack.get(id);
+    const from = to ? all.items.findIndex(i => i.id === to) : -1;
+    const whole = from < 0 ? all : { ...all, stamp: `${all.stamp}:<${to}`, items: all.items.slice(0, from) };
     const stopped = back.get(id);
     return stopped?.given ? { ...whole, stamp: `${whole.stamp}:-${stopped.item}`, items: whole.items.filter(i => i.id !== stopped.item) } : whole;
   };
@@ -619,6 +626,19 @@ export const createMemory = (deps: MemoryDeps) => {
       if (!stopped?.own) return "";
       back.set(id, { ...stopped, given: true });
       return stopped.text;
+    },
+
+    promptsFrom(id: string, message: string): readonly string[] {
+      return promptsFrom(talk(id), message);
+    },
+
+    /** The conversation went back to before this message: it and what came after it is no longer said. */
+    wentBack(id: string, message: string) {
+      refresh(id);
+      const items = talk(id);
+      const gone = new Set(items.slice(Math.max(0, items.findIndex(i => i.id === message))).map(i => i.id));
+      for (const m of journal.of(id).messages) if (m.uuid && gone.has(m.uuid) && !m.dropped) journal.drop(m.id);
+      wentBack.set(id, message);
     },
 
     /** The copy of a run's conversation; null for none. */

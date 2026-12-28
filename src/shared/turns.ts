@@ -68,7 +68,7 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
 
 /** Whether an item begins a turn: the person wrote, mag did, or something in the background ended. */
 const begins = (item: ChatItem): boolean =>
-  (item.kind === "user" && !item.midTurn) || item.kind === "command" || (item.kind === "note" && item.task === true && !item.midTurn);
+  (item.kind === "user" && !item.midTurn) || item.kind === "command" || item.kind === "left" || (item.kind === "note" && item.task === true && !item.midTurn);
 
 const turnsIn = (items: readonly ChatItem[]): readonly (readonly ChatItem[])[] => {
   const turns: ChatItem[][] = [];
@@ -94,7 +94,7 @@ const endOf = (item: ChatItem): number => {
 
 /** What of a finished turn is said to the person; the rest of it is work. */
 const isShown = (item: ChatItem, i: number, answer: number): boolean => {
-  if (item.kind === "user" || item.kind === "command") return true;
+  if (item.kind === "user" || item.kind === "command" || item.kind === "left") return true;
   if (item.kind === "note") return item.stopped === true || item.failed === true;
   if (item.kind === "assistant") return i > answer || item.text.length >= LONG_SAID;
   return isDrawn(item) || TALK.has(item.name) || item.name === WHICH_TOOL;

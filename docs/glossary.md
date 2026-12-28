@@ -57,6 +57,9 @@ to the one in bold.
   the code: `SessionStatus`, `nextStatus`.
 - **mark:** The one sign a session has in every list: needs you, works, broke off, unread, timer, done. In the code:
   `Mark`, `markOf` in `src/shared/status.ts`.
+- **going back:** Taking a conversation to before a message of yours, to say it in other words or to go on from an
+  earlier answer. Claude Code does it, in its `/rewind`. In the code: `goBack`, `session:go-back`, `placesIn` in
+  `src/shared/go-back.ts`; what the conversation went back from is a `ChatItem` of the kind `left`.
 - **permission mode:** How much a session does without asking, as Claude Code has it: Ask first, Accept edits, Plan,
   Auto, Bypass. In the code: `PermissionMode`: `default`, `acceptEdits`, `plan`, `auto`, `bypassPermissions`.
 - **ask:** Something Claude Code asks before it goes on: a tool to allow, a question, a plan to approve. The work waits

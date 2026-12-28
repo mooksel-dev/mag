@@ -19,7 +19,7 @@ import {
 import { findInCatalog, NO_HINTS, parseCatalogEntries, parseHints, type Hints, type CatalogEntry, type CatalogFound, type CatalogQuery } from "../shared/plugin-catalog.ts";
 import type { ServerDraft } from "../shared/server-draft.ts";
 import { runProc, type Proc } from "./proc.ts";
-import { asCommand, loginShell } from "./login-shell.ts";
+import { commandOf } from "./login-shell.ts";
 
 // Connectors: a window over the harness's own `claude mcp` and `claude plugin` commands. mag keeps no list of its own,
 // so whatever is added here is there in any terminal too, and the other way round. Everything is added for the person
@@ -113,10 +113,12 @@ export const createConnectors = (deps: ConnectorsDeps) => {
     deps.onChange(state);
   };
 
-  /** Runs the login shell with these arguments, as the sessions run: the person's PATH and environment. */
-  const run = (args: readonly string[], ms: number, input = ""): Promise<Ran> =>
+  /** Runs claude with these arguments, started as the sessions are. */
+  const claude = (args: readonly string[], ms: number, input = ""): Promise<Ran> =>
     new Promise((resolve) => {
-      const child = spawn(loginShell(), args, { cwd: deps.root, env: deps.env() });
+      const env = deps.env();
+      const command = commandOf([deps.bin, ...args], env);
+      const child = spawn(command.file, command.args, { cwd: deps.root, env });
       let out = "";
       let err = "";
       const timer = setTimeout(() => {
@@ -137,14 +139,10 @@ export const createConnectors = (deps: ConnectorsDeps) => {
       child.stdin.end(input);
     });
 
-  const claude = (args: readonly string[], ms: number, input?: string) => run(asCommand([deps.bin, ...args]), ms, input);
-
   /** Which of the variables are not set where the sessions run. */
-  const unset = async (names: readonly string[]): Promise<ReadonlySet<string>> => {
-    if (names.length === 0) return new Set();
-    const ran = await run(["-l", "-c", `for v in ${names.join(" ")}; do printenv "$v" >/dev/null || echo "$v"; done`], LIST_MS);
-    const said = new Set(ran.out.split("\n").map(l => l.trim()));
-    return new Set(names.filter(n => said.has(n)));
+  const unset = (names: readonly string[]): ReadonlySet<string> => {
+    const env = deps.env();
+    return new Set(names.filter(n => env[n] === undefined));
   };
 
   const publishStale = () => set({ stale: [...stale.keys()] });
@@ -163,7 +161,7 @@ export const createConnectors = (deps: ConnectorsDeps) => {
       return;
     }
     const plugins = read as readonly InstalledPlugin[];
-    const missing = await unset([...new Set(connectionsOf([], plugins).flatMap(c => c.keys))]);
+    const missing = unset([...new Set(connectionsOf([], plugins).flatMap(c => c.keys))]);
     const { descriptions } = readHints();
     const show = (): readonly Connection[] =>
       connectionsOf(servers, plugins, descriptions).map(c => ({ ...c, keys: c.keys.filter(k => missing.has(k)) }));
@@ -246,7 +244,9 @@ export const createConnectors = (deps: ConnectorsDeps) => {
   const signIn = (server: string) => {
     endLogin(server);
     fail(server, "");
-    const pty = runProc(loginShell(), asCommand([deps.bin, "mcp", "login", server]), { name: "xterm-256color", cols: LOGIN_COLS, rows: 40, cwd: deps.root, env: deps.env() });
+    const env = deps.env();
+    const command = commandOf([deps.bin, "mcp", "login", server], env);
+    const pty = runProc(command.file, command.args, { name: "xterm-256color", cols: LOGIN_COLS, rows: 40, cwd: deps.root, env });
     logins.set(server, pty);
     set({ signIns: [...state.signIns, { server, url: "", left: false }] });
     let said = "";

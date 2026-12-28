@@ -215,6 +215,9 @@ const openWorkspace = (root: string): Workspace => {
     takenBack(id, at) {
       return memory.takenBack(id, at);
     },
+    promptsFrom(id, message) {
+      return memory.promptsFrom(id, message);
+    },
     onSay(session, text, by, from) {
       const heard = session.status === "starting" && !sessions.running(session.id) ? "" : memory.lastSaid(session.id);
       memory.journal.said(session.id, { topic: session.topic, by, text, answers: heard, ...(from && { from }) });
@@ -578,6 +581,16 @@ const registerIpc = () => {
     const { memory, sessions } = need();
     memory.wroteOn(id, text);
     sessions.send(id, text, "owner");
+  });
+  handle("session:go-back", async (id, message, text, files) => {
+    await environment;
+    const { memory, sessions } = need();
+    const why = await sessions.goBack(id, message, files);
+    if (why) return why;
+    memory.wentBack(id, message);
+    memory.wroteOn(id, text);
+    sessions.send(id, text, "owner");
+    return "";
   });
   handle("session:catalog", async (id) => {
     await environment;

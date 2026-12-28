@@ -22,6 +22,9 @@ type ComposerProps = {
   readonly rows?: number;
   /** Over the box: what a new child starts from. */
   readonly top?: React.ReactNode;
+  /** In the box, over the text: what the message is to an earlier one, and Esc there. */
+  readonly aim?: React.ReactNode;
+  onEscape?(): void;
   /** Under the text: model, effort, mode and context. */
   readonly children?: React.ReactNode;
   /** Under the box: what a new session gets. */
@@ -146,6 +149,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
               </div>
             )
           : null}
+        {props.aim}
         <Pictures paths={pictures} onRemove={path => setPictures(props.draftKey, now => now.filter(p => p !== path))} />
         {refused ? <p className="refused">{refused}</p> : null}
         <textarea
@@ -175,6 +179,11 @@ export const Composer: React.FC<ComposerProps> = (props) => {
               e.preventDefault();
               e.stopPropagation();
               setClosedFor(text);
+              return;
+            }
+            if (e.key === "Escape" && props.onEscape) {
+              e.preventDefault();
+              props.onEscape();
               return;
             }
             if (e.key === "Enter" && !e.shiftKey && !e.metaKey) {

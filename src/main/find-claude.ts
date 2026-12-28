@@ -1,17 +1,18 @@
 import { execFile } from "node:child_process";
 import type { FoundClaude } from "../shared/types.ts";
-import { asCommand, loginShell } from "./login-shell.ts";
+import { commandOf } from "./login-shell.ts";
 
 // Whether there is a claude to work with, for the first screen: a person who opens mag before they have Claude Code
 // should read that there, not as the answer to their first message.
 
 const LOOK_MS = 20_000;
 
-/** Through the login shell, as the sessions run; "" when it did not work. */
+/** Started as the sessions are; "" when it did not work. */
 const said = (bin: string, args: readonly string[], env: Record<string, string>): Promise<string> =>
-  new Promise(resolve =>
-    execFile(loginShell(), asCommand([bin, ...args]), { env, encoding: "utf8", timeout: LOOK_MS }, (error, out) =>
-      resolve(error && out === "" ? "" : out)));
+  new Promise((resolve) => {
+    const command = commandOf([bin, ...args], env);
+    execFile(command.file, [...command.args], { env, encoding: "utf8", timeout: LOOK_MS }, (error, out) => resolve(error && out === "" ? "" : out));
+  });
 
 export const findClaude = async (bin: string, env: Record<string, string>): Promise<FoundClaude> => {
   const version = /\d+\.\d+\.\d+/.exec(await said(bin, ["--version"], env))?.[0] ?? "";
