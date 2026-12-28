@@ -61,20 +61,38 @@ export type ContextInput = {
 type Relation = {
   readonly parent: string;
   readonly fork: boolean;
+  /** A fork that starts right now: its conversation ends where the parent's copy does. Later it has more of its own. */
+  readonly here?: boolean;
+  /** When the fork was made, for a start after that one. */
+  readonly since?: string;
   /** The parent works in the same folder while its fork starts. */
   readonly busy: boolean;
   /** Where the harness keeps the parent's conversation: several files when it went on in a new one. */
   readonly transcripts: readonly string[];
 };
 
-/** Tells a child session about its parent. A fork believes an unfinished command of the parent was interrupted. */
+/** What of a fork's conversation is not its own. It reads as its own, so the fork goes on as if it were the parent. */
+const FORK_COPY
+  = "what was said, done, asked and promised there was the original's, though it reads as yours";
+
+const FORK_KEEPS
+  = "The original is still there and goes on from the same point separately, in the same folder: what it was in the middle of, what it asked the person and waits for, its background work and the sessions it started stay with it.";
+
+/**
+ * Tells a child session about its parent. A fork takes the parent's conversation for its own, and with it the parent's
+ * open questions and unfinished work; and it believes an unfinished command of the parent was interrupted.
+ */
 export const relationNote = (r: Relation): string =>
   r.fork
     ? [
-        `This session is a fork of the session "${r.parent}": you have its conversation up to here, and the two go on separately in the same folder.`,
+        r.here
+          ? `This session is a fork of the session "${r.parent}", and it begins here. Everything above this point is a copy of that session's conversation: ${FORK_COPY}.`
+          : `This session is a fork of the session "${r.parent}"${r.since ? `, made at ${r.since}` : ""}. What its conversation holds from before that is a copy of that session's: ${FORK_COPY}.`,
+        FORK_KEEPS,
+        ...(r.here ? ["What is this session's own begins with the next message."] : []),
         ...(r.busy
           ? [
-              "The original is still working right now. A command or an edit that looks interrupted at the end of your history was not: it goes on there. Do not run it again and do not redo what the original is doing.",
+              "The original is working right now. A command or an edit that looks interrupted at the end of your history was not: it goes on there. Do not run it again and do not redo what the original is doing.",
             ]
           : []),
       ].join(" ")

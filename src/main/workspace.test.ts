@@ -163,6 +163,16 @@ test("a child learns about its parent, and a fork of a working one not to repeat
   assert.doesNotMatch(relationNote({ parent: "Fix it", fork: true, busy: false, transcripts: [] }), /Do not run it again/);
 });
 
+test("a fork learns that what stands above its beginning was its parent's, and stays with it", () => {
+  const fresh = relationNote({ parent: "Fix it", fork: true, here: true, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
+  assert.match(fresh, /fork of the session "Fix it", and it begins here\. Everything above this point is a copy/);
+  assert.match(fresh, /was the original's.*what it asked the person and waits for.*stay with it\. What is this session's own begins with the next message\.$/);
+  // Started again later, or compacted: where it began is no longer the end of what it has.
+  const later = relationNote({ parent: "Fix it", fork: true, here: false, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
+  assert.match(later, /fork of the session "Fix it", made at 2026-03-01 10:00 UTC\. What its conversation holds from before that is a copy/);
+  assert.doesNotMatch(later, /begins here|the next message/);
+});
+
 test("open tasks are told, when there are some", () => {
   const root = workspace();
   writeFileSync(join(root, ".mag/topics/payments/refunds/backlog.md"), "- One");

@@ -344,6 +344,8 @@ const relationOf = (state: State, id: string, event: HookEvent): string => {
   const relation = relationNote({
     parent: parent.name,
     fork: session.fork === true,
+    here: event.source === "fork",
+    since: `${session.createdAt.slice(0, 16).replace("T", " ")} UTC`,
     busy,
     transcripts: [...at.earlier, at.resumeId].flatMap(own => findTranscript(own, at.cwd) ?? []),
   });
