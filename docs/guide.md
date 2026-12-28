@@ -90,9 +90,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   So is what Claude Code asks only in its terminal, such as whether to trust a folder: the chat reads it off the
   terminal's screen. A message sent while the session works says that it is in the queue until Claude Code takes it; one
   sent while it asks something goes in once you have answered. One that Claude Code never took, because mag or the
-  session quit first, stays in the chat with Send and Drop. Esc or the Stop button stops the session. A message Claude
-  had not begun to answer is then back in the box, to change and send again: Claude Code takes it out of the
-  conversation.
+  session quit first, stays in the chat with Send and Drop. Esc or the Stop button stops the session; the button stands
+  beside Send for as long as the session works. A message Claude had not begun to answer is then back in the box, to
+  change and send again: Claude Code takes it out of the conversation.
 - **What you can do with a message** shows beside it under the pointer. Reply quotes it, or the words you marked in it,
   over your answer; a click on a quote leads to the message it is from. Edit takes a message of yours into the box to
   say it in other words, and Go back to here goes on from an earlier answer. Nothing changes before you send: what will
