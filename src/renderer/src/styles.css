@@ -286,7 +286,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .need .btns .iconbtn { height: 30px } .btns.answers { margin: 3px 0 7px 26px; gap: 10px } .btns.answers small { color: var(--muted); font-size: 13px } .needs-card > .bad { display: block; margin: 0 0 6px 26px; color: var(--coral); font-size: 13px }
 .past-needs { margin: 14px 0; color: var(--muted); font-size: 13px } .past-needs > button { display: flex; align-items: center; gap: 6px; color: inherit } .past-needs > button:hover { color: var(--text) } .past-needs > .open .ic { transform: rotate(90deg) }
 .past-needs .needs-card { margin: 8px 0 0; background: var(--inset) } .past-needs .need + .need { border-color: var(--line) } .past-needs .btns.answers, .past-needs .bad { margin-left: 0 }
-.goes-on .link { font-size: inherit }
+/* the buttons of the answer above reach down here */
+.goes-on { padding-right: 64px } .goes-on .link { font-size: inherit }
 .stopped { display: flex; align-items: flex-start; gap: 12px; margin: 16px 0; padding: 12px 12px 12px 14px; border-radius: var(--r-block); box-shadow: inset 0 0 0 1px var(--line-2) }
 .stopped .dot { margin-top: 3px } .stopped > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px } .stopped b { font-weight: 600 } .stopped span:not(.dot) { color: var(--muted); font-size: 13px; line-height: 1.5 }
 .stopped pre { margin: 2px 0; padding: 8px 10px; background: var(--inset); border-radius: var(--r-ctl); font: 12px/1.5 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere }
