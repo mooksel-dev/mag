@@ -30,6 +30,9 @@ them, and any of its sessions can end, be compacted or start over without anythi
   decision the session sees the lines of the description and of the state that are closest to it, so that an old one is
   mended at once. After a topic gets another name, mag tells the next of its sessions that does something where the old
   one still stands.
+- **A complaint is no decision.** When you say what is wrong or missing, the session is told to record what you want
+  to be so in the end, and a way to it only when you named that way yourself. A way it worked out from your complaint is
+  its proposal until you take it up.
 - **One thing in an entry.** Several decisions in one are sent back to be told apart, so that one can change, or be
   undone, without the others.
 - **Nothing is passed over in silence.** A message no session has sorted (a decision, or none in it) comes back to its
