@@ -121,6 +121,25 @@ test("what was a topic's own chat is a session like any other, with a name that 
   assert.deepEqual(sessions.list().map(s => [s.topic, s.name])[0], ["other", "How we take money"]);
 });
 
+test("a topic that is moved takes its sessions along, those of the topics in it, their schedules and what was proposed to start there", () => {
+  const start = { topic: "shop/checkout", message: "Go", options: {} };
+  const sessions = stored([
+    { id: "1", topic: "shop" },
+    { id: "2", topic: "shop/checkout", schedule: "shop/checkout/schedules/digest.md" },
+    { id: "3", topic: "shopping", needs: [{ id: "n", kind: "start", text: "Checkout", options: [], at: "", start }] },
+    { id: "4", topic: "", schedule: "shop/schedules/weekly.md" },
+  ]);
+  sessions.moveTopic("shop", "life/shop-2");
+  assert.deepEqual(sessions.list().map(s => [s.topic, s.schedule]), [
+    ["life/shop-2", undefined],
+    ["life/shop-2/checkout", "life/shop-2/checkout/schedules/digest.md"],
+    ["shopping", undefined],
+    ["", "life/shop-2/schedules/weekly.md"],
+  ]);
+  assert.equal(sessions.list()[2]?.needs?.[0]?.start?.topic, "life/shop-2/checkout");
+  assert.equal(sessions.where("1").cwd, sessions.where("3").cwd);
+});
+
 test("when a session said something is kept apart from when it was last active", () => {
   const sessions = stored([{ id: "1", lastMessage: "before mag kept the time" }]);
   const said = () => sessions.list()[0]?.saidAt;

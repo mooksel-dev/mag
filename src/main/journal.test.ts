@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -132,4 +132,51 @@ test("a quote is a run of whole words, whatever its case, marks and line ends", 
 
 test("commands are words to the harness", () => {
   assert.deepEqual(["/compact", "/model opus", "! ls", "/usr/bin is a path", "so / so"].map(isCommand), [true, true, true, false, false]);
+});
+
+test("after a topic was moved the journal names it and its files as they are called now; every other line stays as it was", () => {
+  const { root, journal } = setUp();
+  const dir = (topic: string) => join(root, ".mag", "topics", topic);
+  const id = journal.said("s1", { topic: "shop/checkout", by: "owner", text: "Take the \"topic\" out" });
+  journal.said("s2", { topic: "life", by: "owner", text: "Elsewhere" });
+  journal.append(
+    "s1",
+    {
+      k: "recorded",
+      change: "c1",
+      message: id,
+      at: START,
+      topic: "shop/checkout",
+      file: join(dir("shop/checkout"), "decisions.md"),
+      entry: "e1",
+      text: "One page",
+      kind: "force",
+      quote: "one page",
+      replaced: [{ id: "e0", lead: "Two pages", raw: "- Two pages", topic: "shop", file: join(dir("shop"), "decisions.md"), note: "" } as never],
+      against: [{ topic: "", id: "r1", lead: "Three pages" }],
+    },
+    { k: "question", id: "q1", at: START, topic: "shop", sides: [{ text: "a", date: "", source: "Shop", topic: "shop", file: join(root, "shop/docs/decisions.md"), entry: "e2" }, { text: "b", date: "", source: "a page" }], why: "", proposal: "" },
+  );
+  const other = readFileSync(journal.fileOf("s2"), "utf8");
+  const torn = `${readFileSync(journal.fileOf("s1"), "utf8")}{"k":"said","topic":"shop`;
+  writeFileSync(journal.fileOf("s1"), torn);
+  const from = dir("shop");
+  journal.moved({
+    topic(path) {
+      return path === "shop" || path.startsWith("shop/") ? `life/${path}` : path;
+    },
+    file(path) {
+      return path.startsWith(`${from}/`) ? `${dir("life/shop")}${path.slice(from.length)}` : path;
+    },
+  });
+  const now = journal.of("s1");
+  assert.deepEqual(now.messages.map(m => [m.topic, m.text]), [["life/shop/checkout", "Take the \"topic\" out"]]);
+  const [change] = now.changes;
+  assert.deepEqual([change?.topic, change?.file], ["life/shop/checkout", join(dir("life/shop/checkout"), "decisions.md")]);
+  assert.deepEqual(change?.replaced.map(r => [r.topic, r.file]), [["life/shop", join(dir("life/shop"), "decisions.md")]]);
+  assert.deepEqual(change?.against, [{ topic: "", id: "r1", lead: "Three pages" }]);
+  // A list the project keeps in its repository is where it was.
+  assert.deepEqual(now.questions.map(q => [q.topic, q.sides[0].topic, q.sides[0].file]), [["life/shop", "life/shop", join(root, "shop/docs/decisions.md")]]);
+  assert.equal(readFileSync(journal.fileOf("s1"), "utf8").endsWith("{\"k\":\"said\",\"topic\":\"shop"), true);
+  assert.equal(readFileSync(journal.fileOf("s2"), "utf8"), other);
 });

@@ -3,8 +3,9 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statS
 import { join } from "node:path";
 import { alike } from "../shared/decisions.ts";
 import { isNothingNeeded, type End } from "../shared/ends.ts";
-import { cardOf, EMPTY_JOURNAL, readJournal, sameWords, type Author, type Brief, type Journal, type JournalLine, type Message, type Question, type Recorded, type SaidLine } from "../shared/journal.ts";
+import { cardOf, EMPTY_JOURNAL, readJournal, sameWords, withMoved, type Author, type Brief, type Journal, type JournalLine, type Message, type Moved, type Question, type Recorded, type SaidLine } from "../shared/journal.ts";
 import type { ChatItem } from "../shared/transcript.ts";
+import { changeFile } from "./safe-write.ts";
 import { journalDir } from "./workspace.ts";
 
 // Writes the journal (shared/journal.ts): <workspace>/.mag/journal/<session>.jsonl. A message mag sends is written down
@@ -144,6 +145,14 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
     drop(id: string) {
       const message = messages().find(m => m.id === id);
       if (message) append(message.session, { k: "dropped", id, at: now().toISOString() });
+    },
+
+    /**
+     * A topic was moved: every journal names it, and the files in its folder, as they are called now. The one time a
+     * journal is rewritten and not added to: its lines are looked up by the topic and by the file they are about.
+     */
+    moved(to: Moved) {
+      for (const session of sessions()) changeFile(fileOf(session), text => withMoved(text, to));
     },
 
     /** Brings a session's journal up to its transcript: which messages the harness took, and what was typed past mag. */

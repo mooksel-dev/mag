@@ -64,6 +64,30 @@ const PUT_AWAY_SHOWN = 3;
 export const isWithin = (topic: string, path: string): boolean =>
   topic === "" || path === topic || path.startsWith(`${topic}/`);
 
+/** The topic above; "" for a topic of the workspace, and for the workspace itself. */
+export const parentOf = (path: string): string => path.split("/").slice(0, -1).join("/");
+
+/** Whether the topic can go under this parent: not the workspace itself, not into itself or below, not where it is. */
+export const mayMove = (topic: string, parent: string): boolean =>
+  topic !== "" && !isWithin(topic, parent) && parentOf(topic) !== parent;
+
+/** A path after the topic `from` became `to`: its own and those below it change, every other one stays. */
+export const movedPath = (path: string, from: string, to: string): string =>
+  from !== "" && isWithin(from, path) ? `${to}${path.slice(from.length)}` : path;
+
+/** What is kept by topic, after the topic `from` became `to`. */
+export const movedKeys = <T>(kept: Readonly<Record<string, T>>, from: string, to: string): Readonly<Record<string, T>> =>
+  Object.fromEntries(Object.entries(kept).map(([path, value]) => [movedPath(path, from, to), value]));
+
+/** A row of the tree that is being dragged. */
+export type Dragged =
+  | { readonly kind: "session"; readonly id: string; readonly topic: string }
+  | { readonly kind: "topic"; readonly path: string };
+
+/** Whether what is dragged can be let go on this topic: it would come to another place than it has. */
+export const canDrop = (dragged: Dragged, target: string): boolean =>
+  dragged.kind === "session" ? dragged.topic !== target : mayMove(dragged.path, target);
+
 /** The session is work the other one gave: that one's agent started it. */
 export const isUnder = (session: Session, above: Session): boolean => session.id !== above.id && session.by === above.id;
 

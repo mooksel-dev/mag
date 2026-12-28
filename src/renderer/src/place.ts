@@ -1,3 +1,4 @@
+import { movedPath } from "../../shared/tree.ts";
 import type { Session } from "../../shared/types.ts";
 
 /** What the main sheet shows. */
@@ -23,4 +24,12 @@ export const topicOf = (place: Place, sessions: readonly Session[]): string => {
   if (place.kind === "connectors") return "";
   const id = place.kind === "session" ? place.id : place.parent;
   return sessions.find(s => s.id === id)?.topic ?? "";
+};
+
+/** The place after the topic `from` became `to`: the same page, under the path it has now. */
+export const movedPlace = (place: Place, from: string, to: string): Place => {
+  if (place.kind === "topic") return { ...place, path: movedPath(place.path, from, to) };
+  if (place.kind === "new-topic") return { ...place, parent: movedPath(place.parent, from, to) };
+  if (place.kind === "new-schedule") return { ...place, topic: movedPath(place.topic, from, to) };
+  return place.kind === "schedule" ? { ...place, id: movedPath(place.id, from, to) } : place;
 };

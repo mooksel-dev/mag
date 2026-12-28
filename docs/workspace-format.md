@@ -22,7 +22,7 @@ acme/                                 the workspace: your repositories, untouche
         checkout/                     a stream of work under it
           context.md
     journal/                          your messages and what was recorded from them; git ignores it
-      <session>.jsonl                 one file per session, only added to
+      <session>.jsonl                 one file per session, only added to (a moved topic is renamed in it)
       pictures/                       the pictures you put to your messages
       left/                           copies of what the runs of schedules said
     sessions.json                     mag's list of sessions (ids, topics, folders, statuses); for this computer
@@ -30,6 +30,15 @@ acme/                                 the workspace: your repositories, untouche
 
 A folder under `topics` is a topic when it has a `context.md`; a folder whose name begins with a dot never is. A topic
 whose folder is named `archive` is listed last among its neighbours.
+
+A topic's path, from `topics`, is how everything else names it: `sessions.json`, the journal's lines, the id of a
+schedule (`shop/schedules/weekly-digest.md`) and the app's note of which schedules are on. When you move a topic in
+mag, it moves the folder and writes the new path in all of these, for the topic and those in it. This is the one time
+the journal's lines are rewritten: where they name the topic and the files in its folder. What a `context.md` names
+(`cwd`, `decisions`, `state`, `backlog`) is named from the workspace folder, not from the topic, and stays as it is. A
+folder moved by hand is a new topic to mag: its files are all there, and its sessions stand under the workspace until
+you move them.
+Deleting a topic in mag moves its folder to the Trash and deletes the sessions in it.
 
 Two mags can be open on one workspace: each writes to `sessions.json` only the sessions it changed, and shows what the
 other one changed. A deleted session leaves its id there, marked, so that no older copy of the list brings it back.

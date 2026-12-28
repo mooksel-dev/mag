@@ -25,6 +25,8 @@ type PaletteProps = {
   readonly schedules: readonly Schedule[];
   /** Only topics: where to move something. */
   readonly topicsOnly?: boolean;
+  /** Of those, the ones it can go to; left out: all of them. */
+  mayPick?(topic: string): boolean;
   readonly placeholder: string;
   onPick(target: Picked, query: string): void;
   onClose(): void;
@@ -96,7 +98,9 @@ export const Palette: React.FC<PaletteProps> = (props) => {
   const [files, setFiles] = React.useState<readonly TopicFile[]>([]);
   const list = React.useRef<HTMLDivElement>(null);
   const isWide = props.topicsOnly === true || query.trim().length < QUERY_MIN;
-  const names = findTargets(props.tree, props.sessions, props.schedules, query, props.topicsOnly ? "topic" : undefined, files).slice(0, isWide ? SHOWN : NAMES_SHOWN);
+  const names = findTargets(props.tree, props.sessions, props.schedules, query, props.topicsOnly ? "topic" : undefined, files)
+    .filter(t => t.kind !== "topic" || !props.topicsOnly || (props.mayPick?.(t.topic.path) ?? true))
+    .slice(0, isWide ? SHOWN : NAMES_SHOWN);
   const found: readonly Picked[] = [...names, ...useFound(query, props.topicsOnly === true)];
 
   React.useEffect(() => {

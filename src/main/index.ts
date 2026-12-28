@@ -8,6 +8,7 @@ import { answerText, needWords } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { isBetweenTurns, markOf } from "../shared/status.ts";
+import { isWithin } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
 import type { ApiChannels, Chat, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
@@ -38,11 +39,13 @@ import {
   filesOfTopics,
   keepFileAt,
   magDir,
+  moveTopic,
   readTopicFiles,
   renameTopic,
   resolveCwd,
   scanTopic,
   sessionsFile,
+  topicDir,
   topicPaths,
   topicsDir,
 } from "./workspace.ts";
@@ -377,6 +380,42 @@ const deleteSchedule = async (id: string) => {
   schedules.forget(id);
 };
 
+/**
+ * Puts a topic under another one, with all that is in it. Its sessions go on where they run; those with a process hear
+ * where the topic's files are now, for the context they started with names the old folder.
+ */
+const moveTopicTo = (topic: string, parent: string): string => {
+  const { root, sessions, memory, schedules } = need();
+  const to = moveTopic(root, topic, parent);
+  // The tree first: sessions of a topic the window does not know yet would stand under the workspace for a moment.
+  send("tree:changed", workspaceOf(root));
+  sessions.moveTopic(topic, to);
+  schedules.moved(topic, to);
+  memory.moved(topic, to);
+  const moved = `The person moved the topic "${memory.decisions.titleOf(to)}" under "${memory.decisions.titleOf(parent)}".`;
+  for (const s of sessions.list()) {
+    if (isWithin(to, s.topic) && sessions.running(s.id)) memory.tellAlong(s.id, `${moved} The folder of your topic is ${topicDir(root, s.topic)} now: its files are there, not where you were told at the start.`);
+  }
+  return to;
+};
+
+/**
+ * Deletes a topic with all that is in it. Its sessions first, so that nothing writes to the folder any more; then the
+ * folder goes to the Trash, from where it can be put back by hand.
+ */
+const deleteTopic = async (topic: string) => {
+  const { root, sessions, memory, schedules } = need();
+  if (topic === "") throw new Error("The workspace's own topic cannot be deleted");
+  for (const s of sessions.list().filter(s => isWithin(topic, s.topic))) await deleteSession(s.id);
+  const dir = topicDir(root, topic);
+  if (existsSync(dir)) await shell.trashItem(dir);
+  schedules.forgetIn(topic);
+  memory.gone(topic);
+  // A session somebody proposed to start there has nowhere to start.
+  for (const s of sessions.list()) sessions.setNeeds(s.id, needs => needs.filter(n => !n.start || !isWithin(topic, n.start.topic)));
+  send("tree:changed", workspaceOf(root));
+};
+
 /** Has the open sessions that do nothing now load what changed in the connectors; returns how many. */
 const reloadConnectors = (): number => {
   const { connectors, sessions } = need();
@@ -487,6 +526,8 @@ const registerIpc = () => {
     const after = memory.decisions.titleOf(topic);
     if (before !== after) memory.tellTopic(topic, [`The person renamed this topic: "${before}" is "${after}" now.`, memory.renamed(topic, before)].filter(Boolean).join(" "));
   });
+  handle("topic:move", moveTopicTo);
+  handle("topic:delete", deleteTopic);
   handle("topic:page", (topic, stamp) => current?.memory.page(topic, stamp) ?? null);
   handle("topic:use-file", (topic, key, path) => keepFileAt(need().root, topic, key, path));
   handle("topic:gets", topic => need().memory.startsWith(topic));

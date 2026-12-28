@@ -10,6 +10,7 @@ import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, ty
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
 import type { Author } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
+import { movedPath } from "../shared/tree.ts";
 import type { HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
 import { goBackIn, type Size } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
@@ -930,6 +931,23 @@ export const createSessions = (deps: SessionsDeps) => {
     /** Lists the session under another topic. It goes on in its folder, with the context it already got. */
     move(id: string, topic: string) {
       return update(id, r => ({ ...r, topic }));
+    },
+
+    /**
+     * The topic `from` is `to` now, with the topics in it: their sessions are listed there, a run finds its schedule under
+     * the id it has now, and a session somebody proposed to start begins where the topic is. They go on in their folders.
+     */
+    moveTopic(from: string, to: string) {
+      const now = (path: string): string => movedPath(path, from, to);
+      const moved = (r: SessionRecord): SessionRecord => ({
+        ...r,
+        topic: now(r.topic),
+        ...(r.schedule !== undefined && { schedule: now(r.schedule) }),
+        ...(r.needs && { needs: r.needs.map(n => (n.start ? { ...n, start: { ...n.start, topic: now(n.start.topic) } } : n)) }),
+      });
+      const changed = list.filter(r => JSON.stringify(moved(r)) !== JSON.stringify(r)).map(r => r.id);
+      list = list.map(r => (changed.includes(r.id) ? moved(r) : r));
+      sync(changed);
     },
 
     /** What the session waits for the person with, changed. */

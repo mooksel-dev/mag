@@ -84,7 +84,7 @@ download it again.
 - Linux and Windows, or coding agents other than Claude Code.
 - Schedules while mag is quit, and runs started by anything but time.
 - Notifications.
-- Editing files inside mag (Edit opens them in your editor), and moving a topic to another place in the tree.
+- Editing files inside mag (Edit opens them in your editor).
 - Sessions started outside mag: a plain `claude` in a terminal gets nothing from it.
 
 ## Taking part

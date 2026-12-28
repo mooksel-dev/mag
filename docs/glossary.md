@@ -12,6 +12,9 @@ to the one in bold.
   itself is the workspace's own topic. In the code: `Topic`; its `path` is `"payments/refunds"`, `""` for the workspace.
 - **subtopic:** A topic inside another one. What the topics above it say holds for it too. In the code:
   `Topic.children`; "above" is `Above`, `chainOf`.
+- **moved topic:** A topic put under another one, with its subtopics, sessions and schedules. Its path changes, and
+  everything that names it by its path is written anew. In the code: `moveTopic`, `movedPath`, `topic:move`;
+  `memory.moved`.
 - **`context.md`:** The topic's file that says what it is: its goal, for whom, its limits. It may open with front matter
   (`title`, `summary`, `cwd`). The docs call its text the description. In the code: the text is the `brief`
   (`TopicPage.brief`, `BriefNote`, `brief:undo`); the tool is `write_context`.
@@ -93,6 +96,8 @@ Four words that are easy to mix up. "Closed" means two things in the code; the d
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with
   `"deleted": true`.
+
+A deleted topic is its folder in the Trash, with every session in it deleted. In the code: `topic:delete`.
 
 ## Schedules and connectors
 

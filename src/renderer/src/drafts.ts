@@ -47,6 +47,15 @@ export const setPictures = (key: string, change: (paths: readonly string[]) => r
 
 export const usePictures = (key: string): readonly string[] => React.useSyncExternalStore(subscribe, () => writtenAt(key).pictures);
 
+/** What is written for a topic's next session and not sent goes with the topic, when that one is moved. */
+export const moveDrafts = (keyNow: (key: string) => string) => {
+  for (const [key, written] of [...DRAFTS]) {
+    if (keyNow(key) === key) continue;
+    DRAFTS.delete(key);
+    write(keyNow(key), written);
+  }
+};
+
 /** What the message being written is to an earlier one: an answer to it, or what is said in its place. */
 export type Aim =
   | { readonly kind: "reply"; readonly quote: string }

@@ -266,6 +266,33 @@ export const readJournal = (session: string, source: string): Journal => {
   return { messages: [...messages.values()], changes: [...changes.values()], briefs: [...briefs.values()], ends: [...ends.values()], questions: [...questions.values()], open };
 };
 
+/** Where the topics and their files are after a topic was moved: each as it is now, or as it was. */
+export type Moved = { topic(path: string): string; file(path: string): string };
+
+const movedValue = (value: unknown, moved: Moved, key = ""): unknown => {
+  if (typeof value === "string") return key === "topic" ? moved.topic(value) : key === "file" ? moved.file(value) : value;
+  if (Array.isArray(value)) return value.map(item => movedValue(item, moved));
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, movedValue(v, moved, k)]));
+};
+
+/**
+ * A journal after a topic was moved: every line names the topic and its files as they are called now, also in what a
+ * decision replaced, changed or goes against, and in the sides of a question. A line that says nothing of them, or that
+ * cannot be read, stays letter for letter.
+ */
+export const withMoved = (source: string, moved: Moved): string =>
+  source
+    .split("\n")
+    .map((raw) => {
+      if (!raw.includes("\"topic\"") && !raw.includes("\"file\"")) return raw;
+      const line = parseLine(raw);
+      if (!line) return raw;
+      const next = JSON.stringify(movedValue(line, moved));
+      return next === JSON.stringify(line) ? raw : next;
+    })
+    .join("\n");
+
 /** The words of a message without the marks the harness puts around pasted text, for comparing. */
 export const sameWords = (text: string): string =>
   text

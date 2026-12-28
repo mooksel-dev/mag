@@ -1,7 +1,7 @@
 import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { findTopic, flatten } from "../../shared/tree.ts";
+import { canDrop, findTopic, flatten, isWithin, mayMove, parentOf, type Dragged } from "../../shared/tree.ts";
 import { isTimer, markOf } from "../../shared/status.ts";
 import type { Ask, BackgroundTask, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
@@ -10,12 +10,13 @@ import { ConnectorsPage } from "./connectors-page.tsx";
 import { ContextMenu, type MenuItem, type MenuState } from "./context-menu.tsx";
 import { Crumbs } from "./crumbs.tsx";
 import { focusComposer, giveBack } from "./drafts.ts";
+import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
 import { FirstScreen } from "./first-screen.tsx";
 import { addFresh } from "./fresh.ts";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
-import { topicOf, type Place } from "./place.ts";
+import { movedPlace, topicOf, type Place } from "./place.ts";
 import { SchedulePage } from "./schedule-page.tsx";
 import { SessionView, type View } from "./session-view.tsx";
 import { Sidebar, type RowKind } from "./sidebar.tsx";
@@ -44,8 +45,10 @@ type Toast = {
   readonly action?: { readonly label: string; run(): void };
 };
 
-/** What the palette is open for: to go somewhere, or to pick a topic for a session. */
-type Jump = { readonly kind: "go" } | { readonly kind: "move"; readonly session: string };
+/** What the palette is open for: to go somewhere, or to pick a topic for a session or for a topic to go to. */
+type Jump = { readonly kind: "go" } | { readonly kind: "move"; readonly session: string } | { readonly kind: "move-topic"; readonly topic: string };
+
+const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** What is being renamed: a session in its row, a topic in its page's title. */
 type Naming = { readonly kind: RowKind; readonly id: string };
@@ -92,6 +95,8 @@ export const App: React.FC = () => {
   const [jump, setJump] = React.useState<Jump | null>(null);
   const [naming, setNaming] = React.useState<Naming | null>(null);
   const [toast, setToast] = React.useState<Toast | null>(null);
+  /** The topic moved last, for the sidebar to carry over what it keeps of it. */
+  const [moved, setMoved] = React.useState<{ readonly from: string; readonly to: string } | null>(null);
   const [started, setStarted] = React.useState<{ readonly id: string; readonly text: string } | null>(null);
   /** A message, or a decision of a topic, to bring into sight where the person goes next. */
   const [found, setFound] = React.useState<Message | null>(null);
@@ -446,6 +451,70 @@ export const App: React.FC = () => {
     },
   ];
 
+  const titleOf = (path: string): string => findTopic(workspace.tree, path)?.title ?? path;
+
+  /** Lists a session under another topic; it can go back. */
+  const moveSession = async (target: Session, topic: string) => {
+    if (!canDrop({ kind: "session", id: target.id, topic: target.topic }, topic)) return;
+    await api().invoke("session:move", target.id, topic);
+    setToast({
+      text: `“${target.name}” is in ${titleOf(topic)} now`,
+      action: {
+        label: "Undo",
+        run() {
+          api().invoke("session:move", target.id, target.topic);
+        },
+      },
+    });
+  };
+
+  /** Puts a topic under another one. The person stays where they are, under the path that place has now. */
+  const moveTopic = async (path: string, parent: string) => {
+    if (!mayMove(path, parent)) return;
+    const title = titleOf(path);
+    try {
+      const to = await api().invoke("topic:move", path, parent);
+      carryOver(workspace.root, path, to);
+      setMoved({ from: path, to });
+      const next = movedPlace(place, path, to);
+      setPlace(next);
+      if (next.kind === "topic" || next.kind === "session") localStorage.setItem(PLACE_KEY, JSON.stringify(next));
+      setToast({ text: `“${title}” is in ${titleOf(parent)} now` });
+    } catch (e) {
+      setToast({ text: `“${title}” is not moved: ${reasonOf(e)}` });
+    }
+  };
+
+  const dropped = (what: Dragged, topic: string) => {
+    if (what.kind === "topic") return void moveTopic(what.path, topic);
+    const target = sessions.find(s => s.id === what.id);
+    if (target) void moveSession(target, topic);
+  };
+
+  const removeTopic = async (path: string) => {
+    const topic = findTopic(workspace.tree, path);
+    if (!topic || path === "") return;
+    const inside = sessions.filter(s => isWithin(path, s.topic));
+    const working = inside.filter(s => goesOn(s) !== "").length;
+    const subtopics = flatten(topic).length - 1;
+    const timed = schedules.filter(s => isWithin(path, s.topic)).length;
+    const goes = [subtopics > 0 ? many(subtopics, "subtopic") : "", inside.length > 0 ? many(inside.length, "session") : "", timed > 0 ? many(timed, "schedule") : ""].filter(Boolean);
+    const lines = [
+      goes.length > 0 ? `With it ${goes.length === 1 && /^1 /.test(goes[0] ?? "") ? "goes" : "go"} ${goes.length > 1 ? `${goes.slice(0, -1).join(", ")} and ${goes.at(-1)}` : goes[0]}.` : "",
+      working > 0 ? `${working === 1 ? "One session is" : `${working} sessions are`} at work: that stops.` : "",
+      `Its folder goes to the Trash, with everything in it.${inside.length > 0 ? " The conversations go there too, and Claude Code cannot resume them either." : ""}`,
+    ];
+    if (!window.confirm(`Delete the topic “${topic.title}”?\n\n${lines.filter(Boolean).join("\n\n")}`)) return;
+    for (const s of inside) TERMINALS.dispose(s.id);
+    if (isWithin(path, topicOf(place, sessions))) go({ kind: "topic", path: parentOf(path) });
+    try {
+      await api().invoke("topic:delete", path);
+      setToast({ text: `“${topic.title}” is deleted` });
+    } catch {
+      setToast({ text: `“${topic.title}” is not deleted: not all of it could go to the Trash` });
+    }
+  };
+
   const topicItems = (path: string): readonly MenuItem[] => [
     {
       label: "New session here",
@@ -473,6 +542,14 @@ export const App: React.FC = () => {
         setNaming({ kind: "topic", id: path });
       },
     },
+    ...(path === ""
+      ? []
+      : [{
+          label: "Move to topic…",
+          onPick() {
+            return setJump({ kind: "move-topic", topic: path });
+          },
+        }]),
     {
       label: "Show in Finder",
       async onPick() {
@@ -480,14 +557,21 @@ export const App: React.FC = () => {
         if (page) void api().invoke("path:open", page.dir);
       },
     },
-    ...(path === ""
-      ? (["line", {
+    "line",
+    path === ""
+      ? {
           label: "Open another workspace…",
           onPick() {
             choose();
           },
-        }] as const)
-      : []),
+        }
+      : {
+          label: "Delete…",
+          danger: true,
+          onPick() {
+            removeTopic(path);
+          },
+        },
   ];
 
   const openMenu = (kind: RowKind, id: string, x: number, y: number) => {
@@ -511,7 +595,12 @@ export const App: React.FC = () => {
     if (target.kind === "connectors") return go({ kind: "connectors" });
     if (target.kind === "schedule") return go({ kind: "schedule", id: target.schedule.id });
     if (jump?.kind === "move") {
-      if (target.kind === "topic") void api().invoke("session:move", jump.session, target.topic.path);
+      const moving = sessions.find(s => s.id === jump.session);
+      if (target.kind === "topic" && moving) void moveSession(moving, target.topic.path);
+      return;
+    }
+    if (jump?.kind === "move-topic") {
+      if (target.kind === "topic") void moveTopic(jump.topic, target.topic.path);
       return;
     }
     if (target.kind === "file") return setDoc({ kind: "file", path: target.file.path });
@@ -534,6 +623,8 @@ export const App: React.FC = () => {
           viewed={viewed}
           naming={naming?.kind === "session" ? naming.id : null}
           menuKey={menu?.key ?? null}
+          moved={moved}
+          onDrop={dropped}
           onPlace={go}
           onStartIn={startIn}
           onNamed={(id, name) => {
@@ -648,8 +739,13 @@ export const App: React.FC = () => {
                 tree={workspace.tree}
                 sessions={sessions}
                 schedules={schedules}
-                topicsOnly={jump.kind === "move"}
-                placeholder={jump.kind === "move" ? "Move to which topic?" : "Find a topic, a session, or what was said or written"}
+                topicsOnly={jump.kind !== "go"}
+                {...(jump.kind === "move-topic" && {
+                  mayPick(topic: string) {
+                    return mayMove(jump.topic, topic);
+                  },
+                })}
+                placeholder={jump.kind === "go" ? "Find a topic, a session, or what was said or written" : "Move to which topic?"}
                 onPick={picked}
                 onClose={() => setJump(null)}
               />

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { isWithin, movedPath } from "../shared/tree.ts";
 import type { Schedule, ScheduleDraft } from "../shared/types.ts";
 import { dueNow, nextTime, parseWhen, whenProblem } from "../shared/when.ts";
 import { readSchedules, writeSchedule, type ScheduleFile } from "./schedule-files.ts";
@@ -68,6 +69,18 @@ export const createSchedules = (deps: SchedulesDeps) => {
     const draft = `${deps.stateFile}.${process.pid}.tmp`;
     mkdirSync(dirname(deps.stateFile), { recursive: true });
     writeFileSync(draft, JSON.stringify({ ...state, [deps.root]: entry ? { ...others, [id]: entry } : others }, null, 2));
+    renameSync(draft, deps.stateFile);
+  };
+
+  /** Writes what is on in this workspace, all of it at once. */
+  const setEntries = (change: (entries: Entries) => Entries) => {
+    const state = readState();
+    const before = state[deps.root] ?? {};
+    const after = change(before);
+    if (JSON.stringify(after) === JSON.stringify(before)) return;
+    const draft = `${deps.stateFile}.${process.pid}.tmp`;
+    mkdirSync(dirname(deps.stateFile), { recursive: true });
+    writeFileSync(draft, JSON.stringify({ ...state, [deps.root]: after }, null, 2));
     renameSync(draft, deps.stateFile);
   };
 
@@ -154,6 +167,18 @@ export const createSchedules = (deps: SchedulesDeps) => {
       if (entry && allow) setEntry(saved, { ...entry, allowed: allowanceOf(find(saved)) });
       publish();
       return saved;
+    },
+
+    /** A topic was moved, with its schedules: those that are on stay on under the ids they have now. */
+    moved(from: string, to: string) {
+      setEntries(entries => Object.fromEntries(Object.entries(entries).map(([id, entry]) => [movedPath(id, from, to), entry])));
+      publish();
+    },
+
+    /** A topic is gone, with its schedules and those of the topics in it: none of them is on any more. */
+    forgetIn(topic: string) {
+      setEntries(entries => Object.fromEntries(Object.entries(entries).filter(([id]) => topic === "" || !isWithin(topic, id))));
+      publish();
     },
 
     /** The file is gone, or about to be. */

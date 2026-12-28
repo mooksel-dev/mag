@@ -6,13 +6,17 @@ import { markOf } from "../../shared/status.ts";
 import { ago, clock, shortClock } from "../../shared/time.ts";
 import {
   buildTree,
+  canDrop,
   countMarks,
   findTopic,
   flatten,
   isLive,
   isOpen,
+  movedKeys,
+  parentOf,
   pathsTo,
   titlesTo,
+  type Dragged,
   type Filter,
   type SessionRow,
   type TopicNode,
@@ -37,11 +41,15 @@ type SidebarProps = {
   readonly naming: string | null;
   /** The row a menu is open for, as "session:<id>" or "topic:<path>". */
   readonly menuKey: string | null;
+  /** The topic that was moved last, and the path it has since: what is folded goes with it. */
+  readonly moved: { readonly from: string; readonly to: string } | null;
   onPlace(place: Place): void;
   /** To where a session of the topic is started. */
   onStartIn(topic: string): void;
   onNamed(id: string, name: string): void;
   onMenu(kind: RowKind, id: string, x: number, y: number): void;
+  /** A row was dragged onto a topic it can go to. */
+  onDrop(dragged: Dragged, topic: string): void;
   onPalette(): void;
   onNextNeeds(): void;
 };
@@ -67,7 +75,11 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   const selected = props.place.kind === "topic" ? props.place.path : null;
   const sessionId = props.place.kind === "session" ? props.place.id : null;
   const tree0 = props.workspace.tree;
-  const root = useHeld(tree0, over, held => findTopic(held, here) === null || pathsIn(held) === pathsIn(tree0));
+  // A topic that is gone or moved leaves at once: the person did that, and its sessions are somewhere else already.
+  const root = useHeld(tree0, over, held => findTopic(held, here) === null || pathsIn(held) === pathsIn(tree0) || flatten(held).some(t => findTopic(tree0, t.path) === null));
+  /** The row that is being dragged, and the topic under it that takes it. */
+  const dragged = React.useRef<Dragged | null>(null);
+  const [dropOn, setDropOn] = React.useState<string | null>(null);
 
   const needs = props.sessions.filter(s => markOf(s) === "needs").length;
   const needsShown = useHeld(needs > 0, over, () => false);
@@ -96,7 +108,58 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     return () => cancelAnimationFrame(frame);
   }, [placeKey, filter]);
 
+  // A moved topic is folded or open as it was, and the topic it went to shows it.
+  React.useEffect(() => {
+    if (!props.moved) return;
+    const { from, to } = props.moved;
+    const kept = movedKeys(folded, from, to);
+    setFolded(parentOf(to) === "" ? kept : { ...kept, [parentOf(to)]: false });
+  }, [props.moved]);
+
   const fold = (path: string, closed: boolean) => setFolded({ ...folded, [path]: closed });
+
+  const drop: DropProps = {
+    dropOn,
+    dragOf(what, name) {
+      return {
+        draggable: true,
+        onDragStart(e) {
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", name);
+          dragged.current = what;
+        },
+        onDragEnd() {
+          dragged.current = null;
+          setDropOn(null);
+        },
+      };
+    },
+    dropOf(topic) {
+      const takes = () => dragged.current !== null && canDrop(dragged.current, topic);
+      return {
+        onDragOver(e) {
+          if (!takes()) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          if (dropOn !== topic) setDropOn(topic);
+        },
+        onDragLeave(e) {
+          // Onto a part of the same row is no leaving.
+          if (e.currentTarget.contains(e.relatedTarget as HTMLElement | null)) return;
+          setDropOn(now => (now === topic ? null : now));
+        },
+        onDrop(e) {
+          const what = dragged.current;
+          dragged.current = null;
+          setDropOn(null);
+          if (!what || !canDrop(what, topic)) return;
+          e.preventDefault();
+          props.onDrop(what, topic);
+        },
+      };
+    },
+  };
   const anyOpen = tree.nodes.some(n => n.open);
   const foldAll = () =>
     setFolded(anyOpen ? Object.fromEntries(flatten(root).slice(1).map(t => [t.path, true])) : {});
@@ -107,6 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     selected,
     sessionId,
     here,
+    ...drop,
     onFold: fold,
     onMore(key) {
       return setExpanded(new Set([...expanded, key]));
@@ -121,8 +185,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     <aside className="side">
       <div className="side-head">
         <button
-          className={`ws ${selected === "" ? "on" : ""}`}
+          className={`ws ${selected === "" ? "on" : ""} ${dropOn === "" ? "drop" : ""}`}
           title={props.workspace.root}
+          {...drop.dropOf("")}
           onClick={() => props.onPlace({ kind: "topic", path: "" })}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -224,7 +289,36 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   );
 };
 
-type RowProps = SidebarProps & {
+type DragHandlers = Pick<React.HTMLAttributes<HTMLElement>, "draggable" | "onDragStart" | "onDragEnd">;
+type DropHandlers = Pick<React.HTMLAttributes<HTMLElement>, "onDragOver" | "onDragLeave" | "onDrop">;
+
+/** Dragging a row onto a topic: a session goes to that topic, a topic under it. Nothing is put in an order by hand. */
+type DropProps = {
+  /** The topic that would take what is dragged over it now. */
+  readonly dropOn: string | null;
+  /** What makes a row draggable; `name` is what another app gets when it is let go there. */
+  dragOf(what: Dragged, name: string): DragHandlers;
+  /** What makes a topic's row take a row that can go there. */
+  dropOf(topic: string): DropHandlers;
+};
+
+/** For a name inside a row: what is dragged over it is over that topic, not over the row's own. */
+const aloneOf = (handlers: DropHandlers): DropHandlers => ({
+  onDragOver(e) {
+    e.stopPropagation();
+    handlers.onDragOver?.(e);
+  },
+  onDragLeave(e) {
+    e.stopPropagation();
+    handlers.onDragLeave?.(e);
+  },
+  onDrop(e) {
+    e.stopPropagation();
+    handlers.onDrop?.(e);
+  },
+});
+
+type RowProps = SidebarProps & DropProps & {
   readonly root: Topic;
   readonly selected: string | null;
   readonly sessionId: string | null;
@@ -360,6 +454,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
       tabIndex={selected ? 0 : -1}
       data-session={session.id}
       title={aboutSession(props.root, session)}
+      {...(props.naming === session.id ? {} : props.dragOf({ kind: "session", id: session.id, topic: session.topic }, session.name))}
       onClick={() => props.onPlace({ kind: "session", id: session.id })}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -450,6 +545,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
     inside ? "has-sel" : "",
     node.live.length === 0 ? "empty" : "",
     props.menuKey === `topic:${path}` ? "menu-on" : "",
+    props.dropOn === path ? "drop" : "",
   ];
   return (
     <div className="node" style={{ "--d": node.depth } as React.CSSProperties}>
@@ -461,6 +557,8 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
         tabIndex={selected ? 0 : -1}
         data-topic={path}
         title={[wayTo(props.root, path), node.topic.summary].filter(Boolean).join("\n")}
+        {...props.dragOf({ kind: "topic", path }, node.topic.title)}
+        {...props.dropOf(path)}
         onClick={() => props.onPlace({ kind: "topic", path })}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -487,6 +585,8 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
                       <React.Fragment key={t.path}>
                         {i > 0 ? " › " : ""}
                         <span
+                          className={props.dropOn === t.path ? "drop" : undefined}
+                          {...aloneOf(props.dropOf(t.path))}
                           onClick={(e) => {
                             e.stopPropagation();
                             props.onPlace({ kind: "topic", path: t.path });
