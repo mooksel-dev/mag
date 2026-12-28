@@ -9,6 +9,7 @@ mag is under the [MIT license](../LICENSE). The app contains these packages, and
 | [xterm.js](https://github.com/xtermjs/xterm.js) | the terminal | MIT |
 | [node-pty](https://github.com/microsoft/node-pty) | runs `claude` in a terminal | MIT |
 | [Mermaid](https://github.com/mermaid-js/mermaid) | diagrams | MIT |
+| [highlight.js](https://github.com/highlightjs/highlight.js) | code in the colours of its language | BSD-3-Clause |
 | [Lucide](https://github.com/lucide-icons/lucide) | the icons | ISC |
 | [electron-updater](https://github.com/electron-userland/electron-builder) | updates | MIT |
 

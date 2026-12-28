@@ -1,13 +1,17 @@
 // Markdown an agent wrote, as React elements: no HTML from the text ever reaches the page.
 import { Fragment, type ReactNode } from "react";
 import { CodeFrame } from "./code-frame.ts";
+import { Code } from "./highlight.ts";
 import { parseMarkdown, refHref, safeHref, type Block, type Inline, type Ref } from "./markdown.ts";
 
 /**
  * What the page draws itself, in place of the plain element. Each may return null (or be left out) for the plain one.
  */
 export type MarkdownParts = {
-  /** A fenced code block, with the language its fence names ('' for none). Wrap its `<pre>` in CodeFrame for Copy. */
+  /**
+   * A fenced code block, with the language its fence names ('' for none). Wrap its `<pre>` in CodeFrame for Copy. The
+   * plain one is coloured by its language.
+   */
   code?(lang: string, text: string): ReactNode;
   /** A link the page does not open as a web or mail one (`canvas:<id>`, `task:<id>`), inside text. */
   link?(href: string, children: ReactNode): ReactNode;
@@ -114,7 +118,7 @@ const blocks = (b: Block[], parts?: MarkdownParts): ReactNode[] => {
           : (
               <CodeFrame key={i} text={x.v}>
                 <pre>
-                  <code className={x.lang ? `language-${x.lang}` : undefined}>{x.v}</code>
+                  <Code lang={x.lang} text={x.v} />
                 </pre>
               </CodeFrame>
             );
@@ -156,8 +160,8 @@ const blocks = (b: Block[], parts?: MarkdownParts): ReactNode[] => {
 };
 
 /**
- * Task items (`- [ ] item`) show their boxes, read-only. `parts`: what the page draws itself (highlighted code, a
- * diagram, a canvas, a link to a task).
+ * Task items (`- [ ] item`) show their boxes, read-only. `parts`: what the page draws itself (a diagram, a
+ * canvas, a link to a task).
  */
 export const Markdown = ({ text, className, parts }: { readonly text: string; readonly className?: string; readonly parts?: MarkdownParts }) => {
   return <div className={className ? `mag-md ${className}` : "mag-md"}>{blocks(parseMarkdown(text), parts)}</div>;

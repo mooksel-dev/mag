@@ -1,3 +1,4 @@
+import { Code, fileLanguage } from "./ui/highlight.ts";
 import { Markdown } from "./ui/markdown-view.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
@@ -101,7 +102,9 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
               )
             : (
                 <div className="doc code">
-                  <pre className="plain">{file.text}</pre>
+                  <pre className="plain">
+                    <Code lang={fileLanguage(file.name)} text={file.text} />
+                  </pre>
                 </div>
               )}
     </aside>
