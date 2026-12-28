@@ -64,10 +64,14 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
   brings it back.
   Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
-- **A topic's page** has on the left what goes on: what needs you, the work, the schedules, the state. The work is what
-  each session came to, by the day, also in the topics below and in sessions you closed; the page of the workspace so
-  shows what was done everywhere. On the right is what the topic knows: the decisions, open tasks, the files in its
-  folder, and what holds from the topics above. A decision opens to your words it rests on and the way to the message;
+- **A topic's page** has on the left what goes on: what needs you, the sessions, the subtopics, the schedules, the
+  state. Sessions are the topic's own, each by its name with what it asks or what it said last under it; those you
+  closed are behind one line. Each subtopic says how it stands with all that is under it (how many sessions need you,
+  work or were not read, open tasks, schedules), and has under it what its sessions ask you. Below is what the work in
+  the subtopics came to, by the day; the page of the workspace so shows what was done everywhere. Schedules lists every
+  schedule of the topic and of the topics under it, with where it is, when it runs and what its last run said; New makes
+  one. On the right is what the topic knows: the decisions, open tasks, the files in its folder, and what holds from the
+  topics above. A decision opens to your words it rests on and the way to the message;
   one made since you last looked at the page says New. Start on a task puts it in the box. The state and what holds from
   above are there for the sessions more than for you, so each is one line that opens. A part with nothing in it is not
   shown; on a narrow window the two stand one under the other.
@@ -136,7 +140,8 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
 - **Make one** from a topic's `⋯` menu (New schedule), or ask a session for it. Times are days of the week, hours, one
   moment, a cron line, or none: then it runs by hand. The model, the effort and the permission mode are the schedule's
   own. A new one offers Auto: in a mode that asks, a run stops at the first permission and waits for you.
-- **It lives on the topic's page,** with its next run and what the last one said. Its own page lists the runs by day,
+- **It lives on the topic's page,** and on the pages of the topics above, with its times, its next run and what the
+  last one said. Its own page lists the runs by day,
   also the old ones, and any of them opens as it was; Settings is there too.
 - **In the tree** stand its runs, among the topic's sessions, with a clock that leads to the schedule. Runs that were
   not read are one row with the number of the others. A run is an ordinary session: open it, write to it, fork it.

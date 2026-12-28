@@ -633,6 +633,7 @@ export const App: React.FC = () => {
                           onTopic={toTopic}
                           onSession={toSession}
                           onSchedule={id => go({ kind: "schedule", id })}
+                          onNewSchedule={() => go({ kind: "new-schedule", topic: here.path })}
                           onMenu={(x, y) => openMenu("topic", here.path, x, y)}
                           onDoc={setDoc}
                           onStart={(text, options) => void start(here.path, text, options)}
