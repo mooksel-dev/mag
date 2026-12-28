@@ -87,7 +87,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   record in a service) stands under that line in words, as far as the commands tell. Of the turns nobody asked for, only
   the last in a row stands whole, and "nothing needed" is not shown. What nobody said is one small line: a command with
   what it printed, which a click opens, a switch of the model or the effort, a task that ended. When Claude could not
-  answer, the chat says why. A message of yours takes six lines until you open it. When you come back, a line says what
+  answer, the chat says why, and Try again asks it to. A message of yours takes six lines until you open it. When you come back, a line says what
   is new since you last looked, and the chat opens there; a long answer is shown from its beginning.
 - **A session** is shown as a chat, read from the transcript Claude Code writes, or as Claude Code's own terminal: the
   same process, switched at the top. Permissions, questions and plans are answered in the chat, or left to the terminal.
@@ -99,12 +99,12 @@ How mag looks and what each part does. The memory of a topic and how its session
   change and send again: Claude Code takes it out of the conversation.
 - **What you can do with a message** shows beside it under the pointer. Reply quotes it, or the words you marked in it,
   over your answer; a click on a quote leads to the message it is from. Edit takes a message of yours into the box to
-  say it in other words, and Go back to here goes on from an earlier answer. Nothing changes before you send: what will
-  leave the chat is dimmed, and Esc lets go of it. Then Claude forgets what came after, and it stays in the chat as one
-  line that opens, "You went back here". Files stay as they are, unless you tick Put the files back too; that covers
-  what Claude changed with its own tools, not what a command changed. mag does this through Claude Code's own
-  `/rewind`, so what came before a compaction is out of its reach. When it does not work, your words are in the box
-  again with the reason.
+  say it in other words, and Go back to here goes on from an earlier answer. With these two nothing changes before you
+  send: what will leave the chat is dimmed, and Esc lets go of it. Retry, on your last message, sends it once more at
+  once. Then Claude forgets what came after, and it stays in the chat as one line that opens, "You went back here".
+  Files stay as they are, unless you tick Put the files back too; that covers what Claude changed with its own tools,
+  not what a command changed. mag does this through Claude Code's own `/rewind`, so what came before a compaction is
+  out of its reach. When it does not work, your words are in the box again with the reason.
 - **Another model or effort** is picked under the box and holds at once, also in the middle of a turn. A session that
   does not run is not started for it: your next message goes in with it. The list of models says what a switch costs and
   whether new sessions get that model too.

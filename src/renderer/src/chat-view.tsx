@@ -185,6 +185,8 @@ type ChatViewProps = {
   onStop(): void;
 };
 
+/** What "Try again" says after an error: the conversation is whole, so Claude goes on from where it broke off. */
+const TRY_AGAIN = "Try again.";
 /** A turn shorter than this needs no clock. */
 const WORTH_SAYING_MS = 10_000;
 
@@ -364,6 +366,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     aimAt();
     focusComposer();
   };
+  const lastOwn = items.filter(i => i.kind === "user" || i.kind === "command").at(-1);
   const talk: Talk = {
     places,
     onReply(text) {
@@ -375,6 +378,11 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     onBack(message) {
       act(() => aimBack(key, message));
     },
+    last: lastOwn && places.get(lastOwn.id) === lastOwn.id ? lastOwn.id : "",
+    onRetry(text, message) {
+      void sendInstead(text, { kind: "edit", message, files: false });
+    },
+    onAgain: canGoBack && session.status !== "working" ? () => send(TRY_AGAIN) : undefined,
     quoted(quote, item) {
       return quotedFrom(items, quote, item);
     },

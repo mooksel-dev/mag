@@ -192,6 +192,18 @@ test("killed or fallen over in the middle of its work: it is not done, and goes 
   assert.equal(markOf(now(mag, id)), "unread");
 });
 
+test("the API refuses a turn: the session broke off with the harness's words, and is asked to try again", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "OVERLOAD");
+  await settled(mag, id);
+  assert.equal(markOf(now(mag, id)), "failed");
+  const last = chatOf(mag.sessions, id).at(-1);
+  assert.ok(last?.kind === "note" && last.failed && last.text.startsWith("API Error"));
+  mag.sessions.send(id, "Try again.", "owner");
+  await answered(mag, id, "Try again.");
+  assert.equal(markOf(now(mag, id)), "unread");
+});
+
 test("/exit in the terminal is no accident: nothing is wrong, and the next message starts it again", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "hello");
