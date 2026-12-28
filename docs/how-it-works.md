@@ -153,7 +153,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `transcript.ts`, `turns.ts`, `tail.ts` | a transcript as chat items; items as rows; only what was said |
 | `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |
 | `journal.ts` | the journal's lines, and reading them |
-| `needs.ts` | what a session waits for the person with |
+| `needs.ts` | what a session proposed and only the person's word does |
 | `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal |
 | `ends.ts`, `process-end.ts`, `news.ts` | words for work that ended, a process that ended, decisions that changed |
 | `schedule.ts`, `when.ts` | runs and permission modes of schedules; cron lines and moments |
@@ -182,7 +182,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `acts.tsx` | what one can do with a message: reply, edit, go back to it, copy |
 | `run-bar.tsx`, `start-options.ts` | model, effort, permission mode and context under the box |
 | `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |
-| `needs-card.tsx`, `which-card.tsx` | what a session waits for; two statements to pick from |
+| `needs-card.tsx`, `which-card.tsx` | a session a session proposes to start or close; two statements to pick from |
 | `receipts.tsx`, `work.tsx`, `steps.tsx`, `trace.tsx`, `ended.tsx` | what stands under and between messages |
 | `prose.tsx`, `mermaid.tsx`, `drawing.tsx`, `pictures.tsx`, `clamp.tsx` | text, diagrams and pictures in the chat |
 | `terminals.ts` | one xterm per session |

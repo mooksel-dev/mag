@@ -59,15 +59,8 @@ export const sessionsOf = (topic: string, sessions: readonly Session[], schedule
   return { open: own.filter(isLive), closed: own.filter(s => !isLive(s)) };
 };
 
-/** A question a session waits for the person with, in a line. */
-export type Ask = { readonly session: Session; readonly words: string };
-
-/** What the sessions ask, the one asked last first. */
-export const asksOf = (sessions: readonly Session[]): readonly Ask[] =>
-  sessions
-    .flatMap(session => openNeeds(session).map(need => ({ session, words: needWords(need), at: need.at })))
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .map(({ session, words }) => ({ session, words }));
+/** What a session proposed and the person pressed nothing for, in a line; "" for one that waits in its own chat only. */
+export const proposedBy = (session: Session): string => openNeeds(session).map(needWords).join(" · ");
 
 /** How a topic under this one stands, with all that is under it. */
 export type Branch = {
@@ -77,8 +70,8 @@ export type Branch = {
   readonly marks: readonly { readonly mark: "needs" | "working" | "failed" | "unread"; readonly count: number }[];
   /** What it holds, in a few words each; none for a topic that holds nothing. */
   readonly holds: readonly string[];
-  /** The sessions that ask the person something, the one that asked last first. */
-  readonly asking: readonly Session[];
+  /** The sessions that wait for the person, the one that was active last first. */
+  readonly waiting: readonly Session[];
 };
 
 const some = (n: number, one: string): string => (n === 0 ? "" : `${n} ${one}${n === 1 ? "" : "s"}`);
@@ -96,6 +89,6 @@ export const branchOf = (topic: Topic, sessions: readonly Session[], schedules: 
       some(schedules.filter(s => isWithin(topic.path, s.topic)).length, "schedule"),
       some(flatten(topic).length - 1, "subtopic"),
     ].filter(Boolean),
-    asking: [...new Set(asksOf(live).map(a => a.session))],
+    waiting: live.filter(s => markOf(s) === "needs").sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt)),
   };
 };

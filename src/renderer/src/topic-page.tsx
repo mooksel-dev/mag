@@ -3,8 +3,7 @@ import { api } from "../../preload/api.ts";
 import { inWords } from "../../shared/pictures.ts";
 import { pastLead, type Entry } from "../../shared/decisions.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
-import { openNeeds } from "../../shared/needs.ts";
-import { asksOf, branchOf, isStuck, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
+import { branchOf, isStuck, proposedBy, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
 import { firstLine, markOf, saidLine } from "../../shared/status.ts";
 import { clock, dayLabel, since, timeOf } from "../../shared/time.ts";
 import { parseBacklog, plainText, type BacklogItem } from "../../shared/topic-files.ts";
@@ -13,7 +12,6 @@ import type { Above, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, Top
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
 import { ChevronIcon, ClockIcon, Dot, TopicIcon } from "./icons.tsx";
-import { NeedsCard } from "./needs-card.tsx";
 import { Prose } from "./prose.tsx";
 import { readAgain, useReadAgain } from "./read-again.ts";
 import type { Doc } from "./viewer.tsx";
@@ -32,8 +30,8 @@ const RESULTS_SHOWN = 5;
 const SESSIONS_SHOWN = 7;
 const RESULTS_MORE = 20;
 const CLOSED_SHOWN = 20;
-/** How many questions of a topic under this one stand with it. */
-const ASKS_SHOWN = 3;
+/** How many sessions that wait in a topic under this one stand with it. */
+const WAITING_SHOWN = 3;
 
 /** The topic's page, read again and again: a session or an editor changes the files at any time. */
 export const useTopicPage = (topic: string, workspace: Workspace): TopicPage | null => {
@@ -259,9 +257,6 @@ type TopicSectionsProps = {
   onWrite(text: string): void;
 };
 
-/** When a session last asked something. */
-const askedAt = (session: Session): string => openNeeds(session).reduce((at, n) => (n.at > at ? n.at : at), "");
-
 export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const { page, topic, sessions } = props;
   const newFrom = useLastVisit(props.workspace.root, topic.path);
@@ -271,12 +266,9 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const tasks = parseBacklog(page.backlog);
   const mine = tasks.filter(t => WAITS_ON_YOU.test(t.group));
   const next = tasks.filter(t => !WAITS_ON_YOU.test(t.group));
-  // In full only what the topic's own sessions wait with: what those of the topics under it ask stands with each of them.
+  // The topic's own sessions that wait, a line each: what they wait with is answered in the session. Those of the
+  // topics under it stand with each of them.
   const stuck = sessions.filter(s => s.topic === topic.path && isLive(s) && isStuck(s));
-  // Also of one that works again: on an answer to another question of its own.
-  const asking = sessions
-    .filter(s => s.topic === topic.path && openNeeds(s).length > 0)
-    .sort((a, b) => askedAt(b).localeCompare(askedAt(a)));
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
   const force = page.decisions.filter(e => e.kind === "force" || e.kind === "leaning");
   const dropped = page.decisions.filter(e => e.kind === "dropped");
@@ -311,17 +303,14 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
         : null}
       <div className="cols">
         <div>
-          {stuck.length + asking.length + mine.length + page.questions.length > 0
+          {stuck.length + mine.length + page.questions.length > 0
             ? (
                 <Section title="Needs you">
                   {page.questions.map(q => (
                     <WhichCard key={q.id} question={q} />
                   ))}
-                  {stuck.filter(s => markOf(s) === "failed" || s.status === "needs-you").map(s => (
+                  {stuck.map(s => (
                     <SessionRow key={s.id} session={s} place={placeOf(s)} onOpen={() => props.onSession(s.id)} />
-                  ))}
-                  {asking.map(s => (
-                    <NeedsCard key={s.id} session={s} from={[placeOf(s), s.name].filter(Boolean).join(" › ")} onOpen={() => props.onSession(s.id)} />
                   ))}
                   {mine.map(item => (
                     <Task key={item.text} item={item} onFile={onFile} onWrite={props.onWrite} />
@@ -542,17 +531,17 @@ type SessionRowProps = {
   onOpen(): void;
 };
 
-/** A session in one line: its name, and beside it what it said last. What it asks stands above, in full. */
+/** A session in one line: its name, and beside it what it said last, or the session it proposed. What it asks is in its chat. */
 const SessionRow: React.FC<SessionRowProps> = (props) => {
   const { session } = props;
   const mark = markOf(session);
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
-  const asks = asksOf([session]);
-  const said = mark === "needs" ? "" : saidLine(session.lastMessage, 200);
+  const proposed = proposedBy(session);
+  const said = mark === "needs" ? proposed : saidLine(session.lastMessage, 200);
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
-      title={[name, ...asks.map(a => `Waits for you: ${a.words}`), session.lastMessage].filter(Boolean).join("\n\n")}
+      title={[name, proposed && `Waits for you: ${proposed}`, session.lastMessage].filter(Boolean).join("\n\n")}
       onClick={props.onOpen}
     >
       <Dot mark={mark} />
@@ -605,34 +594,30 @@ const Sessions: React.FC<TopicSectionsProps> = (props) => {
   );
 };
 
-type AsksProps = {
-  /** The sessions that ask. */
-  readonly asking: readonly Session[];
+type WaitingProps = {
+  readonly waiting: readonly Session[];
   onSession(id: string): void;
   /** To where the rest of them are. */
   onMore(): void;
 };
 
-/** What the sessions of a topic under this one wait for the person with: a line each, which opens to the question in full. */
-const Asks: React.FC<AsksProps> = (props) => {
-  const [open, setOpen] = React.useState("");
-  const rest = props.asking.length - ASKS_SHOWN;
-  if (props.asking.length === 0) return null;
+/** The sessions of a topic under this one that wait for the person: a line each, which leads into the session. */
+const Waiting: React.FC<WaitingProps> = (props) => {
+  const rest = props.waiting.length - WAITING_SHOWN;
+  if (props.waiting.length === 0) return null;
   return (
     <div className="asks-of">
-      {props.asking.slice(0, ASKS_SHOWN).map((session) => {
-        const asks = asksOf([session]);
-        return open === session.id
-          ? <NeedsCard key={session.id} session={session} from={session.name} onOpen={() => props.onSession(session.id)} />
-          : (
-              <button key={session.id} title={[session.name, ...asks.map(a => a.words)].join("\n\n")} aria-expanded={false} onClick={() => setOpen(session.id)}>
-                <Dot mark="needs" />
-                <span>
-                  {asks[0]?.words}
-                  {asks.length > 1 ? <i>{` +${asks.length - 1}`}</i> : null}
-                </span>
-              </button>
-            );
+      {props.waiting.slice(0, WAITING_SHOWN).map((session) => {
+        const proposed = proposedBy(session);
+        return (
+          <button key={session.id} title={[session.name, proposed, session.lastMessage].filter(Boolean).join("\n\n")} onClick={() => props.onSession(session.id)}>
+            <Dot mark="needs" />
+            <span>
+              {session.name}
+              {proposed ? <i>{` · ${proposed}`}</i> : null}
+            </span>
+          </button>
+        );
       })}
       {rest > 0
         ? (
@@ -647,7 +632,7 @@ const Asks: React.FC<AsksProps> = (props) => {
   );
 };
 
-/** The topics right under this one, a line each: what it holds, how its sessions stand, and under it what they ask. */
+/** The topics right under this one, a line each: what it holds, how its sessions stand, and under it those that wait for the person. */
 const Topics: React.FC<TopicSectionsProps> = (props) => {
   const { topic, sessions } = props;
   if (topic.children.length === 0) return null;
@@ -672,7 +657,7 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
                 ))}
               </span>
             </button>
-            <Asks asking={branch.asking} onSession={props.onSession} onMore={() => props.onTopic(kid.path)} />
+            <Waiting waiting={branch.waiting} onSession={props.onSession} onMore={() => props.onTopic(kid.path)} />
           </React.Fragment>
         );
       })}

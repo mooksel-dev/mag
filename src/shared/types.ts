@@ -115,31 +115,29 @@ export type BackgroundTask = {
  */
 export type SessionStatus = "starting" | "working" | "needs-you" | "your-turn" | "closed";
 
-/** Something a session waits for the person with, after its turn. Its text is their language's; mag's own words are around it. */
+/**
+ * Something a session proposed that only the person's word does: a session to start, close or open again. What the
+ * agent asks them is not kept here: it stands in its answer, or in the harness's own question form.
+ */
 export type Need = {
   readonly id: string;
-  /**
-   * ask: the agent said what it waits for. seen: its last words ask something. start, close, open: a session it would
-   * start, close or open again; the person's word does it.
-   */
-  readonly kind: "ask" | "seen" | "start" | "close" | "open";
-  /** What is asked, or the name of the session. */
+  /** start, close, open: the session it would start, close or open again. ask, seen: a question, in a file of before; it marks nothing. */
+  readonly kind: "start" | "close" | "open" | "ask" | "seen";
+  /** The name of the session. */
   readonly text: string;
-  readonly options: readonly string[];
+  /** Of a question of before: the answers to pick from. */
+  readonly options?: readonly string[];
   readonly at: string;
   /** Of a session to start: what it is for, and how it starts. */
   readonly about?: string;
   readonly start?: { readonly topic: string; readonly message: string; readonly options: StartOptions };
   /** The session to close or open. */
   readonly target?: string;
-  /**
-   * It marks the session no more, and the chat keeps it in a line: the person wrote on without answering it, or another
-   * session says that it is settled (`settledIn`, its name).
-   */
+  /** Of a question of before: it was written past, or settled elsewhere. */
   readonly past?: { readonly settledIn?: string };
 };
 
-/** What the person said to one of them: their words; "" takes it off. */
+/** What the person said to one of them: the word of its button; "" leaves it. */
 export type NeedAnswer = { readonly need: string; readonly words: string };
 
 export type Session = {

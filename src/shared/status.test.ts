@@ -126,9 +126,11 @@ test("one mark per session: what needs you, then work, then what is new, then wo
   assert.equal(markOf(session({ unread: true, background })), "unread");
   assert.equal(markOf(session({ unread: true, background }), true), "working");
   assert.equal(markOf(session({ status: "closed" })), "done");
-  const need = { id: "n", kind: "ask", text: "Which name?", options: [], at: "" } as const;
+  const need = { id: "p", kind: "start", text: "Refunds", at: "" } as const;
   assert.equal(markOf(session({ needs: [need] })), "needs");
-  assert.equal(markOf(session({ needs: [{ ...need, past: {} }] })), "done");
+  // A question kept by a mag of before marks nothing: it is answered in the session, like any other.
+  assert.equal(markOf(session({ needs: [{ id: "n", kind: "ask", text: "Which name?", options: [], at: "" }] })), "done");
+  assert.equal(markOf(session({ unread: true, needs: [{ id: "n", kind: "seen", text: "Which name?", options: [], at: "" }] })), "unread");
   assert.equal(markOf(session({ status: "closed", failed: true, hidden: true })), "quiet");
 });
 

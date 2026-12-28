@@ -7,7 +7,7 @@ import { comesBack, isTimer } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { endedWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
-import { openNeeds, pastNeeds } from "../../shared/needs.ts";
+import { openNeeds } from "../../shared/needs.ts";
 import { changesFiles, placesIn } from "../../shared/go-back.ts";
 import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
 import { rowsOf } from "../../shared/turns.ts";
@@ -19,7 +19,7 @@ import { useAway } from "./around.ts";
 import { Conversation, PAGE, useCatalog, useChat, type Marks } from "./conversation.tsx";
 import { DeafNote, EndedCard } from "./ended.tsx";
 import { Dot } from "./icons.tsx";
-import { NeedsCard, PastNeeds } from "./needs-card.tsx";
+import { AskedBefore, NeedsCard } from "./needs-card.tsx";
 import { Sent } from "./pictures.tsx";
 import { aimBack, aimEdit, aimReply, cancelAim, focusComposer, setAim, setSent, useAim, useSent, type Aim, type Pending } from "./drafts.ts";
 import { readAgain } from "./read-again.ts";
@@ -127,35 +127,6 @@ const useStick = ({ opened, over, last }: Stick, ...changes: readonly unknown[])
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   };
   return { scroller, stick, onScroll, below, toEnd, follow };
-};
-
-/** What of the card with the questions has to be in sight, for it to count as seen. */
-const CARD_PX = 48;
-
-/** The card with the questions at the end of the chat: whether it is scrolled out of sight, and the way to it. */
-const useCard = (scroller: React.RefObject<HTMLDivElement | null>, questions: string) => {
-  const card = React.useRef<HTMLDivElement>(null);
-  const [cardBelow, setCardBelow] = React.useState(false);
-  React.useEffect(() => {
-    setCardBelow(false);
-    if (!card.current || questions.endsWith("|")) return;
-    const observer = new IntersectionObserver(
-      (seen) => {
-        const last = seen.at(-1);
-        if (last) setCardBelow(!last.isIntersecting && last.boundingClientRect.top > (last.rootBounds?.top ?? 0));
-      },
-      { root: scroller.current, rootMargin: `0px 0px -${CARD_PX}px` },
-    );
-    observer.observe(card.current);
-    return () => observer.disconnect();
-  }, [questions]);
-  const toCard = () => {
-    const element = scroller.current;
-    if (!element || !card.current) return;
-    const top = card.current.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop - ABOVE_PX;
-    element.scrollTo({ top, behavior: "smooth" });
-  };
-  return { card, cardBelow, toCard };
 };
 
 const SessionLink: React.FC<{ readonly session: Session; onSession(id: string): void }> = props => (
@@ -294,13 +265,9 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   // A closed one is opened for it, as for a message.
   const isFree = (session.status === "your-turn" || closed) && !compacted;
   const away = useAway(session);
-  const needs = openNeeds(session);
-  // What its last words ask stands in them.
-  const questions = needs.filter(n => n.kind !== "seen");
   const live = session.status === "working" || session.status === "needs-you";
   const at = { opened: `${id}|${away.until}`, over: session.status === "your-turn", last: lastSaid(items) };
-  const { scroller, stick, onScroll, below, toEnd, follow } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, [...needs, ...pastNeeds(session)].map(n => n.id).join());
-  const { card, cardBelow, toCard } = useCard(scroller, `${id}|${questions.map(n => n.id).join()}`);
+  const { scroller, stick, onScroll, below, toEnd, follow } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, openNeeds(session).map(n => n.id).join());
 
   React.useEffect(() => setLimit(PAGE), [id]);
 
@@ -490,26 +457,18 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               )
             : null}
           {session.status === "your-turn" && !working && pending.length === 0 ? <GoesOn session={session} onSession={props.onSession} /> : null}
-          <PastNeeds key={`${id}|${session.began}`} session={session} onSaid={said} />
-          <NeedsCard ref={card} session={session} onSaid={said} />
+          <AskedBefore session={session} />
+          <NeedsCard session={session} />
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />
           ))}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
         </div>
       </div>
-      {below || cardBelow
+      {below
         ? (
             <div className="below">
-              {below
-                ? (
-                    <button onClick={toEnd}>New answer below</button>
-                  )
-                : (
-                    <button className="asks" onClick={toCard}>
-                      {questions.length === 1 ? "1 question below" : `${questions.length} questions below`}
-                    </button>
-                  )}
+              <button onClick={toEnd}>New answer below</button>
             </div>
           )
         : null}

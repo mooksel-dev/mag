@@ -220,7 +220,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .inside-turn { margin: 2px 0 14px 6px; padding-left: 14px; border-left: 1px solid var(--line-2) } .inside-turn .msg-ai { font-size: 14px; line-height: 22px; color: var(--muted) }
 .since { display: flex; align-items: center; gap: 12px; color: var(--sky); font-size: 12.5px; margin: 22px 0 14px } .since::before, .since::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--sky) 35%, transparent) }
 .six { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden } .msg-user > .link { font-size: 12.5px; margin-top: 2px }
-.below { position: relative; height: 0; z-index: 5; display: flex; justify-content: center } .below button { position: absolute; bottom: 10px; height: 26px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--pop); color: var(--sky); font: 500 12.5px/1 var(--f-body); box-shadow: var(--e-pop) } .below button.asks { color: var(--sun-text) }
+.below { position: relative; height: 0; z-index: 5; display: flex; justify-content: center } .below button { position: absolute; bottom: 10px; height: 26px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--pop); color: var(--sky); font: 500 12.5px/1 var(--f-body); box-shadow: var(--e-pop) }
 
 /* tool lines: quieter than speech, no boxes */
 .steps { margin: 10px 0 14px }
@@ -291,17 +291,12 @@ body.resizing { cursor: col-resize; user-select: none }
 .waiting > span:not(.dot) { flex: 1 }
 .col .needs-card { --btn: var(--block-2); margin: 18px 0; padding: 7px 8px 7px 16px; background: var(--block); box-shadow: inset 2px 0 0 var(--sun-edge); border-radius: var(--r-ctl) }
 .need { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0 } .need + .need { border-top: 1px solid var(--line) }
-.need > .dot { margin-top: 4px } .col .need > .dot { display: none } .col :is(.btns.answers, .needs-card > .bad) { margin-left: 0 } .need .x { flex: 1; min-width: 0; font-size: 14px; line-height: 21px; overflow-wrap: anywhere } .need .x > span { font-weight: 500 }
-.need .asked { font-weight: 500; text-align: left; line-height: inherit; overflow-wrap: anywhere } .need .asked:hover { text-decoration: underline }
-.tpage .need { gap: 9px } .tpage .need + .need { border-top: 0 } .tpage .needs-card + .needs-card { border-top: 1px solid var(--line) }
+.need .x { flex: 1; min-width: 0; font-size: 14px; line-height: 21px; overflow-wrap: anywhere } .need .x > span { font-weight: 500 }
 .need small { display: block; color: var(--muted); font-size: 13px; line-height: 19px } .need .link { font-size: 13px } .need .bad { color: var(--coral) }
 .need pre { margin: 6px 0 2px; padding: 8px 10px; max-height: 220px; overflow-y: auto; background: var(--inset); border-radius: var(--r-ctl); font: 12.5px/1.5 var(--f-body); white-space: pre-wrap }
-.need .btns { gap: 6px; margin: 7px 0 2px } .need .btns:empty { display: none } .need > .btn { flex: none; margin-top: -3px } .need .btn.picked { border-color: transparent; box-shadow: 0 0 0 1.5px var(--sky); background: color-mix(in srgb, var(--sky) 16%, var(--btn)) }
-.need .btn .mark { width: 12px; height: 12px; margin-left: -2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--faint); flex: none } .need .btn.picked .mark { background: var(--sky); box-shadow: inset 0 0 0 1.5px var(--sky), inset 0 0 0 3.5px var(--sheet) }
-.need textarea { display: block; width: calc(100% - 2px); margin: 6px 1px 3px; padding: 7px 10px; background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); outline: 0; resize: none; font: inherit; color: var(--text); field-sizing: content; max-height: 200px } .need textarea:focus { border-color: var(--muted) }
-.need .btns .iconbtn { height: 30px } .btns.answers { margin: 3px 0 7px 26px; gap: 10px } .btns.answers small { color: var(--muted); font-size: 13px } .needs-card > .bad { display: block; margin: 0 0 6px 26px; color: var(--coral); font-size: 13px }
-.past-needs { margin: 14px 0; color: var(--muted); font-size: 13px } .past-needs > button { display: flex; align-items: center; gap: 6px; color: inherit } .past-needs > button:hover { color: var(--text) } .past-needs > .open .ic { transform: rotate(90deg) }
-.past-needs .needs-card { margin: 8px 0 0; background: var(--inset) } .past-needs .need + .need { border-color: var(--line) } .past-needs .btns.answers, .past-needs .bad { margin-left: 0 }
+.need > .btn { flex: none; margin-top: -3px }
+.needs-card > .bad { display: block; margin: 0 0 6px; color: var(--coral); font-size: 13px }
+.asked-before { margin: 14px 0; color: var(--muted); font-size: 13px; line-height: 19px } .asked-before ul { margin: 4px 0 0; padding-left: 18px } .asked-before li + li { margin-top: 6px } .asked-before small { display: block; color: var(--faint) }
 .goes-on .link { font-size: inherit }
 .stopped { display: flex; align-items: flex-start; gap: 12px; margin: 16px 0; padding: 12px 12px 12px 14px; border-radius: var(--r-block); box-shadow: inset 0 0 0 1px var(--line-2) }
 .stopped .dot { margin-top: 3px } .stopped > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px } .stopped b { font-weight: 600 } .stopped span:not(.dot) { color: var(--muted); font-size: 13px; line-height: 1.5 }
@@ -380,7 +375,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .prow.needs .m { color: var(--sun-text) } .marks.counted { gap: 5px } .marks.counted b { margin: 0 3px 0 -2px; color: var(--muted) } .marks.counted .needs + b { color: var(--sun-text) }
 .tpage .none.aside { margin: 0 0 20px; font-size: 13px }
 .asks-of { margin: 0 0 6px 7px; padding-left: 17px; border-left: 1px solid var(--line-2) } .asks-of > button:not(.fold) { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 0; font-size: 13px; line-height: 19px; color: var(--muted); text-align: left }
-.asks-of > button:not(.fold):hover { color: var(--text) } .asks-of > button > span:not(.dot) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .asks-of i { font-style: normal; color: var(--faint) } .asks-of .needs-card { margin: 4px 0 8px }
+.asks-of > button:not(.fold):hover { color: var(--text) } .asks-of > button > span:not(.dot) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .asks-of i { font-style: normal; color: var(--faint) }
 .todo .x { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
 .fold { display: block; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }

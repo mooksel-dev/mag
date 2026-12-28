@@ -70,10 +70,13 @@ const callMag = async (name, input) => {
 };
 
 const step = async ([name, input, result = "ok", took = 2000]) => {
+  if (name === "say") return says([{ type: "text", text: input }]);
   const use = `toolu_${randomUUID()}`;
   const isMag = name.startsWith("mag:");
   const tool = isMag ? `mcp__mag__${name.slice(4)}` : name;
   says([{ type: "tool_use", id: use, name: tool, input }]);
+  // Claude Code asks the person through this hook, and goes on with the answer: the pictures are taken while it waits.
+  if (name === "AskUserQuestion") await fire("PermissionRequest", { tool_name: tool, tool_input: input });
   const said = isMag ? await callMag(name.slice(4), input) : result;
   // The last step of a session that is still at work has no result yet.
   if (said === null) return;

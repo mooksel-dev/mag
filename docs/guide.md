@@ -44,20 +44,19 @@ How mag looks and what each part does. The memory of a topic and how its session
   just made is there too, until it gets a session. All adds every other topic and session, dimmer, with the time since
   it was last used. Rows stay where they are when a status
   changes. A folded topic shows the marks of what is inside it.
-- **Marks:** every active session has one. A yellow dot needs you, a green ring works (or left something running
-  behind), a red `!` broke off on an error, a blue dot has an answer you have not read, a clock goes on by itself later
-  (a timer, or work it gave to another session), a check is done. A session without a mark is not active. "N need you"
-  and ⌘J go through the ones that need you.
-- **What waits for you** stands at the end of the chat until you answer: a question the session asked, with buttons when
-  there are answers to pick from, or a session it proposes to start or close. It scrolls with the chat; when it is out
-  of sight, a button over the message box says how many questions are below. One question is answered with a click. When
-  there are several, a click marks an answer, the pencil adds your own words, and all you marked goes as one message;
-  the others stay, also while the session works. The `?` stays on the session also after you have read the answer. When
-  you write about something else instead, the talk has gone on: the questions fold into one line, "2 earlier questions",
-  and the `?` goes. Claude is told, and asks again what still waits. It is the same when another session says that a
-  thing is settled; the line then names that session. You can still open the line and answer there. The
-  page of its topic, and of every topic above, has the questions in full under Needs you: you can answer there the same
-  way, without opening the session.
+- **Marks:** every active session has one. A yellow dot needs you: the session stands still until you answer (a
+  permission, a question in Claude Code's form, a plan, or a session it proposes to start or close). A green ring
+  works (or left something running behind), a red `!` broke off on an error, a blue dot has an answer you have not
+  read, a clock goes on by itself later (a timer, or work it gave to another session), a check is done. A session
+  without a mark is not active. "N need you" and ⌘J go through the ones that need you.
+- **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
+  puts in its own form comes as a card in the chat, and the session waits for it with a yellow dot. A question at the
+  end of an answer is a part of that answer: the session has a blue dot until you have read it, and you answer in the
+  message box. mag keeps no list of questions of its own, and has no tool for a session to make one. What a mag of
+  before 2026-12-28 kept as questions stands as plain text at the end of that chat, until you write there.
+- **What a session proposes** (a session to start, to close or to open again) stands at the end of its chat with two
+  buttons, since only your word does that. It marks the session yellow until you press one. When you write about
+  something else instead, the proposal goes, and Claude is told.
 - **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
   decisions, a topic's state, tasks and files, and what you or Claude said in any session. It leads to the very place.
   Any form of a word will do. `+` and `⋯` show on a row under the pointer; a right-click opens the same menu.
@@ -73,13 +72,13 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Deleting a topic** is at the end of its menu. mag says first what goes with it: its subtopics, its sessions (those
   at work stop) and its schedules. The folder goes to the Trash, from where you can put it back by hand; the sessions
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
-- **A topic's page** shows in full only what you have to answer; all else is a line, and what is there for reference
-  is folded. On the left is what goes on. Needs you has the questions of the topic's own sessions, whole, with their
-  answers. Sessions are the topic's own, a line each: the name, and beside it what the session said last; the latest
-  seven, the rest and those you closed behind a line. Each subtopic is a line with what it holds (sessions, open tasks,
-  schedules, subtopics) and marks for the sessions that need you, work or were not read; under it is what its sessions
-  ask you, a line each that opens to the whole question with its answers. Below is what the work in the subtopics came
-  to lately, by the day; the page of the workspace so shows what was done everywhere. Schedules lists every schedule of
+- **A topic's page** has a line for everything, and what is there for reference is folded; in full it shows only two
+  decisions that cannot both hold. On the left is what goes on. Needs you has a line for each of the topic's own
+  sessions that waits for you or broke off: a click leads into the session, where you answer. Sessions are the topic's
+  own, a line each: the name, and beside it what the session said last; the latest seven, the rest and those you
+  closed behind a line. Each subtopic is a line with what it holds (sessions, open tasks, schedules, subtopics) and
+  marks for the sessions that need you, work or were not read; under it are its sessions that wait for you, a line
+  each that leads into the session. Below is what the work in the subtopics came to lately, by the day; the page of the workspace so shows what was done everywhere. Schedules lists every schedule of
   the topic and of the topics under it, with where it is and when it runs; with none there is one line that makes one.
   On the right is what the topic knows: the latest decisions and the open tasks, the files in its folder, and what holds
   from the topics above. A decision opens to your words it rests on and the way to the message;
@@ -186,14 +185,13 @@ Payments". It has your actions in this workspace:
 - **connectors:** list, search, add, change, sign in, remove, reload;
 - **the topic's memory:** record a decision, say that a message holds none, rewrite the state and the description, ask
   you which of two statements holds;
-- **the chat:** draw a picture in it, put before you what it waits for.
+- **the chat:** draw a picture in it.
 
 Some of these tools run without asking, whatever the permission mode:
 
 - what only looks: listing and reading topics, sessions, schedules and connectors, searching the catalog, and drawing;
 - what keeps the memory, which you see under your message and can undo: `record_decision`, `no_decision`,
   `write_state`, `write_context`, `ask_which_holds`;
-- `needs_person`, which only says what the session waits for, and what another one need not wait for any more;
 - `start_session` and `update_session`: mag itself looks for your words before a session is opened or closed, and no
   session gets a higher permission mode than the one that asks.
 

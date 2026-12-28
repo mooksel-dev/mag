@@ -174,7 +174,7 @@ test("the protocol: a greeting, the list, nothing for a notification, an error f
   const looking = tools.filter(t => t.annotations.readOnlyHint).map(t => t.name);
   // Beside those that only look: what keeps the topic's memory, which the person sees, with Undo; and sessions, which
   // open and close by their word only.
-  assert.deepEqual(FREE.filter(name => !looking.includes(name)), ["record_decision", "no_decision", "write_state", "write_context", "ask_which_holds", "needs_person", "start_session", "update_session"]);
+  assert.deepEqual(FREE.filter(name => !looking.includes(name)), ["record_decision", "no_decision", "write_state", "write_context", "ask_which_holds", "start_session", "update_session"]);
   assert.deepEqual(looking.filter(name => !FREE.includes(name)), []);
 });
 
@@ -243,38 +243,12 @@ test("one is closed and opened by their word; a message does not open it", async
   assert.deepEqual(log, [["putAway", "open"], ["bringBack", "gone"]]);
 });
 
-test("what waits for the person is one list, given whole", async () => {
-  const { call, needs } = setUp("auto");
-  await call("needs_person", { waiting: [{ what: "Which name?", options: ["Teapot", "Kettle"] }, { what: "Pay for the domain" }] });
-  const first = needs();
-  assert.deepEqual(first.map(n => [n.kind, n.text, n.options]), [["ask", "Which name?", ["Teapot", "Kettle"]], ["ask", "Pay for the domain", []]]);
-  await call("needs_person", { waiting: [{ what: "Pay for the domain" }] });
-  assert.deepEqual(needs(), [first[1]]);
-  assert.match((await call("needs_person", { waiting: [{ what: "x".repeat(400) }] })).text, /300 is the most/);
-  await call("needs_person", { waiting: [] });
-  assert.deepEqual(needs(), []);
-});
-
-test("one the person wrote past is asked again as a new one", async () => {
-  const { call, needs, setNeeds } = setUp("auto");
-  await call("needs_person", { waiting: [{ what: "Pay for the domain" }] });
-  setNeeds(all => all.map(n => ({ ...n, at: "2026-01-01T10:00:00.000Z", past: {} })));
-  await call("needs_person", { waiting: [{ what: "Pay for the domain" }] });
-  assert.equal(needs()[0]?.past, undefined);
-  assert.notEqual(needs()[0]?.at, "2026-01-01T10:00:00.000Z");
-});
-
-test("a session takes off what another one waits for, and its own list stays as it is", async () => {
+test("another session's proposal is told in a line, and a question kept by a mag of before is not", async () => {
   const domain: Need = { id: "n1", kind: "ask", text: "Pay for the domain", options: [], at: "" };
-  const { call, needs, needsOf } = setUp("auto", [session("names", { needs: [domain, { ...domain, id: "n2", text: "Which name?" }] })]);
-  await call("needs_person", { waiting: [{ what: "Look at the page" }] });
-  assert.match((await call("list_sessions")).text, /"Pay for the domain" \(n1\); "Which name\?" \(n2\)/);
-  assert.match((await call("needs_person", { settled: ["n1"] })).text, /Taken off there/);
-  assert.deepEqual(needsOf("names").map(n => n.past), [{ settledIn: "Session me" }, undefined]);
-  assert.deepEqual(needs().map(n => n.text), ["Look at the page"]);
-  assert.match((await call("list_sessions")).text, /waits for the person: "Which name\?" \(n2\)/);
-  assert.match((await call("needs_person", { settled: ["n1"] })).text, /No other session waits/);
-  assert.match((await call("needs_person", {})).text, /Give `waiting`/);
+  const { call } = setUp("auto", [session("names", { needs: [domain, { id: "p1", kind: "start", text: "Refunds", at: "" }] })]);
+  const listed = (await call("list_sessions")).text;
+  assert.match(listed, /its turn ended; proposed to the person: "Start a session “Refunds”\?"/);
+  assert.doesNotMatch(listed, /Pay for the domain/);
 });
 
 test("a proposal goes when they say it in words instead of pressing the button", async () => {

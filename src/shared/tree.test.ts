@@ -152,7 +152,7 @@ test("older runs have a row while they work, ask, or once the person wrote there
   const hourly = schedule("life/schedules/hourly.md");
   const at = (h: number) => `2026-12-02T0${h}:00:00Z`;
   const run = (h: number, patch: Partial<Session> = {}) => session(`run ${h}`, "life", { schedule: hourly.id, createdAt: at(h), unread: true, ...patch });
-  const asked = { id: "n1", kind: "ask", text: "Which?", options: [], at: "" } as const;
+  const asked = { id: "p1", kind: "start", text: "Refunds", at: "" } as const;
   const sessions = [run(1, { status: "needs-you" }), run(2, { talked: true }), run(3), run(4, { unread: false }), run(5, { needs: [asked] }), run(6), run(7)];
   const rows = (patch: Partial<TreeInput>) => buildTree(input({ sessions, schedules: [hourly], ...patch })).nodes[0]?.rows ?? [];
   assert.deepEqual(rows({}).map(r => [r.session.id, r.run?.more]), [["run 7", 2], ["run 5", 0], ["run 2", 0], ["run 1", 0]]);

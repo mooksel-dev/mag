@@ -4,13 +4,13 @@ import { basename } from "node:path";
 import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions.ts";
 import { isQuoted, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
-import { isOpen, needWords, openNeeds, ownWords, questionIn } from "../shared/needs.ts";
+import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
 import { isOver } from "../shared/status.ts";
 import { parseBacklog } from "../shared/topic-files.ts";
 import { flatten, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
 import { spokenIn } from "../shared/tail.ts";
-import { isNothingNeeded, isWake } from "../shared/ends.ts";
+import { isWake } from "../shared/ends.ts";
 import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, UNSORTED_MAX, unsortedLines, type Context, type ContextName, type Unsorted } from "./context.ts";
@@ -43,7 +43,7 @@ type MemoryDeps = {
   say?(session: string, text: string): void;
   /** The end of this session's turn will be told by another one: it is nothing to read by itself. */
   onHandled?(session: string): void;
-  /** Changes what a session waits for the person with. */
+  /** Changes what a session proposed to the person. */
   needs?(session: string, next: (needs: readonly Need[]) => readonly Need[]): void;
   readonly gatherMs?: number;
 };
@@ -239,32 +239,20 @@ export const createMemory = (deps: MemoryDeps) => {
     return parts.filter(Boolean).join("\n\n");
   };
 
-  /** What it waits for the person with, for it to say what of that is settled by what it is told now. */
-  const stillAsked = (session: Session): string => {
-    const asked = (session.needs ?? []).filter(n => n.kind === "ask" && isOpen(n));
-    return asked.length === 0
-      ? ""
-      : `mag: not answered yet, and still on the person's screen: ${asked.map(n => `"${n.text}"`).join("; ")}. It stays there by itself. Only when this settles or changes some of it, call needs_person with all that is left ([] for nothing).`;
-  };
-
   /**
-   * The person wrote in the session instead of answering there what it waits for. The talk went on, so that marks it no
-   * more; the agent hears of it with its next step, and puts before them again what still waits.
+   * The person wrote in the session instead of pressing the button of what it proposed there. The talk went on, so the
+   * proposal is gone; the agent hears of it with its next step.
    */
   const wroteOn = (id: string, text: string) => {
     const session = sessionOf(id);
     if (!session || isCommand(text)) return;
-    // What it asks in the turn it is on they have not seen yet.
-    const passed = openNeeds(session).filter(n => n.kind !== "seen");
+    // What it proposes in the turn it is on they have not seen yet. A question kept by a mag of before goes too.
+    const passed = openNeeds(session);
+    deps.needs?.(id, needs => needs.filter(n => isOpen(n) && !passed.some(p => p.id === n.id)));
     if (passed.length === 0) return;
-    deps.needs?.(id, needs => needs.map(n => (passed.some(p => p.id === n.id) ? { ...n, past: {} } : n)));
     tellAlong(
       id,
-      [
-        `you waited for the person with ${passed.map(n => `"${needWords(n)}"`).join("; ")}. They wrote on instead of answering there, so it no longer marks this session.`,
-        "What of it still waits when this turn ends you put before them again: needs_person with all that is left, or [] when it is settled.",
-        ...(passed.some(n => n.kind !== "ask") ? ["What you proposed you propose again only when it is still wanted."] : []),
-      ].join(" "),
+      `you proposed to the person: ${passed.map(n => `"${needWords(n)}"`).join("; ")}. They wrote on instead of pressing the button, so it is no longer before them. Propose it again only when it is still wanted.`,
     );
   };
 
@@ -289,23 +277,6 @@ export const createMemory = (deps: MemoryDeps) => {
     if (wordCount(quote) >= WORDS_BY_THEMSELVES) return [...theirs].reverse().find(holds) ?? null;
     const last = theirs.filter(m => m.session === id && !isCommand(m.text)).at(-1);
     return last && holds(last) ? last : null;
-  };
-
-  /** Whether the session talks with the person: work that an agent gave it is answered to that agent. */
-  const talksToPerson = (id: string): boolean => {
-    const last = [...journal.of(id).messages].reverse().find(m => m.by !== "mag" && !m.dropped);
-    return last?.by === "owner" || last?.by === "schedule";
-  };
-
-  /** Its turn ended with a question to the person, and it did not say itself that it waits. */
-  const noteQuestion = (session: Session, said: string) => {
-    const asked = isNothingNeeded(said) ? "" : questionIn(said);
-    if (!asked || !talksToPerson(session.id)) return;
-    const id = `s${hash(asked).slice(0, 6)}`;
-    deps.needs?.(session.id, needs =>
-      needs.some(n => n.kind !== "seen" && isOpen(n))
-        ? needs
-        : [...needs.filter(n => n.kind !== "seen"), { id, kind: "seen", text: asked, options: [], at: now().toISOString() }]);
   };
 
   /** What was said in a run, without its steps: for the schedule's history, which goes further back than transcripts do. */
@@ -660,7 +631,6 @@ export const createMemory = (deps: MemoryDeps) => {
       const name = event.hook_event_name;
       if (name === "Stop") {
         refresh(id);
-        noteQuestion(session, event.last_assistant_message ?? "");
         if (session.schedule) keepSaid(id);
       }
       if (name === "Stop" || name === "StopFailure") {
@@ -682,13 +652,9 @@ export const createMemory = (deps: MemoryDeps) => {
       const isWoken = isWake(event.prompt ?? "");
       if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
       refresh(id);
-      const waits = stillAsked(sessionOf(id) ?? session);
       const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt));
-      if (isWoken) return [waits, told].filter(Boolean).join("\n\n");
-      const paste = pasteNote(id, event.prompt ?? "");
-      // They wrote after they were asked: whatever it was, they have seen it.
-      deps.needs?.(id, needs => needs.filter(n => n.kind !== "seen"));
-      return [paste, waits, told].filter(Boolean).join("\n\n");
+      if (isWoken) return told;
+      return [pasteNote(id, event.prompt ?? ""), told].filter(Boolean).join("\n\n");
     },
 
     /** The person's message that has these words; null when they said no such thing. */
