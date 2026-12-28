@@ -94,6 +94,15 @@ export const createNews = (deps: NewsDeps) => {
       known.set(session, { ...before, entries });
     },
 
+    /**
+     * A topic was moved: its files are the same ones under another name, so they are no news. What the topics it is
+     * under now say is: the sessions hear of it with their next step.
+     */
+    moved(fileNow: (file: string) => string) {
+      const renamed = <T>(old: ReadonlyMap<string, T>): ReadonlyMap<string, T> => new Map([...old].map(([file, held]) => [fileNow(file), held]));
+      for (const [session, before] of known) known.set(session, { entries: renamed(before.entries), rules: renamed(before.rules) });
+    },
+
     /** Its process ended: it will be told everything again. */
     forget(session: string) {
       known.delete(session);

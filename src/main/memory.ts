@@ -7,7 +7,7 @@ import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords, questionIn } from "../shared/needs.ts";
 import { isOver } from "../shared/status.ts";
 import { parseBacklog } from "../shared/topic-files.ts";
-import { flatten, isWithin } from "../shared/tree.ts";
+import { flatten, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
 import { spokenIn } from "../shared/tail.ts";
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
@@ -24,7 +24,7 @@ import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
 import type { Sessions } from "./sessions.ts";
 import { findTranscript, transcriptPath } from "./transcript.ts";
-import { chainOf, filesOf, filesOnOffer, historyOf, read, resolveCwd, scanTopic, topicContext, topicPaths, writtenAt } from "./workspace.ts";
+import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read, resolveCwd, scanTopic, topicContext, topicPaths, writtenAt } from "./workspace.ts";
 
 // The topic's memory: its files, the journal of the person's words, and what every session is told of them. Any
 // session under a topic can end or be replaced; what matters is here and not in it.
@@ -701,6 +701,37 @@ export const createMemory = (deps: MemoryDeps) => {
     /** The same for a topic: the first of its sessions that does something, or a new one, hears it. */
     tellTopic(topic: string, text: string) {
       return tellAlong(`topic:${topic}`, text);
+    },
+
+    /**
+     * The topic `from` is `to` now, with the topics in it; its folder is moved already. All that is kept by a topic's
+     * path or by a file in its folder is kept by what they are called now: the journal, what the person last knew of
+     * its lists, and what each open session was told.
+     */
+    moved(from: string, to: string) {
+      const topicNow = (path: string): string => movedPath(path, from, to);
+      const fileNow = movedFile(root, from, to);
+      journal.moved({ topic: topicNow, file: fileNow });
+      outside.moved(fileNow);
+      news.moved(fileNow);
+      const renamed = <T>(kept: Map<string, T>, keyNow: (key: string) => string) => {
+        const all = [...kept];
+        kept.clear();
+        for (const [key, value] of all) kept.set(keyNow(key), value);
+      };
+      renamed(seenStates, (key) => {
+        const at = key.indexOf("|");
+        return `${key.slice(0, at)}|${fileNow(key.slice(at + 1))}`;
+      });
+      renamed(staleTold, topicNow);
+      renamed(asides, key => (key.startsWith("topic:") ? `topic:${topicNow(key.slice("topic:".length))}` : key));
+    },
+
+    /** The topic is deleted, with the topics in it; its folder is gone already. Nothing is kept for them any more. */
+    gone(topic: string) {
+      outside.gone(inTopicDir(root, topic));
+      for (const key of [...asides.keys()]) if (key.startsWith("topic:") && isWithin(topic, key.slice("topic:".length))) asides.delete(key);
+      for (const key of [...staleTold.keys()]) if (isWithin(topic, key)) staleTold.delete(key);
     },
 
     /** The sessions that wait for work they gave to others. */

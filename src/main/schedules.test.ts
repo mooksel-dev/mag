@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Schedule } from "../shared/types.ts";
@@ -184,6 +184,29 @@ test("a schedule whose file is gone runs nothing, and two with one name have two
   schedules.tick();
   assert.deepEqual(world.runs, []);
   assert.equal(schedules.list().length, 1);
+});
+
+test("a schedule that is on stays on when its topic is moved, and is forgotten when its topic is deleted", () => {
+  const { root, stateFile, put, world, open } = setUp();
+  put("pay/refunds/context.md", "");
+  put("payroll/context.md", "");
+  const schedules = open();
+  schedules.save("pay", DIGEST, undefined, true);
+  schedules.turn(ID, true);
+  const inside = schedules.save("pay/refunds", DIGEST, undefined, true);
+  schedules.turn(inside, true);
+  const beside = schedules.save("payroll", DIGEST, undefined, true);
+  schedules.turn(beside, true);
+  renameSync(join(root, ".mag", "topics", "pay"), join(root, ".mag", "topics", "payroll", "pay"));
+  assert.deepEqual(schedules.list().map(s => s.on), [true, false, false]);
+  schedules.moved("pay", "payroll/pay");
+  assert.deepEqual(schedules.list().map(s => [s.id, s.on]), [[beside, true], ["payroll/pay/schedules/morning-digest.md", true], ["payroll/pay/refunds/schedules/morning-digest.md", true]]);
+  world.now = at(22, 9);
+  schedules.tick();
+  assert.equal(world.runs.length, 3);
+  rmSync(join(root, ".mag", "topics", "payroll", "pay"), { recursive: true });
+  schedules.forgetIn("payroll/pay");
+  assert.deepEqual(Object.keys((JSON.parse(readFileSync(stateFile, "utf8")) as Record<string, object>)[root] ?? {}), [beside]);
 });
 
 test("a state file that cannot be read is put aside and turns every schedule off; a folder named like a schedule is none", () => {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { diffEntries, readEntries, takenFrom, withEntryAs, withoutEntry, withTaken, type EntryDiff } from "../shared/decisions.ts";
 import { changeFile } from "./safe-write.ts";
@@ -107,6 +107,27 @@ export const createOutside = (root: string, now: () => Date = () => new Date()) 
         }),
       ].reduce((text, change) => change(text), known.text);
       keep(file, next, known.at);
+    },
+
+    /** A topic was moved: what the person last knew of its lists is known of them where they are now. */
+    moved(fileNow: (file: string) => string) {
+      for (const name of readdirSync(dir).filter(n => n.endsWith(".json"))) {
+        const known = parse(readFileSync(join(dir, name), "utf8"));
+        if (!known || typeof known.file !== "string" || fileNow(known.file) === known.file) continue;
+        keep(fileNow(known.file), known.text, known.at);
+        rmSync(join(dir, name), { force: true });
+        cache.delete(known.file);
+      }
+    },
+
+    /** A topic was deleted: nothing is kept of the lists that stood in its folder. */
+    gone(isGone: (file: string) => boolean) {
+      for (const name of readdirSync(dir).filter(n => n.endsWith(".json"))) {
+        const known = parse(readFileSync(join(dir, name), "utf8"));
+        if (!known || typeof known.file !== "string" || !isGone(known.file)) continue;
+        rmSync(join(dir, name), { force: true });
+        cache.delete(known.file);
+      }
     },
 
     /** The person has seen it. */

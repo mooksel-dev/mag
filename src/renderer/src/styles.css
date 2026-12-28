@@ -63,6 +63,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .side-head button { -webkit-app-region: no-drag }
 .ws { font: 600 14px/20px var(--f-head); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; padding: 2px 6px; margin-left: -6px }
 .ws:hover, .ws.on { background: var(--hover) } .side-head .marks { margin-left: 6px }
+.ws.drop { background: color-mix(in srgb, var(--sky) 14%, transparent); box-shadow: inset 0 0 0 1.5px var(--sky) }
 .search { margin: 4px 8px 6px; padding: 0 6px 0 10px; height: 32px; flex: none; display: flex; align-items: center; gap: 8px; background: var(--hover); border-radius: var(--r-ctl); color: var(--muted) }
 .search:hover { background: var(--press) }
 .search span:first-of-type { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -100,11 +101,13 @@ body.resizing { cursor: col-resize; user-select: none }
 .row.topic.stick { position: sticky; top: calc(var(--d) * 24px); z-index: calc(9 - var(--d)) }
 .row.topic:hover, .row.topic.menu-on { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
 .row.topic.sel { background: linear-gradient(var(--sel), var(--sel)), var(--desk) }
+.row.topic.drop { background: linear-gradient(color-mix(in srgb, var(--sky) 14%, transparent), color-mix(in srgb, var(--sky) 14%, transparent)), var(--desk); box-shadow: inset 0 0 0 1.5px var(--sky) }
 .row.topic .name { display: flex; font: 600 12.5px/18px var(--f-head); color: var(--muted) }
 .row.topic.empty .name { font-weight: 500; color: var(--faint) }
 .row.topic:is(.sel, .has-sel, :hover) .leaf { color: var(--text) }
 .row.topic .pre { flex: 0 1000 auto; min-width: 1.1em; overflow: hidden; text-overflow: ellipsis; color: var(--faint); font-weight: 500 }
 .row.topic .pre span:hover { color: var(--text); text-decoration: underline }
+.row.topic .pre span.drop { color: var(--sky); text-decoration: underline }
 .row.topic .gt { flex: none; color: var(--faint); font-weight: 400; padding: 0 5px }
 .row.topic .leaf { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .row.topic .pre ~ .leaf { flex-shrink: 0; max-width: calc(100% - 2.4em) }

@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
+import { mayMove } from "../shared/tree.ts";
 import type { FileKey, Topic, TopicFile, TopicFiles } from "../shared/types.ts";
 import { buildContext, type Context, type ContextInput, type ContextTopic, type Neighbour } from "./context.ts";
 import { contextTemplate, firstProse, parseContext, withKey, withTitle } from "./frontmatter.ts";
@@ -44,6 +45,9 @@ export const writtenAt = (file: string): string => (existsSync(file) ? statSync(
 
 const dirOf = (root: string, topic: string): string =>
   topic === "" ? topicsDir(root) : join(topicsDir(root), ...topic.split("/"));
+
+/** The topic's folder. */
+export const topicDir = dirOf;
 
 const nameOf = (root: string, topic: string): string =>
   topic === "" ? basename(root) || "Workspace" : topic.split("/").pop() ?? topic;
@@ -264,12 +268,14 @@ export const folderName = (name: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "") || "topic";
 
+/** A name no folder of the parent has yet: the one asked for, or that one with a number. */
+const freeName = (parentDir: string, base: string): string | undefined =>
+  [base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)].find(name => !existsSync(join(parentDir, name)));
+
 export const createTopic = (root: string, parent: string, title: string): string => {
   const base = folderName(title);
   const parentDir = dirOf(root, parent);
-  const free = [base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)].find(
-    name => !existsSync(join(parentDir, name)),
-  );
+  const free = freeName(parentDir, base);
   if (!free) throw new Error(`No free folder name for "${title}"`);
   const dir = join(parentDir, free);
   mkdirSync(dir, { recursive: true });
@@ -282,6 +288,32 @@ export const renameTopic = (root: string, topic: string, title: string) => {
   if (!title.trim()) return;
   changeFile(join(dirOf(root, topic), CONTEXT_FILE), text => withTitle(text, title));
 };
+
+/**
+ * Puts the topic's folder, with all that is in it, under another topic; returns the path it has from then on. Its folder
+ * keeps its name, unless the new parent has one of that name already. What names the topic by its path (sessions,
+ * schedules that are on, the journal) is for the caller to carry over: `movedPath` says what each path became.
+ */
+export const moveTopic = (root: string, topic: string, parent: string): string => {
+  if (topic === "") throw new Error("The workspace's own topic cannot be moved");
+  if (!existsSync(join(dirOf(root, topic), CONTEXT_FILE))) throw new Error(`No topic ${topic}`);
+  if (!existsSync(join(dirOf(root, parent), CONTEXT_FILE))) throw new Error(`No topic ${parent}`);
+  if (!mayMove(topic, parent)) throw new Error(parentOf(topic) === parent ? "The topic is there already" : "A topic cannot be moved into itself");
+  const parentDir = dirOf(root, parent);
+  const name = topic.split("/").pop() ?? topic;
+  const free = freeName(parentDir, name);
+  if (!free) throw new Error(`No free folder name for "${name}"`);
+  renameSync(dirOf(root, topic), join(parentDir, free));
+  return parent === "" ? free : `${parent}/${free}`;
+};
+
+/** Whether a file is the topic's folder or stands in it, at any depth. */
+export const inTopicDir = (root: string, topic: string) => (file: string): boolean =>
+  file === dirOf(root, topic) || isInside(dirOf(root, topic), file);
+
+/** What a file was called before the topic `from` became `to`, as it is called now; a file of no topic moved stays. */
+export const movedFile = (root: string, from: string, to: string) => (file: string): string =>
+  inTopicDir(root, from)(file) ? `${dirOf(root, to)}${file.slice(dirOf(root, from).length)}` : file;
 
 /** Where a project tends to keep such a file already. */
 const KEPT_AT: Readonly<Record<FileKey, readonly string[]>> = {

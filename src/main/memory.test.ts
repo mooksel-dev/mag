@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { Chat, HookEvent, Session } from "../shared/types.ts";
 import { createMemory } from "./memory.ts";
-import { createTopic, ensureWorkspace, topicsDir } from "./workspace.ts";
+import { createTopic, ensureWorkspace, journalDir, moveTopic, topicsDir } from "./workspace.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2030, 0, 1, 10, minute)).toISOString();
 const user = (id: string, text: string, minute: number): ChatItem => ({ kind: "user", id, text, images: 0, at: at(minute) });
@@ -337,4 +337,38 @@ test("the receipt says which older entries read otherwise since, and how they re
   assert.deepEqual(notes?.u2?.receipts[0]?.amended, [
     { title: "Pay", topic: "pay", lead: "Sync with a pull.", before: "Sync with a button. Nothing runs by itself.", now: "Sync with a pull. Nothing runs by itself." },
   ]);
+});
+
+test("a moved topic keeps its receipts, its questions and what the person last knew of its decisions; a deleted one keeps nothing", () => {
+  const { root, memory, talks, live, file, record } = setUp([session("a"), session("b", { topic: "pay/refunds" })]);
+  createTopic(root, "", "Shop");
+  talks.a = [user("u1", "Take Postgres", 1)];
+  talks.b = [user("u2", "Refunds in cents", 1)];
+  const first = record("a", "Postgres for the ledger", "Take Postgres");
+  const second = record("b", "Refunds are in cents", "Refunds in cents", { topic: "pay/refunds" });
+  memory.askWhich("a", "pay", { entry: first.change.entry, other: second.change.entry, why: "One of them", proposal: "The first" });
+  memory.catchUp();
+  memory.tellTopic("pay/refunds", "Something for the next one there.");
+  const own = file("pay/refunds", "decisions.md");
+  writeFileSync(own, `${readFileSync(own, "utf8")}- **A line put in by hand.**\n`);
+  assert.equal(memory.page("pay/refunds")?.elsewhere?.added.length, 1);
+
+  const to = moveTopic(root, "pay", "shop");
+  live.sessions = [session("a", { topic: "shop/pay" }), session("b", { topic: "shop/pay/refunds" })];
+  memory.moved("pay", to);
+
+  assert.deepEqual(memory.chat("a")?.notes?.u1?.receipts.map(r => [r.topic, r.title, r.state, r.file]), [["shop/pay", "Pay", "there", file("shop/pay", "decisions.md")]]);
+  assert.deepEqual(memory.chat("b")?.notes?.u2?.receipts.map(r => [r.topic, r.state]), [["shop/pay/refunds", "there"]]);
+  const page = memory.page("shop/pay/refunds");
+  assert.equal(page?.elsewhere?.added.length, 1);
+  assert.deepEqual(Object.keys(page?.origins ?? {}), [second.change.entry]);
+  assert.deepEqual(page?.questions.map(q => [q.state, q.sides[1].file]), [["open", file("shop/pay/refunds", "decisions.md")]]);
+  assert.match(memory.told("b", { hook_event_name: "PostToolUse", session_id: "x", tool_name: "Read" }), /Something for the next one there/);
+
+  const known = () => readdirSync(join(journalDir(root), ".known")).map(name => (JSON.parse(readFileSync(join(journalDir(root), ".known", name), "utf8")) as { readonly file: string }).file);
+  assert.equal(known().some(f => f.startsWith(join(topicsDir(root), "pay"))), false);
+  assert.equal(known().includes(file("shop/pay/refunds", "decisions.md")), true);
+  renameSync(join(topicsDir(root), "shop", "pay"), join(root, "trash"));
+  memory.gone("shop/pay");
+  assert.equal(known().some(f => f.startsWith(join(topicsDir(root), "shop", "pay"))), false);
 });

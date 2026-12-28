@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCompacted, contextText, CONTEXT_PARTS, PART_MAX, relationNote } from "./context.ts";
 import { readFileView, runsWhenOpened } from "./files.ts";
 import { firstProse, parseContext, withBody, withTitle } from "./frontmatter.ts";
-import { createTopic, ensureWorkspace, folderName, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicContext, topicPaths } from "./workspace.ts";
+import { createTopic, ensureWorkspace, folderName, movedFile, moveTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicContext, topicPaths } from "./workspace.ts";
 
 const workspace = (): string => {
   const root = mkdtempSync(join(tmpdir(), "mag-"));
@@ -114,6 +114,34 @@ test("a new topic gets a free folder and a context.md", () => {
   assert.equal(folderName("  Нова фіча: Checkout! "), "нова-фіча-checkout");
   assert.equal(createTopic(root, "payments", "Refunds"), "payments/refunds-2");
   assert.equal(scanTopic(root).children[0].children.find(t => t.path === "payments/refunds-2")?.title, "Refunds");
+});
+
+test("a topic moves with all that is in its folder, under a free name, and takes the folder its sessions run in from above", () => {
+  const root = workspace();
+  createTopic(root, "", "Refunds");
+  assert.equal(resolveCwd(root, "payments/refunds"), join(homedir(), "code/payments"));
+  assert.equal(moveTopic(root, "payments/refunds", ""), "refunds-2");
+  assert.deepEqual(scanTopic(root).children.map(t => t.path), ["payments", "refunds", "refunds-2"]);
+  assert.equal(readTopicFiles(root, "refunds-2").state, "Stopped at the retry policy.");
+  assert.equal(existsSync(join(root, ".mag/topics/payments/refunds")), false);
+  assert.equal(resolveCwd(root, "refunds-2"), root);
+  assert.equal(moveTopic(root, "payments", "refunds"), "refunds/payments");
+  assert.match(readTopicFiles(root, "refunds/payments/ledger").context, /The ledger/);
+  const now = movedFile(root, "payments", "refunds/payments");
+  assert.equal(now(join(root, ".mag/topics/payments/ledger/decisions.md")), join(root, ".mag/topics/refunds/payments/ledger/decisions.md"));
+  assert.equal(now(join(root, ".mag/topics/payments-old/decisions.md")), join(root, ".mag/topics/payments-old/decisions.md"));
+  assert.equal(now(join(root, "shop/docs/decisions.md")), join(root, "shop/docs/decisions.md"));
+});
+
+test("a topic does not move into itself, to where it is, or to no topic; the workspace's own never moves", () => {
+  const root = workspace();
+  assert.throws(() => moveTopic(root, "", "payments"), /cannot be moved/);
+  assert.throws(() => moveTopic(root, "payments", "payments/refunds"), /into itself/);
+  assert.throws(() => moveTopic(root, "payments", "payments"), /into itself/);
+  assert.throws(() => moveTopic(root, "payments/refunds", "payments"), /there already/);
+  assert.throws(() => moveTopic(root, "payments/refunds", "payments/notes"), /No topic payments\/notes/);
+  assert.throws(() => moveTopic(root, "nothing", ""), /No topic nothing/);
+  assert.deepEqual(scanTopic(root).children[0]?.children.map(t => t.path), ["payments/ledger", "payments/refunds"]);
 });
 
 test("renaming changes the title only", () => {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findTargets } from "./search.ts";
-import { buildTree, countMarks, nested, type TreeInput } from "./tree.ts";
+import { buildTree, canDrop, countMarks, mayMove, movedKeys, movedPath, nested, parentOf, type TreeInput } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 const topic = (path: string, ...children: readonly Topic[]): Topic => ({
@@ -157,4 +157,33 @@ test("older runs have a row while they work, ask, or once the person wrote there
   const rows = (patch: Partial<TreeInput>) => buildTree(input({ sessions, schedules: [hourly], ...patch })).nodes[0]?.rows ?? [];
   assert.deepEqual(rows({}).map(r => [r.session.id, r.run?.more]), [["run 7", 2], ["run 5", 0], ["run 2", 0], ["run 1", 0]]);
   assert.equal(rows({ keep: "run 3" }).some(r => r.session.id === "run 3"), true);
+});
+
+test("a topic goes under any topic but itself, those in it, and the one it is under already", () => {
+  assert.deepEqual(["", "mag", "shop/arch"].map(parentOf), ["", "", "shop"]);
+  assert.equal(mayMove("shop/arch", "mag"), true);
+  assert.equal(mayMove("shop/arch", ""), true);
+  assert.equal(mayMove("shop/arch", "shop"), false);
+  assert.equal(mayMove("mag", ""), false);
+  assert.equal(mayMove("mag", "mag"), false);
+  assert.equal(mayMove("mag", "mag/ui"), false);
+  // A name that only begins alike is another topic.
+  assert.equal(mayMove("mag", "magnet"), true);
+  assert.equal(mayMove("", "mag"), false);
+});
+
+test("after a move the topic's path and those below it are other ones, and no other", () => {
+  const now = (path: string) => movedPath(path, "shop", "mag/shop-2");
+  assert.deepEqual(["shop", "shop/arch", "shop/schedules/report.md", "shopping", "mag", ""].map(now), ["mag/shop-2", "mag/shop-2/arch", "mag/shop-2/schedules/report.md", "shopping", "mag", ""]);
+  assert.deepEqual(movedKeys({ shop: true, "shop/arch": false, life: true }, "shop", "life/shop"), { "life/shop": true, "life/shop/arch": false, life: true });
+});
+
+test("a row can be dropped where it would come to another place", () => {
+  assert.equal(canDrop({ kind: "session", id: "s", topic: "mag" }, "shop"), true);
+  assert.equal(canDrop({ kind: "session", id: "s", topic: "mag" }, ""), true);
+  assert.equal(canDrop({ kind: "session", id: "s", topic: "mag" }, "mag"), false);
+  assert.equal(canDrop({ kind: "topic", path: "mag/ui" }, "shop"), true);
+  assert.equal(canDrop({ kind: "topic", path: "mag/ui" }, "mag"), false);
+  assert.equal(canDrop({ kind: "topic", path: "mag" }, "mag/ui"), false);
+  assert.equal(canDrop({ kind: "topic", path: "mag" }, "mag"), false);
 });
