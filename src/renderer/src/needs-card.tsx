@@ -52,6 +52,8 @@ const Answers: React.FC<AnswersProps> = (props) => {
                   disabled={props.busy}
                   onClick={() => props.onPick({ ...pick, option: pick.option === o ? "" : o })}
                 >
+                  {/* It is a choice, not yet an answer: nothing goes before Send. */}
+                  <i className="mark" />
                   {o}
                 </button>
               )
@@ -247,6 +249,7 @@ const Questions: React.FC<NeedsCardProps & { readonly needs: readonly Need[] }> 
               <button ref={send} className="btn primary" disabled={busy || marked.length === 0} onClick={() => void answer(marked)}>
                 {marked.length === 0 ? "Send answers" : `Send ${marked.length} ${marked.length === 1 ? "answer" : "answers"}`}
               </button>
+              {marked.length === 0 ? <small>Mark your answers above, then send them together</small> : null}
               {marked.length > 0 && left > 0 ? <small>{left === 1 ? "The other one stays here" : `The other ${left} stay here`}</small> : null}
             </div>
           )
