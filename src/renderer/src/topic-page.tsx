@@ -473,7 +473,7 @@ const ScheduleLine: React.FC<ScheduleLineProps> = (props) => {
       <ClockIcon />
       <span className="x">
         {[props.place, schedule.title].filter(Boolean).join(" › ")}
-        <small>{[when, said].filter(Boolean).join(" · ")}</small>
+        <small className="said">{[when, said].filter(Boolean).join(" · ")}</small>
       </span>
       <Marks sessions={runs.filter(isLive)} />
       <span className="m">{nextLabel(schedule)}</span>
