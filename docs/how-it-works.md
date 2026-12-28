@@ -86,8 +86,10 @@ From Enter in the window to the answer in the chat. The names are files under `s
    is the session's line in the tree.
 6. **The list changes.** Every change of a session is written to `.mag/sessions.json` (`main/session-file.ts`) and
    sent to the window on `sessions:changed`.
-7. **The chat is read from the transcript.** `useChat` (`renderer/src/conversation.tsx`) asks `"session:chat"` every
-   second while the session runs, and at once when its status changes. `createTranscripts` (`main/transcript.ts`) reads
+7. **The chat is read from the transcript.** `useChat` (`renderer/src/conversation.tsx`) asks `"session:chat"` when the
+   main process says `chat:changed`: `createChatWatch` (`main/chat-watch.ts`) watches the transcript and the journal of
+   the chats the window reads. It also asks when the session's status changes, and every few seconds while the session
+   runs, for what no watch saw. `createTranscripts` (`main/transcript.ts`) reads
    only what was added to the file, and `transcriptReader` (`shared/transcript.ts`) turns its lines into `ChatItem`s.
    `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent). The
    call carries a stamp and returns `null` when nothing changed. `rowsOf` (`shared/turns.ts`) folds the items into the
@@ -125,6 +127,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `left.ts` | copies of what the runs of schedules said |
 | `safe-write.ts` | changing a file that others write to at the same time |
 | `transcript.ts` | finding and reading Claude Code's transcripts |
+| `chat-watch.ts` | telling the window when the files a chat is read from change |
 | `find.ts` | the search over what is written and what was said |
 | `schedules.ts`, `schedule-files.ts` | running schedules by the clock; their files |
 | `agent-tools.ts`, `mcp.ts` | mag's tools for agents; the part of MCP they need |

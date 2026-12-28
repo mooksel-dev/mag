@@ -24,6 +24,9 @@ export const findTranscript = (resumeId: string, cwd: string): string | null => 
   );
 };
 
+/** Where the conversation is, or will be once the harness has written its first line. */
+export const transcriptPath = (resumeId: string, cwd: string): string => findTranscript(resumeId, cwd) ?? join(projectsDir(), projectFolder(cwd), `${resumeId}.jsonl`);
+
 /** The files that are known to have something said in them: a transcript only grows. */
 const WITH_WORDS = new Set<string>();
 

@@ -605,6 +605,8 @@ export type PushChannels = {
   readonly "asks:changed": readonly [asks: readonly Ask[]];
   readonly "schedules:changed": readonly [schedules: readonly Schedule[]];
   readonly "connectors:changed": readonly [connectors: Connectors];
+  /** What a session's chat is read from was written to. */
+  readonly "chat:changed": readonly [session: string];
   /** There is a notice to take. */
   readonly notice: readonly [];
   readonly "update:changed": readonly [state: UpdateState];
@@ -624,6 +626,7 @@ export type Api = {
   readonly onAsks: Listen<"asks:changed">;
   readonly onSchedules: Listen<"schedules:changed">;
   readonly onConnectors: Listen<"connectors:changed">;
+  readonly onChat: Listen<"chat:changed">;
   readonly onNotice: Listen<"notice">;
   readonly onUpdate: Listen<"update:changed">;
 };
