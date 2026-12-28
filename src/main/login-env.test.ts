@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { findClaude } from "./find-claude.ts";
 import { loginEnv } from "./login-env.ts";
 import { commandOf } from "./login-shell.ts";
+
+const HOMES = mkdtempSync(join(tmpdir(), "mag-homes-"));
+after(() => rmSync(HOMES, { recursive: true, force: true }));
 
 const says = (env: Readonly<Record<string, string>>) => async () =>
   `Welcome!\n__MAG_ENV_START__${Object.entries(env).map(([k, v]) => `${k}=${v}\0`).join("")}__MAG_ENV_END__`;
@@ -24,13 +27,13 @@ test("a shell that says nothing in time changes nothing", async () => {
 });
 
 test("a real shell answers", async () => {
-  const env = await loginEnv({ HOME: mkdtempSync(join(tmpdir(), "mag-home-")), PATH: "/mine", SHELL: "/bin/sh" });
+  const env = await loginEnv({ HOME: mkdtempSync(join(HOMES, "home-")), PATH: "/mine", SHELL: "/bin/sh" });
   assert.ok(env?.PATH?.includes("/mine") && env.PATH.includes("/bin"), JSON.stringify(env?.PATH));
 });
 
 /** A home with two claudes: a login shell finds the old one first, and an interactive one the new one. */
 const homeWith = (interactive: string) => {
-  const home = mkdtempSync(join(tmpdir(), "mag-home-"));
+  const home = mkdtempSync(join(HOMES, "home-"));
   const claude = (name: string, version: string): string => {
     const dir = join(home, name);
     mkdirSync(dir);
