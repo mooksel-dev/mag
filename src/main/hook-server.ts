@@ -141,6 +141,12 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
 const PERMISSION_TIMEOUT_S = 3600;
 export const PERMISSION_WAIT_MS = (PERMISSION_TIMEOUT_S - 30) * 1000;
 
+/**
+ * How long a session that starts waits for its context. Without it the session would know nothing of its topic, and nobody
+ * would see that, so a mag that is busy or slow to start is waited for. One that is gone refuses at once.
+ */
+const CONTEXT_WAIT_S = 60;
+
 const STATUS_EVENTS = [
   "UserPromptSubmit",
   "PostToolUse",
@@ -167,7 +173,7 @@ export const hookSettings = (port: number, free: readonly string[] = []): string
   const base = `http://127.0.0.1:${port}`;
   const curl = (part: ContextName): string => [
     // A proxy of the person's would take the request elsewhere, and the session would start without its topic.
-    "curl -sS --noproxy '*' --max-time 5 -X POST",
+    `curl -sS --noproxy '*' --max-time ${CONTEXT_WAIT_S} -X POST`,
     "-H 'content-type: application/json'",
     `-H "${SESSION_HEADER}: $${SESSION_ENV}"`,
     "--data-binary @-",
@@ -183,7 +189,7 @@ export const hookSettings = (port: number, free: readonly string[] = []): string
   return JSON.stringify({
     ...(free.length > 0 && { permissions: { allow: free.map(name => `mcp__${TOOLS_SERVER}__${name}`) } }),
     hooks: {
-      SessionStart: [{ hooks: CONTEXT_PARTS.map(part => ({ type: "command", command: curl(part), timeout: 10 })) }],
+      SessionStart: [{ hooks: CONTEXT_PARTS.map(part => ({ type: "command", command: curl(part), timeout: CONTEXT_WAIT_S + 5 })) }],
       ...Object.fromEntries(STATUS_EVENTS.map(name => [name, [{ hooks: [http] }]])),
       PreCompact: [{ hooks: [http, { type: "command", command: `echo '${WHAT_TO_KEEP}'`, timeout: 5 }] }],
       PreModelSwitch: [{ hooks: [{ ...http, url: `${base}/switch` }] }],

@@ -5,13 +5,22 @@ import type { HookEvent } from "../shared/types.ts";
 import { WHAT_TO_KEEP } from "./context.ts";
 import { hookSettings, startHookServer } from "./hook-server.ts";
 
-type Hook = { readonly type: string; readonly command?: string };
+type Hook = { readonly type: string; readonly command?: string; readonly timeout?: number };
 
 test("before a compaction a command prints what the summary has to keep: the harness takes that from no other hook", () => {
   const { hooks } = JSON.parse(hookSettings(1)) as { readonly hooks: Record<HookEvent["hook_event_name"], readonly { readonly hooks: readonly Hook[] }[]> };
   const before = hooks.PreCompact?.flatMap(h => h.hooks) ?? [];
   assert.deepEqual(before.map(h => h.type), ["http", "command"]);
   assert.equal(execFileSync("/bin/sh", ["-c", before[1]?.command ?? ""], { encoding: "utf8" }).trim(), WHAT_TO_KEEP);
+});
+
+test("a session that starts waits for a mag that is slow to answer, and the harness waits longer than the command", () => {
+  const { hooks } = JSON.parse(hookSettings(1)) as { readonly hooks: { readonly SessionStart: readonly { readonly hooks: readonly Hook[] }[] } };
+  for (const hook of hooks.SessionStart.flatMap(h => h.hooks)) {
+    const waits = Number(/--max-time (\d+)/.exec(hook.command ?? "")?.[1]);
+    assert.ok(waits >= 60);
+    assert.ok((hook.timeout ?? 0) > waits);
+  }
 });
 
 test("an event whose conversation id is no id is not the harness's", async () => {
