@@ -1,6 +1,6 @@
 {
   "name": "mag",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "A workspace over Claude Code: your projects as topics, sessions that belong to them, and a memory of what you decided",
   "license": "MIT",
