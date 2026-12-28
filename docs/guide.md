@@ -45,7 +45,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   it was last used. Rows stay where they are when a status
   changes. A folded topic shows the marks of what is inside it.
 - **Marks:** every active session has one. A yellow `?` needs you, a green ring works (or left something running
-  behind), a red `!` broke off on an error, a blue dot has an answer you have not read, a clock goes on by itself later
+  behind), a red `!` broke off on an error, a blue dot has an answer you have not read, also while an agent of the
+  session still works in the background, a clock goes on by itself later
   (a timer, or work it gave to another session), a check is done. A session without a mark is not active. "N need you"
   and ⌘J go through the ones that need you.
 - **What waits for you** stands at the end of the chat until you answer: a question the session asked, with buttons when
@@ -117,6 +118,9 @@ own actions. No permission layer and no other prompt. A `claude` you start yours
 Closing the window (⌘W) leaves mag running: sessions work on and schedules start their runs. Click mag in the Dock to
 get the window back as it was, with what you typed and did not send. The number on the Dock icon is how many sessions
 wait for you.
+
+A session can answer you and leave an agent working. Its chat then ends with "In the background: …", with what runs
+and for how long. You can write meanwhile; when the agent is done, the session goes on by itself.
 
 ⌘Q quits mag and ends its sessions. When something is still going, or a schedule is on, mag first says what would stop.
 

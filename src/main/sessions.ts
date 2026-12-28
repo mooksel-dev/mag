@@ -970,7 +970,7 @@ export const createSessions = (deps: SessionsDeps) => {
       if (event.hook_event_name === "SessionStart" && pending) setTimeout(() => flush(id), DRAWN_MS);
       if (event.to_model) switchedFrom.set(id, event.from_model ?? "");
       else if (event.model && event.model !== switchedFrom.get(id)) switchedFrom.delete(id);
-      const background = backgroundAfter(find(id).background ?? [], event);
+      const background = backgroundAfter(find(id).background ?? [], event, now());
       // The first message of a run is its recipe; one after its first answer is someone's.
       const talked = (r: SessionRecord) => r.schedule !== undefined && event.hook_event_name === "UserPromptSubmit" && r.lastMessage !== "";
       update(id, r => ({
@@ -982,7 +982,7 @@ export const createSessions = (deps: SessionsDeps) => {
         // It runs with it now.
         ...(event.hook_event_name === "SessionStart" && { nextModel: undefined }),
         status: asking ? "needs-you" : nextStatus(r.status, event, opens),
-        unread: unreadAfter(r.unread ?? false, event, background, woken.has(id)),
+        unread: unreadAfter(r.unread ?? false, event, woken.has(id)),
         failed: failedAfter(r.failed ?? false, event),
         // A reminder that the session waits is not work in it.
         lastActiveAt: event.hook_event_name === "Notification" ? r.lastActiveAt : now(),

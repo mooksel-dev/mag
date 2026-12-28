@@ -9,7 +9,7 @@ import { endedWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
 import { openNeeds, pastNeeds } from "../../shared/needs.ts";
 import { rowsOf } from "../../shared/turns.ts";
-import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from "../../shared/types.ts";
+import type { Ask, AskAnswer, BackgroundTask, Chat, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
 import { useAway } from "./around.ts";
@@ -195,20 +195,46 @@ const turnStart = (items: readonly ChatItem[]): string =>
 /** The last thing the agent said, or why it could not. */
 const lastSaid = (items: readonly ChatItem[]): string => items.reduce((id, item) => (item.kind === "assistant" || (item.kind === "note" && item.failed) ? item.id : id), "");
 
-/** "Working… 3m 12s": a long answer writes nothing to the transcript until it is whole, and time says it isn't stuck. */
-const WorkingFor: React.FC<{ readonly since: string; readonly compacting?: boolean }> = (props) => {
+/** The time, told again every second. */
+const useNow = (): number => {
   const [now, setNow] = React.useState(Date.now());
   React.useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const ms = now - Date.parse(props.since);
+  return now;
+};
+
+/** "Working… 3m 12s": a long answer writes nothing to the transcript until it is whole, and time says it isn't stuck. */
+const WorkingFor: React.FC<{ readonly since: string; readonly compacting?: boolean }> = (props) => {
+  const ms = useNow() - Date.parse(props.since);
   return (
     <span>
       {props.compacting ? "Compacting the chat…" : "Working…"}
       {" "}
       {ms >= WORTH_SAYING_MS ? <span className="num">{took(ms)}</span> : null}
     </span>
+  );
+};
+
+/** "In the background: “the fix” 7m 12s.": its answer stands above, so this must not read as if it still worked on that. */
+const Runs: React.FC<{ readonly runs: readonly BackgroundTask[] }> = (props) => {
+  const now = useNow();
+  return (
+    <>
+      {"In the background: "}
+      {props.runs.map((t, i) => {
+        const ms = t.since ? now - Date.parse(t.since) : 0;
+        return (
+          <React.Fragment key={t.id}>
+            {i > 0 ? ", " : ""}
+            {`“${t.label}”`}
+            {ms >= WORTH_SAYING_MS ? <span className="num">{` · ${took(ms)}`}</span> : null}
+          </React.Fragment>
+        );
+      })}
+      {comesBack(props.runs) ? `. Claude goes on by itself when ${props.runs.length === 1 ? "it is" : "they are"} done; you can write meanwhile. ` : ". "}
+    </>
   );
 };
 
@@ -241,7 +267,7 @@ const GoesOn: React.FC<{ readonly session: Session; onSession(id: string): void 
               </>
             )
           : null}
-        {runs.length > 0 ? `${comesBack(runs) ? "Goes on by itself after" : "Still runs"} ${runs.map(t => t.label).join(", ")}. ` : ""}
+        {runs.length > 0 ? <Runs runs={runs} /> : null}
         {timers.map(t => `${t.next ? `At ${clock(t.next)}` : "Later"}: ${t.label}`).join(". ")}
       </span>
     </div>
@@ -297,10 +323,10 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     if (closed) setSent(id, []);
   }, [id, closed]);
 
-  const marks = React.useMemo((): Marks | undefined => {
-    const last = live ? items.reduce((found, item) => (item.kind === "user" ? item.id : found), "") : "";
-    return chat.notes ? { notes: chat.notes, questions: chat.questions ?? {}, topic: session.topic, tree: props.tree, current: last } : undefined;
-  }, [chat.notes, chat.questions, items, session.topic, session.status, props.tree]);
+  const marks = React.useMemo(
+    (): Marks | undefined => (chat.notes ? { notes: chat.notes, questions: chat.questions ?? {}, topic: session.topic, tree: props.tree } : undefined),
+    [chat.notes, chat.questions, session.topic, props.tree],
+  );
 
   // To a message from the session's index: all rows up to it are drawn first.
   React.useEffect(() => {

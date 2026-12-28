@@ -45,19 +45,26 @@ export const nextStatus = (current: SessionStatus, event: HookEvent, opens = fal
   return current;
 };
 
-/** What the session still runs or waits for after an event: Stop lists it; one that starts or ends has nothing. */
+/** What the session still runs or waits for after an event, at `at`: Stop lists it; one that starts or ends has nothing. */
 export const backgroundAfter = (
   current: readonly BackgroundTask[],
   event: HookEvent,
+  at = "",
 ): readonly BackgroundTask[] => {
   if (event.hook_event_name === "SessionStart") return NEW_PROCESS.has(event.source ?? "startup") ? [] : current;
   if (event.hook_event_name === "SessionEnd") return goesOn(event) ? current : [];
   if (!event.background_tasks && !event.session_crons) return current;
-  const tasks = (event.background_tasks ?? []).map((t, i) => ({
-    id: t.id ?? String(i),
-    type: t.type ?? "task",
-    label: firstLine(t.description || t.name || t.command || t.type || "Task", 100),
-  }));
+  const tasks = (event.background_tasks ?? []).map((t, i) => {
+    const id = t.id ?? String(i);
+    const known = current.find(c => c.id === id);
+    const since = known ? known.since : at;
+    return {
+      id,
+      type: t.type ?? "task",
+      label: firstLine(t.description || t.name || t.command || t.type || "Task", 100),
+      ...(since && { since }),
+    };
+  });
   const timers = (event.session_crons ?? []).map((t, i) => ({
     id: t.id ?? `timer-${i}`,
     type: TIMER,
@@ -80,13 +87,15 @@ export const comesBack = (background: readonly BackgroundTask[]): boolean => bac
 export const isOver = (event: HookEvent, background: readonly BackgroundTask[]): boolean =>
   (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure") && !comesBack(background);
 
-/** Whether there is something new to read. `woken`: mag began the turn, and may have been answered that nothing is needed. */
-export const unreadAfter = (current: boolean, event: HookEvent, background: readonly BackgroundTask[], woken = false): boolean => {
+/**
+ * Whether there is something new to read: also when agents of the session's own still run, for what it said before they
+ * are done is an answer too. `woken`: mag began the turn, and may have been answered that nothing is needed.
+ */
+export const unreadAfter = (current: boolean, event: HookEvent, woken = false): boolean => {
   // The person wrote, so they have read it; mag's own message says nothing about that.
   if (event.hook_event_name === "UserPromptSubmit") return isWake(event.prompt ?? "") ? current : false;
   if (woken && isNothingNeeded(event.last_assistant_message ?? "")) return current;
-  if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure") return current;
-  return isOver(event, background);
+  return current || event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure";
 };
 
 /**

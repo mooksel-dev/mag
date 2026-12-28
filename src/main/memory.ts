@@ -447,8 +447,8 @@ export const createMemory = (deps: MemoryDeps) => {
     const notes = messages.flatMap((m): readonly (readonly [string, MessageNote])[] => {
       const receipts = changes.filter(c => c.message === m.id).map(receiptOf);
       const written = briefs.filter(b => b.message === m.id).map(noteOf);
-      const isPlain = receipts.length + written.length === 0 && m.sorted && m.by === "owner";
-      return m.uuid && !isPlain ? [[m.uuid, { message: m.id, by: m.by, sorted: m.sorted, receipts, briefs: written }]] : [];
+      const isPlain = receipts.length + written.length === 0 && m.by === "owner";
+      return m.uuid && !isPlain ? [[m.uuid, { message: m.id, by: m.by, receipts, briefs: written }]] : [];
     });
     return {
       ...said,

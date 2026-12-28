@@ -99,6 +99,8 @@ export type BackgroundTask = {
   /** The harness's word for it: "shell", "subagent", "monitor", "workflow"…; "timer" for a prompt it is to get later. */
   readonly type: string;
   readonly label: string;
+  /** When a turn first ended with it running. */
+  readonly since?: string;
   /** When a timer goes off next. */
   readonly next?: string;
 };
@@ -293,8 +295,6 @@ export type Elsewhere = {
 export type MessageNote = {
   readonly message: string;
   readonly by: Author;
-  /** Someone looked at it for decisions. */
-  readonly sorted: boolean;
   readonly receipts: readonly Receipt[];
   /** What the topic says of itself, rewritten in the turn of this message. */
   readonly briefs: readonly BriefNote[];

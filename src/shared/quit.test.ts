@@ -47,6 +47,8 @@ test("quitting names what stops: turns, questions, timers and what runs behind a
     ),
     "3 sessions are still going and will stop. 1 schedule will not run until you open mag again.",
   );
+  const agent = { id: "a", type: "subagent", label: "the fix" };
+  assert.equal(cutOffByQuit([session({ unread: true, background: [agent] })], []), "1 session is still going and will stop.");
   assert.equal(cutOffByQuit([], [schedule({}), schedule({})]), "2 schedules will not run until you open mag again.");
 });
 

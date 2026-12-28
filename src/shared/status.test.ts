@@ -81,31 +81,38 @@ const stop = (...types: readonly string[]) => ({
   background_tasks: types.map((type, i) => ({ id: String(i), type, description: `${type} task` })),
 });
 
-test("a turn that ends is unread, unless the session only waits for its own agents", () => {
-  const after = (e: ReturnType<typeof stop>) => unreadAfter(false, e, backgroundAfter([], e));
-  assert.equal(after(stop()), true);
-  assert.equal(after(stop("shell")), true);
-  assert.equal(after(stop("shell", "subagent")), false);
-  assert.equal(unreadAfter(true, event("UserPromptSubmit"), []), false);
+test("a turn that ends is unread, also when the session's own agents still run", () => {
+  assert.equal(unreadAfter(false, stop()), true);
+  assert.equal(unreadAfter(false, stop("shell", "subagent")), true);
+  assert.equal(unreadAfter(true, event("UserPromptSubmit")), false);
+  assert.equal(unreadAfter(true, event("PostToolUse")), true);
+  assert.equal(unreadAfter(false, event("PostToolUse")), false);
+});
+
+test("what runs in the background keeps the time it was first seen", () => {
+  const first = backgroundAfter([], stop("subagent"), "2026-12-22T13:00:00Z");
+  assert.equal(first[0]?.since, "2026-12-22T13:00:00Z");
+  const later = backgroundAfter(first, stop("subagent", "shell"), "2026-12-22T13:05:00Z");
+  assert.deepEqual(later.map(t => t.since), ["2026-12-22T13:00:00Z", "2026-12-22T13:05:00Z"]);
 });
 
 test("what mag asks about work that ended leaves unread as it was, and so does \"nothing needed\"", () => {
   const woken = { hook_event_name: "UserPromptSubmit", session_id: "s", prompt: `<pasted_content id="1">\n${ENDS_MARK}\n\n- …` };
-  assert.equal(unreadAfter(true, woken, []), true);
-  assert.equal(unreadAfter(false, woken, []), false);
+  assert.equal(unreadAfter(true, woken), true);
+  assert.equal(unreadAfter(false, woken), false);
   const nothing = { hook_event_name: "Stop", session_id: "s", last_assistant_message: NOTHING_NEEDED };
-  assert.equal(unreadAfter(true, nothing, [], true), true);
-  assert.equal(unreadAfter(false, nothing, [], true), false);
+  assert.equal(unreadAfter(true, nothing, true), true);
+  assert.equal(unreadAfter(false, nothing, true), false);
   // To the person themself it is an answer.
-  assert.equal(unreadAfter(false, nothing, []), true);
-  assert.equal(unreadAfter(false, { ...nothing, last_assistant_message: "Nothing needed from you, but look at the logs" }, [], true), true);
+  assert.equal(unreadAfter(false, nothing), true);
+  assert.equal(unreadAfter(false, { ...nothing, last_assistant_message: "Nothing needed from you, but look at the logs" }, true), true);
 });
 
 test("a session with a timer waits for it; its answer is still unread, and what runs wins", () => {
   const crons = { ...stop(), session_crons: [{ id: "c", prompt: "check the oven", next_fire_at: Date.parse("2026-12-22T13:17:00Z") }] };
   const background = backgroundAfter([], crons);
   assert.deepEqual(background, [{ id: "c", type: "timer", label: "check the oven", next: "2026-12-22T13:17:00.000Z" }]);
-  assert.equal(unreadAfter(false, crons, background), true);
+  assert.equal(unreadAfter(false, crons), true);
   assert.equal(markOf(session({ background })), "timer");
   assert.equal(markOf(session({ unread: true, background })), "unread");
   assert.equal(markOf(session({ background: [...background, { id: "1", type: "shell", label: "dev server" }] })), "working");
