@@ -136,6 +136,10 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **⌘F** opens what a session holds: what runs, which files came out, your messages, and a search.
 - **Files** a session names open beside it, to read, code in the colours of its language; Edit opens them in your
   editor.
+- **Claude Code** (the terminal icon at the bottom of the sidebar) shows which `claude` your sessions run, with its
+  path and version, and lets you set another by path. It speaks up by itself when mag could not get your terminal's
+  environment or when your PATH has several `claude`s. When a session fails with "Your apiKeyHelper script is failing",
+  the reason stands under the error: how the script ended, what it complained of and which `node` it ran on.
 - **Connectors** (at the bottom of the sidebar, or ⌘K) shows what your Claude Code is connected to and adds more.
 
 What mag adds to the harness in the sessions it starts: the topic's context, the hooks, and one MCP server with mag's

@@ -71,14 +71,14 @@ const ask = (bin: string, cwd: string, env: Record<string, string>): Promise<Cat
     child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: "catalog", request: { subtype: "initialize" } })}\n`);
   });
 
-export const createCatalogs = (bin: string, env: () => Record<string, string>) => {
+export const createCatalogs = (bin: () => string, env: () => Record<string, string>) => {
   const asked = new Map<string, Promise<Catalog>>();
   return {
     /** The folder's catalog; with a problem instead when the harness cannot be asked (asked again next time). */
     async of(cwd: string): Promise<Catalog> {
       const known = asked.get(cwd);
       if (known) return known;
-      const next = ask(bin, cwd, env()).catch((error: unknown): Catalog => {
+      const next = ask(bin(), cwd, env()).catch((error: unknown): Catalog => {
         asked.delete(cwd);
         return { models: [], commands: [], problem: error instanceof Error && error.message === NO_CLAUDE ? "missing" : "silent" };
       });

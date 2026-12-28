@@ -23,19 +23,26 @@ mkdirSync(join(root, ".mag/topics/payments"), { recursive: true });
 writeFileSync(join(root, ".mag/topics/context.md"), "---\ntitle: Shop\n---\nA small shop.\n");
 writeFileSync(join(root, ".mag/topics/payments/context.md"), "---\ntitle: Payments\n---\nHow the shop is paid.\n");
 const standIn = fileURLToPath(new URL("../src/main/stand-in/claude.mjs", import.meta.url));
-// Started as from the Dock, mag has to ask the shell for its environment. There are two claudes, and only an interactive
-// shell finds the right one first.
+// Started as from the Dock, mag has to ask the shell for its environment. There are two claudes, each with a node beside
+// it, and only an interactive shell finds the right ones first.
 const zsh = join(home, "zsh");
 const claude = (name, does) => {
   const dir = join(home, name);
   mkdirSync(dir);
   writeFileSync(join(dir, "claude"), `#!/bin/sh\n${does}\n`);
   chmodSync(join(dir, "claude"), 0o755);
+  writeFileSync(join(dir, "node"), `#!/bin/sh\necho ${name}\n`);
+  chmodSync(join(dir, "node"), 0o755);
   return dir;
 };
+// The person's Claude Code has a key helper, and it fails with a key in what it prints and in what it complains of.
+const KEY = "shop-key-4f9a71c2";
+mkdirSync(join(home, "claude-config"));
+writeFileSync(join(home, "key-helper"), `echo ${KEY}; echo "refresh failed for ${KEY}: fetch is not defined" >&2; exit 7\n`);
+writeFileSync(join(home, "claude-config/settings.json"), JSON.stringify({ apiKeyHelper: `sh '${join(home, "key-helper")}'` }));
 mkdirSync(zsh);
 writeFileSync(join(zsh, ".zprofile"), `export PATH='${claude("old", "echo An old claude; exit 1")}':"$PATH"\n`);
-writeFileSync(join(zsh, ".zshrc"), `export PATH='${claude("new", `exec '${process.execPath}' '${standIn}' "$@"`)}':"$PATH"\n`);
+writeFileSync(join(zsh, ".zshrc"), `export PATH='${claude("new", `case "$1" in --version) echo "2.1.358 (Claude Code)"; exit;; auth) echo '{ "loggedIn": true }'; exit;; esac\nexec '${process.execPath}' '${standIn}' "$@"`)}':"$PATH"\n`);
 const { SHLVL: _, MAG_CLAUDE: __, ...inherited } = process.env;
 
 const child = spawn(program, ["--remote-debugging-port=0"], {
@@ -108,12 +115,25 @@ try {
   await page.run(`mag.invoke('session:start', 'payments', 'hello')`);
   await until("an answer", () => page.run(`mag.invoke('session:list').then((all) => all.some((s) => s.lastMessage === 'Answer to: hello'))`));
   if (!readFileSync(join(home, "context"), "utf8").includes("How the shop is paid.")) throw new Error("The session was not told about its topic");
+  // The window says which claude that was, which node goes with it, and that there is another one.
+  const here = await page.run(`mag.invoke('claude:here')`);
+  const wanted = { path: join(home, "new/claude"), node: join(home, "new/node"), others: [join(home, "old/claude")], from: "interactive" };
+  for (const [name, value] of Object.entries(wanted)) {
+    if (JSON.stringify(here[name]) !== JSON.stringify(value)) throw new Error(`claude:here has ${name} ${JSON.stringify(here[name])}, not ${JSON.stringify(value)}`);
+  }
+  await until("the Claude Code button to say it", () => page.run(`document.querySelector('.claude-chip')?.textContent === '2 claudes in PATH'`));
+  // A key helper that fails: the chat says why, without the key.
+  await page.run(`mag.invoke('session:list').then(([s]) => (document.querySelector('[data-session="' + s.id + '"]').click(), mag.invoke('session:send', s.id, 'NOKEY')))`);
+  const why = await until("the reason under the helper's error", () => page.run(`document.querySelector('.helper-why pre') && document.querySelector('.helper-why').textContent`));
+  if (!why.includes("ended with code 7") || !why.includes("fetch is not defined") || !why.includes(join(home, "new/node"))) throw new Error(`The helper's failure is not explained: ${why}`);
+  const seen = `${await page.run("document.documentElement.outerHTML")}${said}`;
+  if (seen.includes(KEY)) throw new Error("The key the helper printed is in the window or in what mag wrote");
   if (shot) {
-    await page.run(`document.querySelector('[data-topic="payments"]').click()`);
+    await page.run(`document.querySelector('.claude-chip').click()`);
     await new Promise(done => setTimeout(done, 1500));
     writeFileSync(shot, Buffer.from((await page.call("Page.captureScreenshot")).data, "base64"));
   }
-  console.log(`${app}: starts, runs a session and shows its answer`);
+  console.log(`${app}: starts, runs a session, shows its answer, its claude and why a key helper fails`);
 } finally {
   const gone = new Promise(done => (child.exitCode === null && child.signalCode === null ? child.once("exit", done) : done()));
   child.kill();

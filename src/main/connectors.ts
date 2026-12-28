@@ -87,7 +87,7 @@ type Catching = "reload" | "reconnect";
 const COMMANDS: Readonly<Record<Catching, string>> = { reload: "/reload-plugins --force", reconnect: "/mcp reconnect all" };
 
 type ConnectorsDeps = {
-  readonly bin: string;
+  bin(): string;
   readonly root: string;
   env(): Record<string, string>;
   onChange(state: Connectors): void;
@@ -117,7 +117,7 @@ export const createConnectors = (deps: ConnectorsDeps) => {
   const claude = (args: readonly string[], ms: number, input = ""): Promise<Ran> =>
     new Promise((resolve) => {
       const env = deps.env();
-      const command = commandOf([deps.bin, ...args], env);
+      const command = commandOf([deps.bin(), ...args], env);
       const child = spawn(command.file, command.args, { cwd: deps.root, env });
       let out = "";
       let err = "";
@@ -245,7 +245,7 @@ export const createConnectors = (deps: ConnectorsDeps) => {
     endLogin(server);
     fail(server, "");
     const env = deps.env();
-    const command = commandOf([deps.bin, "mcp", "login", server], env);
+    const command = commandOf([deps.bin(), "mcp", "login", server], env);
     const pty = runProc(command.file, command.args, { name: "xterm-256color", cols: LOGIN_COLS, rows: 40, cwd: deps.root, env });
     logins.set(server, pty);
     set({ signIns: [...state.signIns, { server, url: "", left: false }] });

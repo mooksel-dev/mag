@@ -480,8 +480,44 @@ export type UpdateState =
   | { readonly kind: "downloading" | "ready"; readonly version: string }
   | { readonly kind: "failed"; readonly reason: string };
 
+/**
+ * Where mag has its environment from. `terminal`: it was started from one. `interactive`: the person's shell said it, as
+ * their terminal starts it. `login`: only a shell that is not interactive answered, and `system`: none did; with those
+ * two another claude or node may be found than in their terminal.
+ */
+export type EnvironmentFrom = "terminal" | "interactive" | "login" | "system";
+
 /** The claude that mag's sessions would run; no version: there is none. */
 export type FoundClaude = { readonly version: string; readonly signedIn: boolean };
+
+/** That claude and what it runs with, for the person to compare with their terminal. */
+export type ClaudeHere = FoundClaude & {
+  /** The file; "" when PATH has none and it is left to the login shell. */
+  readonly path: string;
+  /** Other installations further down the PATH. */
+  readonly others: readonly string[];
+  /** The node that a script started by claude gets, an apiKeyHelper among them; "" for none. */
+  readonly node: string;
+  readonly from: EnvironmentFrom;
+  /** The path the person set in mag, or MAG_CLAUDE; "" when it is the first one PATH has. */
+  readonly chosen: string;
+  /** Set by MAG_CLAUDE: not to be changed in the window. */
+  readonly fixed: boolean;
+};
+
+/**
+ * The apiKeyHelper of the person's Claude Code settings, run once more as a session runs it. What it prints is a key
+ * and stays in the main process; what it complains of comes without anything that looks like one.
+ */
+export type HelperCheck = {
+  readonly command: string;
+  /** null: it did not end in time. */
+  readonly code: number | null;
+  readonly stderr: string;
+  /** It ended well but printed no key. */
+  readonly empty: boolean;
+  readonly node: string;
+};
 
 export type ApiChannels = {
   "workspace:get"(): Workspace | null;
@@ -542,6 +578,11 @@ export type ApiChannels = {
   /** What was said with these words in any session; the first call after mag starts reads them all, and takes longer. */
   "find:said"(query: string): readonly Found[];
   "claude:find"(): FoundClaude;
+  "claude:here"(): ClaudeHere;
+  /** Another claude to run, by path; "" for the first one PATH has. Sessions that run keep theirs. */
+  "claude:choose"(path: string): ClaudeHere;
+  /** Null: the settings the session reads name no apiKeyHelper. */
+  "claude:helper"(session: string): HelperCheck | null;
   "update:get"(): UpdateState;
   /** Asks whether to restart now, when something would stop with mag, and goes on with the new version. */
   "update:install"(): void;

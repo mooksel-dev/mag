@@ -10,6 +10,7 @@ import { BackIcon, CheckIcon, CloseIcon, CopyIcon, EditIcon, ReplyIcon, RetryIco
 
 /** What the chat offers on its messages; none where it is only looked at. */
 export type Talk = {
+  readonly session: string;
   /** The items one can go back to, each with the first message that leaves the conversation then. */
   readonly places: ReadonlyMap<string, string>;
   onReply(text: string): void;

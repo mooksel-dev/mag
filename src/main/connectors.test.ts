@@ -64,7 +64,9 @@ const setUp = () => {
   const seen: Connectors[] = [];
   const env = () => Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined));
   const hub = createConnectors({
-    bin,
+    bin() {
+      return bin;
+    },
     root,
     env,
     onChange(s) {
@@ -150,7 +152,9 @@ test("a sign-in can be cancelled, and a refused one says why", async () => {
 test("claude that is not there", async () => {
   const root = mkdtempSync(join(tmpdir(), "mag-connectors-"));
   const hub = createConnectors({
-    bin: "no-such-claude",
+    bin() {
+      return "no-such-claude";
+    },
     root,
     env() {
       return { PATH: "/usr/bin:/bin" };

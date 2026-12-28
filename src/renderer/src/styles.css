@@ -494,3 +494,13 @@ section > .why, .draft .why, .card .why { margin: 4px 0 }
 .mermaid svg { height: auto }
 .over-sheet .mermaid { flex: 1; min-height: 0; padding: 24px }
 .over-sheet .mermaid svg { width: 100%; height: 100%; max-width: none !important }
+
+/* Which Claude Code runs, and why its key helper fails. */
+.claude-chip.off { color: var(--text); min-width: 0 } .claude-chip.off span { overflow: hidden; text-overflow: ellipsis }
+.claude-here { width: 320px } .claude-here p { overflow-wrap: anywhere } .claude-here p.bad { color: var(--text) }
+.claude-here code { display: block; margin: 0 9px 6px; font: 12px/17px var(--f-mono); color: var(--muted); overflow-wrap: anywhere; user-select: text }
+.claude-here form { display: flex; gap: 10px; align-items: center; margin: 8px 9px 5px } .claude-here input { flex: 1; min-width: 0; height: 26px; padding: 0 7px; border-radius: var(--r-ctl); font: 12px var(--f-mono); background: var(--hover); color: var(--text); border: 0; outline: none }
+.claude-here .link { font-size: 12px; white-space: nowrap }
+.helper-why { margin: -6px 0 12px 20px; color: var(--muted); font-size: 13px; line-height: 19px; max-width: 76ch; overflow-wrap: anywhere }
+.helper-why p { margin: 0 0 4px } .helper-why code { font: 12px/19px var(--f-mono); color: var(--text) } .helper-why .link { margin-left: 10px; font-size: inherit }
+.helper-why pre { margin: 4px 0 6px; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--hover); font: 12px/17px var(--f-mono); color: var(--text); white-space: pre-wrap; max-height: 180px; overflow: auto; user-select: text }

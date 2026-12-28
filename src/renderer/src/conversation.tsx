@@ -15,6 +15,7 @@ import { Pictures } from "./pictures.tsx";
 import { Prose } from "./prose.tsx";
 import { useReadAgain } from "./read-again.ts";
 import { Receipts } from "./receipts.tsx";
+import { HelperWhy, isHelperError } from "./helper-why.tsx";
 import { Steps } from "./steps.tsx";
 import { Trace } from "./trace.tsx";
 import { WhichCard } from "./which-card.tsx";
@@ -267,19 +268,22 @@ const RowView: React.FC<RowViewProps> = (props) => {
 const Failed: React.FC<{ readonly id: string; readonly text: string; readonly last: boolean }> = ({ id, text, last }) => {
   const talk = React.useContext(TalkContext);
   return (
-    <div className="note failed" data-item={id}>
-      <Dot mark="failed" />
-      <span>
-        {text}
-        {last && talk?.onAgain
-          ? (
-              <button className="link" onClick={talk.onAgain}>
-                Try again
-              </button>
-            )
-          : null}
-      </span>
-    </div>
+    <>
+      <div className="note failed" data-item={id}>
+        <Dot mark="failed" />
+        <span>
+          {text}
+          {last && talk?.onAgain
+            ? (
+                <button className="link" onClick={talk.onAgain}>
+                  Try again
+                </button>
+              )
+            : null}
+        </span>
+      </div>
+      {last && talk && isHelperError(text) ? <HelperWhy session={talk.session} /> : null}
+    </>
   );
 };
 

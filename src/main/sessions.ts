@@ -74,7 +74,13 @@ const SHIFT_TAB = "\x1b[Z";
 const MODE_STEP_MS = 350;
 /** default, acceptEdits, plan, auto, bypass: at most this many presses go round. */
 const MODE_STEPS = 6;
-export const CLAUDE_BIN = process.env.MAG_CLAUDE || "claude";
+let chosenClaude = "";
+/** The person's own choice of a claude, from mag's settings; "" for none. MAG_CLAUDE goes before it. */
+export const chooseClaude = (path: string) => {
+  chosenClaude = path;
+};
+/** The claude to run: by path, or the name that PATH is asked for. */
+export const claudeBin = (): string => process.env.MAG_CLAUDE || chosenClaude || "claude";
 
 /**
  * node-pty's prebuilt spawn-helper comes without its exec bit from some installs (pnpm among them), and then every
@@ -503,7 +509,7 @@ export const createSessions = (deps: SessionsDeps) => {
   const launch = (record: SessionRecord, how: Launch, prompt?: string, options?: StartOptions) => {
     if (record.ended || record.deaf) list = list.map(r => (r.id === record.id ? { ...r, ended: undefined, deaf: undefined } : r));
     const args = [
-      CLAUDE_BIN,
+      claudeBin(),
       ...launchArgs(record, how, options),
       "--mcp-config",
       deps.tools,

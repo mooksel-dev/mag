@@ -18,6 +18,9 @@ const SHELLS_OWN: ReadonlySet<string> = new Set(["_", "PWD", "OLDPWD", "SHLVL", 
  */
 const WAYS = ["-ilc", "-lc"] as const;
 
+/** What the shell said, and as what it was asked: `login` is not what the person's terminal has. */
+export type Theirs = { readonly env: Readonly<Record<string, string>>; readonly way: "interactive" | "login" };
+
 type RunShell = (shell: string, args: readonly string[], env: Readonly<NodeJS.ProcessEnv>, timeoutMs: number) => Promise<string>;
 
 /**
@@ -68,20 +71,23 @@ const folders = (path: string | undefined): readonly string[] => (path ?? "").sp
 /**
  * What the shell has and `current` lacks, and the two paths as one, the shell's first. Nothing that is set already
  * changes. Null when the shell did not say it either way.
+ * Which way it said it is told too: a login shell that is not interactive has other folders first than their terminal.
  */
 export const loginEnv = async (
   current: Readonly<NodeJS.ProcessEnv>,
   run: RunShell = runShell,
   timeoutMs = SHELL_MS,
-): Promise<Readonly<Record<string, string>> | null> => {
-  const ask = async ([way, ...others]: readonly string[]): Promise<Readonly<Record<string, string>> | null> => {
+): Promise<Theirs | null> => {
+  const ask = async ([way, ...others]: readonly string[]): Promise<{ readonly values: Readonly<Record<string, string>>; readonly way: string } | null> => {
     if (!way) return null;
     const out = await run(loginShell(current), [way, `printf '%s' '${START}'; /usr/bin/env -0; printf '%s' '${END}'`], current, timeoutMs).catch(() => "");
-    return valuesIn(out) ?? ask(others);
+    const values = valuesIn(out);
+    return values ? { values, way } : ask(others);
   };
-  const theirs = await ask(WAYS);
-  if (!theirs) return null;
+  const answer = await ask(WAYS);
+  if (!answer) return null;
+  const theirs = answer.values;
   const path = [...new Set([...folders(theirs.PATH), ...folders(current.PATH)])].join(":");
   const missing = Object.entries(theirs).filter(([name]) => name !== "PATH" && !SHELLS_OWN.has(name) && current[name] === undefined);
-  return { ...Object.fromEntries(missing), ...(path && { PATH: path }) };
+  return { env: { ...Object.fromEntries(missing), ...(path && { PATH: path }) }, way: answer.way === WAYS[0] ? "interactive" : "login" };
 };
