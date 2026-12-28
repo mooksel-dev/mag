@@ -136,6 +136,12 @@ const turn = async (text) => {
   // In the middle of its work: it goes on until it is killed, or falls over by itself.
   if (text.includes("CRASH")) process.exit(3);
   if (text.includes("LONG")) return;
+  // The API refused: the harness writes its own words in the place of an answer, and the turn is over.
+  if (text.includes("OVERLOAD")) {
+    open = null;
+    line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "API Error: 529 Overloaded. Try again in a moment." }] } });
+    return fire("StopFailure", { error: "overloaded" });
+  }
   // What it does, when a test says so: calls of tools, and its last words. "\\n" there is a new line.
   const does = existsSync(join(home, "script")) ? JSON.parse(readFileSync(join(home, "script"), "utf8")).find(s => text.includes(s.on)) : undefined;
   for (const [name, input] of does?.calls ?? []) await callTool(name, input);

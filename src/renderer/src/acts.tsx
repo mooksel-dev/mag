@@ -1,9 +1,10 @@
 import React from "react";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { cancelAim, setAim, useAim, type Aim } from "./drafts.ts";
-import { BackIcon, CheckIcon, CloseIcon, CopyIcon, EditIcon, ReplyIcon } from "./icons.tsx";
+import { BackIcon, CheckIcon, CloseIcon, CopyIcon, EditIcon, ReplyIcon, RetryIcon } from "./icons.tsx";
 
-// What one can do with a message in the chat: answer it, say one's own in other words, go back to an answer, copy it.
+// What one can do with a message in the chat: answer it, say one's own in other words or once more, go back to an
+// answer, copy it.
 // The buttons show under the pointer. What the message being written then is to that one stands in the box above it.
 // Nothing happens in the session before that message is sent.
 
@@ -14,6 +15,11 @@ export type Talk = {
   onReply(text: string): void;
   onEdit(text: string, message: string): void;
   onBack(message: string): void;
+  /** The person's last message, when it can be said once more in its own place; "" for none. */
+  readonly last: string;
+  onRetry(text: string, message: string): void;
+  /** Asks Claude to try again after an error that ended its turn; not there while it would not be heard. */
+  onAgain?(): void;
   /** The message the quoted words in this one are from; "" for none. */
   quoted(quote: string, item: string): string;
   onGo(item: string): void;
@@ -66,6 +72,13 @@ export const Acts: React.FC<ActsProps> = ({ item, text, mine }) => {
         ? (
             <button title="Edit" aria-label="Edit" onClick={() => talk.onEdit(item.text, message)}>
               <EditIcon size={14} />
+            </button>
+          )
+        : null}
+      {mine && message && talk.last === item.id
+        ? (
+            <button title="Send it again: the answer to it leaves the chat" aria-label="Retry" onClick={() => talk.onRetry(item.text, message)}>
+              <RetryIcon />
             </button>
           )
         : null}

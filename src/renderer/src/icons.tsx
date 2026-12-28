@@ -20,6 +20,7 @@ import {
   Plug,
   Plus,
   Reply,
+  RotateCw,
   Search,
   Square,
   X,
@@ -48,9 +49,10 @@ export const ClockIcon = icon(Clock, 14);
 export const ConnectorsIcon = icon(Plug, 14);
 export const SearchIcon = icon(Search, 14);
 
-/** On a message: an answer to it, back to it, its text. */
+/** On a message: an answer to it, back to it, the same once more, its text. */
 export const ReplyIcon = icon(Reply, 14);
 export const BackIcon = icon(History, 14);
+export const RetryIcon = icon(RotateCw, 14);
 export const CopyIcon = icon(Copy, 14);
 
 export const PlusIcon = icon(Plus, 16);

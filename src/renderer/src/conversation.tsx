@@ -259,15 +259,28 @@ const RowView: React.FC<RowViewProps> = (props) => {
     return <Command command={item} open={props.last === true || props.found === item.id} onFile={props.onFile} />;
   }
   if (item.cut) return <div className="fromline">{item.text}</div>;
-  if (item.failed) {
-    return (
-      <div className="note failed" data-item={item.id}>
-        <Dot mark="failed" />
-        <span>{item.text}</span>
-      </div>
-    );
-  }
+  if (item.failed) return <Failed id={item.id} text={item.text} last={props.last === true} />;
   return <Trace id={item.id} long={item.text.length > LINE_FITS} line={item.text} />;
+};
+
+/** Why Claude could not answer; as the last thing in the chat, with a way to have it try again. */
+const Failed: React.FC<{ readonly id: string; readonly text: string; readonly last: boolean }> = ({ id, text, last }) => {
+  const talk = React.useContext(TalkContext);
+  return (
+    <div className="note failed" data-item={id}>
+      <Dot mark="failed" />
+      <span>
+        {text}
+        {last && talk?.onAgain
+          ? (
+              <button className="link" onClick={talk.onAgain}>
+                Try again
+              </button>
+            )
+          : null}
+      </span>
+    </div>
+  );
 };
 
 type LeftProps = Omit<RowViewProps, "row"> & { readonly item: Extract<ChatItem, { readonly kind: "left" }> };

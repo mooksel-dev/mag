@@ -197,6 +197,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .found { animation: found 1.6s ease-out }
 @keyframes found { 0%, 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--sky) 22%, transparent); background-color: color-mix(in srgb, var(--sky) 22%, transparent); border-radius: 8px } }
 .note .num { font-variant-numeric: tabular-nums }
+.note.failed .link { margin-left: 10px; font-size: inherit }
 .note.ends { flex-wrap: wrap; gap: 2px 14px } .note.ends .link { color: var(--muted); font-size: inherit; text-align: left } .note.ends .link:disabled { cursor: default; text-decoration: none } .note.ends .bad { color: var(--coral) }
 .note { color: var(--faint); font-size: 12.5px; line-height: 20px; margin: 10px 0; display: flex; align-items: flex-start; gap: 6px }
 .note + .note { margin-top: -8px } .note > .chev { height: 20px } .note > .dot { margin-top: 3px }
