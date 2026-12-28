@@ -21,7 +21,7 @@ const useLight = (): boolean => {
 /** mag's colours, for mermaid to make the rest of its own from: it reads plain ones only, no variables. */
 const coloursOf = (light: boolean) => ({
   darkMode: !light,
-  background: light ? "#ffffff" : "#1d1c22",
+  background: light ? "#ffffff" : "#19191b",
   primaryColor: light ? "#f2f2f5" : "#2f2e36",
   primaryTextColor: light ? "#1b1a20" : "#ecebef",
   primaryBorderColor: light ? "#b3b1bb" : "#6b6976",
@@ -32,7 +32,7 @@ const coloursOf = (light: boolean) => ({
   noteBkgColor: light ? "#fff8e0" : "#3a3424",
   noteTextColor: light ? "#1b1a20" : "#ecebef",
   noteBorderColor: light ? "#dcae33" : "#8f7736",
-  edgeLabelBackground: light ? "#ffffff" : "#1d1c22",
+  edgeLabelBackground: light ? "#ffffff" : "#19191b",
   fontSize: "14px",
 });
 

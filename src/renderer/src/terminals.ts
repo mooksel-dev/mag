@@ -22,7 +22,7 @@ const LOOK: ITerminalOptions = {
   cursorBlink: true,
   cursorStyle: "block",
   theme: {
-    background: "#1d1c22",
+    background: "#19191b",
     foreground: "#ecebef",
     cursor: "#ecebef",
     selectionBackground: "rgba(120, 185, 255, .3)",
