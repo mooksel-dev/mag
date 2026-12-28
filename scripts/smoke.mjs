@@ -22,18 +22,31 @@ const root = join(home, "shop");
 mkdirSync(join(root, ".mag/topics/payments"), { recursive: true });
 writeFileSync(join(root, ".mag/topics/context.md"), "---\ntitle: Shop\n---\nA small shop.\n");
 writeFileSync(join(root, ".mag/topics/payments/context.md"), "---\ntitle: Payments\n---\nHow the shop is paid.\n");
-const claude = join(home, "claude");
 const standIn = fileURLToPath(new URL("../src/main/stand-in/claude.mjs", import.meta.url));
-writeFileSync(claude, `#!/bin/sh\nexec '${process.execPath}' '${standIn}' "$@"\n`);
-chmodSync(claude, 0o755);
+// Started as from the Dock, mag has to ask the shell for its environment. There are two claudes, and only an interactive
+// shell finds the right one first.
+const zsh = join(home, "zsh");
+const claude = (name, does) => {
+  const dir = join(home, name);
+  mkdirSync(dir);
+  writeFileSync(join(dir, "claude"), `#!/bin/sh\n${does}\n`);
+  chmodSync(join(dir, "claude"), 0o755);
+  return dir;
+};
+mkdirSync(zsh);
+writeFileSync(join(zsh, ".zprofile"), `export PATH='${claude("old", "echo An old claude; exit 1")}':"$PATH"\n`);
+writeFileSync(join(zsh, ".zshrc"), `export PATH='${claude("new", `exec '${process.execPath}' '${standIn}' "$@"`)}':"$PATH"\n`);
+const { SHLVL: _, MAG_CLAUDE: __, ...inherited } = process.env;
 
 const child = spawn(program, ["--remote-debugging-port=0"], {
   env: {
-    ...process.env,
+    ...inherited,
+    PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+    SHELL: "/bin/zsh",
+    ZDOTDIR: zsh,
     MAG_BACKGROUND: "1",
     MAG_USER_DATA: join(home, "data"),
     MAG_WORKSPACE: root,
-    MAG_CLAUDE: claude,
     STAND_IN: home,
     CLAUDE_CONFIG_DIR: join(home, "claude-config"),
   },

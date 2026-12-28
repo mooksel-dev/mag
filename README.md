@@ -32,8 +32,8 @@ Anthropic's names, used here to say what mag works with.
 You need macOS 13 or later and [Claude Code](https://code.claude.com/docs/en/setup), signed in: `claude` has to work in
 your terminal. mag has no account of its own, and uses your plan or key only through Claude Code.
 
-mag is written against Claude Code 2.1 and checks no version: it starts with whatever `claude` it finds. What it uses of
-Claude Code is listed in [how it works](docs/how-it-works.md#what-mag-needs-from-claude-code).
+mag is written against Claude Code 2.1 and checks no version: it starts with the `claude` your terminal finds. What it
+uses of Claude Code is listed in [how it works](docs/how-it-works.md#what-mag-needs-from-claude-code).
 
 1. Download mag for [Apple Silicon](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-arm64.dmg) or for
    [Intel](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg).

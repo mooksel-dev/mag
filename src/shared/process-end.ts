@@ -35,7 +35,7 @@ const GO_ON = "You were cut off in the middle of your work. Look at what is done
 const WORDS: Readonly<Record<EndedWhy, EndedWords>> = {
   missing: {
     title: "Claude Code was not found on this computer",
-    hint: "mag runs the claude your terminal finds. Install it from code.claude.com/docs, and once “claude” works in a terminal, send the message again.",
+    hint: "mag runs the claude your terminal finds. Install it from code.claude.com/docs, and once “claude” works in a terminal, send the message again. If it is still not found then, quit mag and open it again.",
     goOn: "",
   },
   start: { title: "Claude Code did not start", hint: "Your message is not lost: send it again once this is fixed.", goOn: "" },
