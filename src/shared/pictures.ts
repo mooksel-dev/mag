@@ -1,3 +1,5 @@
+import { atFile } from "./at-files.ts";
+
 // Pictures in a message of the person's. mag keeps each as a file and names it at the end of the message the way the
 // harness names files ("@/path"): the harness then shows the model the picture itself, in the first message of a session
 // as in any later one. The chat shows the picture in place of its name.
@@ -16,7 +18,7 @@ export const typeOf = (path: string): string | null =>
 const NAMED = new RegExp(`(?:^|\\n)@"?(/[^"\\n]*/\\.mag/journal/${PICTURES_DIR}/[\\w-]+\\.(?:png|jpg|gif|webp))"?[ \\t]*(?=\\n|$)`, "g");
 
 export const withPictures = (text: string, paths: readonly string[]): string =>
-  [...(text ? [text] : []), ...paths.map(p => (/\s/.test(p) ? `@"${p}"` : `@${p}`))].join("\n");
+  [...(text ? [text] : []), ...paths.map(atFile)].join("\n");
 
 type Pictured = { readonly text: string; readonly pictures: readonly string[] };
 

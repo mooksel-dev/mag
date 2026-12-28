@@ -306,6 +306,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .pi:disabled { opacity: .55; cursor: default }
 .pi .ck { width: 12px; flex: none } .pi small { display: block; color: var(--muted); font-size: 12px }
 :is(.pi, .mi) .k { margin-left: auto; padding-left: 14px; color: var(--faint); flex: none; font-size: 12px }
+/* a file: its name gives way last */
+.pi.file code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .pi.file span { flex-shrink: 100 }
 .mi .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .menu .mi.danger { color: var(--coral) }
 .menu { position: fixed; padding: 6px; min-width: 230px; z-index: 30 }

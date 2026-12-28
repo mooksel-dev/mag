@@ -1,14 +1,19 @@
 import React from "react";
-import type { CommandChoice } from "../../shared/types.ts";
+import { atToken, cutMiddle, inFolder, withFile } from "../../shared/at-files.ts";
+import type { CommandChoice, FolderOf } from "../../shared/types.ts";
 import { withPictures } from "../../shared/pictures.ts";
+import { useFiles } from "./at-files.ts";
 import { setPictures, useDraft, usePictures } from "./drafts.ts";
 import { SendIcon, StopIcon } from "./icons.tsx";
 import { keep, Pictures, picturesOf } from "./pictures.tsx";
 
 // Where a message is written: Enter sends, Shift+Enter makes a new line. A "/" at the start offers the session's slash
-// commands, skills and custom commands, as the terminal's prompt does. A picture is pasted or dropped into it.
+// commands, skills and custom commands, as the terminal's prompt does; an "@" anywhere offers the files of the folder
+// the message goes to. Both menus are one list over the box. A picture is pasted or dropped into it.
 
 const SHOWN_COMMANDS = 8;
+/** The letters of a file's folder that a row has room for. */
+const FOLDER_MAX = 64;
 
 type ComposerProps = {
   /** Whose unsent text it holds. */
@@ -19,6 +24,8 @@ type ComposerProps = {
   onInterrupt?(): void;
   readonly autoFocus?: boolean;
   readonly commands?: readonly CommandChoice[];
+  /** Whose folder has the files that "@" offers; without it "@" offers none. */
+  readonly files?: FolderOf;
   readonly rows?: number;
   /** Over the box: what a new child starts from. */
   readonly top?: React.ReactNode;
@@ -41,10 +48,66 @@ const matchCommands = (text: string, commands: readonly CommandChoice[]): readon
   return [...starts, ...contains];
 };
 
+/** A row of the menu over the box: a command or a file. */
+type Choice = {
+  readonly key: string;
+  readonly name: string;
+  /** Dimmer, after the name: what a command does, the folder a file is in. */
+  readonly note: string;
+  readonly hint?: string;
+  readonly title?: string;
+};
+
+type ChoicesProps = {
+  readonly kind: "command" | "file";
+  readonly rows: readonly Choice[];
+  readonly index: number;
+  /** Under the rows: how many more there are, or what to type. */
+  readonly words: string;
+  onOver(index: number): void;
+  onPick(index: number): void;
+};
+
+const Choices: React.FC<ChoicesProps> = props => (
+  <div className="pop" role="listbox" style={{ left: 0, right: 0, bottom: "calc(100% + 6px)", maxWidth: "none" }}>
+    {props.rows.map((row, i) => (
+      <button
+        key={row.key}
+        role="option"
+        aria-selected={i === props.index}
+        className={`pi ${props.kind} ${i === props.index ? "on" : ""}`}
+        title={row.title}
+        onMouseEnter={() => props.onOver(i)}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          props.onPick(i);
+        }}
+      >
+        <code>{row.name}</code>
+        <span style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {row.note}
+        </span>
+        {row.hint ? <span className="k">{row.hint}</span> : null}
+      </button>
+    ))}
+    {props.words ? <p>{props.words}</p> : null}
+  </div>
+);
+
+const more = (count: number): string => (count > 0 ? `${count} more: keep typing` : "");
+
+/** Where the caret stands, and in which text: one put into the box from elsewhere has no caret of the person's yet. */
+type Caret = { readonly text: string; readonly at: number };
+
 export const Composer: React.FC<ComposerProps> = (props) => {
   const [text, setText] = useDraft(props.draftKey);
   const [picked, setPicked] = React.useState(0);
   const [closedFor, setClosedFor] = React.useState<string | null>(null);
+  const [caret, setCaret] = React.useState<Caret>({ text: "", at: -1 });
+  /** The "@" whose menu Esc closed: it stays closed while that name is typed on, so that Enter sends. */
+  const [closedAt, setClosedAt] = React.useState<number | null>(null);
+  /** Where the caret goes once a file stands in the text. */
+  const caretTo = React.useRef<number | null>(null);
   const pictures = usePictures(props.draftKey);
   const [keeping, setKeeping] = React.useState(0);
   const [refused, setRefused] = React.useState("");
@@ -87,7 +150,28 @@ export const Composer: React.FC<ComposerProps> = (props) => {
 
   const all = closedFor === text ? [] : matchCommands(text, props.commands ?? []);
   const matches = all.slice(0, SHOWN_COMMANDS);
-  const index = Math.min(picked, Math.max(0, matches.length - 1));
+  const token = props.files && caret.text === text && caret.at >= 0 ? atToken(text, caret.at) : null;
+  const start = token ? token.start : null;
+  const naming = token && token.start !== closedAt ? token : null;
+  const offered = useFiles(props.files, naming ? naming.query : null);
+  const found = naming ? offered.paths : [];
+  const count = matches.length || found.length;
+  const index = Math.min(picked, Math.max(0, count - 1));
+  /** Nothing typed after the "@" yet fits no file: the menu says that there is one. */
+  const hint = naming !== null && naming.query.trim() === "" && offered.fresh && offered.all > 0 ? "Type a file's name" : "";
+
+  React.useEffect(() => setClosedAt(now => (now === start ? now : null)), [start]);
+  React.useLayoutEffect(() => {
+    if (caretTo.current === null) return;
+    field.current?.setSelectionRange(caretTo.current, caretTo.current);
+    caretTo.current = null;
+  });
+
+  /** A file is named where the caret stands; in a stretch of marked text it stands nowhere. */
+  const follow = (box: HTMLTextAreaElement) => {
+    const at = box.selectionStart === box.selectionEnd ? box.selectionStart : -1;
+    setCaret(now => (now.text === box.value && now.at === at ? now : { text: box.value, at }));
+  };
 
   const send = (value = text) => {
     const message = withPictures(value.trim(), pictures);
@@ -108,45 +192,41 @@ export const Composer: React.FC<ComposerProps> = (props) => {
     field.current?.focus();
   };
 
+  /** Takes a row of the menu. A file goes into the text in place of what was typed of it, by Enter as by Tab. */
+  const pick = (row: number, run: boolean) => {
+    const command = matches[row];
+    const path = found[row];
+    if (command) choose(command, run);
+    // Rows that still answer what was typed a key before are not the ones the person means.
+    if (command || !naming || path === undefined || !offered.fresh) return;
+    const put = withFile(text, naming, path);
+    caretTo.current = put.caret;
+    setText(put.text);
+    setCaret({ text: put.text, at: put.caret });
+    setPicked(0);
+    field.current?.focus();
+  };
+
+  const commandRows = matches.map((c): Choice => ({ key: c.name, name: `/${c.name}`, note: c.description, hint: c.hint ? c.hint.slice(0, 40) : undefined }));
+  const fileRows = found.map((path): Choice => {
+    const { name, folder } = inFolder(path);
+    return { key: path, name, note: cutMiddle(folder, FOLDER_MAX), title: path };
+  });
+
   return (
     <div className="composer-wrap">
       {props.top}
       <div className="composer" onDragOver={e => e.dataTransfer.types.includes("Files") && e.preventDefault()} onDrop={drop}>
-        {matches.length > 0
+        {count > 0 || hint
           ? (
-              <div className="pop" role="listbox" style={{ left: 0, right: 0, bottom: "calc(100% + 6px)", maxWidth: "none" }}>
-                {matches.map((c, i) => (
-                  <button
-                    key={c.name}
-                    role="option"
-                    aria-selected={i === index}
-                    className={`pi command ${i === index ? "on" : ""}`}
-                    onMouseEnter={() => setPicked(i)}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      choose(c, true);
-                    }}
-                  >
-                    <code>
-                      /
-                      {c.name}
-                    </code>
-                    <span style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {c.description}
-                    </span>
-                    {c.hint ? <span className="k">{c.hint.slice(0, 40)}</span> : null}
-                  </button>
-                ))}
-                {all.length > matches.length
-                  ? (
-                      <p>
-                        {all.length - matches.length}
-                        {" "}
-                        more: keep typing
-                      </p>
-                    )
-                  : null}
-              </div>
+              <Choices
+                kind={matches.length > 0 ? "command" : "file"}
+                rows={matches.length > 0 ? commandRows : fileRows}
+                index={index}
+                words={matches.length > 0 ? more(all.length - matches.length) : hint || more(offered.more)}
+                onOver={setPicked}
+                onPick={row => pick(row, true)}
+              />
             )
           : null}
         {props.aim}
@@ -160,25 +240,27 @@ export const Composer: React.FC<ComposerProps> = (props) => {
           onChange={(e) => {
             setText(e.target.value);
             setPicked(0);
+            follow(e.target);
           }}
+          onSelect={e => follow(e.currentTarget)}
           onPaste={e => take(e, e.clipboardData)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
-            const command = matches[index];
-            if (command && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            if (count > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
               e.preventDefault();
-              setPicked((index + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
+              setPicked((index + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
               return;
             }
-            if (command && e.key === "Tab") {
+            if (count > 0 && e.key === "Tab") {
               e.preventDefault();
-              choose(command, false);
+              pick(index, false);
               return;
             }
-            if (command && e.key === "Escape") {
+            if ((count > 0 || hint) && e.key === "Escape") {
               e.preventDefault();
               e.stopPropagation();
-              setClosedFor(text);
+              if (matches.length > 0) setClosedFor(text);
+              else setClosedAt(start);
               return;
             }
             if (e.key === "Escape" && props.onEscape) {
@@ -188,7 +270,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
             }
             if (e.key === "Enter" && !e.shiftKey && !e.metaKey) {
               e.preventDefault();
-              if (command) choose(command, true);
+              if (count > 0) pick(index, true);
               else send();
             }
           }}

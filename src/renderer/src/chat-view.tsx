@@ -528,6 +528,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         placeholder={session.status === "working" ? "Queue a follow-up…" : "Message Claude…"}
         onSend={send}
         commands={catalog.commands}
+        files={{ session: id }}
         onInterrupt={session.status === "working" ? props.onStop : undefined}
       >
         <RunBar
@@ -598,6 +599,7 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
         placeholder={fork ? "Try something else from here…" : "What should the child session do?"}
         onSend={text => props.onStart(text, options)}
         commands={catalog.commands}
+        files={{ session: parent.id }}
         top={(
           <div className="kin">
             <span>

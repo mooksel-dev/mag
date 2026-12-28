@@ -119,6 +119,7 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
       placeholder={`Start a session in ${topic.title}…`}
       onSend={text => props.onStart(text, options)}
       commands={catalog.commands}
+      files={{ topic: topic.path }}
       foot={
         cwd
           ? (

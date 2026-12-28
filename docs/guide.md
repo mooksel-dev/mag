@@ -113,6 +113,10 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Pictures in your message.** Paste or drop a PNG, JPEG, GIF or WebP into the message box. mag keeps it in
   `.mag/journal/pictures`, which git ignores, and names it at the end of the message as `@file`: Claude gets the picture
   itself, and the chat shows it.
+- **Files in your message.** Type `@` in the message box and a part of a file's name or path: a menu lists the files
+  of the folder the session runs in that fit, the best first. Up and Down move in it, Enter or Tab puts the file into
+  the text as `@path`, Esc closes it. Claude Code reads that file with your message. The files are those git knows of
+  in the folder, without what it ignores; a folder that is no git checkout has none, and there you type the path.
 - **⌘F** opens what a session holds: what runs, which files came out, your messages, and a search.
 - **Files** a session names open beside it, to read; Edit opens them in your editor.
 - **Connectors** (at the bottom of the sidebar, or ⌘K) shows what your Claude Code is connected to and adds more.

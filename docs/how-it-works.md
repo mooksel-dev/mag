@@ -131,6 +131,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `connectors.ts`, `catalog.ts` | the Connectors page over `claude mcp` and `claude plugin`; what can be picked |
 | `drawings.ts` | serving and checking what the `draw` tool drew |
 | `pictures.ts`, `files.ts` | pictures put to a message; a file for the viewer |
+| `at-files.ts` | the files of a folder, as git lists them, for `@` in the message box |
 | `login-env.ts`, `login-shell.ts` | the environment of your own terminal; starting a program of yours with it |
 | `find-claude.ts` | whether there is a `claude` |
 | `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
@@ -159,6 +160,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `session-info.ts`, `start-mode.ts` | model, effort, mode and context of a session; a topic's starting mode |
 | `go-back.ts`, `reply.ts` | where a conversation can go back to, and reading the menu of `/rewind`; a reply's quote |
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures in a message; a drawing's page |
+| `at-files.ts` | a file being named with `@` in a message: where it is typed, which files fit, the best first |
 | `outside-steps.ts` | which steps changed something outside this computer |
 | `topic-files.ts`, `quit.ts`, `time.ts` | the backlog as a list; what quitting cuts off; times in words |
 
@@ -171,7 +173,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `topic-view.tsx`, `topic-page.tsx` | a topic: its page and the box that starts a session |
 | `session-view.tsx`, `chat-view.tsx` | a session as chat or terminal; the chat |
 | `conversation.tsx` | reading the chat (`useChat`) and drawing its rows |
-| `composer.tsx`, `drafts.ts` | the message box, and what is typed and not sent |
+| `composer.tsx`, `drafts.ts`, `at-files.ts` | the message box with its menus for `/` and `@`; what is typed and not sent; the files asked for |
 | `acts.tsx` | what one can do with a message: reply, edit, go back to it, copy |
 | `run-bar.tsx`, `start-options.ts` | model, effort, permission mode and context under the box |
 | `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |

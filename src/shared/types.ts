@@ -459,6 +459,19 @@ export type FileView = {
   readonly text: string;
 };
 
+/** The files of a folder for what is typed after "@" in a message. */
+export type FilesFound = {
+  /** From the folder, the best first. */
+  readonly paths: readonly string[];
+  /** How many more fit what was typed. */
+  readonly more: number;
+  /** How many files the folder has. */
+  readonly all: number;
+};
+
+/** Whose folder: the one a session runs in, or the one a topic's sessions start in. */
+export type FolderOf = { readonly session?: string; readonly topic?: string };
+
 export type ThemeChoice = "system" | "light" | "dark";
 
 /** How the app's own update stands. `off`: this build takes none. */
@@ -512,6 +525,8 @@ export type ApiChannels = {
   "file:read"(path: string, from?: { readonly session?: string; readonly topic?: string }): FileView;
   /** What stands in the topics' folders beside the files mag keeps: reports, notes. */
   "file:list"(): readonly TopicFile[];
+  /** The files of the folder a message goes to that fit what is typed after "@"; none in a folder git does not keep. */
+  "file:find"(from: FolderOf, query: string): FilesFound;
   /** The decisions and notes of all topics that have these words. */
   "find:written"(query: string): readonly Found[];
   /** What was said with these words in any session; the first call after mag starts reads them all, and takes longer. */
