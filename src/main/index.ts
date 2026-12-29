@@ -31,7 +31,7 @@ import { answerMcp } from "./mcp.ts";
 import { createFind, type Find } from "./find.ts";
 import { createMemory, type MemoryHub } from "./memory.ts";
 import { openedBy } from "./one-mag.ts";
-import { answerPage, showPage } from "./pages.ts";
+import { answerPage, PAGE_LIMIT, showPage } from "./pages.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
 import { setMenu } from "./menu.ts";
 import { createSchedules, type Schedules } from "./schedules.ts";
@@ -583,7 +583,8 @@ const registerIpc = () => {
   };
   handle("file:read", async (path, from) => {
     const view = readFileView(path, basesOf(from));
-    const page = view.kind === "text" && isPage(view.name) ? showPage(view.path) : "";
+    // Also a page too long to read here as text: it is shown, without its source.
+    const page = (view.kind === "text" || view.kind === "binary") && isPage(view.name) && view.size <= PAGE_LIMIT ? showPage(view.path) : null;
     return { ...view, ...(page && { page }), opensIn: view.kind === "missing" ? "" : await opensIn(view.path) };
   });
   handle("file:place", async (path, from) => {

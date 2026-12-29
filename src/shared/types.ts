@@ -481,8 +481,8 @@ export type FileView = {
   readonly size: number;
   /** When it was written last, in milliseconds: another number is another file to show. */
   readonly changed: number;
-  /** Of an HTML file: the address the viewer shows it at as the page it is (shared/page.ts). */
-  readonly page?: string;
+  /** Of an HTML file: the address the viewer shows it at as the page it is, and the key its words are signed with (shared/page.ts). */
+  readonly page?: { readonly url: string; readonly key: string };
   /** As in `FilePlace`. */
   readonly opensIn: string;
 };

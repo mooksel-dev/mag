@@ -3,6 +3,7 @@
 // the hooks, the window.
 //   node scripts/smoke.mjs [path to mag.app] [--screenshot file.png]
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -144,7 +145,15 @@ try {
   // A page Claude names opens beside as the page it is: served to a frame of its own, with what stands in its folder.
   mkdirSync(join(root, "site"));
   writeFileSync(join(root, "site/index.html"), "<!doctype html><title>no script</title><script src=\"site.js\"></script><h1>Shop</h1>");
-  writeFileSync(join(root, "site/site.js"), "document.title = 'The shop page'");
+  // The page tries to reach a server of its own, by a request and by WebRTC, which no content policy speaks of.
+  let reached = 0;
+  const outside = createServer((socket) => {
+    reached++;
+    socket.destroy();
+  });
+  await new Promise(done => outside.listen(0, "127.0.0.1", done));
+  const there = `127.0.0.1:${outside.address().port}`;
+  writeFileSync(join(root, "site/site.js"), `document.title = 'The shop page'; fetch('http://${there}/').catch(() => 0); const peer = new RTCPeerConnection({ iceServers: [{ urls: 'turn:${there}?transport=tcp', username: 'shop', credential: 'shop' }] }); peer.createDataChannel('x'); peer.createOffer().then(offer => peer.setLocalDescription(offer));`);
   writeFileSync(join(home, "script"), JSON.stringify([{ on: "PAGE", say: "The page is `site/index.html`." }]));
   await page.run(`mag.invoke('session:list').then(([s]) => mag.invoke('session:send', s.id, 'PAGE'))`);
   await until("the page's name in the answer", () => page.run(`document.querySelector('.msg-ai code.path')?.textContent === 'site/index.html'`));
@@ -154,6 +163,10 @@ try {
   await until("the page's own script to run in its frame", () => frame.run(`document.title === 'The shop page'`));
   // The page is a stranger to mag: it has no way to the window's calls.
   if ((await frame.run(`typeof window.mag + ' ' + origin`)) !== "undefined null") throw new Error("The page in the viewer is not kept apart from mag");
+  // Unhindered, the page's WebRTC is at that server within a second.
+  await new Promise(done => setTimeout(done, 3000));
+  outside.close();
+  if (reached > 0) throw new Error(`The page in the viewer reached a server outside, ${reached} times`);
   // A key helper that fails: the chat says why, without the key.
   await page.run(`mag.invoke('session:list').then(([s]) => (document.querySelector('[data-session="' + s.id + '"]').click(), mag.invoke('session:send', s.id, 'NOKEY')))`);
   const why = await until("the reason under the helper's error", () => page.run(`document.querySelector('.helper-why pre') && document.querySelector('.helper-why').textContent`));

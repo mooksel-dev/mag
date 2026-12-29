@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isPage, linkedFrom, pagePolicy, pageUrl } from "./page.ts";
+import { isPage, linkedFrom, pagePolicy, pageUrl, toldBy, withTells } from "./page.ts";
 
 test("a page is told by its ending, and has an address under its folder's name", () => {
   assert.ok(isPage("overview.html") && isPage("INDEX.HTM"));
@@ -33,4 +33,17 @@ test("what is no link to a file or to the web leads nowhere", () => {
   for (const raw of ["javascript:alert(1)", "data:text/html,<p>x", "mag-page://other/x.html", "ftp://example.com/x", "", "x".repeat(4001), 7, null]) assert.equal(to({ raw }), null, String(raw).slice(0, 30));
   assert.equal(to("launch.md"), null);
   assert.equal(to(null), null);
+});
+
+test("the script that tells of clicks is the first thing in a page, after its doctype", () => {
+  assert.match(withTells("<!doctype html><html><p>x</p>", "k1"), /^<!doctype html><script>.*"k1".*<\/script><html><p>x<\/p>$/s);
+  assert.match(withTells("\uFEFF\n<!-- made by hand -->\n<!DOCTYPE html>\n<p>x</p>", "k1"), /^\uFEFF\n<!-- made by hand -->\n<!DOCTYPE html><script>/);
+  assert.match(withTells("<p>x</p>", "k1"), /^<script>.*<\/script><p>x<\/p>$/s);
+});
+
+test("the window takes a page's word only with the page's key", () => {
+  assert.deepEqual(toldBy("k1", { magPage: { raw: "a.md" }, key: "k1" }), { raw: "a.md" });
+  assert.equal(toldBy("k1", { magPage: "close", key: "k1" }), "close");
+  for (const data of [{ magPage: { raw: "a.md" } }, { magPage: { raw: "a.md" }, key: "k2" }, { magPage: { raw: "a.md" }, key: "" }, "close", null, 4]) assert.equal(toldBy("k1", data), undefined);
+  assert.equal(toldBy("", { magPage: "close", key: "" }), undefined);
 });

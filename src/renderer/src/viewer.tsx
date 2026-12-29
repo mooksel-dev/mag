@@ -3,7 +3,7 @@ import { Markdown } from "./ui/markdown-view.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { hits, stems } from "../../shared/find.ts";
-import { linkedFrom } from "../../shared/page.ts";
+import { linkedFrom, toldBy } from "../../shared/page.ts";
 import { sizeOf } from "../../shared/pictures.ts";
 import type { FileView, Workspace } from "../../shared/types.ts";
 import { COPY_WORDS, FileActsContext, howOf, openWords, showWords } from "./file-acts.ts";
@@ -101,9 +101,10 @@ const Page: React.FC<{ readonly file: FileView; onClose(): void }> = ({ file, on
   React.useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
-      const said = (e.data as { readonly magPage?: unknown } | null)?.magPage;
+      // Only the script mag put into the page has its key, and it speaks of real clicks alone: the page's own scripts
+      // cannot send anybody anywhere. That a person acted just now is asked for besides.
+      const said = toldBy(file.page?.key ?? "", e.data);
       if (said === "close") return onClose();
-      // Only what the person clicked just now: a page cannot send them anywhere by itself.
       if (!navigator.userActivation.isActive) return;
       const to = linkedFrom(file.path, said);
       if (to?.kind === "file") acts.ask(to.path);
@@ -111,9 +112,9 @@ const Page: React.FC<{ readonly file: FileView; onClose(): void }> = ({ file, on
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [file.path, acts, onClose]);
+  }, [file.path, file.page?.key, acts, onClose]);
   // Written anew, it is another page: the frame loads it again.
-  return <iframe key={file.changed} ref={frame} className="page" title={file.name} src={file.page} sandbox="allow-scripts" />;
+  return <iframe key={file.changed} ref={frame} className="page" title={file.name} src={file.page?.url} sandbox="allow-scripts" />;
 };
 
 type ViewerProps = {
@@ -224,7 +225,7 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
           ? (
               <Folder file={file} />
             )
-          : file.kind === "binary" || file.kind === "missing"
+          : file.kind === "missing" || (file.kind === "binary" && !file.page)
             ? (
                 <FileCard file={file} />
               )

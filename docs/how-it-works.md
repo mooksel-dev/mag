@@ -23,9 +23,13 @@
 - An HTML file is shown in the viewer the same way: a sandboxed frame under `mag-page://`, where the page's folder has
   a random name, so that pages of two folders are strangers to each other and to mag. The page is served what stands in
   that folder and is of a kind a page loads (styles, scripts, pictures, fonts, sound), by its real place, so a link in
-  the folder is no way out of it; its policy allows nothing from anywhere else. The frame cannot open a window or leave
-  its address. A link the person clicks in the page is told to the window, which opens the file beside or the address
-  in the browser, and only right after a click of theirs.
+  the folder is no way out of it and none to what is hidden. It shows a picture or a stylesheet without being let to
+  read it, as a page opened from the disk in a browser does. Its content policy allows nothing from anywhere else, and
+  a second header, `Connection-Allowlist`, keeps it from connecting anywhere but to itself: WebRTC, which the content
+  policy does not speak of, reaches no server (`pnpm smoke` tries). The frame cannot open a window or leave its address.
+  A link the person clicks in the page is told to the window by a script mag puts first into the page, signed with a
+  key the page's own scripts cannot learn, and only for a click the browser says a person made; the window then opens
+  the file beside or the address in the browser.
 - What is on, and until when each schedule is done, is in the app's own data folder (`schedules.json`).
 - The Claude Code button at the bottom of the sidebar shows the `claude` that sessions run (its path and version), the
   `node` their PATH has, where the environment is from, and any other `claude` further down the PATH. A path typed
