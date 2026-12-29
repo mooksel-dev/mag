@@ -5,7 +5,9 @@ Thank you for looking into it. mag is young: a clear report of what went wrong i
 ## Issues
 
 - **Something is broken:** say what you did, what you saw and what you expected, with the versions of mag, macOS and Claude
-  Code. mag writes errors nobody was ready for to `~/Library/Application Support/mag/errors.log`.
+  Code. mag writes errors nobody was ready for to `~/Library/Application Support/mag/errors.log`, and beside it, in
+  `heard.log`, every event Claude Code sent for a session with the status before and after it (no message, no command,
+  no path): for a session that was shown wrongly, the lines of that minute say why.
 - **Something is missing:** say what you are trying to do, before how it could look.
 - Take names, paths and messages you would not show to strangers out of logs and screenshots. Issues are public.
 

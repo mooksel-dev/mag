@@ -34,7 +34,7 @@ export const decisionFor = (ask: Ask, answer: AskAnswer): unknown => {
   }
 };
 
-const TURN_OVER: ReadonlySet<string> = new Set(["Stop", "StopFailure", "Interrupt", "SessionEnd"]);
+const TURN_OVER: ReadonlySet<string> = new Set(["Stop", "StopFailure", "Interrupt"]);
 
 type Waiting = {
   readonly ask: Ask;
@@ -71,6 +71,7 @@ export const createAsks = (deps: {
           id: randomUUID(),
           session,
           tool: event.tool_name ?? "Tool",
+          ...(event.agent_id && { agent: event.agent_id }),
           input: event.tool_input ?? {},
           suggestions: event.permission_suggestions ?? [],
           at: new Date().toISOString(),
@@ -99,10 +100,14 @@ export const createAsks = (deps: {
       return list().some(a => a.session === session);
     },
 
-    /** What an event says about the asks open for its session: answered in the terminal, or gone with the turn. */
+    /**
+     * What an event says about the asks open for its session: answered in the terminal, or gone with the turn of whoever
+     * asked. The session's own turn can end while an agent of its still waits for an answer.
+     */
     passed(session: string, event: HookEvent) {
       const over = (ask: Ask): boolean =>
-        TURN_OVER.has(event.hook_event_name)
+        event.hook_event_name === "SessionEnd"
+        || (TURN_OVER.has(event.hook_event_name) && (ask.agent ?? "") === (event.agent_id ?? ""))
         || (event.hook_event_name === "PostToolUse"
           && ask.tool === event.tool_name
           && JSON.stringify(ask.input) === JSON.stringify(event.tool_input ?? {}));

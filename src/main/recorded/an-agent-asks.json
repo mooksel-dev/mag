@@ -1,0 +1,23 @@
+[
+  {"at": 0.0, "hook_event_name": "SessionStart", "source": "startup"},
+  {"at": 5.3, "hook_event_name": "UserPromptSubmit", "prompt": "Start one agent with the Agent tool, subagent_type general-purpose, run_in_background true. Its whole task: run `sleep 8` with Bash, then run `touch made-by-agent.txt` with Bash, then report ok. After starting it reply only the word started and end your turn at once. Do not wait for the agent."},
+  {"at": 8.4, "hook_event_name": "PreToolUse", "tool_name": "Agent"},
+  {"at": 8.4, "hook_event_name": "SubagentStart", "agent_id": "agent1", "agent_type": "general-purpose"},
+  {"at": 8.4, "hook_event_name": "PostToolUse", "tool_name": "Agent"},
+  {"at": 8.5, "hook_event_name": "PostToolBatch"},
+  {"at": 9.5, "hook_event_name": "Stop", "last_assistant_message": "started", "background_tasks": [{"id": "agent1", "type": "subagent", "description": "Sleep then touch file"}], "session_crons": []},
+  {"at": 10.3, "hook_event_name": "PreToolUse", "agent_id": "agent1", "agent_type": "general-purpose", "tool_name": "Bash"},
+  {"at": 11.2, "hook_event_name": "SubagentStop", "agent_id": "agent2", "agent_type": ""},
+  {"at": 21.6, "hook_event_name": "PostToolUse", "agent_id": "agent1", "agent_type": "general-purpose", "tool_name": "Bash"},
+  {"at": 21.6, "hook_event_name": "PostToolBatch", "agent_id": "agent1", "agent_type": "general-purpose"},
+  {"at": 22.6, "hook_event_name": "PreToolUse", "agent_id": "agent1", "agent_type": "general-purpose", "tool_name": "Bash"},
+  {"at": 22.7, "hook_event_name": "PermissionRequest", "agent_id": "agent1", "agent_type": "general-purpose", "tool_name": "Bash"},
+  {"at": 27.7, "hook_event_name": "PostToolUse", "agent_id": "agent1", "agent_type": "general-purpose", "tool_name": "Bash"},
+  {"at": 27.7, "hook_event_name": "PostToolBatch", "agent_id": "agent1", "agent_type": "general-purpose"},
+  {"at": 28.3, "hook_event_name": "SubagentStop", "agent_id": "agent1", "agent_type": "general-purpose"},
+  {"at": 28.3, "hook_event_name": "UserPromptSubmit", "prompt": "<task-notification>\n<task-id>agent1</task-id>\n<status>completed</status>\n</task-notification>"},
+  {"at": 30.3, "hook_event_name": "PreToolUse", "tool_name": "Bash"},
+  {"at": 30.3, "hook_event_name": "PostToolUse", "tool_name": "Bash"},
+  {"at": 30.4, "hook_event_name": "PostToolBatch"},
+  {"at": 31.3, "hook_event_name": "Stop", "last_assistant_message": "(its answer)", "background_tasks": [], "session_crons": []}
+]

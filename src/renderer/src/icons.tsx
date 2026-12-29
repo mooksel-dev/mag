@@ -87,7 +87,7 @@ const MARK_TITLES: Readonly<Record<Mark, string>> = {
   working: "Working",
   failed: "Stopped before it was done",
   unread: "Not read yet",
-  timer: "Goes on by itself later",
+  timer: "Its turn is over: a timer, a command or work it gave away is still going",
   done: "Done",
   quiet: "",
 };

@@ -98,3 +98,27 @@ test("an ask left to the terminal still waits on the person", () => {
   asks.answer(asks.list()[0]?.id ?? "", { kind: "terminal" });
   assert.deepEqual([asks.pending("s"), seen], [false, [true, true]]);
 });
+
+test("the session's own turn can end while an agent it sent still waits for an answer: that ask stays", () => {
+  const waiting: boolean[] = [];
+  const asks = createAsks({
+    waitMs: 60_000,
+    onChange() {
+      return undefined;
+    },
+    onSession(_, isWaiting) {
+      waiting.push(isWaiting);
+    },
+  });
+  const never = new Promise<void>(() => undefined);
+  void asks.ask("s", { hook_event_name: "PermissionRequest", session_id: "h", tool_name: "Bash", agent_id: "a" }, never);
+  asks.passed("s", { hook_event_name: "Stop", session_id: "h" });
+  assert.equal(asks.pending("s"), true);
+  // The agent's own step passes it, and so does the end of the process.
+  asks.passed("s", { hook_event_name: "PostToolUse", session_id: "h", tool_name: "Bash", agent_id: "a" });
+  assert.equal(asks.pending("s"), false);
+  void asks.ask("s", { hook_event_name: "PermissionRequest", session_id: "h", tool_name: "Bash" }, never);
+  asks.passed("s", { hook_event_name: "Stop", session_id: "h" });
+  assert.equal(asks.pending("s"), false);
+  assert.deepEqual(waiting, [true, false, true, false]);
+});

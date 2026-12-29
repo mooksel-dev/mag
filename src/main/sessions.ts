@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
 import { lastLines, whyEnded, type Ended } from "../shared/process-end.ts";
 import { EMPTY_INFO, footerInfo, infoFromHook, isMode, runsWith, stripAnsi } from "../shared/session-info.ts";
-import { backgroundAfter, comesBack, failedAfter, isTimer, nextStatus, saidLine, unreadAfter } from "../shared/status.ts";
+import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, isTimer, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
 import type { Author } from "../shared/journal.ts";
@@ -199,8 +199,6 @@ const typeInto = (pty: Proc, typed: Typed, enter: () => void): number => {
 /** Active are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
 export const startsHidden = (s: Session): boolean => s.hidden === true || !s.info;
 
-/** After these the harness is past whatever it asked, and its prompt takes text again. */
-const GOES_ON: ReadonlySet<string> = new Set(["PostToolUse", "Stop", "StopFailure", "Interrupt"]);
 /** Something is asked of it that is not done. */
 const AT_WORK: ReadonlySet<Session["status"]> = new Set(["starting", "working", "needs-you"]);
 /** From the harness's word that it started until its prompt takes text. */
@@ -321,7 +319,7 @@ export const nameFrom = (text: string): string => {
 const OPENS: ReadonlySet<string> = new Set(["SessionStart", "UserPromptSubmit"]);
 
 const isOther = (record: SessionRecord, event: HookEvent): boolean =>
-  OPENS.has(event.hook_event_name) && !event.agent_id && Boolean(event.session_id) && event.session_id !== record.resumeId;
+  OPENS.has(event.hook_event_name) && !isSentAgents(event) && Boolean(event.session_id) && event.session_id !== record.resumeId;
 
 const publicView = (record: SessionRecord): Session => {
   const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, nextModel: _nextModel, lost: _lost, ...session } = record;
@@ -372,6 +370,8 @@ export const createSessions = (deps: SessionsDeps) => {
    * session cannot act as another one, which may be allowed more.
    */
   const keys = new Map<string, string>();
+  /** What each session did when it began to ask the person something: it is there again once that is past. */
+  const askedIn = new Map<string, Session["status"]>();
   /** The permission mode each session's hooks said last. */
   const saidModes = new Map<string, PermissionMode>();
   /** When the next message may be typed there. */
@@ -401,7 +401,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes, dialogs, launched, typedAt]) kept.delete(id);
+    for (const kept of [keys, askedIn, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes, dialogs, launched, typedAt]) kept.delete(id);
     clearTimeout(looks.get(id));
     looks.delete(id);
   };
@@ -453,8 +453,13 @@ export const createSessions = (deps: SessionsDeps) => {
   const begun = (before: SessionRecord, after: SessionRecord): SessionRecord =>
     !AT_WORK.has(before.status) && AT_WORK.has(after.status) ? { ...after, began: now() } : after;
 
+  const changed = (before: SessionRecord, after: SessionRecord): SessionRecord => {
+    if (after.status === "needs-you" && before.status !== "needs-you") askedIn.set(after.id, before.status);
+    return begun(before, after);
+  };
+
   const update = (id: string, patch: (r: SessionRecord) => SessionRecord) => {
-    list = list.map(r => (r.id === id ? begun(r, patch(r)) : r));
+    list = list.map(r => (r.id === id ? changed(r, patch(r)) : r));
     sync([id]);
   };
 
@@ -640,7 +645,7 @@ export const createSessions = (deps: SessionsDeps) => {
   const noteCompaction = (id: string, event: HookEvent) => {
     const { hook_event_name: name } = event;
     // It starts the conversation again just before it says that it is done.
-    if (event.agent_id || name === "Notification" || (name === "SessionStart" && event.source === "compact")) return;
+    if (name === "Notification" || (name === "SessionStart" && event.source === "compact")) return;
     if (name !== "PreCompact" || event.trigger !== "manual") return void compacting.delete(id);
     const since = now();
     const before = deps.compactions?.(id) ?? 0;
@@ -846,6 +851,13 @@ export const createSessions = (deps: SessionsDeps) => {
       if (status === "your-turn" && (freeAt.get(id) ?? 0) <= Date.now()) return true;
     }
     return false;
+  };
+
+  /** An agent the session sent did something: the session's turn is where it was, and so is all that its own events say. */
+  const heardSentAgent = (id: string, event: HookEvent, asking: boolean) => {
+    const before = askedIn.get(id) ?? "working";
+    update(id, r => ({ ...r, deaf: undefined, status: asking ? "needs-you" : statusAfterSentAgent(r.status, event, before), lastActiveAt: now() }));
+    if (GOES_ON.has(event.hook_event_name) && find(id).status !== "needs-you") flush(id);
   };
 
   /** An event of another conversation in the same process: the session goes on in that one. */
@@ -1150,23 +1162,28 @@ export const createSessions = (deps: SessionsDeps) => {
       return current();
     },
 
-    /** Sets the status from outside the hooks: a question the chat holds for the person. */
-    setStatus(id: string, status: Session["status"]) {
-      if (list.some(r => r.id === id && r.status !== status)) update(id, r => ({ ...r, status }));
+    /** The chat holds a question for the person, or holds none any more: the session is then where it was before. */
+    asks(id: string, waiting: boolean) {
+      const status = waiting ? "needs-you" : (askedIn.get(id) ?? "working");
+      if (list.some(r => r.id === id && r.status !== status && r.status !== "closed")) update(id, r => ({ ...r, status }));
     },
 
     /** `asking`: the session still waits for an answer mag holds, whatever else the event says. */
     hook(id: string, event: HookEvent, asking = false) {
       const known = list.find(r => r.id === id);
-      if (known && isMode(event.permission_mode)) saidModes.set(id, event.permission_mode);
-      if (event.hook_event_name === "UserPromptSubmit" && !event.agent_id) {
-        if (isWake(event.prompt ?? "")) woken.add(id);
-        else woken.delete(id);
-      }
       // What the conversation from before /clear still had to say is not about the one that goes on.
       if (!known || (known.earlier?.includes(event.session_id) && !OPENS.has(event.hook_event_name))) return;
+      if (isSentAgents(event)) return heardSentAgent(id, event, asking);
+      if (isMode(event.permission_mode)) saidModes.set(id, event.permission_mode);
+      const prompt = event.hook_event_name === "UserPromptSubmit" ? (event.prompt ?? "") : null;
+      if (prompt !== null) {
+        if (isWake(prompt)) woken.add(id);
+        else woken.delete(id);
+      }
       if (event.hook_event_name === "SessionEnd" && event.reason === "other" && AT_WORK.has(known.status)) cutOff.add(id);
       noteCompaction(id, event);
+      // While the chat holds a question, the turn under it goes on with the session's own events.
+      if (asking && known.status === "needs-you") askedIn.set(id, nextStatus(askedIn.get(id) ?? "working", event));
       const pending = queued.get(id);
       if (event.hook_event_name === "SessionStart") booting.delete(id);
       const opens = event.hook_event_name === "SessionStart" && (opening.delete(id) || (pending ?? []).some(m => !isCommand(m.text)));
@@ -1174,9 +1191,10 @@ export const createSessions = (deps: SessionsDeps) => {
       if (event.hook_event_name === "SessionStart" && pending) setTimeout(() => flush(id), DRAWN_MS);
       if (event.to_model) switchedFrom.set(id, event.from_model ?? "");
       else if (event.model && event.model !== switchedFrom.get(id)) switchedFrom.delete(id);
-      const background = backgroundAfter(find(id).background ?? [], event);
-      // The first message of a run is its recipe; one after its first answer is someone's.
-      const talked = (r: SessionRecord) => r.schedule !== undefined && event.hook_event_name === "UserPromptSubmit" && r.lastMessage !== "";
+      const listed = find(id).background ?? [];
+      const background = backgroundAfter(listed, event);
+      // The first message of a run is its recipe; one after its first answer is someone's, unless mag or the harness wrote it.
+      const talked = (r: SessionRecord) => r.schedule !== undefined && r.lastMessage !== "" && prompt !== null && !isWake(prompt) && !isNobodys(prompt, listed);
       update(id, r => ({
         ...follow(r, event),
         ...(talked(r) && { talked: true }),
@@ -1197,7 +1215,7 @@ export const createSessions = (deps: SessionsDeps) => {
       const record = find(id);
       const title = record.untitled ? nameFrom(deps.harnessTitle(record.resumeId, record.cwd ?? "")) : "";
       if (title) update(id, r => ({ ...r, name: title, untitled: undefined }));
-      if (event.hook_event_name === "Interrupt" && !event.agent_id) stopped(id);
+      if (event.hook_event_name === "Interrupt") stopped(id);
       if (GOES_ON.has(event.hook_event_name) && record.status !== "needs-you") flush(id);
       // What was typed in the middle of the turn is taken now, or never.
       if (typedAt.has(id) && record.status === "your-turn") askIfTaken(id);

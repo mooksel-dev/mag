@@ -311,6 +311,9 @@ const harnessNote = (value: string, origin: string): string | null => {
   return origin === "peer" || start.startsWith("Another Claude session sent a message") ? "A message from another session." : null;
 };
 
+/** The id of what the session ran behind its turn, when this prompt is the harness's word that it ended; "" for any other prompt. */
+export const endedTask = (prompt: string): string => (prompt.trimStart().startsWith(NOTICE) ? (tag(prompt, "task-id") ?? "").trim() : "");
+
 /** Whether the harness wrote this prompt itself: a background task ended, or another session wrote. */
 export const isFromHarness = (prompt: string): boolean => harnessNote(prompt, "") !== null;
 

@@ -269,7 +269,8 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const next = tasks.filter(t => !WAITS_ON_YOU.test(t.group));
   // The topic's own sessions that wait, a line each: what they wait with is answered in the session. Those of the
   // topics under it stand with each of them.
-  const stuck = sessions.filter(s => s.topic === topic.path && isLive(s) && isStuck(s));
+  // One that asked which of two statements holds stands there with its question.
+  const stuck = sessions.filter(s => s.topic === topic.path && isLive(s) && isStuck(s) && !page.questions.some(q => q.session === s.id));
   // What stands under Needs you is not listed a second time below.
   const listedAbove = new Set([...stuck.map(s => s.id), ...page.questions.map(q => q.session)]);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));

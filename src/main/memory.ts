@@ -5,7 +5,7 @@ import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions
 import { isQuoted, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
-import { isOver } from "../shared/status.ts";
+import { isOver, isSentAgents } from "../shared/status.ts";
 import { parseBacklog } from "../shared/topic-files.ts";
 import { flatten, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
@@ -544,6 +544,10 @@ export const createMemory = (deps: MemoryDeps) => {
     decisions,
     refresh,
     chat,
+    /** The sessions that asked which of two statements holds and have no pick yet. */
+    asksWhich(): ReadonlySet<string> {
+      return new Set(journal.questions().filter(q => !q.pick && disagreementOf(q).state === "open").map(q => q.session));
+    },
     /** Whether a session that runs did not take something the person said there. */
     missed(id: string): boolean {
       return unsentIn(id).length > 0;
@@ -647,7 +651,7 @@ export const createMemory = (deps: MemoryDeps) => {
     /** What a session is told with an event of its own; "" for nothing. */
     told(id: string, event: HookEvent): string {
       const session = sessionOf(id);
-      if (!session || event.agent_id) return "";
+      if (!session || isSentAgents(event)) return "";
       const name = event.hook_event_name;
       if (name === "Stop") {
         refresh(id);

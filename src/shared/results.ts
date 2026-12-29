@@ -63,6 +63,7 @@ export const sessionsOf = (topic: string, sessions: readonly Session[], schedule
 export const waitsWith = (session: Session): string =>
   [
     ...(session.dialog ? ["Claude Code asks something in its terminal"] : session.missed ? ["A message did not reach Claude"] : []),
+    ...(session.asksWhich ? ["Asks which of two statements holds"] : []),
     ...openNeeds(session).map(needWords),
   ].join(" · ");
 

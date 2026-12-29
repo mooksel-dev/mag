@@ -1,5 +1,6 @@
-import { isNothingNeeded, isWake } from "./ends.ts";
+import { isNothingNeeded } from "./ends.ts";
 import { isOpen } from "./needs.ts";
+import { endedTask } from "./transcript.ts";
 import type { BackgroundTask, HookEvent, Session, SessionStatus } from "./types.ts";
 
 // The notifications that mean the harness is waiting on the person, not merely idle.
@@ -14,6 +15,9 @@ const WORKING_EVENTS: ReadonlySet<string> = new Set(["UserPromptSubmit", "PreToo
 
 const TURN_ENDS: ReadonlySet<string> = new Set(["Stop", "StopFailure", "Interrupt"]);
 
+/** After these the harness is past whatever it asked, and its prompt takes text again. */
+export const GOES_ON: ReadonlySet<string> = new Set(["PostToolUse", "Stop", "StopFailure", "Interrupt"]);
+
 /** A SessionStart with these begins a process. After /clear and a compaction the same one goes on, with all it runs. */
 const NEW_PROCESS: ReadonlySet<string> = new Set(["startup", "resume", "fork"]);
 
@@ -21,8 +25,34 @@ const NEW_PROCESS: ReadonlySet<string> = new Set(["startup", "resume", "fork"]);
 const goesOn = (event: HookEvent): boolean => event.reason === "clear" || event.reason === "resume";
 
 /**
- * The session's status after a hook event; the status it had when the event says nothing new. `opens`: it starts with
- * a message, which the harness takes only after it says it started.
+ * Whether the event is of an agent the session sent, or of one the harness runs for itself (it sums up, it finds a
+ * title), and not of the session's own turn. Every rule below is for the session's own events only.
+ */
+export const isSentAgents = (event: HookEvent): boolean => Boolean(event.agent_id);
+
+const asksPerson = (event: HookEvent): boolean =>
+  event.hook_event_name === "Notification" && WAITING_NOTIFICATIONS.has(event.notification_type ?? "");
+
+/**
+ * The session's status after an event of an agent it sent. Such an agent neither begins nor ends the session's turn: it
+ * can ask the person, and go on past what it asked. `before`: what the session did when the asking began.
+ */
+export const statusAfterSentAgent = (current: SessionStatus, event: HookEvent, before: SessionStatus): SessionStatus => {
+  if (asksPerson(event)) return "needs-you";
+  if (current === "needs-you" && GOES_ON.has(event.hook_event_name)) return before;
+  return current;
+};
+
+/**
+ * Whether nobody wrote the prompt: the harness says that something the session ran has ended, or a timer of the
+ * session's own went off, whose prompt is the label it is listed with.
+ */
+export const isNobodys = (prompt: string, background: readonly BackgroundTask[]): boolean =>
+  endedTask(prompt) !== "" || background.some(t => isTimer(t) && t.label === firstLine(prompt, LABEL_MAX));
+
+/**
+ * The session's status after a hook event of its own; the status it had when the event says nothing new. `opens`: it
+ * starts with a message, which the harness takes only after it says it started.
  */
 export const nextStatus = (current: SessionStatus, event: HookEvent, opens = false): SessionStatus => {
   const name = event.hook_event_name;
@@ -37,9 +67,9 @@ export const nextStatus = (current: SessionStatus, event: HookEvent, opens = fal
   if (name === "SessionEnd") return goesOn(event) ? current : "closed";
   // /compact is no turn and ends without a Stop. One the harness begins by itself changes nothing: in the middle of a
   // turn that turn goes on, and at its prompt (it compacts there too, before its cache expires) none has begun.
-  if (name === "PreCompact") return event.trigger === "manual" && !event.agent_id ? "working" : current;
-  if (name === "PostCompact") return event.trigger === "manual" && !event.agent_id && current === "working" ? "your-turn" : current;
-  if (name === "Notification" && WAITING_NOTIFICATIONS.has(event.notification_type ?? "")) return "needs-you";
+  if (name === "PreCompact") return event.trigger === "manual" ? "working" : current;
+  if (name === "PostCompact") return event.trigger === "manual" && current === "working" ? "your-turn" : current;
+  if (asksPerson(event)) return "needs-you";
   // The harness sits at its prompt: a turn that ended without saying so.
   if (name === "Notification" && event.notification_type === "idle_prompt" && current === "working") return "your-turn";
   return current;
@@ -52,22 +82,26 @@ export const backgroundAfter = (
 ): readonly BackgroundTask[] => {
   if (event.hook_event_name === "SessionStart") return NEW_PROCESS.has(event.source ?? "startup") ? [] : current;
   if (event.hook_event_name === "SessionEnd") return goesOn(event) ? current : [];
+  // The harness says that one of them ended. A turn that is stopped after this lists nothing.
+  const ended = event.hook_event_name === "UserPromptSubmit" ? endedTask(event.prompt ?? "") : "";
+  if (ended) return current.filter(t => t.id !== ended);
   if (!event.background_tasks && !event.session_crons) return current;
   const tasks = (event.background_tasks ?? []).map((t, i) => ({
     id: t.id ?? String(i),
     type: t.type ?? "task",
-    label: firstLine(t.description || t.name || t.command || t.type || "Task", 100),
+    label: firstLine(t.description || t.name || t.command || t.type || "Task", LABEL_MAX),
   }));
   const timers = (event.session_crons ?? []).map((t, i) => ({
     id: t.id ?? `timer-${i}`,
     type: TIMER,
-    label: firstLine(t.prompt || "Timer", 100),
+    label: firstLine(t.prompt || "Timer", LABEL_MAX),
     ...(t.next_fire_at && { next: new Date(t.next_fire_at).toISOString() }),
   }));
   return [...tasks, ...timers];
 };
 
 const TIMER = "timer";
+const LABEL_MAX = 100;
 export const isTimer = (task: BackgroundTask): boolean => task.type === TIMER;
 
 /** A shell or a monitor may run for good (a dev server), a timer may be days away; anything else ends and wakes the session again. */
@@ -80,12 +114,14 @@ export const comesBack = (background: readonly BackgroundTask[]): boolean => bac
 export const isOver = (event: HookEvent, background: readonly BackgroundTask[]): boolean =>
   (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure") && !comesBack(background);
 
-/** Whether there is something new to read. `woken`: mag began the turn, and may have been answered that nothing is needed. */
+/**
+ * Whether there is something new to read, after an event. Only the person's look takes that away (`seen` in
+ * sessions.ts): a prompt may be an agent's, a schedule's or the harness's own. `woken`: mag began the turn, and may
+ * have been answered that nothing is needed.
+ */
 export const unreadAfter = (current: boolean, event: HookEvent, background: readonly BackgroundTask[], woken = false): boolean => {
-  // The person wrote, so they have read it; mag's own message says nothing about that.
-  if (event.hook_event_name === "UserPromptSubmit") return isWake(event.prompt ?? "") ? current : false;
-  if (woken && isNothingNeeded(event.last_assistant_message ?? "")) return current;
   if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure") return current;
+  if (woken && isNothingNeeded(event.last_assistant_message ?? "")) return current;
   return isOver(event, background);
 };
 
@@ -109,14 +145,15 @@ export type Mark = "needs" | "working" | "failed" | "unread" | "timer" | "done" 
 /** `viewed`: the person is looking at it right now, so nothing in it is unread. */
 export const markOf = (session: Session, viewed = false): Mark => {
   if (session.hidden) return "quiet";
-  if (session.status === "needs-you" || session.dialog || session.missed) return "needs";
+  if (session.status === "needs-you" || session.dialog || session.missed || session.asksWhich) return "needs";
   if (session.status === "working" || session.status === "starting") return "working";
   if (session.failed || session.ended) return "failed";
   // It proposed a session, and the person pressed nothing: also when that was read.
   if (session.needs?.some(isOpen)) return "needs";
   if (session.unread && !viewed) return "unread";
   const background = session.background ?? [];
-  if (background.some(t => !isTimer(t))) return "working";
+  // An agent it sent works for it and brings it back. A command it left running is not the session at work.
+  if (comesBack(background)) return "working";
   return background.length > 0 || session.waits?.length ? "timer" : "done";
 };
 

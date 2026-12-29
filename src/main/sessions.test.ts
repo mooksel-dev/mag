@@ -206,3 +206,55 @@ test("a session passes on no more than its hooks said, whatever its terminal sho
 test("a message goes to the harness as text: no key of the terminal and no end of the paste in it", () => {
   assert.equal(asText("one\r\ntwo\x1b[201~\x03 three\x7f\ttab"), "one\ntwo[201~ three\ttab");
 });
+
+test("what an agent the session sent says is not said of the session: its turn, its model and what it runs stay", () => {
+  const sessions = stored([{ id: "1" }]);
+  const sent = { agent_id: "a", agent_type: "general-purpose", model: "claude-haiku-5-5", effort: { level: "low" } };
+  sessions.hook("1", event("SessionStart", "h1", { source: "startup", model: "claude-opus-5-6" }));
+  sessions.hook("1", event("UserPromptSubmit", "h1", { prompt: "Fix the cart" }));
+  sessions.hook("1", event("Stop", "h1", { model: "claude-opus-5-6", last_assistant_message: "On it.", background_tasks: [{ id: "a", type: "subagent", description: "the fix" }] }));
+  sessions.hook("1", event("PostToolUse", "h1", sent));
+  sessions.hook("1", event("StopFailure", "h1", { ...sent, last_assistant_message: "API Error" }));
+  const [now] = sessions.list();
+  assert.deepEqual([now?.status, now?.failed, now?.lastMessage, now?.info?.model, now?.info?.effort], ["your-turn", false, "On it.", "claude-opus-5-6", ""]);
+  assert.equal(now?.background?.length, 1);
+});
+
+test("after a question the session is where it was when the asking began, also when its own turn went on meanwhile", () => {
+  const sessions = stored([{ id: "1" }]);
+  const sent = { agent_id: "a", agent_type: "general-purpose" };
+  sessions.hook("1", event("SessionStart", "h1", { source: "startup" }));
+  sessions.hook("1", event("UserPromptSubmit", "h1"));
+  sessions.hook("1", event("Stop", "h1", { background_tasks: [{ id: "a", type: "subagent", description: "the fix" }] }));
+  // The agent asks to run something, in the chat; the person allows it there.
+  sessions.hook("1", event("PermissionRequest", "h1", sent), true);
+  assert.equal(sessions.list()[0]?.status, "needs-you");
+  sessions.asks("1", false);
+  assert.equal(sessions.list()[0]?.status, "your-turn");
+  // It asks again, and while that is open the session's own turn begins: another task of its ended.
+  sessions.hook("1", event("PermissionRequest", "h1", sent), true);
+  sessions.hook("1", event("UserPromptSubmit", "h1", { prompt: "<task-notification>\n<task-id>b</task-id>\n</task-notification>" }), true);
+  assert.equal(sessions.list()[0]?.status, "needs-you");
+  sessions.asks("1", false);
+  assert.equal(sessions.list()[0]?.status, "working");
+  // Answered in the terminal: the agent's next step says so.
+  sessions.hook("1", event("Stop", "h1"));
+  sessions.hook("1", event("Notification", "h1", { ...sent, notification_type: "permission_prompt" }));
+  assert.equal(sessions.list()[0]?.status, "needs-you");
+  sessions.hook("1", event("PostToolUse", "h1", sent));
+  assert.equal(sessions.list()[0]?.status, "your-turn");
+});
+
+test("a run of a schedule is talked to by someone's words only: not by mag's, the harness's or a timer's own", () => {
+  const run = (prompt: string): boolean | undefined => {
+    const sessions = stored([{ id: "1", schedule: "t/daily" }]);
+    sessions.hook("1", event("SessionStart", "h1", { source: "startup" }));
+    sessions.hook("1", event("UserPromptSubmit", "h1", { prompt: "The recipe" }));
+    sessions.hook("1", event("Stop", "h1", { last_assistant_message: "Done.", session_crons: [{ id: "c", prompt: "look again" }] }));
+    sessions.hook("1", event("UserPromptSubmit", "h1", { prompt }));
+    return sessions.list()[0]?.talked;
+  };
+  assert.equal(run("And the refunds?"), true);
+  assert.equal(run("look again"), undefined);
+  assert.equal(run("<task-notification>\n<task-id>b</task-id>\n</task-notification>"), undefined);
+});

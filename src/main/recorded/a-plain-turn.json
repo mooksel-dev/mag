@@ -1,0 +1,5 @@
+[
+  {"at": 0.0, "hook_event_name": "SessionStart", "source": "startup"},
+  {"at": 2.3, "hook_event_name": "UserPromptSubmit", "prompt": "Say hi in one word."},
+  {"at": 4.2, "hook_event_name": "Stop", "last_assistant_message": "(its answer)", "background_tasks": [], "session_crons": []}
+]

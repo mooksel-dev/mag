@@ -1,0 +1,16 @@
+[
+  {"at": 0.0, "hook_event_name": "SessionStart", "source": "startup"},
+  {"at": 3.4, "hook_event_name": "UserPromptSubmit", "prompt": "Run `seq 1 3000` with the Bash tool, then reply done."},
+  {"at": 4.4, "hook_event_name": "PreCompact", "trigger": "auto"},
+  {"at": 5.3, "hook_event_name": "PreToolUse", "tool_name": "Bash"},
+  {"at": 6.8, "hook_event_name": "PostToolUse", "tool_name": "Bash"},
+  {"at": 6.8, "hook_event_name": "PostToolBatch"},
+  {"at": 6.9, "hook_event_name": "PreCompact", "trigger": "auto"},
+  {"at": 7.5, "hook_event_name": "Stop", "last_assistant_message": "done", "background_tasks": [], "session_crons": []},
+  {"at": 16.0, "hook_event_name": "UserPromptSubmit", "prompt": "Say hi in one word."},
+  {"at": 16.2, "hook_event_name": "PreCompact", "trigger": "auto"},
+  {"at": 20.2, "hook_event_name": "SubagentStop", "agent_id": "agent1", "agent_type": ""},
+  {"at": 20.3, "hook_event_name": "SessionStart", "source": "compact"},
+  {"at": 20.4, "hook_event_name": "PostCompact", "trigger": "auto"},
+  {"at": 21.3, "hook_event_name": "Stop", "last_assistant_message": "(its answer)", "background_tasks": [], "session_crons": []}
+]

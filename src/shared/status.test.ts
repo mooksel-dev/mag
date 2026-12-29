@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ENDS_MARK, NOTHING_NEEDED } from "./ends.ts";
-import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, markOf, nextStatus, saidLine, unreadAfter } from "./status.ts";
+import { NOTHING_NEEDED } from "./ends.ts";
+import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "./status.ts";
 import type { Session } from "./types.ts";
 
 const event = (hook_event_name: string, extra: Record<string, string> = {}) => ({ hook_event_name, session_id: "s", ...extra });
@@ -41,8 +41,22 @@ test("/compact is work until it is done; one in the middle of a turn leaves the 
   assert.equal(nextStatus("your-turn", event("PreCompact", { trigger: "auto" })), "your-turn");
   assert.equal(nextStatus("your-turn", event("PostCompact", { trigger: "auto" })), "your-turn");
   assert.equal(nextStatus("working", event("PreCompact", { trigger: "auto" })), "working");
-  // An agent of the session's own compacts itself: nothing to do with the chat.
-  assert.equal(nextStatus("your-turn", event("PreCompact", { trigger: "auto", agent_id: "a" })), "your-turn");
+});
+
+test("an agent the session sent neither begins nor ends its turn: it can ask, and go on past what it asked", () => {
+  const sent = (name: string, extra: Record<string, string> = {}) => event(name, { agent_id: "a", ...extra });
+  assert.equal(isSentAgents(sent("PostToolUse")), true);
+  assert.equal(isSentAgents(event("PostToolUse")), false);
+  // Its steps after the session's own Stop are not the session at work, and its end is not the session's.
+  assert.equal(statusAfterSentAgent("your-turn", sent("PostToolUse"), "working"), "your-turn");
+  assert.equal(statusAfterSentAgent("your-turn", sent("UserPromptSubmit"), "working"), "your-turn");
+  assert.equal(statusAfterSentAgent("working", sent("StopFailure"), "working"), "working");
+  assert.equal(statusAfterSentAgent("working", sent("PreCompact", { trigger: "manual" }), "working"), "working");
+  assert.equal(statusAfterSentAgent("your-turn", sent("Notification", { notification_type: "permission_prompt" }), "working"), "needs-you");
+  // Answered: the session is where it was when the asking began, at work or not.
+  assert.equal(statusAfterSentAgent("needs-you", sent("PostToolUse"), "your-turn"), "your-turn");
+  assert.equal(statusAfterSentAgent("needs-you", sent("PostToolUse"), "working"), "working");
+  assert.equal(statusAfterSentAgent("needs-you", sent("Notification", { notification_type: "idle_prompt" }), "your-turn"), "needs-you");
 });
 
 test("a prompt and tools mean working; Stop hands the turn back", () => {
@@ -86,13 +100,24 @@ test("a turn that ends is unread, unless the session only waits for its own agen
   assert.equal(after(stop()), true);
   assert.equal(after(stop("shell")), true);
   assert.equal(after(stop("shell", "subagent")), false);
-  assert.equal(unreadAfter(true, event("UserPromptSubmit"), []), false);
+});
+
+test("only the person's look takes unread away: a prompt may be an agent's, a schedule's or the harness's own", () => {
+  assert.equal(unreadAfter(true, event("UserPromptSubmit", { prompt: "go on" }), []), true);
+  assert.equal(unreadAfter(true, event("PostToolUse"), []), true);
+  assert.equal(unreadAfter(false, event("UserPromptSubmit"), []), false);
+});
+
+test("the harness's word that something ended, and a timer's own prompt, are nobody's words", () => {
+  const notice = "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>";
+  const timers = backgroundAfter([], { ...stop(), session_crons: [{ id: "c", prompt: "check the oven\nand say so" }] });
+  assert.equal(isNobodys(notice, []), true);
+  assert.equal(isNobodys("check the oven\nand say so", timers), true);
+  assert.equal(isNobodys("check the oven", []), false);
+  assert.equal(isNobodys("what about the oven?", timers), false);
 });
 
 test("what mag asks about work that ended leaves unread as it was, and so does \"nothing needed\"", () => {
-  const woken = { hook_event_name: "UserPromptSubmit", session_id: "s", prompt: `<pasted_content id="1">\n${ENDS_MARK}\n\n- …` };
-  assert.equal(unreadAfter(true, woken, []), true);
-  assert.equal(unreadAfter(false, woken, []), false);
   const nothing = { hook_event_name: "Stop", session_id: "s", last_assistant_message: NOTHING_NEEDED };
   assert.equal(unreadAfter(true, nothing, [], true), true);
   assert.equal(unreadAfter(false, nothing, [], true), false);
@@ -108,7 +133,10 @@ test("a session with a timer waits for it; its answer is still unread, and what 
   assert.equal(unreadAfter(false, crons, background), true);
   assert.equal(markOf(session({ background })), "timer");
   assert.equal(markOf(session({ unread: true, background })), "unread");
-  assert.equal(markOf(session({ background: [...background, { id: "1", type: "shell", label: "dev server" }] })), "working");
+  // A command it left running is not the session at work; an agent it sent is, and brings it back.
+  assert.equal(markOf(session({ background: [...background, { id: "1", type: "shell", label: "dev server" }] })), "timer");
+  assert.equal(markOf(session({ background: [{ id: "1", type: "shell", label: "check the shop every 6 hours" }] })), "timer");
+  assert.equal(markOf(session({ background: [...background, { id: "2", type: "subagent", label: "the fix" }] })), "working");
 });
 
 test("what runs behind a session stays until the next Stop says otherwise", () => {
@@ -117,6 +145,12 @@ test("what runs behind a session stays until the next Stop says otherwise", () =
   assert.deepEqual(backgroundAfter(running, event("PostToolUse")), running);
   assert.deepEqual(backgroundAfter(running, stop()), []);
   assert.deepEqual(backgroundAfter(running, event("SessionEnd")), []);
+  // The turn that the end of one begins may be stopped, and then no Stop lists what is left.
+  const ended = (id: string) => event("UserPromptSubmit", { prompt: `<task-notification>\n<task-id>${id}</task-id>\n<status>killed</status>\n</task-notification>` });
+  assert.deepEqual(backgroundAfter(running, ended("0")), []);
+  assert.deepEqual(backgroundAfter(running, ended("another")), running);
+  assert.deepEqual(backgroundAfter(running, event("UserPromptSubmit", { prompt: "go on" })), running);
+  assert.deepEqual(backgroundAfter(running, event("Interrupt")), running);
 });
 
 test("one mark per session: what needs you, then work, then what is new, then work left behind", () => {
@@ -124,7 +158,8 @@ test("one mark per session: what needs you, then work, then what is new, then wo
   assert.equal(markOf(session({ status: "needs-you", unread: true })), "needs");
   assert.equal(markOf(session({ status: "working" })), "working");
   assert.equal(markOf(session({ unread: true, background })), "unread");
-  assert.equal(markOf(session({ unread: true, background }), true), "working");
+  assert.equal(markOf(session({ unread: true, background }), true), "timer");
+  assert.equal(markOf(session({ asksWhich: true })), "needs");
   assert.equal(markOf(session({ status: "closed" })), "done");
   const need = { id: "p", kind: "start", text: "Refunds", at: "" } as const;
   assert.equal(markOf(session({ needs: [need] })), "needs");
