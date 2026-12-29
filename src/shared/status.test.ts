@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_NEEDED } from "./ends.ts";
-import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "./status.ts";
+import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, leftGoing, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "./status.ts";
 import type { Session } from "./types.ts";
 
 const event = (hook_event_name: string, extra: Record<string, string> = {}) => ({ hook_event_name, session_id: "s", ...extra });
@@ -136,6 +136,8 @@ test("a session with a timer waits for it; its answer is still unread, and what 
   // A command it left running is not the session at work; an agent it sent is, and brings it back.
   assert.equal(markOf(session({ background: [...background, { id: "1", type: "shell", label: "dev server" }] })), "timer");
   assert.equal(markOf(session({ background: [{ id: "1", type: "shell", label: "check the shop every 6 hours" }] })), "timer");
+  assert.equal(leftGoing([{ id: "1", type: "shell", label: "dev server" }, ...background]), "still runs “dev server” and has a timer “check the oven”");
+  assert.equal(leftGoing([]), "");
   assert.equal(markOf(session({ background: [...background, { id: "2", type: "subagent", label: "the fix" }] })), "working");
 });
 

@@ -2,6 +2,7 @@ import React from "react";
 import { useHeld, useStored } from "./sidebar-state.ts";
 import { runTitle } from "../../shared/schedule.ts";
 import { needWords, openNeeds } from "../../shared/needs.ts";
+import { goesOnWith } from "../../shared/results.ts";
 import { markOf } from "../../shared/status.ts";
 import { ago, clock, shortClock } from "../../shared/time.ts";
 import {
@@ -448,6 +449,7 @@ const aboutSession = (root: Topic, session: Session): string =>
     session.name,
     ...openNeeds(session).map(n => `Waits for you: ${needWords(n)}`),
     session.waits?.length ? `Goes on by itself after ${session.waits.map(w => `“${w.name}”`).join(", ")}` : "",
+    goesOnWith(session),
     session.lastMessage,
   ]
     .filter(Boolean)

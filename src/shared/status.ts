@@ -104,6 +104,14 @@ const TIMER = "timer";
 const LABEL_MAX = 100;
 export const isTimer = (task: BackgroundTask): boolean => task.type === TIMER;
 
+/** What a session left going behind its turn, in words: "still runs “dev server” and has a timer “check the oven”"; "" for nothing. */
+export const leftGoing = (tasks: readonly BackgroundTask[]): string => {
+  const names = (list: readonly BackgroundTask[]) => list.map(t => `“${t.label}”`).join(", ");
+  const runs = tasks.filter(t => !isTimer(t));
+  const timers = tasks.filter(isTimer);
+  return [runs.length > 0 ? `still runs ${names(runs)}` : "", timers.length > 0 ? `has a timer ${names(timers)}` : ""].filter(Boolean).join(" and ");
+};
+
 /** A shell or a monitor may run for good (a dev server), a timer may be days away; anything else ends and wakes the session again. */
 const OPEN_ENDED: ReadonlySet<string> = new Set(["shell", "monitor", TIMER]);
 

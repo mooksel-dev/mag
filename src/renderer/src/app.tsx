@@ -2,8 +2,8 @@ import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
-import { isTimer, markOf } from "../../shared/status.ts";
-import type { Ask, BackgroundTask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
+import { leftGoing, markOf } from "../../shared/status.ts";
+import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
 import { ConnectorsPage } from "./connectors-page.tsx";
@@ -83,14 +83,6 @@ const useLooking = (): boolean => {
     };
   }, []);
   return looking;
-};
-
-/** What would stop with the session: "still runs “dev server” and has a timer “check the oven”". */
-const behindOf = (tasks: readonly BackgroundTask[]): string => {
-  const names = (list: readonly BackgroundTask[]) => list.map(t => `“${t.label}”`).join(", ");
-  const runs = tasks.filter(t => !isTimer(t));
-  const timers = tasks.filter(isTimer);
-  return [runs.length > 0 ? `still runs ${names(runs)}` : "", timers.length > 0 ? `has a timer ${names(timers)}` : ""].filter(Boolean).join(" and ");
 };
 
 export const App: React.FC = () => {
@@ -367,7 +359,7 @@ export const App: React.FC = () => {
   /** What ending the session would stop; "" when nothing goes on in it. */
   const goesOn = (target: Session): string => {
     const behind = target.background ?? [];
-    if (behind.length > 0 && target.status !== "working") return behindOf(behind);
+    if (behind.length > 0 && target.status !== "working") return leftGoing(behind);
     return target.status === "working" || target.status === "needs-you" ? "is working" : "";
   };
 
