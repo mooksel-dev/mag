@@ -36,14 +36,18 @@ test("what is no link to a file or to the web leads nowhere", () => {
 });
 
 test("the script that tells of clicks is the first thing in a page, after its doctype", () => {
-  assert.match(withTells("<!doctype html><html><p>x</p>", "k1"), /^<!doctype html><script>.*'k1'.*<\/script><html><p>x<\/p>$/s);
-  assert.match(withTells("\uFEFF\n<!-- made by hand -->\n<!DOCTYPE html>\n<p>x</p>", "k1"), /^\uFEFF\n<!-- made by hand -->\n<!DOCTYPE html><script>/);
-  assert.match(withTells("<p>x</p>", "k1"), /^<script>.*<\/script><p>x<\/p>$/s);
-  assert.match(withTells("<!-- never closed <!doctype html><p>x</p>", "k1"), /^<script>/);
+  const OPEN = "<script>";
+  const CLOSE = "</script>";
+  const plain = withTells("<!doctype html><html><p>x</p>", "k1");
+  assert.ok(plain.startsWith(`<!doctype html>${OPEN}`) && plain.endsWith(`${CLOSE}<html><p>x</p>`) && plain.includes("'k1'"));
+  assert.ok(withTells("\uFEFF\n<!-- made by hand -->\n<!DOCTYPE html>\n<p>x</p>", "k1").startsWith(`\uFEFF\n<!-- made by hand -->\n<!DOCTYPE html>${OPEN}`));
+  const bare = withTells("<p>x</p>", "k1");
+  assert.ok(bare.startsWith(OPEN) && bare.endsWith(`${CLOSE}<p>x</p>`));
+  assert.ok(withTells("<!-- never closed <!doctype html><p>x</p>", "k1").startsWith(OPEN));
   // Many comments and no doctype: read once, from the left.
   const long = "<!---->".repeat(200_000);
   const began = Date.now();
-  assert.ok(withTells(long, "k1").startsWith("<script>"));
+  assert.ok(withTells(long, "k1").startsWith(OPEN));
   assert.ok(Date.now() - began < 1000);
 });
 
