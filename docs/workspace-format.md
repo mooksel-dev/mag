@@ -1,7 +1,7 @@
 # The workspace format
 
-A workspace is a folder you choose, usually the one that holds your repositories. mag keeps everything of its own in
-`<workspace>/.mag`:
+A workspace is the one folder all your work in mag is in, usually the one that holds your repositories. mag keeps
+everything of its own in `<workspace>/.mag`:
 
 ```text
 acme/                                 the workspace: your repositories, untouched

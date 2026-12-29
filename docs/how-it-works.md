@@ -157,6 +157,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `asks.ts` | permission requests and questions held open until the person answers |
 | `context.ts` | the text a session is given at its start, in parts |
 | `workspace.ts` | the `.mag` folder: topics, their files and paths, the working folder |
+| `chosen.ts` | a folder before it is the workspace: whether it is one already, a repository, or holds repositories |
 | `frontmatter.ts` | the front matter of a `context.md` |
 | `memory.ts` | the topic's memory: the page, the chat with its receipts, what each session is told |
 | `decisions.ts` | recording, changing and undoing decisions in the topics' files |
@@ -237,7 +238,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
 | `viewer.tsx`, `index-menu.tsx` | a file beside the chat; ⌘F |
 | `file-acts.ts` | what a click on a file does, wherever the file stands, and the words of its menu |
-| `first-screen.tsx`, `update-line.tsx` | before there is a workspace; a newer mag |
+| `first-screen.tsx`, `update-line.tsx` | before there is a workspace, and what a chosen folder becomes; a newer mag |
 | `claude-pick.tsx`, `helper-why.tsx` | which `claude` sessions run; why its key helper fails |
 | `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), code in its colours (`highlight.ts`), panes, tokens |
 | the rest | small parts: menus, popovers, icons, the theme, stored view state |
@@ -262,6 +263,7 @@ For development and tests; in everyday use none of them is needed.
 | `MAG_LOGIN_ENV=1` | asks the shell for its environment also when mag was started from a terminal |
 | `MAG_GATHER_MS` | how long ends of work are gathered before a session is told of them, in place of twenty seconds |
 | `MAG_OPENS` | a file: what mag would open in another app or show in Finder is written there, a line each, and nothing leaves mag |
+| `MAG_CHOOSES` | a file: the folder it names is what the person "chose" as the workspace, and the system's dialog is not shown |
 | `MAG_SHOTS_KEEP` | for `site/shots/shoot.mjs`: keeps the folder it made, to look into |
 
 mag sets two itself, in the environment of each session's process, and reads neither:

@@ -31,6 +31,9 @@ export const topicsDir = (root: string): string => join(root, MAG_FOLDER, TOPICS
 export const journalDir = (root: string): string => join(root, MAG_FOLDER, JOURNAL_FOLDER);
 export const sessionsFile = (root: string): string => join(root, MAG_FOLDER, SESSIONS_FILE);
 
+/** Whether the folder is a workspace already: it has the workspace's own topic. */
+export const isWorkspace = (root: string): boolean => existsSync(join(topicsDir(root), CONTEXT_FILE));
+
 /** Makes the folder a workspace, if it is not one yet: .mag/topics with the workspace's own context.md. */
 export const ensureWorkspace = (root: string) => {
   const dir = topicsDir(root);
@@ -139,6 +142,16 @@ export const cwdText = (root: string, folder: string): string => {
   if (inWorkspace !== null) return inWorkspace || ".";
   const inHome = from(resolve(homedir()));
   return inHome ? `~/${inHome}` : path;
+};
+
+/** The topic whose own context.md names this folder as its working folder, the first from the top; null when none does. */
+export const topicOfFolder = (root: string, folder: string): string | null => {
+  const path = resolve(folder);
+  const named = (topic: Topic): string | null => {
+    if (topic.path !== "" && cwdTopic(root, topic.path) === topic.path && resolveCwd(root, topic.path) === path) return topic.path;
+    return topic.children.map(named).find(found => found !== null) ?? null;
+  };
+  return named(scanTopic(root));
 };
 
 /** Names the topic's working folder in its context.md; with null the line goes, and its sessions run where those of the topic above do. */

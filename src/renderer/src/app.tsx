@@ -3,7 +3,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, parentOf, type Dragged } from "../../shared/tree.ts";
 import { isTimer, markOf } from "../../shared/status.ts";
-import type { Ask, BackgroundTask, FilePlace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
+import type { Ask, BackgroundTask, ChosenFolder, FilePlace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
 import { ConnectorsPage } from "./connectors-page.tsx";
@@ -13,7 +13,7 @@ import { Crumbs } from "./crumbs.tsx";
 import { focusComposer, giveBack } from "./drafts.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
-import { FirstScreen } from "./first-screen.tsx";
+import { ChosenScreen, FirstScreen } from "./first-screen.tsx";
 import { addFresh } from "./fresh.ts";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
@@ -100,6 +100,8 @@ export const App: React.FC = () => {
   const [jump, setJump] = React.useState<Jump | null>(null);
   const [naming, setNaming] = React.useState<Naming | null>(null);
   const [toast, setToast] = React.useState<Toast | null>(null);
+  /** A folder the person chose to be the workspace, while they are told what it would become. */
+  const [chosen, setChosen] = React.useState<ChosenFolder | null>(null);
   /** What a click on a file does, wherever the file stands in the window. */
   const fileActs = React.useMemo<FileActs>(() => {
     const acts = {
@@ -260,13 +262,26 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  const choose = async () => {
-    const ws = await api().invoke("workspace:choose");
-    if (!ws) return;
-    setWorkspace(ws);
+  /** Opens a folder that was looked at; the topics made for it on the way stay in sight until they have sessions. */
+  const open = async (root: string, folders: readonly string[]) => {
+    const opened = await api().invoke("workspace:open", root, folders);
+    if (!opened) return;
+    for (const topic of opened.made) addFresh(root, topic);
+    setChosen(null);
+    setWorkspace(opened.workspace);
     setSessions(await api().invoke("session:list"));
     setSchedules(await api().invoke("schedule:list"));
-    go(ROOT_PLACE);
+    // The folder that was chosen became a topic of the workspace around it: that topic is what was asked for.
+    const asTopic = chosen?.inside?.root === root ? opened.made[0] : undefined;
+    go(asTopic === undefined ? ROOT_PLACE : { kind: "topic", path: asTopic });
+  };
+
+  /** A workspace that is there opens as it is; of any other folder the person is told first what it would become. */
+  const look = async (folder?: string) => {
+    const found = await api().invoke("workspace:look", folder);
+    if (!found) return;
+    if (found.isWorkspace) return open(found.root, []);
+    setChosen(found);
   };
 
   const toasted = toast
@@ -294,7 +309,7 @@ export const App: React.FC = () => {
   if (!workspace) {
     return (
       <>
-        <FirstScreen onChoose={() => void choose()} />
+        {chosen ? <ChosenScreen key={chosen.root} chosen={chosen} onOpen={(root, folders) => void open(root, folders)} onLook={folder => void look(folder)} /> : <FirstScreen onChoose={() => void look()} />}
         {toasted}
       </>
     );
@@ -594,7 +609,7 @@ export const App: React.FC = () => {
       ? {
           label: "Open another workspace…",
           onPick() {
-            choose();
+            void look();
           },
         }
       : {
@@ -785,6 +800,20 @@ export const App: React.FC = () => {
                 onPick={picked}
                 onClose={() => setJump(null)}
               />
+            )
+          : null}
+        {chosen
+          ? (
+              <div className="chosen-over">
+                <ChosenScreen
+                  key={chosen.root}
+                  chosen={chosen}
+                  onOpen={(root, folders) => void open(root, folders)}
+                  onLook={folder => void look(folder)}
+                  open={workspace.root}
+                  onCancel={() => setChosen(null)}
+                />
+              </div>
             )
           : null}
         {toasted}

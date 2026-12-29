@@ -24,6 +24,46 @@ export type Workspace = {
   readonly tree: Topic;
 };
 
+/** A repository right inside a folder the person chose. */
+export type FoundRepository = {
+  /** Its folder's name. */
+  readonly name: string;
+  readonly path: string;
+  /** The file it keeps its rules for Claude Code in: "CLAUDE.md", "AGENTS.md", or "" for none. */
+  readonly rules: string;
+};
+
+/** A folder above the chosen one that could be the workspace instead. */
+export type FolderAbove = {
+  readonly root: string;
+  readonly name: string;
+};
+
+/**
+ * A folder the person chose, as mag sees it before it opens it: there is one workspace for all of a person's work, so
+ * they are told what they chose, and what in it could be a topic.
+ */
+export type ChosenFolder = {
+  readonly root: string;
+  readonly name: string;
+  /** It is a workspace already: it opens as it is. */
+  readonly isWorkspace: boolean;
+  /** It is one repository itself. */
+  readonly isRepository: boolean;
+  /** The repositories right inside it, by name. */
+  readonly repositories: readonly FoundRepository[];
+  /** The workspace it lies in, the nearest above: there it is a topic, not a workspace of its own. */
+  readonly inside: FolderAbove | null;
+  /** The folder above it, when that holds more repositories: with the names of those. */
+  readonly above: (FolderAbove & { readonly repositories: readonly string[] }) | null;
+};
+
+/** A workspace that was opened, and the topics made for it on the way. */
+export type OpenedWorkspace = {
+  readonly workspace: Workspace;
+  readonly made: readonly string[];
+};
+
 export type TopicFiles = {
   readonly dir: string;
   readonly context: string;
@@ -553,7 +593,16 @@ export type HelperCheck = {
 
 export type ApiChannels = {
   "workspace:get"(): Workspace | null;
-  "workspace:choose"(): Workspace | null;
+  /**
+   * Looks at a folder before it is opened: the one the person picks in the system's dialog, or one the look before
+   * named (the folder above, the workspace around). Null when they picked none.
+   */
+  "workspace:look"(folder?: string): ChosenFolder | null;
+  /**
+   * Opens a folder that was looked at as the workspace, and makes a topic for each of these folders that has none: its
+   * sessions run there. Null when the person stayed where they were.
+   */
+  "workspace:open"(root: string, folders: readonly string[]): OpenedWorkspace | null;
   /** What the person has to know that is about no session, each once. */
   "notices:take"(): readonly string[];
   "topic:create"(parent: string, name: string): string;
