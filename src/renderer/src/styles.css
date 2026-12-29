@@ -481,6 +481,7 @@ section > .why, .draft .why, .card .why { margin: 4px 0 }
 .doc { flex: 1; overflow: auto; padding: 18px 34px 48px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere } .doc > .mag-md { max-width: 640px }
 .doc.code { padding: 14px 20px } .doc pre.plain { margin: 0; font: 12.5px/1.6 var(--f-mono); tab-size: 2 } .doc pre.plain code { font: inherit }
 .doc p.dim { color: var(--muted); font-size: 13px }
+.viewer .head .seg { flex: none } .viewer iframe.page { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff }
 .viewer .head .btn { flex: none; height: 26px; padding: 0 9px; gap: 5px; font-size: 12.5px } .viewer .head .btn .ic { color: var(--muted) }
 .doc.shown { display: grid; place-items: center; padding: 20px } .doc.shown img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px } .doc.shown img[src^="data:image/svg"] { width: 100% }
 .doc.about { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding-bottom: 16vh; text-align: center }

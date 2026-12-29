@@ -159,7 +159,10 @@ How mag looks and what each part does. The memory of a topic and how its session
   type the path.
 - **⌘F** opens what a session holds: what runs, which files came out, your messages, and a search.
 - **Files** open beside what you read, with a click: text to read, code in the colours of its language, a picture as
-  the picture, a folder as its list, each name a way further. What mag does not show itself, such as a PDF, a video or
+  the picture, a folder as its list, each name a way further. An HTML file is shown as the page it is, Markdown as it
+  reads, and Preview and Source at the top switch between that and the text as it is written. A page gets what stands
+  in its own folder (styles, scripts, pictures) and nothing from the network; a link in it opens the file it names
+  beside, or the address in your browser. What mag does not show itself, such as a PDF, a video or
   an archive, stands there as what it is. The button at the top names the app the file opens in ("Open in Preview"),
   and the menu beside it shows the file in Finder or copies its path. ⌘ and a click open a file in its app at once; the
   other button of the mouse gives the same menu. It is the same wherever a file stands: a path in an answer, in a plan

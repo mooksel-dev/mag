@@ -3,6 +3,7 @@
 // the hooks, the window.
 //   node scripts/smoke.mjs [path to mag.app] [--screenshot file.png]
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -77,11 +78,11 @@ const until = async (what, look) => {
   }
 };
 
-/** The window's page, over Chromium's own debugging protocol. */
-const connect = async (port) => {
+/** The window's page, or a frame of another origin in it, over Chromium's own debugging protocol. */
+const connect = async (port, isIt = p => p.type === "page" && p.url.startsWith("file:")) => {
   const page = await until("the window", async () => {
     const pages = await fetch(`http://127.0.0.1:${port}/json`).then(r => r.json(), () => []);
-    return pages.find(p => p.type === "page" && p.url.startsWith("file:"));
+    return pages.find(isIt);
   });
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((done, failed) => {
@@ -141,6 +142,31 @@ try {
   if (!opener.startsWith("Open in ")) throw new Error(`The viewer's button says "${opener}"`);
   await page.run(`document.querySelector('.viewer .head .btn').click()`);
   await until("the file to go to its app", () => existsSync(join(home, "opens")) && readFileSync(join(home, "opens"), "utf8") === `open ${dropped}\n`);
+  // A page Claude names opens beside as the page it is: served to a frame of its own, with what stands in its folder.
+  mkdirSync(join(root, "site"));
+  writeFileSync(join(root, "site/index.html"), "<!doctype html><title>no script</title><script src=\"site.js\"></script><h1>Shop</h1>");
+  // The page tries to reach a server of its own, by a request and by WebRTC, which no content policy speaks of.
+  let reached = 0;
+  const outside = createServer((socket) => {
+    reached++;
+    socket.destroy();
+  });
+  await new Promise(done => outside.listen(0, "127.0.0.1", done));
+  const there = `127.0.0.1:${outside.address().port}`;
+  writeFileSync(join(root, "site/site.js"), `document.title = 'The shop page'; fetch('http://${there}/').catch(() => 0); const peer = new RTCPeerConnection({ iceServers: [{ urls: 'turn:${there}?transport=tcp', username: 'shop', credential: 'shop' }] }); peer.createDataChannel('x'); peer.createOffer().then(offer => peer.setLocalDescription(offer));`);
+  writeFileSync(join(home, "script"), JSON.stringify([{ on: "PAGE", say: "The page is `site/index.html`." }]));
+  await page.run(`mag.invoke('session:list').then(([s]) => mag.invoke('session:send', s.id, 'PAGE'))`);
+  await until("the page's name in the answer", () => page.run(`document.querySelector('.msg-ai code.path')?.textContent === 'site/index.html'`));
+  await page.run(`document.querySelector('.msg-ai code.path').click()`);
+  await until("the page in the viewer", () => page.run(`document.querySelector('.viewer iframe.page')?.src.startsWith('mag-page://')`));
+  const frame = await connect(port, p => p.url.startsWith("mag-page://"));
+  await until("the page's own script to run in its frame", () => frame.run(`document.title === 'The shop page'`));
+  // The page is a stranger to mag: it has no way to the window's calls.
+  if ((await frame.run(`typeof window.mag + ' ' + origin`)) !== "undefined null") throw new Error("The page in the viewer is not kept apart from mag");
+  // Unhindered, the page's WebRTC is at that server within a second.
+  await new Promise(done => setTimeout(done, 3000));
+  outside.close();
+  if (reached > 0) throw new Error(`The page in the viewer reached a server outside, ${reached} times`);
   // A key helper that fails: the chat says why, without the key.
   await page.run(`mag.invoke('session:list').then(([s]) => (document.querySelector('[data-session="' + s.id + '"]').click(), mag.invoke('session:send', s.id, 'NOKEY')))`);
   const why = await until("the reason under the helper's error", () => page.run(`document.querySelector('.helper-why pre') && document.querySelector('.helper-why').textContent`));
@@ -152,7 +178,7 @@ try {
     await new Promise(done => setTimeout(done, 1500));
     writeFileSync(shot, Buffer.from((await page.call("Page.captureScreenshot")).data, "base64"));
   }
-  console.log(`${app}: starts, runs a session, shows its answer, takes a dropped file and opens it, shows its claude and why a key helper fails`);
+  console.log(`${app}: starts, runs a session, shows its answer, takes a dropped file and opens it, shows a page, shows its claude and why a key helper fails`);
 } finally {
   const gone = new Promise(done => (child.exitCode === null && child.signalCode === null ? child.once("exit", done) : done()));
   child.kill();

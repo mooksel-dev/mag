@@ -11,10 +11,6 @@ import {
 // agent drew runs beside mag and not in it: the page's policy lets it load nothing, and the window's own policy
 // (index.html) keeps the frame from going anywhere else.
 
-/** Before the app is ready: a scheme that behaves like the web's, so its pages have origins. */
-export const allowDrawings = () =>
-  protocol.registerSchemesAsPrivileged([{ scheme: DRAWING_SCHEME, privileges: { standard: true, secure: true } }]);
-
 const page = (html: string, status = 200): Response =>
   new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": DRAWING_POLICY } });
 

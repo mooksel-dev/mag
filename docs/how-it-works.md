@@ -20,6 +20,16 @@
   window nobody sees and sends it back when words do not fit or a script fails. In the chat it is a sandboxed frame of
   its own origin (`mag-drawing://`) whose policy lets it load nothing and go nowhere: it has no network and does not
   reach mag.
+- An HTML file is shown in the viewer the same way: a sandboxed frame under `mag-page://`, where the page's folder has
+  a random name, so that pages of two folders are strangers to each other and to mag. The page is served what stands in
+  that folder and is of a kind a page loads (styles, scripts, pictures, fonts, sound), by its real place, so a link in
+  the folder is no way out of it and none to what is hidden. It shows a picture or a stylesheet without being let to
+  read it, as a page opened from the disk in a browser does. Its content policy allows nothing from anywhere else, and
+  a second header, `Connection-Allowlist`, keeps it from connecting anywhere but to itself: WebRTC, which the content
+  policy does not speak of, reaches no server (`pnpm smoke` tries). The frame cannot open a window or leave its address.
+  A link the person clicks in the page is told to the window by a script mag puts first into the page, signed with a
+  key the page's own scripts cannot learn, and only for a click the browser says a person made; the window then opens
+  the file beside or the address in the browser.
 - What is on, and until when each schedule is done, is in the app's own data folder (`schedules.json`).
 - The Claude Code button at the bottom of the sidebar shows the `claude` that sessions run (its path and version), the
   `node` their PATH has, where the environment is from, and any other `claude` further down the PATH. A path typed
@@ -167,7 +177,8 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `connectors.ts`, `catalog.ts` | the Connectors page over `claude mcp` and `claude plugin`; what can be picked |
 | `drawings.ts` | serving and checking what the `draw` tool drew |
 | `pictures.ts`, `files.ts` | pictures put to a message; a file for the viewer, and what a file put to a message is now |
-| `leaves.ts` | what leaves mag for another app: a file opened in its app or shown in Finder, and the name of that app |
+| `leaves.ts` | what leaves mag for another app: a file opened in its app or shown in Finder, a link in the browser, and the name of that app |
+| `pages.ts` | serving an HTML file and what stands in its folder to the viewer's frame |
 | `at-files.ts` | the files of a folder, as git lists them, for `@` in the message box |
 | `login-env.ts`, `login-shell.ts` | the environment of your own terminal; starting a program of yours with it |
 | `find-claude.ts` | whether there is a `claude` |
@@ -199,6 +210,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `session-info.ts`, `start-mode.ts` | model, effort, mode and context of a session; a topic's starting mode |
 | `go-back.ts`, `reply.ts` | where a conversation can go back to, and reading the menu of `/rewind`; a reply's quote |
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures and files in a message; a drawing's page |
+| `page.ts` | an HTML file shown as a page: its address, what it may load, where its links lead |
 | `at-files.ts` | a file being named with `@` in a message: where it is typed, which files fit, the best first |
 | `kept-drafts.ts` | what is typed and not sent, as it is kept between two runs of the app |
 | `outside-steps.ts` | which steps changed something outside this computer |

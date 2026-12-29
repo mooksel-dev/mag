@@ -3,10 +3,10 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { nearestThere, runsWhenOpened } from "./files.ts";
 
-// What leaves mag for another app: a file opened in its own app, a file shown in Finder, a path put on the clipboard. A
-// path may come from an answer of Claude, so what would run when it is opened is never opened: Finder shows it. With
-// MAG_OPENS set nothing leaves at all: each is a line in that file instead, for a check that must not open windows on
-// somebody's screen or take what they copied.
+// What leaves mag for another app: a file opened in its own app, a file shown in Finder, a link opened in the browser, a
+// path put on the clipboard. A path may come from an answer of Claude, so what would run when it is opened is never
+// opened: Finder shows it. With MAG_OPENS set nothing leaves at all: each is a line in that file instead, for a check
+// that must not open windows on somebody's screen or take what they copied.
 
 const leave = (what: "open" | "show" | "copy", path: string, go: () => void) => {
   const log = process.env.MAG_OPENS;
@@ -38,3 +38,8 @@ export const openInItsApp = async (path: string) => {
 };
 
 export const copyPath = (path: string) => leave("copy", path, () => clipboard.writeText(path));
+
+/** A link of the web or to somebody's mail, in the app the person has for it; any other is not followed. */
+export const openLink = (url: string) => {
+  if (/^(https?|mailto):/.test(url)) leave("open", url, () => void shell.openExternal(url));
+};

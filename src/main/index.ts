@@ -1,9 +1,10 @@
 import { appendFileSync, existsSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, join } from "node:path";
-import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, shell } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, protocol, shell } from "electron";
 import electronUpdater from "electron-updater";
 import { rankFiles } from "../shared/at-files.ts";
-import { drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
+import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
+import { isPage, PAGE_SCHEME } from "../shared/page.ts";
 import { endedWords } from "../shared/process-end.ts";
 import { needWords } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
@@ -18,10 +19,10 @@ import { createAsks } from "./asks.ts";
 import { createCatalogs } from "./catalog.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
 import { relationNote, runNote, startedByNote } from "./context.ts";
-import { allowDrawings, lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
+import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
-import { copyPath, openInItsApp, opensIn, showInFinder } from "./leaves.ts";
+import { copyPath, openInItsApp, openLink, opensIn, showInFinder } from "./leaves.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
 import { checkHelper, helperOf } from "./key-helper.ts";
 import { loginEnv } from "./login-env.ts";
@@ -30,6 +31,7 @@ import { answerMcp } from "./mcp.ts";
 import { createFind, type Find } from "./find.ts";
 import { createMemory, type MemoryHub } from "./memory.ts";
 import { openedBy } from "./one-mag.ts";
+import { answerPage, PAGE_LIMIT, showPage } from "./pages.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
 import { setMenu } from "./menu.ts";
 import { createSchedules, type Schedules } from "./schedules.ts";
@@ -68,7 +70,9 @@ if (process.env.MAG_USER_DATA) app.setPath("userData", process.env.MAG_USER_DATA
 else if (!app.isPackaged) app.setPath("userData", `${app.getPath("userData")}-dev`);
 else takeOver(join(app.getPath("appData"), "mag v3"), app.getPath("userData"));
 
-allowDrawings();
+// Before the app is ready, and for all of them in one call: schemes that behave like the web's, so that a drawing and a
+// page of the disk each have an origin that is not mag's.
+protocol.registerSchemesAsPrivileged([DRAWING_SCHEME, PAGE_SCHEME].map(scheme => ({ scheme, privileges: { standard: true, secure: true } })));
 
 /** What went wrong and was caught by nothing else: so that it can be looked at later. */
 const errorsFile = (): string => join(app.getPath("userData"), "errors.log");
@@ -605,7 +609,9 @@ const registerIpc = () => {
   };
   handle("file:read", async (path, from) => {
     const view = readFileView(path, basesOf(from));
-    return { ...view, opensIn: view.kind === "missing" ? "" : await opensIn(view.path) };
+    // Also a page too long to read here as text: it is shown, without its source.
+    const page = (view.kind === "text" || view.kind === "binary") && isPage(view.name) && view.size <= PAGE_LIMIT ? showPage(view.path) : null;
+    return { ...view, ...(page && { page }), opensIn: view.kind === "missing" ? "" : await opensIn(view.path) };
   });
   handle("file:place", async (path, from) => {
     const place = filePlace(path, basesOf(from));
@@ -773,7 +779,7 @@ const createWindow = () => {
   else void window.loadFile(join(__dirname, "../renderer/index.html"));
   // A link in a message opens in the person's browser; the window itself never leaves mag.
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
+    openLink(url);
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, url) => {
@@ -921,6 +927,7 @@ const start = async () => {
   powerMonitor.on("resume", () => current?.schedules.tick());
   registerIpc();
   serveDrawings(drawingOf);
+  protocol.handle(PAGE_SCHEME, request => answerPage(request.url));
   setMenu({
     open: showWindow,
     quit() {

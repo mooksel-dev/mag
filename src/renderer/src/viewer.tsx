@@ -3,6 +3,7 @@ import { Markdown } from "./ui/markdown-view.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { hits, stems } from "../../shared/find.ts";
+import { linkedFrom, toldBy } from "../../shared/page.ts";
 import { sizeOf } from "../../shared/pictures.ts";
 import type { FileView, Workspace } from "../../shared/types.ts";
 import { COPY_WORDS, FileActsContext, howOf, openWords, showWords } from "./file-acts.ts";
@@ -89,6 +90,33 @@ const Folder: React.FC<{ readonly file: FileView }> = ({ file }) => {
   );
 };
 
+/**
+ * An HTML file as the page it is, in a sandboxed frame of an origin of its own (main/pages.ts): it does not reach mag,
+ * and gets nothing but what stands in its folder. A link clicked in it is opened here: a file in the viewer, an address
+ * of the web in the browser.
+ */
+const Page: React.FC<{ readonly file: FileView; onClose(): void }> = ({ file, onClose }) => {
+  const acts = React.useContext(FileActsContext);
+  const frame = React.useRef<HTMLIFrameElement>(null);
+  React.useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      // Only the script mag put into the page has its key, and it speaks of real clicks alone: the page's own scripts
+      // cannot send anybody anywhere. That a person acted just now is asked for besides.
+      const said = toldBy(file.page?.key ?? "", e.data);
+      if (said === "close") return onClose();
+      if (!navigator.userActivation.isActive) return;
+      const to = linkedFrom(file.path, said);
+      if (to?.kind === "file") acts.ask(to.path);
+      else if (to) window.open(to.url, "_blank", "noopener");
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [file.path, file.page?.key, acts, onClose]);
+  // Written anew, it is another page: the frame loads it again.
+  return <iframe key={file.changed} ref={frame} className="page" title={file.name} src={file.page?.url} sandbox="allow-scripts" />;
+};
+
 type ViewerProps = {
   readonly doc: Doc;
   /** Read again when the workspace's files change. */
@@ -105,7 +133,7 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
     const load = async () => {
       const next: FileView
         = doc.kind === "gets"
-          ? { path: "", name: "What a new session gets", kind: "text", text: await api().invoke("topic:gets", doc.topic), size: 0, opensIn: "" }
+          ? { path: "", name: "What a new session gets", kind: "text", text: await api().invoke("topic:gets", doc.topic), size: 0, changed: 0, opensIn: "" }
           : await api().invoke("file:read", doc.path, { session: doc.session, topic: doc.topic });
       if (live) setFile(next);
     };
@@ -136,6 +164,10 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
   const named = file?.path ? file : null;
   const open = named ? openWords(named) : "";
   const markdown = doc.kind === "gets" || /\.(md|markdown)$/i.test(file?.name ?? "");
+  // What is shown as something else than its text (a page, Markdown, an SVG) can be read as it is written too.
+  const [source, setSource] = React.useState(false);
+  React.useEffect(() => setSource(false), [doc]);
+  const drawn = named !== null && (named.kind === "picture" ? named.text !== "" : named.kind === "text" && (markdown || Boolean(named.page)));
   return (
     <aside className="sheet viewer" ref={shown}>
       <div
@@ -148,6 +180,18 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
       >
         <b>{file?.name ?? ""}</b>
         <span title={file?.path}>{file?.path ? <bdi>{home(file.path)}</bdi> : null}</span>
+        {drawn
+          ? (
+              <div className="seg">
+                <button className={source ? "" : "on"} title="As what it is" onClick={() => setSource(false)}>
+                  Preview
+                </button>
+                <button className={source ? "on" : ""} title="As it is written" onClick={() => setSource(true)}>
+                  Source
+                </button>
+              </div>
+            )
+          : null}
         {named && open
           ? (
               <button className="btn" onClick={() => acts.open(named.path)}>
@@ -181,29 +225,41 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
           ? (
               <Folder file={file} />
             )
-          : file.kind === "picture"
+          : file.kind === "missing" || (file.kind === "binary" && !file.page)
             ? (
-                <div className="doc shown">
-                  <img src={file.picture} alt={file.name} />
-                </div>
+                <FileCard file={file} />
               )
-            : file.kind !== "text"
+            : source
               ? (
-                  <FileCard file={file} />
+                  <div className="doc code">
+                    <pre className="plain">
+                      <Code lang={fileLanguage(file.name)} text={file.text} />
+                    </pre>
+                  </div>
                 )
-              : markdown
+              : file.kind === "picture"
                 ? (
-                    <div className="doc">
-                      <Markdown text={body(file.text) || "*Empty.*"} parts={PARTS} />
+                    <div className="doc shown">
+                      <img src={file.picture} alt={file.name} />
                     </div>
                   )
-                : (
-                    <div className="doc code">
-                      <pre className="plain">
-                        <Code lang={fileLanguage(file.name)} text={file.text} />
-                      </pre>
-                    </div>
-                  )}
+                : file.page
+                  ? (
+                      <Page file={file} onClose={props.onClose} />
+                    )
+                  : markdown
+                    ? (
+                        <div className="doc">
+                          <Markdown text={body(file.text) || "*Empty.*"} parts={PARTS} />
+                        </div>
+                      )
+                    : (
+                        <div className="doc code">
+                          <pre className="plain">
+                            <Code lang={fileLanguage(file.name)} text={file.text} />
+                          </pre>
+                        </div>
+                      )}
     </aside>
   );
 };
