@@ -3,7 +3,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, parentOf, type Dragged } from "../../shared/tree.ts";
 import { isTimer, markOf } from "../../shared/status.ts";
-import type { Ask, BackgroundTask, ChosenFolder, FilePlace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
+import type { Ask, BackgroundTask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
 import { ConnectorsPage } from "./connectors-page.tsx";
@@ -13,7 +13,8 @@ import { Crumbs } from "./crumbs.tsx";
 import { focusComposer, giveBack } from "./drafts.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
-import { ChosenScreen, FirstScreen } from "./first-screen.tsx";
+import { isKeptApart, keepApart } from "./apart.ts";
+import { ChosenScreen, FirstScreen, OneOfMany } from "./first-screen.tsx";
 import { addFresh } from "./fresh.ts";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
@@ -35,6 +36,15 @@ const MINUTE_MS = 60_000;
 /** A second press this soon is a double click, not a second run. */
 const DOUBLE_MS = 1000;
 const ROOT_PLACE: Place = { kind: "topic", path: "" };
+
+const countOf = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** What came into the workspace, for the person who brought it in. */
+const joinedWords = (joined: readonly JoinedWorkspace[]): string => {
+  const [topics, sessions] = [joined.reduce((sum, one) => sum + one.topics, 0), joined.reduce((sum, one) => sum + one.sessions, 0)];
+  const what = joined.length === 1 ? `${joined[0]?.title ?? ""} came in` : `${joined.length} workspaces came in`;
+  return `${what}: ${countOf(topics, "topic", "topics")}, ${countOf(sessions, "session", "sessions")}. ${joined.length === 1 ? "Its old .mag folder is" : "Their old .mag folders are"} in the Trash.`;
+};
 
 const savedView = (): View => (localStorage.getItem(VIEW_KEY) === "terminal" ? "terminal" : "chat");
 
@@ -102,6 +112,16 @@ export const App: React.FC = () => {
   const [toast, setToast] = React.useState<Toast | null>(null);
   /** A folder the person chose to be the workspace, while they are told what it would become. */
   const [chosen, setChosen] = React.useState<ChosenFolder | null>(null);
+  /** The open workspace as a folder: whether it would be a topic of a larger one. */
+  const [asFolder, setAsFolder] = React.useState<ChosenFolder | null>(null);
+  const [apart, setApart] = React.useState(false);
+  const root = workspace?.root;
+  React.useEffect(() => {
+    setAsFolder(null);
+    if (root === undefined) return;
+    setApart(isKeptApart(root));
+    void api().invoke("workspace:here").then(found => setAsFolder(found?.root === root ? found : null));
+  }, [root]);
   /** What a click on a file does, wherever the file stands in the window. */
   const fileActs = React.useMemo<FileActs>(() => {
     const acts = {
@@ -264,6 +284,8 @@ export const App: React.FC = () => {
 
   /** Opens a folder that was looked at; the topics made for it on the way stay in sight until they have sessions. */
   const open = async (root: string, folders: readonly string[]) => {
+    // A workspace that is opened as it is although it would be a topic of another one: that is not said again.
+    if (chosen?.isWorkspace && chosen.root === root) keepApart(root);
     const opened = await api().invoke("workspace:open", root, folders);
     if (!opened) return;
     for (const topic of opened.made) addFresh(root, topic);
@@ -271,16 +293,21 @@ export const App: React.FC = () => {
     setWorkspace(opened.workspace);
     setSessions(await api().invoke("session:list"));
     setSchedules(await api().invoke("schedule:list"));
-    // The folder that was chosen became a topic of the workspace around it: that topic is what was asked for.
-    const asTopic = chosen?.inside?.root === root ? opened.made[0] : undefined;
-    go(asTopic === undefined ? ROOT_PLACE : { kind: "topic", path: asTopic });
+    if (opened.joined.length > 0) setToast({ text: joinedWords(opened.joined) });
+    // One folder became a topic: that topic is what was asked for.
+    const only = folders.length === 1 ? opened.made[0] : undefined;
+    go(only === undefined ? ROOT_PLACE : { kind: "topic", path: only });
   };
 
-  /** A workspace that is there opens as it is; of any other folder the person is told first what it would become. */
+  /**
+   * A workspace that is there opens as it is; of any other folder the person is told first what it would become. So are
+   * they of a workspace that would be a topic of another one, until they say once that it stays as it is.
+   */
   const look = async (folder?: string) => {
     const found = await api().invoke("workspace:look", folder);
     if (!found) return;
-    if (found.isWorkspace) return open(found.root, []);
+    const apart = found.inside !== null || (found.isRepository && found.above !== null);
+    if (found.isWorkspace && (!apart || isKeptApart(found.root))) return open(found.root, []);
     setChosen(found);
   };
 
@@ -764,6 +791,19 @@ export const App: React.FC = () => {
                           sessions={sessions}
                           schedules={schedules}
                           naming={naming?.kind === "topic" && naming.id === here.path}
+                          note={here.path === "" && asFolder && !apart
+                            ? (
+                                <OneOfMany
+                                  here={asFolder}
+                                  onJoin={(root, folder) => void open(root, [folder])}
+                                  onLook={folder => void look(folder)}
+                                  onLeave={() => {
+                                    keepApart(workspace.root);
+                                    setApart(true);
+                                  }}
+                                />
+                              )
+                            : null}
                           onNamed={(title) => {
                             setNaming(null);
                             if (title && title !== here.title) void api().invoke("topic:rename", here.path, title);

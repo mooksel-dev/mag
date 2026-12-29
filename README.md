@@ -41,7 +41,8 @@ uses of Claude Code is listed in [how it works](docs/how-it-works.md#what-mag-ne
    [Intel](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg).
 2. Open the file and drag mag to Applications.
 3. Open mag and choose the folder that holds your repositories. It becomes your workspace, one for all your work, and
-   each repository in it becomes a topic. mag adds a `.mag` folder there and touches nothing else in it.
+   each repository in it becomes a topic. mag adds a `.mag` folder there and touches nothing else in it. Workspaces
+   you made one for each repository come in with their topics and sessions.
 
 Then write in a topic what you want done: that starts a session in its repository. Make more topics with `+`, for
 anything you work on. mag updates itself: a newer version is downloaded in the background and goes in when you quit.

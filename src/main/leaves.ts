@@ -1,5 +1,5 @@
 import { app, clipboard, shell } from "electron";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, renameSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { nearestThere, runsWhenOpened } from "./files.ts";
 
@@ -8,7 +8,7 @@ import { nearestThere, runsWhenOpened } from "./files.ts";
 // opened: Finder shows it. With MAG_OPENS set nothing leaves at all: each is a line in that file instead, for a check
 // that must not open windows on somebody's screen or take what they copied.
 
-const leave = (what: "open" | "show" | "copy", path: string, go: () => void) => {
+const leave = (what: "open" | "show" | "copy" | "trash", path: string, go: () => void) => {
   const log = process.env.MAG_OPENS;
   if (log) appendFileSync(log, `${what} ${path}\n`);
   else go();
@@ -35,6 +35,23 @@ export const opensIn = async (path: string): Promise<string> => {
 export const openInItsApp = async (path: string) => {
   if (await opensIn(path)) leave("open", path, () => void shell.openPath(path));
   else showInFinder(path);
+};
+
+/**
+ * Puts a folder into the Trash, from where it can be put back by hand. Where there is no Trash (a disk of the network),
+ * and in a check, it stays beside its place under another name: what matters is that it is not there any more.
+ */
+export const putAway = async (path: string) => {
+  const aside = () => renameSync(path, `${path}.joined`);
+  if (process.env.MAG_OPENS) {
+    leave("trash", path, aside);
+    return aside();
+  }
+  try {
+    await shell.trashItem(path);
+  } catch {
+    aside();
+  }
 };
 
 export const copyPath = (path: string) => leave("copy", path, () => clipboard.writeText(path));

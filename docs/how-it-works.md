@@ -158,6 +158,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `context.ts` | the text a session is given at its start, in parts |
 | `workspace.ts` | the `.mag` folder: topics, their files and paths, the working folder |
 | `chosen.ts` | a folder before it is the workspace: whether it is one already, a repository, or holds repositories |
+| `join.ts` | a workspace that becomes a topic of another one: its topics, sessions, journal and what was on of its schedules |
 | `frontmatter.ts` | the front matter of a `context.md` |
 | `folder.ts` | what a working folder gives a session, read from its files: rules, skills, hooks, servers, Claude Code's memory |
 | `memory.ts` | the topic's memory: the page, the chat with its receipts, what each session is told |

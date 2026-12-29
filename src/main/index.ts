@@ -12,18 +12,19 @@ import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { isBetweenTurns, markOf } from "../shared/status.ts";
 import { isWithin } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
-import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, FileFrom, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
+import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, FileFrom, HookEvent, JoinedWorkspace, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
 import { filesIn } from "./at-files.ts";
 import { createAsks } from "./asks.ts";
 import { createCatalogs } from "./catalog.ts";
 import { lookAt } from "./chosen.ts";
+import { joinWorkspace } from "./join.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
 import { relationNote, runNote, startedByNote } from "./context.ts";
 import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
-import { copyPath, openInItsApp, openLink, opensIn, showInFinder } from "./leaves.ts";
+import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder } from "./leaves.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
 import { checkHelper, helperOf } from "./key-helper.ts";
 import { loginEnv } from "./login-env.ts";
@@ -48,6 +49,7 @@ import {
   cwdTopic,
   ensureWorkspace,
   filesOfTopics,
+  isWorkspace,
   keepFileAt,
   magDir,
   moveTopic,
@@ -563,12 +565,38 @@ const registerIpc = () => {
   });
   handle("workspace:open", async (root, folders) => {
     if (!looked.includes(root)) return null;
-    if (root !== current?.root && !(await mayLeave())) return null;
-    if (root !== current?.root) openWorkspace(root);
-    const made = folders
-      .filter(folder => statSync(folder, { throwIfNoEntry: false })?.isDirectory() && topicOfFolder(root, folder) === null)
+    const leaves = root !== current?.root;
+    if (leaves && !(await mayLeave())) return null;
+    const dirs = folders.filter(folder => folder !== root && statSync(folder, { throwIfNoEntry: false })?.isDirectory());
+    const own = dirs.filter(isWorkspace);
+    const joined: JoinedWorkspace[] = [];
+    // A workspace that comes in is closed first: nothing of it runs while its files are carried over.
+    if (leaves) closeWorkspace();
+    try {
+      for (const from of own) {
+        try {
+          joined.push(await joinWorkspace(root, from, { stateFile: schedulesFile(), discard: putAway }));
+        } catch (error) {
+          notice(`${basename(from)} did not come into ${basename(root)}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    } finally {
+      if (leaves) openWorkspace(root);
+    }
+    if (!leaves && joined.length > 0) {
+      current?.sessions.reread();
+      current?.schedules.publish();
+    }
+    const made = dirs
+      .filter(folder => !own.includes(folder) && topicOfFolder(root, folder) === null)
       .map(folder => createTopic(root, "", basename(folder), folder));
-    return { workspace: workspaceOf(root), made };
+    return { workspace: workspaceOf(root), made: [...joined.map(one => one.topic), ...made], joined };
+  });
+  handle("workspace:here", () => {
+    if (!current) return null;
+    const here = lookAt(current.root);
+    looked = [here.root, here.inside?.root, here.above?.root].filter((dir): dir is string => dir !== undefined);
+    return here;
   });
   handle("notices:take", () => {
     const taken = notices;

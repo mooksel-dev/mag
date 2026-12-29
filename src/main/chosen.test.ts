@@ -33,9 +33,9 @@ test("a folder with repositories: each is found by name, with the file its rules
   assert.equal(chosen.isWorkspace, false);
   assert.equal(chosen.isRepository, false);
   assert.deepEqual(chosen.repositories, [
-    { name: "shop-api", path: join(work, "shop-api"), rules: "AGENTS.md" },
-    { name: "shop-app", path: join(work, "shop-app"), rules: "" },
-    { name: "shop-web", path: join(work, "shop-web"), rules: "CLAUDE.md" },
+    { name: "shop-api", path: join(work, "shop-api"), rules: "AGENTS.md", workspace: false },
+    { name: "shop-app", path: join(work, "shop-app"), rules: "", workspace: false },
+    { name: "shop-web", path: join(work, "shop-web"), rules: "CLAUDE.md", workspace: false },
   ]);
   assert.equal(chosen.inside, null);
   // The home folder is above it, and nobody means that as a workspace.

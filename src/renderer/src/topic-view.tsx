@@ -27,6 +27,8 @@ type TopicViewProps = {
   readonly goTo: { readonly id: string } | null;
   /** The topic's name is being edited. */
   readonly naming: boolean;
+  /** Something about the topic as a whole that stands under its name. */
+  readonly note?: React.ReactNode;
   onNamed(title: string): void;
   onTopic(path: string): void;
   onSession(id: string, message?: string): void;
@@ -65,6 +67,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
             <TopicIcon size={22} />
             {props.naming ? <TitleField name={topic.title} onDone={props.onNamed} /> : <span>{topic.title}</span>}
           </h1>
+          {props.note}
           {page
             ? (
                 <TopicSections

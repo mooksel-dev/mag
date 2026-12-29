@@ -57,6 +57,14 @@ How mag looks and what each part does. The memory of a topic and how its session
 - mag adds a `.mag` folder to the workspace and changes nothing else in it.
 - **Another workspace** is opened from the menu of the workspace's name ("Open another workspace…"), the same way. mag
   remembers one workspace, the one it opened last.
+- **Workspaces that were made one for each repository come together.** A repository that is a workspace of its own is
+  marked so in the list, and comes in with all that is in it: its own topic becomes the topic, its topics stand under
+  it, its sessions are listed there and go on in the folders they ran in, and what you decided stays decided. A
+  workspace that lies inside another one is brought in the same way when you choose it. Its old `.mag` folder goes to
+  the Trash once everything is carried over.
+- **In a workspace that would be a topic of a larger one** (one repository with more beside it, or a workspace inside
+  another), one line on the workspace's page says so and leads there. "Not now" takes the line away for good; so does
+  "Open … as it is" when mag says the same as you choose it.
 
 ## The window
 

@@ -105,7 +105,7 @@ export const chainOf = (topic: string): readonly string[] => {
 
 const parentOf = (topic: string): string | null => (topic === "" ? null : topic.split("/").slice(0, -1).join("/"));
 
-const expandHome = (path: string): string => (path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path);
+export const expandHome = (path: string): string => (path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path);
 
 const isInside = (folder: string, file: string): boolean => file.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`);
 
@@ -308,7 +308,7 @@ export const folderName = (name: string): string =>
     .replace(/^-+|-+$/g, "") || "topic";
 
 /** A name no folder of the parent has yet: the one asked for, or that one with a number. */
-const freeName = (parentDir: string, base: string): string | undefined =>
+export const freeName = (parentDir: string, base: string): string | undefined =>
   [base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)].find(name => !existsSync(join(parentDir, name)));
 
 /** A new topic under this one. With a folder, its sessions run there; without, where those of the topic above do. */

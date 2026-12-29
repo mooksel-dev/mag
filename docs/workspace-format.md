@@ -90,6 +90,26 @@ compaction one more part says where the rest of the talk can be looked up. No en
 decisions are too many, the newest go in whole and the others by their first words, and the session is told which file
 has the rest.
 
+## Joining workspaces
+
+There is one workspace for all your work. Whoever made one for every repository can bring them into one: each becomes
+a topic of the workspace that takes it (see [the first start](guide.md#the-first-start)). mag carries over, in this
+order:
+
+- **`.mag/topics`** becomes the topic's folder, under the name of the folder the workspace was in (`shop-web`, or
+  `shop-web-2` beside a topic of that name that was worked in). The workspace's own `context.md` is the topic's, and
+  gets `cwd:` with the folder the workspace was in, so its sessions run where they ran. What a `context.md` named from
+  the old workspace folder (`cwd`, `decisions`, `state`, `backlog`) names the same folder and file from the new one.
+- **`.mag/journal`**: each session's file, with every topic and file in it called as it is now; the pictures, the
+  copies of schedules' runs, and what you last knew of each list of decisions.
+- **`.mag/sessions.json`**: its rows are added to the list, each under the topic it has now. A session keeps the folder
+  it ran in, which is where Claude Code keeps its conversation, so it goes on with your next message.
+- **Which schedules were on** on this computer.
+
+Then the old `.mag` goes to the Trash (where there is none, it stays beside as `.mag.joined`): the folder is no
+workspace any more. If its repository kept `.mag/topics` in git, git shows them as deleted there; they are in the
+workspace that took them. A workspace that another mag has open is not joined.
+
 ## What to keep in git
 
 The workspace folder holds your repositories and is usually no repository itself, so `.mag` can be one of its own.
