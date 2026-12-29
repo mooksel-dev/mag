@@ -18,6 +18,8 @@ const RULE = /^\s*[─━╌]{8,}/;
 /** The line on the keys tells a question from the prompt, which has the same pointer ("esc to interrupt" is the prompt's). */
 const KEYS = /\benter to \w+|\besc to (?!interrupt)\w+/i;
 const KEYS_WITHIN = 4;
+/** A form with switches in it: Enter there is not the answer. */
+const SWITCHES = /\bto toggle\b/i;
 const NUMBER = /^\d+\.\s+/;
 /** An option to tick, or a list that goes on past what is shown: a click cannot stand for the keys there. */
 const NOT_A_CHOICE = /^(?:\[[ x✓✔]?\]|[◯◉☐☑☒◻◼↑↓])/;
@@ -50,7 +52,8 @@ export const screenAsk = (lines: readonly string[]): ScreenAsk | null => {
   while (inList(first - 1)) first -= 1;
   let end = at + 1;
   while (inList(end)) end += 1;
-  if (!plain.slice(end, end + KEYS_WITHIN).some(l => KEYS.test(l))) return null;
+  const keys = plain.slice(end, end + KEYS_WITHIN);
+  if (!keys.some(l => KEYS.test(l)) || keys.some(l => SWITCHES.test(l))) return null;
 
   const options: ScreenOption[] = [];
   let picked = -1;
@@ -74,4 +77,19 @@ export const screenAsk = (lines: readonly string[]): ScreenAsk | null => {
   if (!head) return null;
   const [title = "", ...rest] = head.split("\n");
   return { title, about: [...(rest.length > 0 ? [rest.join("\n")] : []), ...about], options, picked };
+};
+
+/** The harness's prompt: its pointer at the very edge, right under its rule. */
+const PROMPT = /^❯(?:\s|$)/;
+const EDGE = /^\s*[─━╌▔]{8,}/;
+
+/**
+ * Whether something of the harness's own stands where its prompt was (a question, a menu, a page of settings), and takes
+ * the keys. Only when the screen says so itself, by a line on the keys under the last rule: what is not known for one
+ * is taken for the prompt, so that a screen drawn in another way does not hold every message back.
+ */
+export const hasDialog = (lines: readonly string[]): boolean => {
+  const edge = lastOf(lines, EDGE);
+  if (edge < 0 || lines.some((l, i) => PROMPT.test(l) && EDGE.test(lines[i - 1] ?? ""))) return false;
+  return lines.slice(edge + 1).some(l => KEYS.test(l));
 };

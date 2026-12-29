@@ -47,7 +47,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   it was last used. Rows stay where they are when a status
   changes. A folded topic shows the marks of what is inside it.
 - **Marks:** every active session has one. A yellow dot needs you: the session stands still until you answer (a
-  permission, a question in Claude Code's form, a plan, or a session it proposes to start or close). A green ring
+  permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes
+  to start or close), or it did not get a message of yours. A green ring
   works (or left something running behind), a red `!` broke off on an error, a blue dot has an answer you have not
   read, a clock goes on by itself later (a timer, or work it gave to another session), a check is done. A session
   without a mark is not active. "N need you" and ⌘J go through the ones that need you.
@@ -107,8 +108,11 @@ How mag looks and what each part does. The memory of a topic and how its session
   same process, switched at the top. Permissions, questions and plans are answered in the chat, or left to the terminal.
   So is what Claude Code asks only in its terminal, such as whether to trust a folder: the chat reads it off the
   terminal's screen. A message sent while the session works says that it is in the queue until Claude Code takes it; one
-  sent while it asks something goes in once you have answered. One that Claude Code never took, because mag or the
-  session quit first, stays in the chat with Send and Drop. Esc or the Stop button stops the session; the button stands
+  sent while it asks something goes in once you have answered. Claude Code also puts things up in its terminal by itself
+  when a turn is over, such as an offer to set something up. mag looks at the screen before it types: the chat then
+  shows the question, or a button to the terminal, and your message waits. One that Claude Code never took, because mag
+  or the session quit first or because its terminal took the keys for something else, stays in the chat as "Did not
+  reach Claude", with Send and Drop. Esc or the Stop button stops the session; the button stands
   beside Send for as long as the session works. A message Claude had not begun to answer is then back in the box, to
   change and send again: Claude Code takes it out of the conversation.
 - **What you can do with a message** shows beside it under the pointer. Reply quotes it, or the words you marked in it,

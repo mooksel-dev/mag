@@ -124,6 +124,35 @@ const menuKey = (key) => {
   }
   draw();
 };
+/**
+ * What it puts up by itself once a turn is over, in the place of its prompt and without a word to its hooks. "offer":
+ * a choice whose first answer is picked; "setup": what that one opens, which only Esc closes; "mute": it does not say
+ * which keys it takes.
+ */
+let dialog = null;
+const drawDialog = () => {
+  if (!dialog) return process.stdout.write(`\x1b[2J\x1b[H${"─".repeat(60)}\r\n❯ \r\n${"─".repeat(60)}\r\n  auto mode on (shift+tab to cycle)`);
+  const lines = {
+    offer: ["  Claude can learn your shop: set it up?", "", ...["Run the setup", "Not now"].map((o, i) => `  ${i === dialog.at ? "❯" : " "} ${o}`), "", "  enter to confirm · esc to cancel"],
+    setup: ["  Teach Claude about your shop?", "", "  ❯ Also read the till  on", "    Continue", "", "  ↑/↓ to navigate · space to toggle · esc to cancel"],
+    mute: ["  A letter for you"],
+  }[dialog.kind];
+  process.stdout.write(`\x1b[2J\x1b[H⏺ Done\r\n\r\n${"─".repeat(60)}\r\n${lines.join("\r\n")}`);
+};
+const dialogKey = (keys) => {
+  // eslint-disable-next-line no-control-regex
+  for (const key of keys.match(/\x1b\[[AB]|[\s\S]/g) ?? []) {
+    if (!dialog) return;
+    if (key === "\x1b") dialog = null;
+    else if (dialog.kind === "offer" && key === "\x1b[A") dialog.at = 0;
+    else if (dialog.kind === "offer" && key === "\x1b[B") dialog.at = 1;
+    else if (dialog.kind === "offer" && key === "\r") {
+      appendFileSync(join(home, "offers"), `${dialog.at === 0 ? "accepted" : "not now"}\n`);
+      dialog = dialog.at === 0 ? { kind: "setup" } : null;
+    } else continue;
+    drawDialog();
+  }
+};
 const turn = async (text) => {
   const command = COMMANDS.exec(text);
   if (command) return run(command);
@@ -156,12 +185,17 @@ const turn = async (text) => {
   const answer = does?.say ?? `Answer to: ${text}`;
   line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: answer }], usage: { input_tokens: 10 } } });
   await fire("Stop", { last_assistant_message: answer, ...(model && { model }) });
+  if (!/OFFER|MUTE/.test(text)) return;
+  await sleep(100);
+  dialog = { kind: text.includes("OFFER") ? "offer" : "mute", at: 0 };
+  drawDialog();
 };
 
 process.stdin.setRawMode?.(true);
 let aside = "";
 process.stdin.on("data", async (data) => {
   if (menu) return menuKey(data.toString("utf8"));
+  if (dialog) return dialogKey(data.toString("utf8"));
   // eslint-disable-next-line no-control-regex
   for (const c of data.toString("utf8").replace(/\x1b\[20[01]~/g, "")) {
     // Stopped before it is answered, the message is out of the conversation and in the prompt again.

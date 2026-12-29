@@ -62,8 +62,10 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
 - **The transcript** in `~/.claude/projects/<folder>/<id>.jsonl`, or under `CLAUDE_CONFIG_DIR` when that is set. mag
   only reads it; what it does not know it leaves out (`src/shared/transcript.ts`).
 - **The terminal's screen:** the footer's words for the permission mode and the effort
-  (`src/shared/session-info.ts`), and the questions Claude Code asks only there (`src/shared/screen-ask.ts`). These two
-  read what Claude Code 2.1 draws, so another version can show them differently; the terminal itself always works.
+  (`src/shared/session-info.ts`), the questions Claude Code asks only there, and whether something of its own stands
+  where its prompt was: a line on the keys ("esc to cancel") under the last rule, and no prompt
+  (`src/shared/screen-ask.ts`). These read what Claude Code 2.1 draws, so another version can show them differently;
+  the terminal itself always works.
 - **Keys:** Esc stops a turn, Shift+Tab switches the permission mode, Ctrl+S puts a draft aside.
 - **Commands** for the Connectors page and the pickers: `claude mcp list`, `add-json`, `remove`, `login` and `logout`;
   `claude plugin list`, `install`, `uninstall` and `configure`; and a short `claude -p` that lists the models and the
@@ -82,9 +84,13 @@ From Enter in the window to the answer in the chat. The names are files under `s
 3. **The journal first.** `send` (`main/sessions.ts`) calls `onSay`, and `said` in `main/journal.ts` appends the
    message to `.mag/journal/<session>.jsonl` before anything is typed. A message the harness never takes is not lost.
 4. **Into the terminal.** With no process, `goOn` starts `claude --resume` with the message as its first one. While the
-   session starts or asks something, the message waits in a queue. Otherwise `typeInto` writes it to the
-   pseudo-terminal (`main/proc.ts`) and presses Enter: a long message of the person key by key, one of an agent or of
-   mag as a paste.
+   session starts or asks something, the message waits in a queue. Otherwise mag looks at the terminal's screen
+   (`look`, `main/screen.ts`), as Claude Code opens dialogs of its own there and no hook says so. With one open the
+   session has `dialog`, and the message waits until the screen shows the prompt again. Without one `typeInto` writes it
+   to the pseudo-terminal (`main/proc.ts`), a long message of the person key by key, one of an agent or of mag as a
+   paste. mag looks once more before it presses Enter, which in a dialog would be a yes. A message that is not in the
+   transcript after twenty quiet seconds (`quietSince`) is shown as one that did not reach Claude, and the session has
+   `missed`.
 5. **Hooks come back.** Claude Code posts `UserPromptSubmit` to `/event` on mag's server (`main/hook-server.ts`), with
    `x-mag-session`. The handler in `main/index.ts` gives it to `sessions.hook`, where `nextStatus`
    (`shared/status.ts`) makes the session `working`, and to `memory.told` (`main/memory.ts`), whose answer goes back as
@@ -120,6 +126,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `sessions.ts` | the sessions: starting and resuming `claude`, typing messages, status from hooks, closing, deleting |
 | `session-file.ts` | reading and writing `.mag/sessions.json`, also when two mags share it |
 | `proc.ts` | a program in a pseudo-terminal (node-pty) |
+| `screen.ts` | what stands on a terminal's screen, as lines |
 | `hook-server.ts` | the HTTP server for hooks and for mag's tools, and the settings a session is started with |
 | `asks.ts` | permission requests and questions held open until the person answers |
 | `context.ts` | the text a session is given at its start, in parts |
@@ -163,7 +170,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |
 | `journal.ts` | the journal's lines, and reading them |
 | `needs.ts` | what a session proposed and only the person's word does |
-| `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal |
+| `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
 | `ends.ts`, `process-end.ts`, `news.ts` | words for work that ended, a process that ended, decisions that changed |
 | `schedule.ts`, `when.ts` | runs and permission modes of schedules; cron lines and moments |
 | `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |

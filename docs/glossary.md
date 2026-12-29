@@ -68,6 +68,9 @@ to the one in bold.
 - **ask:** Something Claude Code asks before it goes on: a tool to allow, a question, a plan to approve. The work waits
   for the answer. The docs say "a permission, a question, a plan". In the code: `Ask`, `AskAnswer`, `createAsks`; the
   `PermissionRequest` hook; `ask:answer`.
+- **dialog:** Something Claude Code opens in its terminal in the place of its prompt, and tells no hook of: an offer after
+  a turn, a menu, a page of settings. It takes the keys, so what you send waits until it is gone. In the code:
+  `Session.dialog`, `hasDialog` in `src/shared/screen-ask.ts`.
 - **need:** A session that a session proposes to start, close or open again: only your word does it, so it stands at
   the end of the chat with two buttons and marks the session until you press one. The docs say "what a session
   proposes". A question is no need: it is in the answer, or an ask. In the code: `Need`, `Session.needs`,

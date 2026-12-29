@@ -3,7 +3,7 @@ import { api } from "../../preload/api.ts";
 import { inWords } from "../../shared/pictures.ts";
 import { pastLead, type Entry } from "../../shared/decisions.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
-import { branchOf, isStuck, proposedBy, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
+import { branchOf, isStuck, waitsWith, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
 import { firstLine, markOf, saidLine } from "../../shared/status.ts";
 import { clock, dayLabel, since, timeOf } from "../../shared/time.ts";
 import { parseBacklog, plainText, type BacklogItem } from "../../shared/topic-files.ts";
@@ -531,17 +531,17 @@ type SessionRowProps = {
   onOpen(): void;
 };
 
-/** A session in one line: its name, and beside it what it said last, or the session it proposed. What it asks is in its chat. */
+/** A session in one line: its name, and beside it what it said last, or why it waits for the person. What it asks is in its chat. */
 const SessionRow: React.FC<SessionRowProps> = (props) => {
   const { session } = props;
   const mark = markOf(session);
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
-  const proposed = proposedBy(session);
-  const said = mark === "needs" ? proposed : saidLine(session.lastMessage, 200);
+  const waits = waitsWith(session);
+  const said = mark === "needs" ? waits : saidLine(session.lastMessage, 200);
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
-      title={[name, proposed && `Waits for you: ${proposed}`, session.lastMessage].filter(Boolean).join("\n\n")}
+      title={[name, waits && `Waits for you: ${waits}`, session.lastMessage].filter(Boolean).join("\n\n")}
       onClick={props.onOpen}
     >
       <Dot mark={mark} />
@@ -608,13 +608,13 @@ const Waiting: React.FC<WaitingProps> = (props) => {
   return (
     <div className="asks-of">
       {props.waiting.slice(0, WAITING_SHOWN).map((session) => {
-        const proposed = proposedBy(session);
+        const waits = waitsWith(session);
         return (
-          <button key={session.id} title={[session.name, proposed, session.lastMessage].filter(Boolean).join("\n\n")} onClick={() => props.onSession(session.id)}>
+          <button key={session.id} title={[session.name, waits, session.lastMessage].filter(Boolean).join("\n\n")} onClick={() => props.onSession(session.id)}>
             <Dot mark="needs" />
             <span>
               {session.name}
-              {proposed ? <i>{` · ${proposed}`}</i> : null}
+              {waits ? <i>{` · ${waits}`}</i> : null}
             </span>
           </button>
         );

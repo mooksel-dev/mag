@@ -205,8 +205,7 @@ const openWorkspace = (root: string): Workspace => {
       return send("pty:data", id, data);
     },
     onChange(list) {
-      send("sessions:changed", withWaits(list));
-      app.dock?.setBadge(badgeOf(list));
+      showList(list);
     },
     onExit(id) {
       ASKS.drop(id);
@@ -315,10 +314,18 @@ const openWorkspace = (root: string): Workspace => {
   return workspaceOf(root);
 };
 
-/** With what each waits for of the work it gave to others, which only the journal knows. */
-const withWaits = (list: readonly Session[]): readonly Session[] => {
-  const waits = current?.memory.waits();
-  return waits?.size ? list.map(s => (waits.has(s.id) ? { ...s, waits: waits.get(s.id) } : s)) : list;
+/** With what only the journal knows: what each waits for of the work it gave to others, and whether it missed a message. */
+const withJournal = (list: readonly Session[]): readonly Session[] => {
+  const memory = current?.memory;
+  if (!memory) return list;
+  const waits = memory.waits();
+  return list.map(s => ({ ...s, ...(waits.has(s.id) && { waits: waits.get(s.id) }), ...(s.status !== "closed" && memory.missed(s.id) && { missed: true as const }) }));
+};
+
+const showList = (list: readonly Session[]) => {
+  const all = withJournal(list);
+  send("sessions:changed", all);
+  app.dock?.setBadge(badgeOf(all));
 };
 
 const need = (): State => {
@@ -547,7 +554,12 @@ const registerIpc = () => {
     await environment;
     resend(id);
   });
-  handle("message:drop", id => need().memory.journal.drop(id));
+  handle("message:drop", (id) => {
+    const { memory, sessions } = need();
+    memory.journal.drop(id);
+    // Nothing is missed there any more.
+    showList(sessions.shown());
+  });
   handle("message:settle", id => need().memory.journal.sort([id]));
   handle("topic:catalog", async (topic) => {
     await environment;
@@ -604,7 +616,7 @@ const registerIpc = () => {
     if (runsWhenOpened(path)) shell.showItemInFolder(path);
     else void shell.openPath(path);
   });
-  handle("session:list", () => withWaits(need().sessions.shown()));
+  handle("session:list", () => withJournal(need().sessions.shown()));
   handle("need:answer", answerNeeds);
   handle("session:start", async (topic, prompt, options) => {
     await environment;

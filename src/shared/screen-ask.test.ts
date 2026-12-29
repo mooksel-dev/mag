@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { screenAsk } from "./screen-ask.ts";
+import { hasDialog, screenAsk } from "./screen-ask.ts";
 
 const TRUST = [
   "",
@@ -60,4 +60,27 @@ test("no question: the prompt, a message of several lines, options to tick, a lo
   assert.equal(over([" ❯ [ ] One", "   [x] Two"]), null);
   assert.equal(over([" ❯ One", "   Two", "   ↓ 5 more"]), null);
   assert.notEqual(over([" ❯ One", "   Two"]), null);
+});
+
+const PROMPT = ["────────────", "❯ ", "────────────", "  ⏵⏵ auto mode on (shift+tab to cycle)"];
+
+test("a form with switches is not answered by a click", () => {
+  const form = ["──────────", " Teach it about your shop?", "", " ❯ Also read the till  on", "   Continue", ""];
+  assert.equal(screenAsk([...form, " enter to confirm · esc to cancel"])?.options.length, 2);
+  assert.equal(screenAsk([...form, " ↑/↓ to navigate · space to toggle · esc to cancel"]), null);
+});
+
+test("something of the harness's own stands in the place of its prompt", () => {
+  assert.equal(hasDialog(TRUST), true);
+  assert.equal(hasDialog(["❯ /status", "────────────", "  Settings  Status   Config", "", "  Version: 2.1", "  ←/→ to switch · esc to close"]), true);
+  assert.equal(hasDialog(["▔▔▔▔▔▔▔▔▔▔▔▔", "  Rewind", "", "  ❯ (current)", "", "  enter to continue · esc to cancel"]), true);
+});
+
+test("the prompt is there: empty, with a draft, while it works, under an answer that talks of keys", () => {
+  assert.equal(hasDialog([]), false);
+  assert.equal(hasDialog(PROMPT), false);
+  assert.equal(hasDialog(["────────────", "❯ first line", "  press enter to go on", "────────────", "  auto mode on · esc to interrupt"]), false);
+  assert.equal(hasDialog(["⏺ In the form:", "────────────", "  esc to cancel", "", ...PROMPT]), false);
+  // Not known for a dialog, so a message is typed.
+  assert.equal(hasDialog(["────────────", "  A letter for you"]), false);
 });
