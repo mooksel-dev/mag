@@ -274,6 +274,13 @@ body.resizing { cursor: col-resize; user-select: none }
 .aim span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .aim b { font-weight: 550; color: var(--text); margin-right: 4px }
 .aim > div button { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px } .aim > div button:hover { background: var(--press); color: var(--text) }
 .aim label { display: flex; align-items: center; gap: 7px; margin: 4px 0 0 21px; width: fit-content } .aim label input { margin: 0 } .aim p { margin: 4px 0 0 21px; color: var(--coral) }
+.put-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px }
+.put-file { display: inline-flex; align-items: center; max-width: 100%; min-width: 0; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 12.5px; line-height: 18px; white-space: nowrap }
+.put-file > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 9px; border-radius: inherit; color: var(--text) }
+.put-file > button:first-child:hover { background: var(--hover) } .put-file .ic { flex: none; color: var(--muted) }
+.put-file b { font-weight: 550; overflow: hidden; text-overflow: ellipsis } .put-file span { flex: none; color: var(--muted) }
+.put-file.gone b { color: var(--muted); font-weight: 400 }
+.put-file .off { flex: none; width: 22px; height: 22px; margin: 0 2px 0 -4px; display: grid; place-items: center; border-radius: var(--r-tag); color: var(--muted) } .put-file .off:hover { background: var(--press); color: var(--text) }
 .composer .refused { margin: 0 0 6px; color: var(--muted); font-size: 12.5px }
 .send { width: 30px; height: 30px; border-radius: 50%; background: var(--primary); color: var(--primary-text); display: grid; place-items: center; flex: none }
 .send:disabled { opacity: .35; cursor: default }

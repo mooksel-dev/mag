@@ -131,10 +131,19 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Pictures in your message.** Paste or drop a PNG, JPEG, GIF or WebP into the message box. mag keeps it in
   `.mag/journal/pictures`, which git ignores, and names it at the end of the message as `@file`: Claude gets the picture
   itself, and the chat shows it.
-- **Files in your message.** Type `@` in the message box and a part of a file's name or path: a menu lists the files
-  of the folder the session runs in that fit, the best first. Up and Down move in it, Enter or Tab puts the file into
-  the text as `@path`, Esc closes it. Claude Code reads that file with your message. The files are those git knows of
-  in the folder, without what it ignores; a folder that is no git checkout has none, and there you type the path.
+- **Any file or folder in your message.** Drop it into the message box from Finder, or copy it there and paste. It
+  stands over the text as its name and size until you send, and the cross takes it out again. mag does not copy it: it
+  stays where it is and goes at the end of the message as `@` and its path, from anywhere on the disk. Claude Code puts
+  a text file or the list of a folder to the message itself. Of what it cannot read that way, such as a zip,
+  Claude has the path and opens it with a command, which Claude Code asks you about as the session's permission mode
+  says. In the chat the file is its name again; a click shows it in Finder. A picture in another format than the four
+  above goes as a file too. What is no file on the disk, such as a picture in another format copied out of a page, has
+  no path to go by: the box says so, and you save it first.
+- **A file of the session's folder, by its name.** Type `@` in the message box and a part of a file's name or path: a
+  menu lists the files of the folder the session runs in that fit, the best first. Up and Down move in it, Enter or Tab
+  puts the file into the text as `@path`, Esc closes it. Claude Code reads that file with your message. The files are
+  those git knows of in the folder, without what it ignores; a folder that is no git checkout has none, and there you
+  type the path.
 - **⌘F** opens what a session holds: what runs, which files came out, your messages, and a search.
 - **Files** a session names open beside it, to read, code in the colours of its language; Edit opens them in your
   editor.

@@ -142,7 +142,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `agent-tools.ts`, `mcp.ts` | mag's tools for agents; the part of MCP they need |
 | `connectors.ts`, `catalog.ts` | the Connectors page over `claude mcp` and `claude plugin`; what can be picked |
 | `drawings.ts` | serving and checking what the `draw` tool drew |
-| `pictures.ts`, `files.ts` | pictures put to a message; a file for the viewer |
+| `pictures.ts`, `files.ts` | pictures put to a message; a file for the viewer, and what a file put to a message is now |
 | `at-files.ts` | the files of a folder, as git lists them, for `@` in the message box |
 | `login-env.ts`, `login-shell.ts` | the environment of your own terminal; starting a program of yours with it |
 | `find-claude.ts` | whether there is a `claude` |
@@ -172,7 +172,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for ⌘F |
 | `session-info.ts`, `start-mode.ts` | model, effort, mode and context of a session; a topic's starting mode |
 | `go-back.ts`, `reply.ts` | where a conversation can go back to, and reading the menu of `/rewind`; a reply's quote |
-| `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures in a message; a drawing's page |
+| `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures and files in a message; a drawing's page |
 | `at-files.ts` | a file being named with `@` in a message: where it is typed, which files fit, the best first |
 | `kept-drafts.ts` | what is typed and not sent, as it is kept between two runs of the app |
 | `outside-steps.ts` | which steps changed something outside this computer |
@@ -193,7 +193,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |
 | `needs-card.tsx`, `which-card.tsx` | a session a session proposes to start or close; two statements to pick from |
 | `receipts.tsx`, `work.tsx`, `steps.tsx`, `trace.tsx`, `ended.tsx` | what stands under and between messages |
-| `prose.tsx`, `mermaid.tsx`, `drawing.tsx`, `pictures.tsx`, `clamp.tsx` | text, diagrams and pictures in the chat |
+| `prose.tsx`, `mermaid.tsx`, `drawing.tsx`, `pictures.tsx`, `clamp.tsx` | text, diagrams, pictures and files in the chat |
 | `terminals.ts` | one xterm per session |
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
 | `viewer.tsx`, `index-menu.tsx` | a file beside the chat; ⌘F |
@@ -206,7 +206,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 
 | File | What it is responsible for |
 |---|---|
-| `index.ts` | the bridge: `window.mag` with `invoke`, the terminal's `write` and `resize`, and the listeners |
+| `index.ts` | the bridge: `window.mag` with `invoke`, the terminal's `write` and `resize`, the listeners, and `pathOf` for a file dropped into the window |
 | `api.ts` | `api()`, the typed way to that bridge from the window |
 
 ## Variables

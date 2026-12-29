@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, resolve } from "node:path";
-import type { FileView } from "../shared/types.ts";
+import type { FileAbout, FileView } from "../shared/types.ts";
 
 // A file for the viewer: text up to a limit; anything else is only named, to be opened in its own app.
 
@@ -26,6 +26,16 @@ export const readFileView = (path: string, bases: readonly string[]): FileView =
   const bytes = readFileSync(file);
   if (bytes.subarray(0, SNIFF_BYTES).includes(0)) return { ...view, kind: "binary", text: "" };
   return { ...view, kind: "text", text: bytes.toString("utf8") };
+};
+
+/** A file or a folder that was put to a message, as it is now; null when it is not there. */
+export const aboutFile = (path: string): FileAbout | null => {
+  try {
+    const stat = statSync(path);
+    return { size: stat.size, folder: stat.isDirectory() };
+  } catch {
+    return null;
+  }
 };
 
 /** What macOS runs, mounts or sends elsewhere when it is opened, by its name. */

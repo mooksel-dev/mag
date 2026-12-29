@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCompacted, contextText, CONTEXT_PARTS, PART_MAX, relationNote } from "./context.ts";
-import { readFileView, runsWhenOpened } from "./files.ts";
+import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
 import { firstProse, parseContext, withBody, withTitle } from "./frontmatter.ts";
 import { createTopic, ensureWorkspace, folderName, movedFile, moveTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicContext, topicPaths } from "./workspace.ts";
 
@@ -232,4 +232,12 @@ test("what would run when opened is told from what only opens", () => {
   const runs = (name: string) => runsWhenOpened(join(dir, name));
   assert.deepEqual(["notes.md", "deploy", "script.sh", "Tool.app", "Tool.app/", "run.command", "link.webloc", "gone"].map(runs), [false, true, false, true, true, true, true, false]);
   assert.equal(runsWhenOpened(dir), false);
+});
+
+test("a file put to a message is told by its size, a folder as a folder, and one that is gone as gone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mag-put-"));
+  writeFileSync(join(dir, "receipts.zip"), "12345");
+  assert.deepEqual(aboutFile(join(dir, "receipts.zip")), { size: 5, folder: false });
+  assert.equal(aboutFile(dir)?.folder, true);
+  assert.equal(aboutFile(join(dir, "gone.zip")), null);
 });

@@ -122,6 +122,15 @@ try {
     if (JSON.stringify(here[name]) !== JSON.stringify(value)) throw new Error(`claude:here has ${name} ${JSON.stringify(here[name])}, not ${JSON.stringify(value)}`);
   }
   await until("the Claude Code button to say it", () => page.run(`document.querySelector('.claude-chip')?.textContent === '2 claudes in PATH'`));
+  // A file dropped into the message box goes to the session by its own path, which the window has only from Electron.
+  const dropped = join(home, "price list.zip");
+  writeFileSync(dropped, "12345");
+  await page.run(`mag.invoke('session:list').then(([s]) => document.querySelector('[data-session="' + s.id + '"]').click())`);
+  const box = await until("the message box", () => page.run(`(() => { const r = document.querySelector('.composer')?.getBoundingClientRect(); return r ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null; })()`));
+  for (const type of ["dragEnter", "dragOver", "drop"]) await page.call("Input.dispatchDragEvent", { type, ...box, data: { items: [], files: [dropped], dragOperationsMask: 1 } });
+  await until("the dropped file over the text", () => page.run(`document.querySelector('.composer .put-file')?.textContent === 'price list.zip5 B'`));
+  await page.run(`document.querySelector('.composer .send:not(.stop)').click()`);
+  await until("the file's path in the session", () => page.run(`mag.invoke('session:list').then(([s]) => s.lastMessage.includes(${JSON.stringify(`@"${dropped}"`)}))`));
   // A key helper that fails: the chat says why, without the key.
   await page.run(`mag.invoke('session:list').then(([s]) => (document.querySelector('[data-session="' + s.id + '"]').click(), mag.invoke('session:send', s.id, 'NOKEY')))`);
   const why = await until("the reason under the helper's error", () => page.run(`document.querySelector('.helper-why pre') && document.querySelector('.helper-why').textContent`));
@@ -133,7 +142,7 @@ try {
     await new Promise(done => setTimeout(done, 1500));
     writeFileSync(shot, Buffer.from((await page.call("Page.captureScreenshot")).data, "base64"));
   }
-  console.log(`${app}: starts, runs a session, shows its answer, its claude and why a key helper fails`);
+  console.log(`${app}: starts, runs a session, shows its answer, takes a dropped file, shows its claude and why a key helper fails`);
 } finally {
   const gone = new Promise(done => (child.exitCode === null && child.signalCode === null ? child.once("exit", done) : done()));
   child.kill();

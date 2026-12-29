@@ -1,7 +1,7 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { endsIn, type EndNote } from "../../shared/ends.ts";
-import { picturesIn } from "../../shared/pictures.ts";
+import { putIn } from "../../shared/pictures.ts";
 import { dayLabel, shortClock } from "../../shared/time.ts";
 import type { ChatCommand, ChatItem } from "../../shared/transcript.ts";
 import { holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
@@ -11,7 +11,7 @@ import { Acts, TalkContext } from "./acts.tsx";
 import { Clamp } from "./clamp.tsx";
 import { Drawing } from "./drawing.tsx";
 import { Dot } from "./icons.tsx";
-import { Pictures } from "./pictures.tsx";
+import { Files, Pictures } from "./pictures.tsx";
 import { Prose } from "./prose.tsx";
 import { useReadAgain } from "./read-again.ts";
 import { Receipts } from "./receipts.tsx";
@@ -213,7 +213,7 @@ const RowView: React.FC<RowViewProps> = (props) => {
     const ends = endsIn(item.text);
     if (ends) return <Ends ends={ends} onSession={props.onSession} />;
     const note = notes[item.id];
-    const { text, pictures } = picturesIn(item.text);
+    const { text, pictures, files } = putIn(item.text);
     const said = authorOf(text, note);
     const open = note?.by === "owner" && !note.sorted && item.id !== props.marks?.current;
     return (
@@ -221,6 +221,7 @@ const RowView: React.FC<RowViewProps> = (props) => {
         <div className={`msg-user ${said.from ? "other" : ""}`} data-item={item.id}>
           {said.from ? <small>{said.from}</small> : null}
           <Pictures paths={pictures} />
+          <Files paths={files} />
           {said.text ? <Clamp text={said.text} item={item.id} /> : null}
           {item.images > 0
             ? (

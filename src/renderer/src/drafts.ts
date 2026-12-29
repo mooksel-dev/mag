@@ -1,7 +1,7 @@
 import React from "react";
 import { sameWords } from "../../shared/journal.ts";
 import { keptText, readKept, type Written } from "../../shared/kept-drafts.ts";
-import { picturesIn } from "../../shared/pictures.ts";
+import { putIn } from "../../shared/pictures.ts";
 
 // What is typed and not sent yet, kept per place (a session, a topic, a new child), so looking at something else loses
 // nothing, and neither does quitting the app. A page can put a message there for the person to send.
@@ -12,7 +12,7 @@ const KEEP_MS = 300;
 
 /** By place, the one written last at the end. */
 const DRAFTS = new Map(readKept(localStorage.getItem(KEPT_KEY)));
-const NOTHING_WRITTEN: Written = { text: "", pictures: [] };
+const NOTHING_WRITTEN: Written = { text: "", pictures: [], files: [] };
 const LISTENERS = new Set<() => void>();
 
 const subscribe = (listener: () => void) => {
@@ -46,6 +46,11 @@ export const useDraft = (key: string): readonly [string, (text: string) => void]
 export const setPictures = (key: string, change: (paths: readonly string[]) => readonly string[]) => write(key, { ...writtenAt(key), pictures: change(writtenAt(key).pictures) });
 
 export const usePictures = (key: string): readonly string[] => React.useSyncExternalStore(subscribe, () => writtenAt(key).pictures);
+
+/** The files and folders put to it, by their own paths; none twice. */
+export const setFilesPut = (key: string, change: (paths: readonly string[]) => readonly string[]) => write(key, { ...writtenAt(key), files: [...new Set(change(writtenAt(key).files))] });
+
+export const useFilesPut = (key: string): readonly string[] => React.useSyncExternalStore(subscribe, () => writtenAt(key).files);
 
 /** What is written for a topic's next session and not sent goes with the topic, when that one is moved. */
 export const moveDrafts = (keyNow: (key: string) => string) => {
@@ -108,7 +113,7 @@ export const aimBack = (key: string, message: string) => {
 export const aimEdit = (key: string, message: string, words: string, more: Partial<Pick<Extract<Aim, { readonly kind: "edit" | "back" }>, "kind" | "files" | "why">> = {}) => {
   cancelAim(key);
   const aside = writtenAt(key);
-  write(key, picturesIn(words));
+  write(key, putIn(words));
   setAim(key, { kind: "edit", message, files: false, aside, ...more });
 };
 
@@ -132,9 +137,10 @@ export const useSent = (session: string): readonly Pending[] => React.useSyncExt
 /** Puts a message that was stopped before its answer began into the chat's box again, over what is written there. */
 export const giveBack = (session: string, message: string) => {
   const key = `session:${session}`;
-  const { text, pictures: paths } = picturesIn(message);
+  const { text, pictures: paths, files } = putIn(message);
   setSent(session, (SENT.get(session) ?? NOTHING).filter(p => sameWords(p.text) !== sameWords(message)));
   setPictures(key, now => [...paths, ...now]);
+  setFilesPut(key, now => [...files, ...now]);
   setDraft(key, [text, writtenAt(key).text].filter(part => part.trim()).join("\n"));
 };
 

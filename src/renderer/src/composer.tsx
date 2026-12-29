@@ -1,15 +1,16 @@
 import React from "react";
 import { atToken, cutMiddle, inFolder, withFile } from "../../shared/at-files.ts";
 import type { CommandChoice, FolderOf } from "../../shared/types.ts";
-import { withPictures } from "../../shared/pictures.ts";
+import { withPut } from "../../shared/pictures.ts";
 import { useFiles } from "./at-files.ts";
-import { setPictures, useDraft, usePictures } from "./drafts.ts";
+import { setFilesPut, setPictures, useDraft, useFilesPut, usePictures } from "./drafts.ts";
 import { SendIcon, StopIcon } from "./icons.tsx";
-import { keep, Pictures, picturesOf } from "./pictures.tsx";
+import { Files, given, keep, Pictures } from "./pictures.tsx";
 
 // Where a message is written: Enter sends, Shift+Enter makes a new line. A "/" at the start offers the session's slash
 // commands, skills and custom commands, as the terminal's prompt does; an "@" anywhere offers the files of the folder
-// the message goes to. Both menus are one list over the box. A picture is pasted or dropped into it.
+// the message goes to. Both menus are one list over the box. A picture, a file or a folder is pasted or dropped into
+// it: it stands over the text until the message is sent, and goes with it.
 
 const SHOWN_COMMANDS = 8;
 /** The letters of a file's folder that a row has room for. */
@@ -109,6 +110,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
   /** Where the caret goes once a file stands in the text. */
   const caretTo = React.useRef<number | null>(null);
   const pictures = usePictures(props.draftKey);
+  const files = useFilesPut(props.draftKey);
   const [keeping, setKeeping] = React.useState(0);
   const [refused, setRefused] = React.useState("");
   const field = React.useRef<HTMLTextAreaElement>(null);
@@ -118,13 +120,16 @@ export const Composer: React.FC<ComposerProps> = (props) => {
   }, [props.draftKey, props.autoFocus]);
   React.useEffect(() => setRefused(""), [props.draftKey]);
 
-  const add = async (files: readonly File[]) => {
+  const add = async (all: readonly File[]) => {
     const key = props.draftKey;
-    setRefused("");
+    const { pictures: seen, paths, refused: why } = given(all);
+    setRefused(why);
+    setFilesPut(key, now => [...now, ...paths]);
+    if (seen.length === 0) return;
     setKeeping(n => n + 1);
     try {
-      const paths = await keep(files);
-      setPictures(key, now => [...now, ...paths]);
+      const kept = await keep(seen);
+      setPictures(key, now => [...now, ...kept]);
     } catch (error) {
       setRefused(error instanceof Error ? error.message : String(error));
     } finally {
@@ -132,20 +137,12 @@ export const Composer: React.FC<ComposerProps> = (props) => {
     }
   };
 
-  /** Any other file is turned down too: left to itself the window would open it in mag's place. */
-  const drop = (event: React.DragEvent) => {
-    if (event.dataTransfer.files.length === 0) return;
-    event.preventDefault();
-    if (picturesOf(event.dataTransfer).length === 0) setRefused("Only pictures can be put to a message.");
-    take(event, event.dataTransfer);
-  };
-
-  /** Takes the pictures out of what was pasted or dropped; anything else goes on as it would. */
+  /** Takes the files out of what was pasted or dropped; text goes on as it would. */
   const take = (event: React.SyntheticEvent, data: DataTransfer) => {
-    const files = picturesOf(data);
-    if (files.length === 0) return;
+    if (data.files.length === 0) return;
+    // Left to itself the window would open a dropped file in mag's place.
     event.preventDefault();
-    void add(files);
+    void add([...data.files]);
   };
 
   const all = closedFor === text ? [] : matchCommands(text, props.commands ?? []);
@@ -174,11 +171,12 @@ export const Composer: React.FC<ComposerProps> = (props) => {
   };
 
   const send = (value = text) => {
-    const message = withPictures(value.trim(), pictures);
+    const message = withPut(value.trim(), pictures, files);
     // A picture still on its way would be left behind.
     if (!message || keeping > 0) return;
     setText("");
     setPictures(props.draftKey, () => []);
+    setFilesPut(props.draftKey, () => []);
     props.onSend(message);
   };
 
@@ -216,7 +214,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
   return (
     <div className="composer-wrap">
       {props.top}
-      <div className="composer" onDragOver={e => e.dataTransfer.types.includes("Files") && e.preventDefault()} onDrop={drop}>
+      <div className="composer" onDragOver={e => e.dataTransfer.types.includes("Files") && e.preventDefault()} onDrop={e => take(e, e.dataTransfer)}>
         {count > 0 || hint
           ? (
               <Choices
@@ -231,6 +229,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
           : null}
         {props.aim}
         <Pictures paths={pictures} onRemove={path => setPictures(props.draftKey, now => now.filter(p => p !== path))} />
+        <Files paths={files} onRemove={path => setFilesPut(props.draftKey, now => now.filter(p => p !== path))} />
         {refused ? <p className="refused">{refused}</p> : null}
         <textarea
           ref={field}
@@ -284,7 +283,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
                 </button>
               )
             : null}
-          <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length === 0) || keeping > 0} onClick={() => send()}>
+          <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length + files.length === 0) || keeping > 0} onClick={() => send()}>
             <SendIcon />
           </button>
         </div>
