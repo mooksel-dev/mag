@@ -116,7 +116,7 @@ and keys go back on `pty:input`.
 ## The modules
 
 Factories (`createSessions`, `createMemory`, …) are put together in `src/main/index.ts`. Only `index.ts`,
-`drawings.ts` and `menu.ts` load Electron, so the tests run the rest in plain Node.
+`drawings.ts`, `leaves.ts` and `menu.ts` load Electron, so the tests run the rest in plain Node.
 
 ### `src/main`
 
