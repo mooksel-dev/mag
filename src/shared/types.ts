@@ -570,6 +570,8 @@ export type ApiChannels = {
   "topic:catalog"(topic: string): Catalog;
   "path:open"(path: string): void;
   "path:reveal"(path: string): void;
+  /** A file or a folder put to a message, as it is now; null when it is not there. */
+  "file:about"(path: string): FileAbout | null;
   /** A file to look at; a relative path is from the session's folder. */
   /** A path as a session of this id or a topic's own file names it. */
   "file:read"(path: string, from?: { readonly session?: string; readonly topic?: string }): FileView;
@@ -682,7 +684,12 @@ export type PushChannels = {
 
 type Listen<K extends keyof PushChannels> = (listener: (...args: PushChannels[K]) => void) => () => void;
 
+/** What the window says of a file put to a message beside its name. */
+export type FileAbout = { readonly size: number; readonly folder: boolean };
+
 export type Api = {
+  /** Where a file that was dropped or pasted into the window lies on the disk; "" for one that is no file there. */
+  pathOf(file: File): string;
   invoke<K extends keyof ApiChannels>(
     channel: K,
     ...args: Parameters<ApiChannels[K]>): Promise<ReturnType<ApiChannels[K]>>;

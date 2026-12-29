@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import type { Api, PushChannels } from "../shared/types.ts";
 
 const subscribe = <K extends keyof PushChannels>(channel: K, listener: (...args: PushChannels[K]) => void) => {
@@ -10,6 +10,9 @@ const subscribe = <K extends keyof PushChannels>(channel: K, listener: (...args:
 };
 
 const API: Api = {
+  pathOf(file) {
+    return webUtils.getPathForFile(file);
+  },
   invoke(channel, ...args) {
     return ipcRenderer.invoke(channel, ...args);
   },

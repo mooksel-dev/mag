@@ -19,7 +19,7 @@ import { createCatalogs } from "./catalog.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
 import { relationNote, runNote, startedByNote } from "./context.ts";
 import { allowDrawings, lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
-import { readFileView, runsWhenOpened } from "./files.ts";
+import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
 import { checkHelper, helperOf } from "./key-helper.ts";
@@ -586,6 +586,7 @@ const registerIpc = () => {
   handle("find:written", query => need().find.written(query));
   handle("find:said", query => need().find.said(query));
   handle("path:reveal", path => shell.showItemInFolder(path));
+  handle("file:about", aboutFile);
   handle("claude:find", async () => {
     await environment;
     return findClaude(claudeBin(), sessionEnv(process.env, {}));
