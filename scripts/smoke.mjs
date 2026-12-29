@@ -130,7 +130,7 @@ try {
   for (const type of ["dragEnter", "dragOver", "drop"]) await page.call("Input.dispatchDragEvent", { type, ...box, data: { items: [], files: [dropped], dragOperationsMask: 1 } });
   await until("the dropped file over the text", () => page.run(`document.querySelector('.composer .put-file')?.textContent === 'price list.zip5 B'`));
   await page.run(`document.querySelector('.composer .send:not(.stop)').click()`);
-  await until("the file's path in the session", () => page.run(`mag.invoke('session:list').then(([s]) => s.lastMessage.includes(${JSON.stringify(`@"${dropped}"`)}))`));
+  await until("the file's path in the session", async () => (await page.run(`mag.invoke('session:list').then(([s]) => s.lastMessage)`)).includes(`@"${dropped}"`));
   // A key helper that fails: the chat says why, without the key.
   await page.run(`mag.invoke('session:list').then(([s]) => (document.querySelector('[data-session="' + s.id + '"]').click(), mag.invoke('session:send', s.id, 'NOKEY')))`);
   const why = await until("the reason under the helper's error", () => page.run(`document.querySelector('.helper-why pre') && document.querySelector('.helper-why').textContent`));
