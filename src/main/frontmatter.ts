@@ -96,7 +96,7 @@ export const contextTemplate = (title: string, cwd = ""): string =>
     "summary: ",
     "# Where this topic's sessions run, from the workspace folder or absolute; inherited by subtopics.",
     cwd ? `cwd: ${oneLine(cwd)}` : "# cwd: my-repo",
-    "# Below: what this topic is about, its goal and its limits. Every session here and in subtopics starts with it.",
+    "# Below: what this topic is, what it is for, for whom, and what it must not be or look like. Every session here and in subtopics starts with it.",
     FENCE,
     "",
   ].join("\n");
