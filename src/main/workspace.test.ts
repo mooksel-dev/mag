@@ -166,12 +166,12 @@ test("a topic moves with all that is in its folder, under a free name, and takes
   const root = workspace();
   createTopic(root, "", "Refunds");
   assert.equal(resolveCwd(root, "payments/refunds"), join(homedir(), "code/payments"));
-  assert.equal(moveTopic(root, "payments/refunds", ""), "refunds-2");
+  assert.equal(moveTopic(root, "payments/refunds", { at: "in", by: "" }), "refunds-2");
   assert.deepEqual(scanTopic(root).children.map(t => t.path), ["payments", "refunds", "refunds-2"]);
   assert.equal(readTopicFiles(root, "refunds-2").state, "Stopped at the retry policy.");
   assert.equal(existsSync(join(root, ".mag/topics/payments/refunds")), false);
   assert.equal(resolveCwd(root, "refunds-2"), root);
-  assert.equal(moveTopic(root, "payments", "refunds"), "refunds/payments");
+  assert.equal(moveTopic(root, "payments", { at: "in", by: "refunds" }), "refunds/payments");
   assert.match(readTopicFiles(root, "refunds/payments/ledger").context, /The ledger/);
   const now = movedFile(root, "payments", "refunds/payments");
   assert.equal(now(join(root, ".mag/topics/payments/ledger/decisions.md")), join(root, ".mag/topics/refunds/payments/ledger/decisions.md"));
@@ -181,13 +181,48 @@ test("a topic moves with all that is in its folder, under a free name, and takes
 
 test("a topic does not move into itself, to where it is, or to no topic; the workspace's own never moves", () => {
   const root = workspace();
-  assert.throws(() => moveTopic(root, "", "payments"), /cannot be moved/);
-  assert.throws(() => moveTopic(root, "payments", "payments/refunds"), /into itself/);
-  assert.throws(() => moveTopic(root, "payments", "payments"), /into itself/);
-  assert.throws(() => moveTopic(root, "payments/refunds", "payments"), /there already/);
-  assert.throws(() => moveTopic(root, "payments/refunds", "payments/notes"), /No topic payments\/notes/);
-  assert.throws(() => moveTopic(root, "nothing", ""), /No topic nothing/);
+  assert.throws(() => moveTopic(root, "", { at: "in", by: "payments" }), /cannot be moved/);
+  assert.throws(() => moveTopic(root, "payments", { at: "in", by: "payments/refunds" }), /into itself/);
+  assert.throws(() => moveTopic(root, "payments", { at: "in", by: "payments" }), /into itself/);
+  assert.throws(() => moveTopic(root, "payments/refunds", { at: "in", by: "payments" }), /there already/);
+  assert.throws(() => moveTopic(root, "payments/refunds", { at: "in", by: "payments/notes" }), /No topic payments\/notes/);
+  assert.throws(() => moveTopic(root, "nothing", { at: "in", by: "" }), /No topic nothing/);
   assert.deepEqual(scanTopic(root).children[0]?.children.map(t => t.path), ["payments/ledger", "payments/refunds"]);
+});
+
+test("the topics in one stand in the person's order: a new one after them, the archive last", () => {
+  const root = workspace();
+  const titles = () => scanTopic(root).children.map(t => t.path);
+  for (const name of ["api", "site", "archive", "Їжа"]) createTopic(root, "", name);
+  assert.deepEqual(titles(), ["api", "payments", "site", "їжа", "archive"]);
+  assert.equal(moveTopic(root, "site", { at: "before", by: "api" }), "site");
+  assert.deepEqual(titles(), ["site", "api", "payments", "їжа", "archive"]);
+  moveTopic(root, "api", { at: "after", by: "їжа" });
+  assert.deepEqual(titles(), ["site", "payments", "їжа", "api", "archive"]);
+  const context = () => readFileSync(join(root, ".mag/topics/context.md"), "utf8");
+  assert.equal(context(), "---\ntitle: Acme\norder: site / payments / їжа / api\n---\nThe shop workspace.");
+  // The disk may have a letter in two parts where the order has it in one.
+  assert.equal("\u0457", "\u0456\u0308".normalize());
+  writeFileSync(join(root, ".mag/topics/context.md"), context().replace("\u0457", "\u0456\u0308"));
+  assert.deepEqual(titles(), ["site", "payments", "їжа", "api", "archive"]);
+  createTopic(root, "", "aaa");
+  assert.deepEqual(titles(), ["site", "payments", "їжа", "api", "aaa", "archive"]);
+  moveTopic(root, "archive", { at: "before", by: "site" });
+  assert.deepEqual(titles(), ["archive", "site", "payments", "їжа", "api", "aaa"]);
+});
+
+test("a topic goes beside one under another topic, with its folder, and a name in the order that has no folder counts for nothing", () => {
+  const root = workspace();
+  createTopic(root, "", "Refunds");
+  assert.equal(moveTopic(root, "refunds", { at: "before", by: "payments/refunds" }), "payments/refunds-2");
+  assert.deepEqual(scanTopic(root).children[0]?.children.map(t => t.path), ["payments/ledger", "payments/refunds-2", "payments/refunds"]);
+  assert.equal(moveTopic(root, "payments/refunds-2", { at: "before", by: "payments" }), "refunds-2");
+  assert.deepEqual(scanTopic(root).children.map(t => t.path), ["refunds-2", "payments"]);
+  assert.deepEqual(scanTopic(root).children[1]?.children.map(t => t.path), ["payments/ledger", "payments/refunds"]);
+  assert.throws(() => moveTopic(root, "payments", { at: "after", by: "payments/ledger" }), /into itself/);
+  assert.throws(() => moveTopic(root, "payments", { at: "after", by: "payments" }), /into itself/);
+  assert.throws(() => moveTopic(root, "payments", { at: "after", by: "" }), /beside the workspace/);
+  assert.throws(() => moveTopic(root, "payments", { at: "after", by: "gone" }), /No topic gone/);
 });
 
 test("renaming changes the title only", () => {

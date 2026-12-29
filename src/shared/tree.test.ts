@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findTargets } from "./search.ts";
-import { buildTree, canDrop, countMarks, mayMove, movedKeys, movedPath, nested, parentOf, type TreeInput } from "./tree.ts";
+import { buildTree, canDrop, countMarks, mayMove, movedKeys, movedBy, movedPath, nested, parentOf, spotOn, type TreeInput } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 const topic = (path: string, ...children: readonly Topic[]): Topic => ({
@@ -178,12 +178,37 @@ test("after a move the topic's path and those below it are other ones, and no ot
   assert.deepEqual(movedKeys({ shop: true, "shop/arch": false, life: true }, "shop", "life/shop"), { "life/shop": true, "life/shop/arch": false, life: true });
 });
 
+const DRAGGED = { kind: "session", id: "s", topic: "mag" } as const;
+const row = (path: string, head = path) => ({ kind: "topic", path, head }) as const;
+
 test("a row can be dropped where it would come to another place", () => {
-  assert.equal(canDrop({ kind: "session", id: "s", topic: "mag" }, "shop"), true);
-  assert.equal(canDrop({ kind: "session", id: "s", topic: "mag" }, ""), true);
-  assert.equal(canDrop({ kind: "session", id: "s", topic: "mag" }, "mag"), false);
-  assert.equal(canDrop({ kind: "topic", path: "mag/ui" }, "shop"), true);
-  assert.equal(canDrop({ kind: "topic", path: "mag/ui" }, "mag"), false);
-  assert.equal(canDrop({ kind: "topic", path: "mag" }, "mag/ui"), false);
-  assert.equal(canDrop({ kind: "topic", path: "mag" }, "mag"), false);
+  assert.equal(canDrop(DRAGGED, { at: "in", by: "shop" }), true);
+  assert.equal(canDrop(DRAGGED, { at: "in", by: "" }), true);
+  assert.equal(canDrop(DRAGGED, { at: "in", by: "mag" }), false);
+  assert.equal(canDrop(row("mag/ui"), { at: "in", by: "shop" }), true);
+  assert.equal(canDrop(row("mag/ui"), { at: "in", by: "mag" }), false);
+  assert.equal(canDrop(row("mag"), { at: "in", by: "mag/ui" }), false);
+  assert.equal(canDrop(row("mag"), { at: "in", by: "mag" }), false);
+});
+
+test("a topic can be put before and after another one, not beside itself, what is in it, or the workspace; a session cannot", () => {
+  assert.equal(canDrop(row("mag"), { at: "before", by: "shop" }), true);
+  assert.equal(canDrop(row("mag/ui"), { at: "after", by: "mag" }), true);
+  assert.equal(canDrop(row("mag"), { at: "after", by: "mag" }), false);
+  assert.equal(canDrop(row("mag"), { at: "after", by: "mag/ui" }), false);
+  assert.equal(canDrop(row("mag"), { at: "after", by: "" }), false);
+  assert.equal(canDrop(DRAGGED, { at: "after", by: "shop" }), false);
+});
+
+test("a row that has the topic's parents on it moves whole among the first one's neighbours, and the topic alone elsewhere", () => {
+  const dragged = row("mag/ui", "mag");
+  assert.equal(movedBy(dragged, { at: "before", by: "shop" }), "mag");
+  assert.equal(movedBy(dragged, { at: "before", by: "shop/arch" }), "mag/ui");
+  assert.equal(movedBy(dragged, { at: "in", by: "shop" }), "mag/ui");
+  assert.equal(canDrop(dragged, { at: "after", by: "mag" }), false);
+});
+
+test("over a topic's row the edges mean beside it and the middle in it; under the row of an open one is after it", () => {
+  assert.deepEqual([-0.1, 0.1, 0.5, 0.9].map(part => spotOn(part, false)), ["before", "before", "in", "after"]);
+  assert.deepEqual([0.1, 0.5, 0.9, 4].map(part => spotOn(part, true)), ["before", "in", "in", "after"]);
 });

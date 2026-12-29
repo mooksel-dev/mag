@@ -79,14 +79,41 @@ export const movedPath = (path: string, from: string, to: string): string =>
 export const movedKeys = <T>(kept: Readonly<Record<string, T>>, from: string, to: string): Readonly<Record<string, T>> =>
   Object.fromEntries(Object.entries(kept).map(([path, value]) => [movedPath(path, from, to), value]));
 
+/** A place for a topic: in the topic `by`, or beside it, before or after it among its neighbours. */
+export type Spot = { readonly at: "in" | "before" | "after"; readonly by: string };
+
+/** The topic that is above whatever goes to this place. */
+export const parentAt = (spot: Spot): string => (spot.at === "in" ? spot.by : parentOf(spot.by));
+
 /** A row of the tree that is being dragged. */
 export type Dragged =
   | { readonly kind: "session"; readonly id: string; readonly topic: string }
-  | { readonly kind: "topic"; readonly path: string };
+  /** `head` is the first topic written on the row: the topic itself, unless its parents share the row with it. */
+  | { readonly kind: "topic"; readonly path: string; readonly head: string };
 
-/** Whether what is dragged can be let go on this topic: it would come to another place than it has. */
-export const canDrop = (dragged: Dragged, target: string): boolean =>
-  dragged.kind === "session" ? dragged.topic !== target : mayMove(dragged.path, target);
+/** The topic that goes there when its row is let go: among the neighbours of the row it is all the row says. */
+export const movedBy = (dragged: Extract<Dragged, { readonly kind: "topic" }>, spot: Spot): string =>
+  spot.at !== "in" && parentOf(dragged.head) === parentAt(spot) ? dragged.head : dragged.path;
+
+/** Whether what is dragged can be let go there. Only topics are put in an order: a session goes in a topic. */
+export const canDrop = (dragged: Dragged, spot: Spot): boolean => {
+  if (dragged.kind === "session") return spot.at === "in" && dragged.topic !== spot.by;
+  if (spot.at === "in") return mayMove(dragged.path, spot.by);
+  return spot.by !== "" && !isWithin(movedBy(dragged, spot), spot.by);
+};
+
+/** How much of a topic's row, at its top and at its bottom, means beside it. */
+const EDGE = 0.3;
+
+/**
+ * What a pointer means over a topic's row or the rows under it, for a topic that is dragged. `part` is how far down the
+ * topic's own row it is: below 0 is above the row, over 1 is under it, where the topic's sessions are. The bottom of a
+ * row with rows under it is still in the topic: what comes after it stands under them.
+ */
+export const spotOn = (part: number, isOpen: boolean): Spot["at"] => {
+  if (part < EDGE) return "before";
+  return part > (isOpen ? 1 : 1 - EDGE) ? "after" : "in";
+};
 
 /** The session is work the other one gave: that one's agent started it. */
 export const isUnder = (session: Session, above: Session): boolean => session.id !== above.id && session.by === above.id;

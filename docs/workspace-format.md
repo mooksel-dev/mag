@@ -28,8 +28,9 @@ acme/                                 the workspace: your repositories, untouche
     sessions.json                     mag's list of sessions (ids, topics, folders, statuses); for this computer
 ```
 
-A folder under `topics` is a topic when it has a `context.md`; a folder whose name begins with a dot never is. A topic
-whose folder is named `archive` is listed last among its neighbours.
+A folder under `topics` is a topic when it has a `context.md`; a folder whose name begins with a dot never is. Topics
+stand in the order the `context.md` of the topic above names in `order`, then by the folder's name, and one whose folder
+is named `archive` last. mag writes that line when you drag a topic between two others.
 
 A topic's path, from `topics`, is how everything else names it: `sessions.json`, the journal's lines, the id of a
 schedule (`shop/schedules/weekly-digest.md`) and the app's note of which schedules are on. When you move a topic in
@@ -55,6 +56,8 @@ summary: Refund flow rework
 cwd: payments
 # A file the project keeps already, from the workspace folder. "state:" and "backlog:" too.
 decisions: payments/docs/decisions.md
+# The topics in this one, by their folders, in your order. Those not named come after, by name.
+order: retries / ledger
 ---
 Free text: what this topic is, what it is for, for whom, and what it must not be or look like.
 ```

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
-import { mayMove } from "../shared/tree.ts";
+import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import type { FileKey, Topic, TopicFile, TopicFiles } from "../shared/types.ts";
 import { buildContext, type Context, type ContextInput, type ContextTopic, type Neighbour } from "./context.ts";
 import { contextTemplate, firstProse, parseContext, withKey, withoutKey, withTitle } from "./frontmatter.ts";
@@ -18,7 +18,7 @@ const DECISIONS_FILE = "decisions.md";
 const BACKLOG_FILE = "backlog.md";
 /** A topic's schedules, a file each: they have pages of their own. */
 export const SCHEDULES_FOLDER = "schedules";
-/** Closed topics live here; it is listed last. */
+/** Closed topics live here; it is listed last, unless the person put it elsewhere. */
 const ARCHIVE_FOLDER = "archive";
 
 const MAG_FOLDER = ".mag";
@@ -58,14 +58,32 @@ const nameOf = (root: string, topic: string): string =>
 const isTopicFolder = (dir: string, name: string): boolean =>
   !name.startsWith(".") && existsSync(join(dir, name, CONTEXT_FILE));
 
+/** Between the names in an order: the one character no folder's name has. */
+const ORDER_SEPARATOR = "/";
+
+/** A folder's name as an order has it: one line, and letters with marks written one way, whichever the disk uses. */
+const inOrderAs = (name: string): string => name.replace(/\s+/g, " ").trim().normalize();
+
+/**
+ * The folders of the topics in this one, in the person's order: those its context.md names in `order`, then the rest
+ * by name, "archive" last.
+ */
+const subfolders = (dir: string, order = ""): readonly string[] => {
+  const named = order.split(ORDER_SEPARATOR).map(inOrderAs).filter(name => name !== "");
+  const placeOf = (name: string): number => {
+    const at = named.indexOf(inOrderAs(name));
+    return at < 0 ? named.length : at;
+  };
+  return readdirSync(dir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && isTopicFolder(dir, entry.name))
+    .map(entry => entry.name)
+    .sort((a, b) => placeOf(a) - placeOf(b) || Number(a === ARCHIVE_FOLDER) - Number(b === ARCHIVE_FOLDER) || a.localeCompare(b));
+};
+
 export const scanTopic = (root: string, topic = ""): Topic => {
   const dir = dirOf(root, topic);
   const doc = parseContext(read(join(dir, CONTEXT_FILE)));
-  const children = readdirSync(dir, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && isTopicFolder(dir, entry.name))
-    .map(entry => entry.name)
-    .sort((a, b) => Number(a === ARCHIVE_FOLDER) - Number(b === ARCHIVE_FOLDER) || a.localeCompare(b))
-    .map(name => scanTopic(root, topic === "" ? name : `${topic}/${name}`));
+  const children = subfolders(dir, doc.meta.order).map(name => scanTopic(root, topic === "" ? name : `${topic}/${name}`));
   return {
     path: topic,
     title: doc.meta.title || nameOf(root, topic),
@@ -330,20 +348,44 @@ export const renameTopic = (root: string, topic: string, title: string) => {
 };
 
 /**
- * Puts the topic's folder, with all that is in it, under another topic; returns the path it has from then on. Its folder
- * keeps its name, unless the new parent has one of that name already. What names the topic by its path (sessions,
- * schedules that are on, the journal) is for the caller to carry over: `movedPath` says what each path became.
+ * Writes the order of the topics in `parent` into its context.md, with the folder `name` before or after its neighbour
+ * `by`. An "archive" that comes last is left out, so that topics made later stand before it.
  */
-export const moveTopic = (root: string, topic: string, parent: string): string => {
+const putInOrder = (root: string, parent: string, name: string, at: "before" | "after", by: string) => {
+  const dir = dirOf(root, parent);
+  changeFile(join(dir, CONTEXT_FILE), (text) => {
+    const now = subfolders(dir, parseContext(text).meta.order);
+    const others = now.filter(n => n !== name);
+    const place = others.indexOf(by) + (at === "after" ? 1 : 0);
+    const next = [...others.slice(0, place), name, ...others.slice(place)];
+    if (next.join(ORDER_SEPARATOR) === now.join(ORDER_SEPARATOR)) return null;
+    const named = next.at(-1) === ARCHIVE_FOLDER ? next.slice(0, -1) : next;
+    return withKey(text, "order", named.map(inOrderAs).join(` ${ORDER_SEPARATOR} `));
+  });
+};
+
+/**
+ * Puts the topic's folder, with all that is in it, in another topic, or beside one; returns the path it has from then
+ * on. Its folder keeps its name, unless the new parent has one of that name already. Beside a neighbour it already has,
+ * the folder stays and only the order changes. What names the topic by its path (sessions, schedules that are on, the
+ * journal) is for the caller to carry over: `movedPath` says what each path became.
+ */
+export const moveTopic = (root: string, topic: string, to: Spot): string => {
+  const isTopic = (path: string): boolean => existsSync(join(dirOf(root, path), CONTEXT_FILE));
+  const parent = parentAt(to);
   if (topic === "") throw new Error("The workspace's own topic cannot be moved");
-  if (!existsSync(join(dirOf(root, topic), CONTEXT_FILE))) throw new Error(`No topic ${topic}`);
-  if (!existsSync(join(dirOf(root, parent), CONTEXT_FILE))) throw new Error(`No topic ${parent}`);
-  if (!mayMove(topic, parent)) throw new Error(parentOf(topic) === parent ? "The topic is there already" : "A topic cannot be moved into itself");
+  for (const path of [topic, parent, to.by]) if (!isTopic(path)) throw new Error(`No topic ${path}`);
+  if (to.at !== "in" && to.by === "") throw new Error("Nothing goes beside the workspace's own topic");
+  if (isWithin(topic, to.by)) throw new Error("A topic cannot be moved into itself");
+  const isNeighbour = parentOf(topic) === parent;
+  if (isNeighbour && to.at === "in") throw new Error("The topic is there already");
   const parentDir = dirOf(root, parent);
-  const name = topic.split("/").pop() ?? topic;
-  const free = freeName(parentDir, name);
+  const name = nameOf(root, topic);
+  const free = isNeighbour ? name : freeName(parentDir, name);
   if (!free) throw new Error(`No free folder name for "${name}"`);
-  renameSync(dirOf(root, topic), join(parentDir, free));
+  // The order first: when it cannot be written nothing has moved, and a name in it that has no folder counts for nothing.
+  if (to.at !== "in") putInOrder(root, parent, free, to.at, nameOf(root, to.by));
+  if (!isNeighbour) renameSync(dirOf(root, topic), join(parentDir, free));
   return parent === "" ? free : `${parent}/${free}`;
 };
 

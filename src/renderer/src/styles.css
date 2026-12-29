@@ -70,8 +70,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .needline:hover { background: var(--hover) }
 .side-bar { display: flex; align-items: center; gap: 2px; padding: 6px 8px; flex: none }
 .treewrap { flex: 1; min-height: 0; position: relative; display: flex; isolation: isolate }
-.tree { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 8px 6px }
-.tree-root > .node + .node { margin-top: 4px }
+.tree { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 8px 20px }
+.tree-root > .node + .node { padding-top: 4px }
 .update-line { flex: none; margin: 4px 10px 0; width: auto }
 .side-foot { padding: 4px 10px 12px; display: flex; align-items: center; flex: none }
 .chip { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl); color: var(--muted); font-size: 12.5px; white-space: nowrap }
@@ -100,6 +100,14 @@ body.resizing { cursor: col-resize; user-select: none }
 .row.topic:hover, .row.topic.menu-on { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
 .row.topic.sel { background: linear-gradient(var(--sel), var(--sel)), var(--desk) }
 .row.topic.drop { background: linear-gradient(color-mix(in srgb, var(--sky) 14%, transparent), color-mix(in srgb, var(--sky) 14%, transparent)), var(--desk); box-shadow: inset 0 0 0 1.5px var(--sky) }
+/* The line where a topic goes between two others: in the gap over a row, or under all that a topic holds. */
+.row.topic.before:not(.stick), .node.after { position: relative }
+.row.topic.before::before, .node.after::after { content: ''; position: absolute; left: calc(4px + var(--d) * 12px); right: 0; height: 2px; border-radius: 1px; background: var(--sky); pointer-events: none }
+.row.topic.before::before { top: -1px }
+.node.after::after { bottom: -1px; z-index: 10 }
+.tree-root > .node + .node > .row.topic.before::before { top: -3px }
+.tree-root > .node:first-child > .row.topic.before::before { top: 0 }
+.tree-root > .node.after::after { bottom: -3px }
 .row.topic .name { display: flex; font: 500 12px/18px var(--f-head); color: var(--muted) }
 .row.topic.empty .name { font-weight: 500; color: var(--faint) }
 .row.topic:is(.sel, .has-sel, :hover) .leaf { color: var(--text) }

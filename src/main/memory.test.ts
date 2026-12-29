@@ -374,7 +374,7 @@ test("a moved topic keeps its receipts, its questions and what the person last k
   writeFileSync(own, `${readFileSync(own, "utf8")}- **A line put in by hand.**\n`);
   assert.equal(memory.page("pay/refunds")?.elsewhere?.added.length, 1);
 
-  const to = moveTopic(root, "pay", "shop");
+  const to = moveTopic(root, "pay", { at: "in", by: "shop" });
   live.sessions = [session("a", { topic: "shop/pay" }), session("b", { topic: "shop/pay/refunds" })];
   memory.moved("pay", to);
 

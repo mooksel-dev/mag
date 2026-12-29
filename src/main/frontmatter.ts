@@ -1,6 +1,6 @@
 // A context.md may open with a small front matter of "key: value" lines between two "---" lines. mag reads its
-// keys: title, summary and cwd, and where the topic keeps its decisions, state and backlog when that is not in its own
-// folder. Anything else is left for the person.
+// keys: title, summary and cwd, the order of the topics in it, and where the topic keeps its decisions, state and
+// backlog when that is not in its own folder. Anything else is left for the person.
 
 type ContextDoc = {
   readonly meta: Readonly<Record<string, string>>;
