@@ -30,7 +30,8 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
   createTopic(root, "", "Pay");
   createTopic(root, "pay", "Refunds");
   const talks: Record<string, readonly ChatItem[]> = {};
-  const live = { sessions: list };
+  /** `quiet`: since when what is said in a session that runs has to be in its conversation. */
+  const live = { sessions: list, quiet: "" };
   const clock = { now: new Date(at(0)) };
   const memory = createMemory({
     root,
@@ -40,6 +41,9 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
       },
       where(id: string) {
         return { resumeId: id, cwd: root, earlier: earlier[id] ?? [] };
+      },
+      quietSince() {
+        return live.quiet;
       },
     } as never,
     readChat(id): Chat {
@@ -242,6 +246,23 @@ test("a message the harness never got is offered again once the session is close
   assert.deepEqual(memory.chat("a")?.unsent?.map(m => m.text), ["lost words"]);
   memory.journal.drop(id);
   assert.deepEqual(memory.chat("a")?.unsent, []);
+});
+
+test("a message a session that runs did not take is said to be lost, also when a later one went in; one it took is not", () => {
+  const { memory, live, clock, talks } = setUp([session("a")]);
+  memory.journal.said("a", { topic: "pay", by: "owner", text: "of the process before" });
+  clock.now = new Date(at(40));
+  const lost = memory.journal.said("a", { topic: "pay", by: "owner", text: "swallowed" });
+  memory.journal.said("a", { topic: "pay", by: "owner", text: "Use Postgres" });
+  // It may still be on its way.
+  assert.deepEqual([memory.missed("a"), memory.chat("a")?.unsent], [false, []]);
+  const stamp = memory.chat("a")?.stamp;
+  talks.a = [{ kind: "user", id: "u1", at: at(41), text: "Use Postgres", images: 0 }];
+  live.quiet = at(35);
+  assert.equal(memory.missed("a"), true);
+  assert.deepEqual(memory.chat("a", stamp)?.unsent?.map(m => m.text), ["swallowed"]);
+  memory.journal.drop(lost);
+  assert.equal(memory.missed("a"), false);
 });
 
 test("the state is not written over what the session has not seen", () => {

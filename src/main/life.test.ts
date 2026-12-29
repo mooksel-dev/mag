@@ -35,9 +35,12 @@ const chatOf = (sessions: ReturnType<typeof createSessions>, id: string) => {
 };
 
 type Mag = Awaited<ReturnType<typeof open>>;
+const TAKEN_MS = 1500;
 const open = async (root: string, alone = true) => {
   const said: string[] = [];
   const notices: string[] = [];
+  /** The sessions that had been silent for too long when the list was last told of. */
+  const silent = new Set<string>();
   // eslint-disable-next-line no-restricted-syntax -- the hooks are made before the sessions they speak of
   const ref: { sessions?: ReturnType<typeof createSessions> } = {};
   const hooks = await startHookServer({
@@ -63,6 +66,7 @@ const open = async (root: string, alone = true) => {
     settings: hookSettings(hooks.port),
     tools: toolsConfig(hooks.port),
     alone,
+    takenMs: TAKEN_MS,
     cwdOf() {
       return join(root, "now");
     },
@@ -77,8 +81,8 @@ const open = async (root: string, alone = true) => {
     onData() {
       return undefined;
     },
-    onChange() {
-      return undefined;
+    onChange(list) {
+      for (const s of list) if (ref.sessions?.quietSince(s.id)) silent.add(s.id);
     },
     onSay(_, text) {
       said.push(text);
@@ -95,7 +99,7 @@ const open = async (root: string, alone = true) => {
     sessions.dispose();
     hooks.close();
   };
-  return { root, sessions, said, notices, quit };
+  return { root, sessions, said, notices, silent, quit };
 };
 
 const OPENED: Mag[] = [];
@@ -439,4 +443,67 @@ test("a conversation goes back to before a message, in the harness's own menu, a
   assert.equal(await mag.sessions.goBack(id, find("Order paper"), false), "");
   await say("Order glue");
   assert.deepEqual(talk().slice(1), ["Order glue", "Answer to: Order glue"]);
+});
+
+test("after a turn claude asks something of its own and tells no hook: what is sent is no answer to it, and goes in after it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  mag.sessions.send(id, "OFFER", "owner");
+  await answered(mag, id, "OFFER");
+  // Nothing was sent yet, and it is known to wait for the person.
+  await until("the dialog is seen", () => now(mag, id).dialog === true);
+  assert.deepEqual([now(mag, id).status, markOf(now(mag, id))], ["your-turn", "needs"]);
+  mag.sessions.send(id, "let us do it so\nand then the next", "owner");
+  mag.sessions.send(id, "why so silent?", "owner");
+  await new Promise(done => setTimeout(done, TAKEN_MS + 500));
+  assert.equal(existsSync(join(mag.root, "offers")), false);
+  // They wait, and are not lost.
+  assert.equal(mag.sessions.quietSince(id), "");
+  mag.sessions.write(id, "\x1b[B");
+  mag.sessions.write(id, "\r");
+  await answered(mag, id, "why so silent?");
+  assert.equal(readFileSync(join(mag.root, "offers"), "utf8"), "not now\n");
+  assert.equal(now(mag, id).dialog, undefined);
+  assert.deepEqual(chatOf(mag.sessions, id).flatMap(i => (i.kind === "user" ? [i.text] : [])).slice(-2), ["let us do it so\nand then the next", "why so silent?"]);
+});
+
+test("a message sent the moment the dialog comes up is held too", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "OFFER");
+  await answered(mag, id, "OFFER");
+  await new Promise(done => setTimeout(done, 150));
+  mag.sessions.send(id, "Order paper", "owner");
+  await until("the dialog is seen", () => now(mag, id).dialog === true);
+  await new Promise(done => setTimeout(done, 500));
+  assert.equal(existsSync(join(mag.root, "offers")), false);
+  mag.sessions.write(id, "\x1b");
+  await answered(mag, id, "Order paper");
+});
+
+test("a dialog that comes up while a message is typed does not get its Enter, and the message is known to be missed", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "OFFER");
+  await answered(mag, id, "OFFER");
+  // The offer is drawn 100 ms after the turn; this is still being typed then.
+  mag.sessions.send(id, `Order paper ${"and more ".repeat(400)}`, "owner");
+  await until("the dialog is seen", () => now(mag, id).dialog === true);
+  await new Promise(done => setTimeout(done, 1000));
+  assert.equal(existsSync(join(mag.root, "offers")), false);
+  mag.sessions.write(id, "\x1b");
+  await until("it is missed", () => mag.sessions.quietSince(id) !== "");
+  mag.sessions.send(id, "Order glue", "owner");
+  await answered(mag, id, "Order glue");
+});
+
+test("what mag does not know for a dialog takes a message: it is known that it was not taken", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "MUTE");
+  await answered(mag, id, "MUTE");
+  await new Promise(done => setTimeout(done, 300));
+  mag.sessions.send(id, "Order paper", "owner");
+  assert.equal(mag.sessions.quietSince(id), "");
+  await until("the list is told that it was silent for too long", () => mag.silent.has(id));
+  assert.equal(now(mag, id).lastMessage, "Answer to: MUTE");
 });

@@ -31,7 +31,7 @@ import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read,
 
 type MemoryDeps = {
   readonly root: string;
-  readonly sessions: Pick<Sessions, "list" | "where">;
+  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince">;
   /** A conversation by the harness's id. */
   readChat(resumeId: string, cwd: string): Chat;
   /** How a session stands, in words. */
@@ -63,6 +63,8 @@ type AskWhich = {
 const SHOWN_MAX = 3;
 /** The hooks of one start come one after another: they read the files once. */
 const SAME_START_MS = 4000;
+/** The first message of a process is written down a moment before the process is there. */
+const EARLY_MS = 1000;
 /** Between two transcripts read at the start, so that the window stays quick. */
 const CATCH_UP_GAP_MS = 30;
 /** How many entries a new decision is held against at once, how many of them from topics beside, and how much of each. */
@@ -412,7 +414,23 @@ export const createMemory = (deps: MemoryDeps) => {
       .map(disagreementOf)
       .filter(q => q.state === "open");
 
+  /**
+   * What the person said that the harness never got: all of it once the process is gone, and while it runs, what was
+   * typed there and did not become a message.
+   */
+  const unsentIn = (id: string): readonly Message[] => {
+    const isMissing = (m: Message): boolean => m.by === "owner" && !m.uuid && !m.dropped && !isCommand(m.text);
+    if (sessionOf(id)?.status === "closed") return journal.of(id).messages.filter(isMissing);
+    const since = sessions.quietSince(id);
+    const typed = (): readonly Message[] => journal.of(id).messages.filter(m => isMissing(m) && Date.parse(m.at) >= Date.parse(since) - EARLY_MS);
+    if (!since || typed().length === 0) return [];
+    // The transcript has the last word.
+    refresh(id);
+    return typed();
+  };
+
   const chat = (id: string, stamp?: string): Chat | null => {
+    const unsent = unsentIn(id);
     const said = conversation(id);
     const { messages, changes, questions, briefs } = journal.of(id);
     const session = sessionOf(id);
@@ -421,7 +439,7 @@ export const createMemory = (deps: MemoryDeps) => {
     const asked = questions.flatMap(q => q.sides.flatMap(s => (s.file ? [s.file] : [])));
     const files = [...new Set([...changes.map(c => c.file), ...rules, ...asked])].map(decisions.stampOf);
     const told = briefs.map(b => writtenAt(b.file));
-    const next = [said.stamp, journal.stamp(id), closed ? "closed" : "", ...files, ...told].join("|");
+    const next = [said.stamp, journal.stamp(id), closed ? "closed" : "", unsent.map(m => m.id).join(), ...files, ...told].join("|");
     if (stamp === next) return null;
     const notes = messages.flatMap((m): readonly (readonly [string, MessageNote])[] => {
       const receipts = changes.filter(c => c.message === m.id).map(receiptOf);
@@ -434,9 +452,7 @@ export const createMemory = (deps: MemoryDeps) => {
       stamp: next,
       notes: Object.fromEntries(notes),
       questions: Object.fromEntries(questions.map(q => [q.id, disagreementOf(q)])),
-      unsent: closed
-        ? messages.filter(m => m.by === "owner" && !m.uuid && !m.dropped && !isCommand(m.text)).map(({ id: own, text, at }) => ({ id: own, text, at }))
-        : [],
+      unsent: unsent.map(({ id: own, text, at }) => ({ id: own, text, at })),
     };
   };
 
@@ -528,6 +544,10 @@ export const createMemory = (deps: MemoryDeps) => {
     decisions,
     refresh,
     chat,
+    /** Whether a session that runs did not take something the person said there. */
+    missed(id: string): boolean {
+      return unsentIn(id).length > 0;
+    },
     /** The files that chat is read from: the conversation and the journal. */
     chatFiles(id: string): readonly string[] {
       const at = sessions.where(id);

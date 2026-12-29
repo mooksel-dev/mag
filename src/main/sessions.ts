@@ -12,10 +12,12 @@ import type { Author } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
 import { movedPath } from "../shared/tree.ts";
 import type { HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
-import { goBackIn, type Size } from "./go-back.ts";
+import { hasDialog } from "../shared/screen-ask.ts";
+import { goBackIn } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
 import { isCommand } from "./journal.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
+import { screenAfter, type Size } from "./screen.ts";
 import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
 import { commandOf } from "./login-shell.ts";
 
@@ -44,6 +46,8 @@ type SessionsDeps = {
   readonly alone?: boolean;
   /** Something the person has to know that is about no session of its own. */
   onNotice?(text: string): void;
+  /** How long the harness may take to say that it took a message; for tests. */
+  readonly takenMs?: number;
   /** How many compactions of the session came to an end, as its transcript has it. */
   compactions?(id: string): number;
   onData(id: string, data: string): void;
@@ -157,31 +161,38 @@ const keysOf = (text: string): readonly string[] =>
  */
 const LIST_OPEN = /(^|\s)@(\S*|"[^"\n]*")$|\s\/\S*$/;
 
-/**
- * Types a message into the harness's prompt and presses Enter; says how long that takes. A long message of the person's
- * goes in key by key: the harness marks a paste as somebody else's text, which it is not. One of an agent or of mag
- * goes in as a paste. So does one that begins with "!" and goes on: typed, that is a command for the shell.
- */
 // eslint-disable-next-line no-control-regex
 const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f\x80-\x9f]/g;
 
 /** A message as text only: a control character in it would be a key pressed in the harness, or the end of the paste. */
 export const asText = (text: string): string => text.replace(/\r\n?/g, "\n").replace(CONTROLS, "");
 
-const typeInto = (pty: Proc, typed: Typed): number => {
-  const { own } = typed;
-  const words = asText(typed.text);
+/**
+ * A message as it is typed. A long one of the person's goes in key by key: the harness marks a paste as somebody else's
+ * text, which it is not. One of an agent or of mag goes in as a paste. So does one that begins with "!" and goes on:
+ * typed, that is a command for the shell.
+ */
+const piecesOf = ({ text: said, own }: Typed): readonly string[] => {
+  const words = asText(said);
   const text = LIST_OPEN.test(words) ? `${words} ` : words;
   const isLong = text.includes("\n") || text.length > PIECE;
-  if (!isLong || !own || text.length > BY_HAND_MAX || text.startsWith("!")) {
-    pty.write(text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
-    setTimeout(() => pty.write("\r"), ENTER_MS);
-    return ENTER_MS;
-  }
-  const keys = keysOf(text);
-  keys.forEach((key, i) => setTimeout(() => pty.write(key), i * PIECE_MS));
-  const whole = keys.length * PIECE_MS + ENTER_MS;
-  setTimeout(() => pty.write("\r"), whole);
+  if (isLong && own && text.length <= BY_HAND_MAX && !text.startsWith("!")) return keysOf(text);
+  return [text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text];
+};
+
+/** From its first key to its Enter. */
+const typingMs = (typed: Typed): number => {
+  const { length } = piecesOf(typed);
+  return (length > 1 ? length * PIECE_MS : 0) + ENTER_MS;
+};
+
+/** Types a message into the harness's prompt, and has Enter pressed once it is all there; says how long that takes. */
+const typeInto = (pty: Proc, typed: Typed, enter: () => void): number => {
+  const [first = "", ...rest] = piecesOf(typed);
+  pty.write(first);
+  rest.forEach((piece, i) => setTimeout(() => pty.write(piece), (i + 1) * PIECE_MS));
+  const whole = typingMs(typed);
+  setTimeout(enter, whole);
   return whole;
 };
 
@@ -198,6 +209,15 @@ const DRAWN_MS = 800;
 const TYPE_GAP_MS = 600;
 /** What the harness takes to put a draft aside. */
 const ASIDE_MS = 120;
+
+/** How long the harness's screen has to stand still before it is looked at, and between two looks at one that has a dialog. */
+const LOOK_MS = 300;
+/** How long the harness takes at most to draw its screen anew. */
+const DRAWING_MS = 60;
+/** A prompt that was given a message says so within a moment, on a busy computer within seconds. This long without a word, and it did not take it. */
+const TAKEN_MS = 20_000;
+/** What the clock and a look at the screen may add to that. */
+const AFTER_MS = 1000;
 
 /** How long a process that was told to end may take before it is killed. */
 const END_MS = 3000;
@@ -331,6 +351,7 @@ export const createSessions = (deps: SessionsDeps) => {
   /** The file's rows as this mag last read or wrote them, to tell what another mag changed. */
   let seen = asSeen(inFile.rows);
   const ptys = new Map<string, Proc>();
+  const takenMs = deps.takenMs ?? TAKEN_MS;
   const output = new Map<string, string>();
   /**
    * Messages sent while the session was starting or asking something, typed once it goes on: at a question the
@@ -372,9 +393,20 @@ export const createSessions = (deps: SessionsDeps) => {
   /** Sessions whose harness said in the middle of its work that it ends: somebody killed it, or it broke. */
   const cutOff = new Set<string>();
 
+  /** Sessions whose harness shows something of its own in the place of its prompt: Enter there answers it. */
+  const dialogs = new Set<string>();
+  /** The next look at each session's screen. */
+  const looks = new Map<string, NodeJS.Timeout>();
+  /** When each session's process was started. */
+  const launched = new Map<string, string>();
+  /** When each session was last given a message. */
+  const typedAt = new Map<string, number>();
+
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes]) kept.delete(id);
+    for (const kept of [keys, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes, dialogs, launched, typedAt]) kept.delete(id);
+    clearTimeout(looks.get(id));
+    looks.delete(id);
   };
 
   /** Ends the session's process, if it runs; done when the process is gone. */
@@ -418,7 +450,8 @@ export const createSessions = (deps: SessionsDeps) => {
     const since = compacting.get(session.id);
     return since ? { ...session, compacting: since } : session;
   };
-  const shown = (): readonly Session[] => list.map(publicView).map(asShown);
+  const withDialog = (session: Session): Session => (dialogs.has(session.id) && ptys.has(session.id) ? { ...session, dialog: true } : session);
+  const shown = (): readonly Session[] => list.map(publicView).map(withDialog).map(asShown);
 
   const begun = (before: SessionRecord, after: SessionRecord): SessionRecord =>
     !AT_WORK.has(before.status) && AT_WORK.has(after.status) ? { ...after, began: now() } : after;
@@ -535,6 +568,7 @@ export const createSessions = (deps: SessionsDeps) => {
     };
     const pty = run();
     ptys.set(record.id, pty);
+    launched.set(record.id, now());
     booting.add(record.id);
     tails.delete(record.id);
     if (prompt) noteSent(record.id, prompt);
@@ -547,6 +581,7 @@ export const createSessions = (deps: SessionsDeps) => {
       output.set(record.id, text.length > SNAPSHOT_LIMIT ? text.slice(text.length - SNAPSHOT_LIMIT) : text);
       deps.onData(record.id, data);
       readFooter(record.id, data);
+      if (dialogs.has(record.id) || find(record.id).status === "your-turn") lookSoon(record.id);
     });
     pty.onExit((code) => {
       // Put away, or already started again: this process is not the session's any more.
@@ -646,34 +681,91 @@ export const createSessions = (deps: SessionsDeps) => {
     texts.forEach(text => type(id, pty, text));
   };
 
+  /** Whether the harness shows something of its own in the place of its prompt, read off its screen as it is now. */
+  const showsDialog = async (id: string): Promise<boolean> => hasDialog(await screenAfter(output.get(id) ?? "", sizes.get(id) ?? START_SIZE));
+
+  /**
+   * Looks at the session's screen: what stands there in the place of the prompt is the person's to answer, and what was
+   * held back for it goes in once it is gone. The harness puts such things up by itself, also long after a turn, and no
+   * hook says so.
+   */
+  const look = async (id: string): Promise<boolean> => {
+    const pty = ptys.get(id);
+    let on = await showsDialog(id);
+    // Caught in the middle of a drawing, a screen can be without its prompt for a moment.
+    if (on && !dialogs.has(id)) {
+      await sleep(DRAWING_MS);
+      on = await showsDialog(id);
+    }
+    // Its own first question, and the menu mag itself has open there, are known.
+    if (!pty || ptys.get(id) !== pty || booting.has(id) || goingBack.has(id)) return false;
+    if (on === dialogs.has(id)) return on;
+    if (on) {
+      dialogs.add(id);
+      // It may have gone while it was looked at, with nothing more to come.
+      lookSoon(id);
+    } else dialogs.delete(id);
+    deps.onChange(shown());
+    if (!on) flush(id);
+    return on;
+  };
+
+  const lookSoon = (id: string) => {
+    // One that goes on drawing beside its dialog never stands still.
+    if (looks.has(id) && dialogs.has(id)) return;
+    clearTimeout(looks.get(id));
+    looks.set(id, setTimeout(() => {
+      looks.delete(id);
+      void look(id);
+    }, LOOK_MS).unref());
+  };
+
+  const mustWait = (id: string): boolean =>
+    booting.has(id) || queued.has(id) || goingBack.has(id) || dialogs.has(id) || list.find(r => r.id === id)?.status === "needs-you";
+
   /** Types a message, or holds it for a moment when another was typed just now. */
   const type = (id: string, pty: Proc, message: Typed) => {
     const at = Date.now();
     const wait = Math.max(0, (freeAt.get(id) ?? 0) - at);
-    freeAt.set(id, at + wait + TYPE_GAP_MS);
-    if (wait === 0) return typeNow(id, pty, message);
-    setTimeout(() => {
+    freeAt.set(id, at + wait + ASIDE_MS + typingMs(message) + TYPE_GAP_MS);
+    setTimeout(async () => {
       if (ptys.get(id) !== pty) return;
       // A question that came up meanwhile would take it for its answer.
-      if (list.find(r => r.id === id)?.status === "needs-you") queued.set(id, [...(queued.get(id) ?? []), message]);
+      const waits = mustWait(id) || (await look(id)) || mustWait(id);
+      if (ptys.get(id) !== pty) return;
+      if (waits) queued.set(id, [...(queued.get(id) ?? []), message]);
       else typeNow(id, pty, message);
     }, wait);
+  };
+
+  /** Has the list looked at again once it is known whether the harness took what it was given. */
+  const askIfTaken = (id: string) => {
+    const typing = Math.max(0, (freeAt.get(id) ?? 0) - Date.now());
+    setTimeout(() => ptys.has(id) && deps.onChange(shown()), typing + takenMs + AFTER_MS).unref();
   };
 
   /** What the person is writing there themself is put aside first, else it would be sent with it. */
   const typeNow = (id: string, pty: Proc, message: Typed) => {
     noteSent(id, message.text);
+    typedAt.set(id, Date.now());
+    askIfTaken(id);
     const draft = drafts.get(id) ?? NO_DRAFT;
     // The next one waits until this one is in: their keys would mix.
     const hold = (took: number) => freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + took + TYPE_GAP_MS));
+    // A dialog that came up while it was typed would take Enter for a yes. The message is not sent then, and is said to
+    // be missed; what of it got into the prompt stands there as a draft.
+    const enter = async () => {
+      if (await look(id)) drafts.set(id, { ...NO_DRAFT, text: message.text });
+      else pty.write("\r");
+    };
     if (!isDrafting(draft)) {
       drafts.set(id, afterSending(draft));
-      hold(typeInto(pty, message));
+      hold(typeInto(pty, message, enter));
       return;
     }
     pty.write(PUT_ASIDE);
     hold(ASIDE_MS + message.text.length / PIECE);
-    setTimeout(() => hold(typeInto(pty, message)), ASIDE_MS);
+    setTimeout(() => hold(typeInto(pty, message, enter)), ASIDE_MS);
   };
 
   const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
@@ -713,7 +805,7 @@ export const createSessions = (deps: SessionsDeps) => {
     deps.onSay?.(publicView(find(id)), text, by, from);
     const pty = ptys.get(id);
     if (!pty) return goOn(id, text);
-    if (booting.has(id) || queued.has(id) || goingBack.has(id) || find(id).status === "needs-you") {
+    if (mustWait(id)) {
       queued.set(id, [...(queued.get(id) ?? []), { text, own: by === "owner" }]);
       return;
     }
@@ -759,7 +851,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   return {
     list(): readonly Session[] {
-      return list.map(publicView);
+      return list.map(publicView).map(withDialog);
     },
     shown,
 
@@ -991,7 +1083,7 @@ export const createSessions = (deps: SessionsDeps) => {
         // Stopped before its answer began, the last message is out of the conversation already.
         const gone = doing(id) === "working" && (await interrupt(id)) ? 1 : 0;
         if (gone === messages.length) return "";
-        if (!(await isFree(id))) return "Claude Code is not ready to go back. Look in the terminal.";
+        if (!(await isFree(id)) || (await showsDialog(id))) return "Claude Code is not ready to go back. Look in the terminal.";
         if (isNew) await sleep(DRAWN_MS);
         const pty = ptys.get(id);
         if (!pty) return "Claude Code is not running.";
@@ -1003,6 +1095,17 @@ export const createSessions = (deps: SessionsDeps) => {
         goingBack.delete(id);
         flush(id);
       }
+    },
+
+    /**
+     * Since when what the person said there has to be in the conversation, or was not taken: nothing goes on, nothing
+     * waits to be typed, and the harness has been silent for longer than it needs. "" while that cannot be said.
+     */
+    quietSince(id: string): string {
+      const record = list.find(r => r.id === id);
+      if (!record || !ptys.has(id) || record.deaf || record.status !== "your-turn" || mustWait(id)) return "";
+      const heard = Math.max(typedAt.get(id) ?? 0, freeAt.get(id) ?? 0, Date.parse(record.lastActiveAt));
+      return Date.now() - heard > takenMs ? (launched.get(id) ?? "") : "";
     },
 
     /** The session this one was started from, while it is known. */
@@ -1019,7 +1122,7 @@ export const createSessions = (deps: SessionsDeps) => {
       const pty = ptys.get(id);
       const current = () => list.find(r => r.id === id)?.info?.mode ?? "";
       // At a question Shift+Tab is an answer ("allow all edits"), not the mode.
-      if (!pty || booting.has(id) || goingBack.has(id) || find(id).status === "needs-you") return current();
+      if (!pty || booting.has(id) || goingBack.has(id) || dialogs.has(id) || find(id).status === "needs-you") return current();
       for (let step = 0; step < MODE_STEPS && current() !== target; step++) {
         pty.write(SHIFT_TAB);
         await sleep(MODE_STEP_MS);
@@ -1076,6 +1179,8 @@ export const createSessions = (deps: SessionsDeps) => {
       if (title) update(id, r => ({ ...r, name: title, untitled: undefined }));
       if (event.hook_event_name === "Interrupt" && !event.agent_id) stopped(id);
       if (GOES_ON.has(event.hook_event_name) && record.status !== "needs-you") flush(id);
+      // What was typed in the middle of the turn is taken now, or never.
+      if (typedAt.has(id) && record.status === "your-turn") askIfTaken(id);
     },
 
     dispose() {

@@ -1,6 +1,7 @@
 import headless from "@xterm/headless";
 import { isAbout, menuIn, passed, type MenuNow } from "../shared/go-back.ts";
 import type { Proc } from "./proc.ts";
+import { linesOf, type Size } from "./screen.ts";
 
 // Takes a conversation back in the menu of the harness's /rewind, reading off the terminal's screen what each key did.
 // Nothing is confirmed there but the question that names the very message; whatever else comes, the menu is closed.
@@ -22,8 +23,6 @@ const WITH_FILES = "Restore code and conversation";
 
 const NOT_FOUND = "Claude Code did not find that message in its list, so nothing was changed.";
 const NO_FILES = "Claude Code kept no copy of the files from then, so nothing was changed.";
-
-export type Size = { readonly cols: number; readonly rows: number };
 
 type Way = {
   /** What the terminal has shown so far. */
@@ -48,10 +47,7 @@ export const goBackIn = async (pty: Proc, { seen, size, messages, files }: Way):
     last = Date.now();
     term.write(data);
   });
-  const screen = (): MenuNow | null => {
-    const shown = term.buffer.active;
-    return menuIn(Array.from({ length: term.rows }, (_, i) => shown.getLine(shown.baseY + i)?.translateToString(true) ?? ""));
-  };
+  const screen = (): MenuNow | null => menuIn(linesOf(term));
   /** Waits until the screen, wholly drawn, is what is looked for; null when it does not come to be. */
   const until = async <T>(look: (now: MenuNow | null) => T | null, ms: number): Promise<T | null> => {
     for (const end = Date.now() + ms; Date.now() < end;) {

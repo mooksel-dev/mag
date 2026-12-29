@@ -53,6 +53,9 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
       where(id: string) {
         return { resumeId: id, cwd: root, earlier: [] };
       },
+      quietSince() {
+        return "";
+      },
     } as never,
     readChat(id): Chat {
       return { stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" };

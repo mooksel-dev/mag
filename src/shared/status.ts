@@ -109,7 +109,7 @@ export type Mark = "needs" | "working" | "failed" | "unread" | "timer" | "done" 
 /** `viewed`: the person is looking at it right now, so nothing in it is unread. */
 export const markOf = (session: Session, viewed = false): Mark => {
   if (session.hidden) return "quiet";
-  if (session.status === "needs-you") return "needs";
+  if (session.status === "needs-you" || session.dialog || session.missed) return "needs";
   if (session.status === "working" || session.status === "starting") return "working";
   if (session.failed || session.ended) return "failed";
   // It proposed a session, and the person pressed nothing: also when that was read.

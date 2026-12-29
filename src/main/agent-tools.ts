@@ -352,6 +352,7 @@ export const standing = (session: Session, asks: readonly Ask[]): string => {
     const ask = asks.find(a => a.session === session.id);
     return `waits for the person${ask ? ` (${ask.tool})` : ""}`;
   }
+  if (session.dialog) return "waits for the person: Claude Code has something open in its terminal";
   if (session.status === "working" || session.status === "starting") return "working";
   if (session.ended) return `stopped: ${endedWords(session.ended).title}`;
   if (session.failed) return "stopped on an error";
@@ -654,7 +655,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         throw new Error(`"${target.name}" does anything without asking, and this session may not: the person writes to it themselves`);
       }
       sessions.send(target.id, message.startsWith("/") ? message : `[Written by the agent of the session "${me.name}", not by the person]\n\n${message}`, "agent", me.id);
-      if (target.status === "needs-you") return "It goes in once the person has answered what the session asks.";
+      if (target.status === "needs-you" || target.dialog) return "It goes in once the person has answered what the session asks.";
       return isUnder(me, target) ? "Sent." : "Sent. You are told here when its turn ends.";
     },
     async interrupt_session(args) {
