@@ -45,6 +45,14 @@ export const withKey = (text: string, key: string, value: string): string => {
   return [...lines.slice(0, place), entry, ...lines.slice(place)].join("\n");
 };
 
+/** The same document without this key; a document that has no such key stays as it is. */
+export const withoutKey = (text: string, key: string): string => {
+  const lines = text.split("\n");
+  const end = lines[0]?.trim() === FENCE ? lines.findIndex((line, i) => i > 0 && line.trim() === FENCE) : -1;
+  const named = new RegExp(`^\\s*${key}\\s*:`, "i");
+  return lines.filter((line, i) => !(i > 0 && i < end && named.test(line))).join("\n");
+};
+
 /** The same document with another title. */
 export const withTitle = (text: string, title: string): string => withKey(text, "title", title);
 
@@ -80,12 +88,14 @@ export const firstProse = (body: string): string =>
     .map(line => line.trim())
     .find(line => line.length > 0 && !/^(#|[-*+]\s|\d+\.\s)/.test(line)) ?? "";
 
-export const contextTemplate = (title: string): string =>
+/** A new topic's context.md; with a cwd its sessions run there, without one the line only says how to name one. */
+export const contextTemplate = (title: string, cwd = ""): string =>
   [
     FENCE,
     `title: ${oneLine(title)}`,
     "summary: ",
-    "# cwd: my-repo   (where this topic's sessions run, from the workspace folder or absolute; inherited by subtopics)",
+    "# Where this topic's sessions run, from the workspace folder or absolute; inherited by subtopics.",
+    cwd ? `cwd: ${oneLine(cwd)}` : "# cwd: my-repo",
     "# Below: what this topic is about, its goal and its limits. Every session here and in subtopics starts with it.",
     FENCE,
     "",

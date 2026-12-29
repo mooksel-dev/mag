@@ -4,7 +4,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node
 import { mayMove } from "../shared/tree.ts";
 import type { FileKey, Topic, TopicFile, TopicFiles } from "../shared/types.ts";
 import { buildContext, type Context, type ContextInput, type ContextTopic, type Neighbour } from "./context.ts";
-import { contextTemplate, firstProse, parseContext, withKey, withTitle } from "./frontmatter.ts";
+import { contextTemplate, firstProse, parseContext, withKey, withoutKey, withTitle } from "./frontmatter.ts";
 import { changeFile } from "./safe-write.ts";
 
 // A workspace is a folder you choose, usually the one that holds your repositories. mag keeps everything of its own in
@@ -104,18 +104,46 @@ const parentOf = (topic: string): string | null => (topic === "" ? null : topic.
 
 const expandHome = (path: string): string => (path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path);
 
+const isInside = (folder: string, file: string): boolean => file.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`);
+
+/** The nearest topic, from this one up, whose context.md names a working folder, with what it names; null when none does. */
+const namedCwd = (root: string, topic: string): { readonly topic: string; readonly cwd: string } | null =>
+  [...chainOf(topic)]
+    .reverse()
+    .map(t => ({ topic: t, cwd: parseContext(read(join(dirOf(root, t), CONTEXT_FILE))).meta.cwd ?? "" }))
+    .find(named => named.cwd.length > 0) ?? null;
+
 /**
- * Where the topic's sessions run: the cwd of the nearest context.md that names one, else the workspace folder. A
- * relative cwd is from the workspace folder ("cwd: mag" is <workspace>/mag).
+ * Where the topic's sessions run, its working folder: the cwd of the nearest context.md that names one, else the
+ * workspace folder. A relative cwd is from the workspace folder ("cwd: mag" is <workspace>/mag).
  */
 export const resolveCwd = (root: string, topic: string): string => {
-  const named = [...chainOf(topic)]
-    .reverse()
-    .map(t => parseContext(read(join(dirOf(root, t), CONTEXT_FILE))).meta.cwd ?? "")
-    .find(cwd => cwd.length > 0);
+  const named = namedCwd(root, topic);
   if (!named) return root;
-  const path = expandHome(named);
+  const path = expandHome(named.cwd);
   return isAbsolute(path) ? path : resolve(root, path);
+};
+
+/** The topic whose context.md names the working folder of this one: itself, one above, or null when none does. */
+export const cwdTopic = (root: string, topic: string): string | null => namedCwd(root, topic)?.topic ?? null;
+
+/**
+ * How a context.md names a folder: from the workspace folder when it is in it ("." for the workspace folder itself),
+ * else from the home folder, else in full. A name that is not absolute is taken from the workspace folder.
+ */
+export const cwdText = (root: string, folder: string): string => {
+  const named = expandHome(folder.trim());
+  const path = isAbsolute(named) ? resolve(named) : resolve(root, named);
+  const from = (base: string): string | null => (path === base ? "" : isInside(base, path) ? path.slice(base.length + 1) : null);
+  const inWorkspace = from(resolve(root));
+  if (inWorkspace !== null) return inWorkspace || ".";
+  const inHome = from(resolve(homedir()));
+  return inHome ? `~/${inHome}` : path;
+};
+
+/** Names the topic's working folder in its context.md; with null the line goes, and its sessions run where those of the topic above do. */
+export const setTopicFolder = (root: string, topic: string, folder: string | null) => {
+  changeFile(join(dirOf(root, topic), CONTEXT_FILE), text => (folder === null ? withoutKey(text, "cwd") : withKey(text, "cwd", cwdText(root, folder))));
 };
 
 type TopicPaths = {
@@ -135,8 +163,6 @@ type TopicPaths = {
 
 /** What was replaced in a list stands beside it. */
 export const historyOf = (file: string): string => `${file.slice(0, -extname(file).length || undefined)}-history.md`;
-
-const isInside = (folder: string, file: string): boolean => file.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`);
 
 /**
  * Whether a context.md may name this file as the topic's: a markdown file in the workspace folder or in the folder the
@@ -272,14 +298,15 @@ export const folderName = (name: string): string =>
 const freeName = (parentDir: string, base: string): string | undefined =>
   [base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)].find(name => !existsSync(join(parentDir, name)));
 
-export const createTopic = (root: string, parent: string, title: string): string => {
+/** A new topic under this one. With a folder, its sessions run there; without, where those of the topic above do. */
+export const createTopic = (root: string, parent: string, title: string, folder?: string): string => {
   const base = folderName(title);
   const parentDir = dirOf(root, parent);
   const free = freeName(parentDir, base);
   if (!free) throw new Error(`No free folder name for "${title}"`);
   const dir = join(parentDir, free);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, CONTEXT_FILE), contextTemplate(title.trim()));
+  writeFileSync(join(dir, CONTEXT_FILE), contextTemplate(title.trim(), folder?.trim() ? cwdText(root, folder) : ""));
   return parent === "" ? free : `${parent}/${free}`;
 };
 
