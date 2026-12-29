@@ -22,6 +22,10 @@ to the one in bold.
 - **`context.md`:** The topic's file that says what it is: its goal, for whom, its limits. It may open with front matter
   (`title`, `summary`, `cwd`). The docs call its text the description. In the code: the text is the `brief`
   (`TopicPage.brief`, `BriefNote`, `brief:undo`); the tool is `write_context`.
+- **working folder:** The folder a topic's sessions run in: the `cwd` its `context.md` names, else that of the nearest
+  topic above, else the workspace folder. Claude Code takes its `CLAUDE.md`, skills and own memory from it. A session
+  keeps the one it started in. In the code: `resolveCwd`, `cwdTopic`, `setTopicFolder`; `StoredSession.cwd`,
+  `folderOf`; what it gives is a `Folder`, read by `folderFacts` in `src/main/folder.ts`.
 - **context:** What a session is given at its start, and again after `/clear` and a compaction: the description, the
   decisions, the state, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in `src/main/context.ts`.
 - **state:** `state.md`: where the topic's work stands, in a few lines, rewritten and not added to. Not the status of a

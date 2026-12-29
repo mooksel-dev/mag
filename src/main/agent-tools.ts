@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import type { Connection, Connectors } from "../shared/connectors.ts";
 import { endedWords } from "../shared/process-end.ts";
 import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
@@ -15,7 +16,7 @@ import type { Args, Tool, ToolServer } from "./mcp.ts";
 import type { Schedules } from "./schedules.ts";
 import type { Sessions } from "./sessions.ts";
 import type { MemoryHub } from "./memory.ts";
-import { createTopic, readTopicFiles, renameTopic, scanTopic } from "./workspace.ts";
+import { createTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic } from "./workspace.ts";
 
 // What a session's agent can do in mag: the same as the person in its window, through the same functions. The harness
 // asks the person before a tool that changes something, as before any other tool, by the session's permission mode.
@@ -198,8 +199,12 @@ const TOOLS: readonly Tool[] = [
   {
     name: "create_topic",
     title: "Create a topic",
-    description: "A new topic: a folder with a context.md. Say what it is about with write_context; every session there starts with it.",
-    input: { title: text("Its name"), parent: text("The topic it goes under; left out: the top") },
+    description: "A new topic: a folder with a context.md. Say what it is about with write_context; every session there starts with it. When the topic is about a repository or another folder of its own, name it as `folder`: its sessions run there, and Claude Code takes that folder's CLAUDE.md, skills and memory.",
+    input: {
+      title: text("Its name"),
+      parent: text("The topic it goes under; left out: the top"),
+      folder: text("The folder its sessions run in, from the workspace folder or absolute; left out: where those of the topic above run"),
+    },
     required: ["title"],
   },
   {
@@ -602,8 +607,11 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       return `Files in ${files.dir}; sessions run in ${files.cwd}\n\n${deps.memory.startsWith(topic)}`;
     },
     create_topic(args) {
-      const path = createTopic(root, topicOr(args, "parent", ""), str(args, "title"));
-      return `Created "${path}". Say what it is about with write_context.`;
+      const folder = maybe(args, "folder");
+      const path = createTopic(root, topicOr(args, "parent", ""), str(args, "title"), folder);
+      const runs = folder ? resolveCwd(root, path) : "";
+      const where = runs ? ` Its sessions run in ${runs}${existsSync(runs) ? "" : ", which is not there yet: until it is, they run in the workspace folder"}.` : "";
+      return `Created "${path}".${where} Say what it is about with write_context.`;
     },
     rename_topic(args) {
       const topic = topicAt(str(args, "topic"));

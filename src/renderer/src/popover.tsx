@@ -31,6 +31,10 @@ type PopoverProps = {
   readonly caret?: boolean;
   readonly disabled?: boolean;
   readonly align?: "left" | "right";
+  /** Room for lines of text instead of a list to pick from. */
+  readonly wide?: boolean;
+  /** How far above the button's foot the panel stands; left out: above a chip. */
+  readonly rise?: number;
   children(close: () => void): React.ReactNode;
 };
 
@@ -54,7 +58,7 @@ export const Popover: React.FC<PopoverProps> = (props) => {
       </button>
       {open
         ? (
-            <div className="pop" style={props.align === "right" ? { right: 0, bottom: 34 } : { left: 0, bottom: 34 }}>
+            <div className={props.wide ? "pop wide" : "pop"} style={props.align === "right" ? { right: 0, bottom: props.rise ?? 34 } : { left: 0, bottom: props.rise ?? 34 }}>
               {props.children(() => setOpen(false))}
             </div>
           )

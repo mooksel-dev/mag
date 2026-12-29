@@ -369,6 +369,36 @@ test("its folder was renamed: it goes on in the one the topic has now, with its 
   assert.equal(starts(mag).at(-1)?.cwd.endsWith(mag.root.split("/").at(-1) ?? ""), true);
 });
 
+test("a session can start in another folder than its topic's: its child runs there too, a fork stays with the conversation", async () => {
+  const mag = await fresh();
+  const shop = join(mag.root, "shop");
+  const mail = join(mag.root, "mail");
+  mkdirSync(shop);
+  mkdirSync(mail);
+  const { id } = mag.sessions.start("", "hello", { cwd: shop });
+  await answered(mag, id, "hello");
+  assert.equal(mag.sessions.where(id).cwd, shop);
+  assert.equal(starts(mag).at(-1)?.cwd.endsWith("/shop"), true);
+  // It goes on there: that is where the harness keeps its conversation.
+  mag.sessions.rest(id);
+  mag.sessions.send(id, "still there?", "owner");
+  await answered(mag, id, "still there?");
+  assert.equal(starts(mag).at(-1)?.cwd.endsWith("/shop"), true);
+  const child = mag.sessions.start("", "a child", { parent: id });
+  await answered(mag, child.id, "a child");
+  assert.equal(mag.sessions.where(child.id).cwd, shop);
+  const other = mag.sessions.start("", "a child elsewhere", { parent: id, cwd: mail });
+  await answered(mag, other.id, "a child elsewhere");
+  assert.equal(mag.sessions.where(other.id).cwd, mail);
+  const fork = mag.sessions.start("", "a fork", { parent: id, fork: true, cwd: mail });
+  await answered(mag, fork.id, "a fork");
+  assert.equal(mag.sessions.where(fork.id).cwd, shop);
+  // A folder that is not there is no folder to run in: the topic's it is.
+  const lost = mag.sessions.start("", "nowhere", { cwd: join(mag.root, "gone") });
+  await answered(mag, lost.id, "nowhere");
+  assert.equal(mag.sessions.where(lost.id).cwd, join(mag.root, "now"));
+});
+
 test("nobody is asked any more whether to close a session that was closed by hand", async () => {
   const mag = await fresh();
   const [{ id }, { id: other }] = [mag.sessions.start("", "hello"), mag.sessions.start("", "hello")];

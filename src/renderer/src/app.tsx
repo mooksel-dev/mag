@@ -746,11 +746,11 @@ export const App: React.FC = () => {
                         <NewTopicPage
                           key={place.parent}
                           parent={here}
-                          tree={workspace.tree}
+                          workspace={workspace}
                           onTopic={toTopic}
-                          onDone={async (name) => {
+                          onDone={async (name, folder) => {
                             if (!name) return toTopic(here.path);
-                            const made = await api().invoke("topic:create", here.path, name);
+                            const made = await api().invoke("topic:create", here.path, name, folder);
                             addFresh(workspace.root, made);
                             startIn(made);
                           }}

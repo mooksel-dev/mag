@@ -7,7 +7,10 @@ import type { Chat } from "../shared/types.ts";
 // Where the harness keeps a session's conversation, and the chat read from it. A transcript only grows, so of one that
 // changed only what was added is read: a long conversation is written to many times a minute.
 
-const projectsDir = (): string => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
+/** Where the harness keeps what is its own: the conversations, its memory, the person's settings. */
+export const configDir = (): string => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+
+const projectsDir = (): string => join(configDir(), "projects");
 
 /** The harness's folder name for a working folder: every character but letters and digits becomes "-". */
 export const projectFolder = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, "-");

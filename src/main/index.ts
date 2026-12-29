@@ -39,11 +39,13 @@ import { createSchedules, type Schedules } from "./schedules.ts";
 import { chooseClaude, claudeBin, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from "./sessions.ts";
 import { readSettings, saveSettings, takeOver, type Settings } from "./settings.ts";
 import { createAgents } from "./agents.ts";
+import { folderFacts } from "./folder.ts";
 import { createChatWatch } from "./chat-watch.ts";
 import { agentsFolder, conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
 import { createUpdates, updateWords } from "./updates.ts";
 import {
   createTopic,
+  cwdTopic,
   ensureWorkspace,
   filesOfTopics,
   keepFileAt,
@@ -54,6 +56,7 @@ import {
   resolveCwd,
   scanTopic,
   sessionsFile,
+  setTopicFolder,
   topicDir,
   topicOfFolder,
   topicPaths,
@@ -572,7 +575,15 @@ const registerIpc = () => {
     notices = [];
     return taken;
   });
-  handle("topic:create", (parent, name) => createTopic(need().root, parent, name));
+  handle("topic:create", (parent, name, folder) => createTopic(need().root, parent, name, folder));
+  handle("topic:folder", (topic) => {
+    const { root } = need();
+    return { ...folderFacts(root, resolveCwd(root, topic)), namedBy: cwdTopic(root, topic) };
+  });
+  handle("topic:set-folder", (topic, folder) => setTopicFolder(need().root, topic, folder));
+  handle("folder:about", path => folderFacts(need().root, path));
+  handle("folder:choose", () =>
+    pickFolder({ title: "Choose a folder for sessions to run in", message: "Choose the folder the sessions run in: a repository, say.", defaultPath: need().root }));
   handle("topic:rename", (topic, title) => {
     const { root, memory } = need();
     const before = memory.decisions.titleOf(topic);
@@ -671,6 +682,11 @@ const registerIpc = () => {
   handle("session:start", async (topic, prompt, options) => {
     await environment;
     return need().sessions.start(topic, prompt, options);
+  });
+  handle("session:folder", (id) => {
+    const { root, sessions } = need();
+    const topic = sessions.list().find(s => s.id === id)?.topic ?? "";
+    return { path: sessions.where(id).cwd, topics: resolveCwd(root, topic), root };
   });
   handle("session:open", async (id) => {
     await environment;
@@ -821,19 +837,20 @@ const showWindow = () => {
 /** The folders the last look named: the window opens one of these and no other. */
 let looked: readonly string[] = [];
 
+/** What the system's window says when the person picks the folder that becomes their workspace. */
+const FOR_WORKSPACE = {
+  title: "Choose the folder with your repositories",
+  message: "Choose the folder that holds your repositories: it becomes your workspace.",
+};
+
 /**
- * The folder the person picks to be their workspace. A check names a file in MAG_CHOOSES instead: what that file says
- * is the answer, and no window of the system is shown.
+ * A folder the person picks: to be their workspace, or for a topic's sessions to run in. A check names a file in
+ * MAG_CHOOSES instead: what that file says is the answer, and no window of the system is shown.
  */
-const pickFolder = async (): Promise<string | null> => {
+const pickFolder = async (words: { readonly title: string; readonly message: string; readonly defaultPath?: string } = FOR_WORKSPACE): Promise<string | null> => {
   const told = process.env.MAG_CHOOSES;
   if (told) return (existsSync(told) && readFileSync(told, "utf8").trim()) || null;
-  const options = {
-    title: "Choose the folder with your repositories",
-    message: "Choose the folder that holds your repositories: it becomes your workspace.",
-    buttonLabel: "Choose",
-    properties: ["openDirectory" as const, "createDirectory" as const],
-  };
+  const options = { ...words, buttonLabel: "Choose", properties: ["openDirectory" as const, "createDirectory" as const] };
   const { filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
   return filePaths[0] ?? null;
 };
