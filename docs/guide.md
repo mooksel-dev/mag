@@ -79,7 +79,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   to start or close, which of two decisions holds), or it did not get a message of yours. A green ring
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
   you have not read. A clock means its turn is over and something of its own is still to come: a timer, work it gave
-  to another session, or a command it left running, which the end of its chat names. A check is done. A session
+  to another session, or a command it left running, which its row on the topic's page and the end of its chat name. A
+  check is done. A session
   without a mark is not active. "N need you" and ⌘J go through the ones that need you.
 - **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
   puts in its own form comes as a card in the chat, and the session waits for it with a yellow dot. A question at the

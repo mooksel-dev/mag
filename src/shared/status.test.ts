@@ -137,6 +137,8 @@ test("a session with a timer waits for it; its answer is still unread, and what 
   assert.equal(markOf(session({ background: [...background, { id: "1", type: "shell", label: "dev server" }] })), "timer");
   assert.equal(markOf(session({ background: [{ id: "1", type: "shell", label: "check the shop every 6 hours" }] })), "timer");
   assert.equal(leftGoing([{ id: "1", type: "shell", label: "dev server" }, ...background]), "still runs “dev server” and has a timer “check the oven”");
+  assert.equal(leftGoing([{ id: "2", type: "subagent", label: "the fix" }, { id: "1", type: "shell", label: "dev server" }, ...background]), "waits for “the fix”, still runs “dev server” and has a timer “check the oven”");
+  assert.equal(leftGoing([{ id: "2", type: "subagent", label: "the fix" }]), "waits for “the fix”");
   assert.equal(leftGoing([]), "");
   assert.equal(markOf(session({ background: [...background, { id: "2", type: "subagent", label: "the fix" }] })), "working");
 });

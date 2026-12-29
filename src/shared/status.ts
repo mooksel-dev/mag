@@ -104,19 +104,25 @@ const TIMER = "timer";
 const LABEL_MAX = 100;
 export const isTimer = (task: BackgroundTask): boolean => task.type === TIMER;
 
-/** What a session left going behind its turn, in words: "still runs “dev server” and has a timer “check the oven”"; "" for nothing. */
-export const leftGoing = (tasks: readonly BackgroundTask[]): string => {
-  const names = (list: readonly BackgroundTask[]) => list.map(t => `“${t.label}”`).join(", ");
-  const runs = tasks.filter(t => !isTimer(t));
-  const timers = tasks.filter(isTimer);
-  return [runs.length > 0 ? `still runs ${names(runs)}` : "", timers.length > 0 ? `has a timer ${names(timers)}` : ""].filter(Boolean).join(" and ");
-};
-
 /** A shell or a monitor may run for good (a dev server), a timer may be days away; anything else ends and wakes the session again. */
 const OPEN_ENDED: ReadonlySet<string> = new Set(["shell", "monitor", TIMER]);
 
 /** Whether something of the session's own will bring it back by itself: an agent it started, say. */
 export const comesBack = (background: readonly BackgroundTask[]): boolean => background.some(t => !OPEN_ENDED.has(t.type));
+
+/**
+ * What a session left going behind its turn, in words: "waits for “the fix”, still runs “dev server” and has a timer
+ * “check the oven”"; "" for nothing. What it waits for ends and brings it back; what it runs may run for good.
+ */
+export const leftGoing = (tasks: readonly BackgroundTask[]): string => {
+  const said = (words: string, list: readonly BackgroundTask[]): string => (list.length > 0 ? `${words} ${list.map(t => `“${t.label}”`).join(", ")}` : "");
+  const parts = [
+    said("waits for", tasks.filter(t => !OPEN_ENDED.has(t.type))),
+    said("still runs", tasks.filter(t => OPEN_ENDED.has(t.type) && !isTimer(t))),
+    said("has a timer", tasks.filter(isTimer)),
+  ].filter(Boolean);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
+};
 
 /** Whether the session's turn came to its end for now: not while it only waits for its own agents, which bring it back. */
 export const isOver = (event: HookEvent, background: readonly BackgroundTask[]): boolean =>
