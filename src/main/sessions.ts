@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
 import { lastLines, whyEnded, type Ended } from "../shared/process-end.ts";
-import { EMPTY_INFO, footerInfo, infoFromHook, isMode, stripAnsi } from "../shared/session-info.ts";
+import { EMPTY_INFO, footerInfo, infoFromHook, isMode, runsWith, stripAnsi } from "../shared/session-info.ts";
 import { backgroundAfter, comesBack, failedAfter, isTimer, nextStatus, saidLine, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
@@ -250,9 +250,6 @@ const START_MAX_MS = 45_000;
 /** The line on the keys under a question. The harness moves the cursor instead of writing some of its spaces. */
 const ASKS_KEYS = /\benter\s*to\s*[a-z]+|\besc\s*to\s*(?!interrupt)[a-z]+/i;
 
-/** What --effort takes. */
-const EFFORTS: ReadonlySet<string> = new Set(["low", "medium", "high", "xhigh", "max"]);
-
 /** The harness's names for the permission modes on its command line. */
 const MODE_FLAGS: Readonly<Record<PermissionMode, string>> = {
   default: "manual",
@@ -481,11 +478,23 @@ export const createSessions = (deps: SessionsDeps) => {
    * permission mode, but not the effort, nor what was picked meanwhile; and nothing at all in a new conversation.
    */
   const asItWas = (record: SessionRecord, how: Launch["kind"]): StartOptions => {
-    const { model, mode, effort } = record.info ?? EMPTY_INFO;
-    const had: StartOptions = { ...record.picked, ...(model && { model }), ...(mode && { mode }), ...(EFFORTS.has(effort) && { effort }) };
+    const had: StartOptions = { ...record.picked, ...runsWith(record.info) };
     const next = record.nextModel ? { model: record.nextModel } : {};
     if (how === "new") return { ...had, ...next };
     return { ...(had.effort && { effort: had.effort }), ...next };
+  };
+
+  /**
+   * What a session started from this one begins with: the model, the effort and the permission mode this one runs with
+   * now. An agent passes on no more than its hooks said; started by the person, it gets the mode they see on this one,
+   * but "never ask" only when the hooks said that too: the footer is text on the terminal, which anything the session
+   * prints can imitate.
+   */
+  const passesOn = (record: SessionRecord, toAgent: boolean): StartOptions => {
+    const { mode: shown, ...rest } = asItWas(record, "new");
+    const said = saidModes.get(record.id) ?? "default";
+    const mode = toAgent ? lesserMode(said, shown ?? said) : shown === "bypassPermissions" && said !== shown ? undefined : shown;
+    return { ...rest, ...(mode && { mode }) };
   };
 
   /** How to start it, as things are: a conversation that is not there any more cannot be gone on with. */
@@ -863,11 +872,16 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /**
      * A new session, started by its first message. A child runs in its parent's topic and folder; a fork takes the
-     * parent's conversation with it (the parent may be working: the harness copies what is there).
+     * parent's conversation with it (the parent may be working: the harness copies what is there). What is not picked
+     * for it is as the session it is started from has it: the one whose agent started it, else its parent. Started from
+     * none (a topic's page, a schedule), it is the harness's own default.
      */
-    start(topicPath: string, prompt: string, options: StartOptions = {}, from: StartedBy = {}): Session {
+    start(topicPath: string, prompt: string, picked: StartOptions = {}, from: StartedBy = {}): Session {
       const id = randomUUID();
-      const parent = options.parent ? find(options.parent) : null;
+      const parent = picked.parent ? find(picked.parent) : null;
+      const startedFrom = list.find(r => r.id === from.by) ?? parent;
+      const named = Object.fromEntries(Object.entries(picked).filter(([, value]) => value !== undefined && value !== "")) as StartOptions;
+      const options: StartOptions = { ...(startedFrom && passesOn(startedFrom, startedFrom.id === from.by)), ...named };
       const topic = parent?.topic ?? topicPath;
       const record: SessionRecord = {
         id,
@@ -894,7 +908,7 @@ export const createSessions = (deps: SessionsDeps) => {
       list = [...list, record];
       deps.onSay?.(publicView(record), prompt, from.schedule ? "schedule" : from.by ? "agent" : "owner", from.by);
       const how = wayOf(record, parent && options.fork ? { kind: "fork", from: parent.resumeId } : { kind: "new" });
-      launch(record, how, prompt, { ...(parent && options.fork && asItWas(parent, how.kind)), ...options });
+      launch(record, how, prompt, options);
       sync([id]);
       return publicView(record);
     },

@@ -700,7 +700,6 @@ export const App: React.FC = () => {
                     <ChildView
                       parent={childOf}
                       fork={place.fork}
-                      root={workspace.root}
                       tree={workspace.tree}
                       onFork={fork => setPlace({ ...place, fork })}
                       onStart={(text, options) => void start(childOf.topic, text, { ...options, parent: childOf.id, fork: place.fork })}

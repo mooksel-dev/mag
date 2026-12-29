@@ -207,7 +207,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `server-draft.ts` | a server of the person's own, read from its guide |
 | `tree.ts`, `search.ts`, `find.ts` | the sidebar's tree, ⌘K by name, finding words in a text |
 | `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for ⌘F |
-| `session-info.ts`, `start-mode.ts` | model, effort, mode and context of a session; a topic's starting mode |
+| `session-info.ts`, `start-picks.ts` | model, effort, mode and context of a session; what a topic's next session starts with |
 | `go-back.ts`, `reply.ts` | where a conversation can go back to, and reading the menu of `/rewind`; a reply's quote |
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures and files in a message; a drawing's page |
 | `page.ts` | an HTML file shown as a page: its address, what it may load, where its links lead |

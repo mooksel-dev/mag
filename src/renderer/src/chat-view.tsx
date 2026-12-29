@@ -2,7 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { titlesTo } from "../../shared/tree.ts";
 import { agentStates, agentsIn } from "../../shared/agents.ts";
-import { tokensLabel } from "../../shared/session-info.ts";
+import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { clock, took } from "../../shared/time.ts";
 import { comesBack, isTimer } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
@@ -12,7 +12,7 @@ import { openNeeds } from "../../shared/needs.ts";
 import { changesFiles, placesIn } from "../../shared/go-back.ts";
 import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
 import { rowsOf } from "../../shared/turns.ts";
-import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from "../../shared/types.ts";
+import type { Ask, AskAnswer, Chat, Picked, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { AimLine, TalkContext, type Talk } from "./acts.tsx";
 import { AgentsContext, AgentsLine, useAgentsNow, type AgentRef } from "./agents.tsx";
 import { AskCard } from "./ask-card.tsx";
@@ -28,7 +28,6 @@ import { readAgain } from "./read-again.ts";
 import { RunBar, StartBar } from "./run-bar.tsx";
 import { ScreenCard, useScreenAsk } from "./screen-card.tsx";
 import { LATEST as LATEST_STEPS } from "./steps.tsx";
-import { useStartOptions } from "./start-options.ts";
 import type { Terminals } from "./terminals.ts";
 import type { FileHow } from "./file-acts.ts";
 
@@ -557,21 +556,27 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
 type ChildViewProps = {
   readonly parent: Session;
   readonly fork: boolean;
-  /** The workspace's folder. */
-  readonly root: string;
   readonly tree: Topic;
   onFork(fork: boolean): void;
   onStart(text: string, options: StartOptions): void;
   onFile(path: string, how?: FileHow): void;
 };
 
-/** A child session not started yet: clean, or a fork of its parent's conversation. */
+const AS_PARENT = "As its parent runs";
+
+/** A child session not started yet: clean, or a fork of its parent's conversation. It starts as its parent runs. */
 export const ChildView: React.FC<ChildViewProps> = (props) => {
   const { parent, fork } = props;
   const chat = useChat(parent.id, parent.status !== "closed", parent.status);
   const catalog = useCatalog("session", parent.id);
   const [limit, setLimit] = React.useState(PAGE);
-  const [options, setOptions] = useStartOptions(props.root, parent.topic);
+  const [picked, setPicked] = React.useState<{ readonly parent: string; readonly own: Picked }>({ parent: parent.id, own: {} });
+  const own = picked.parent === parent.id ? picked.own : {};
+  // What is not picked for it, it takes from its parent as it starts (sessions.start). "Never ask" it takes only from
+  // one that runs, whose hooks say so.
+  const { mode, ...runs } = runsWith(parent.info);
+  const passed = mode === "bypassPermissions" && parent.status === "closed" ? undefined : mode;
+  const base = { picks: { ...runs, ...(passed && { mode: passed }) }, whose: { model: AS_PARENT, effort: AS_PARENT, mode: AS_PARENT } };
   const { scroller, onScroll } = useStick({ opened: `${parent.id}:${fork}`, over: false, last: "" }, chat.items);
   const size = parent.info?.contextSize ?? 0;
   const share = size > 0 && chat.tokens > 0 ? ` · ${Math.min(100, Math.round((chat.tokens / size) * 100))}%` : "";
@@ -605,7 +610,7 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
         autoFocus
         rows={2}
         placeholder={fork ? "Try something else from here…" : "What should the child session do?"}
-        onSend={text => props.onStart(text, options)}
+        onSend={text => props.onStart(text, own)}
         commands={catalog.commands}
         files={{ session: parent.id }}
         top={(
@@ -641,7 +646,7 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
           </div>
         )}
       >
-        <StartBar catalog={catalog} options={options} onChange={setOptions} />
+        <StartBar catalog={catalog} options={own} base={base} onChange={next => setPicked({ parent: parent.id, own: next })} note="For this session only." />
       </Composer>
     </div>
   );

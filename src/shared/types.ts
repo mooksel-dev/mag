@@ -416,7 +416,10 @@ export type HookEvent = {
   }[];
 };
 
-/** What a new session starts with; anything left out is the harness's own default. */
+/**
+ * What is picked for a new session. Anything left out is as the session it is started from has it (its parent, or the
+ * one whose agent starts it), and the harness's own default when it is started from none.
+ */
 export type StartOptions = {
   readonly model?: string;
   readonly effort?: string;

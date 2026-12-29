@@ -67,6 +67,9 @@ const SESSION = text("A session id from list_sessions");
 const MODE = { type: "string", enum: PERMISSION_MODES, description: "Permission mode; not more than this session has itself. Left out: the one this session has" };
 const MODEL = text("A model as /model takes it, e.g. \"opus\"; left out: the default one");
 const EFFORT = text("low, medium, high, xhigh or max; left out: the default");
+// A session started from this one runs as this one does. Another model or effort is the person's to ask for.
+const ITS_MODEL = text("A model as /model takes it, e.g. \"opus\", when the person asked for another one. Left out: the one this session runs with");
+const ITS_EFFORT = text("low, medium, high, xhigh or max, when the person asked for another one. Left out: the one this session has");
 
 const DRAW = [
   "Shows the person a picture in the chat, at this place in the conversation. `code` is one <svg>, or a piece of HTML with inline CSS and JS for what moves or can be tried. It has no network: no links, libraries, fonts or images from outside.",
@@ -77,7 +80,7 @@ const DRAW = [
 ].join("\n");
 
 const START = [
-  "A new session with its first message, for a piece of work the person will come back to; what only its result matters of goes to the Agent tool instead. In this topic it stands under this session, or under the one in `under`; in another topic by itself. It works on its own. When its turn ends, mag tells you here, with its last words: do not wait for it, ask after it or set a timer.",
+  "A new session with its first message, for a piece of work the person will come back to; what only its result matters of goes to the Agent tool instead. In this topic it stands under this session, or under the one in `under`; in another topic by itself. It starts with the model, effort and permission mode this session has. It works on its own. When its turn ends, mag tells you here, with its last words: do not wait for it, ask after it or set a timer.",
   "Only the person opens sessions. With their words in `quote` it starts now; without them, or when they wrote no such thing, mag puts a proposal before them, which they create or leave.",
 ].join("\n");
 
@@ -235,8 +238,8 @@ const TOOLS: readonly Tool[] = [
       topic: text("Where, when it is not this topic"),
       fork: flag("Start it with a copy of this conversation, in this topic"),
       mode: MODE,
-      model: MODEL,
-      effort: EFFORT,
+      model: ITS_MODEL,
+      effort: ITS_EFFORT,
     },
     required: ["name", "about", "message"],
   },
@@ -633,6 +636,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const topic = isUnderOne ? under.topic : topicAt(str(args, "topic"));
       // Never none: the settings of Claude Code may give more than this session has.
       const mode = allowed(modeIn(args) ?? own());
+      // Named only when another one is asked for: left out, it starts with what this session has then (sessions.start).
       const model = maybe(args, "model");
       const effort = maybe(args, "effort");
       const options = { ...(mode && { mode }), ...(model && { model }), ...(effort && { effort }), ...(isUnderOne && { parent: under.id, fork }) };
