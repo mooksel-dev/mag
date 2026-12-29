@@ -3,11 +3,12 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, parentOf, type Dragged } from "../../shared/tree.ts";
 import { isTimer, markOf } from "../../shared/status.ts";
-import type { Ask, BackgroundTask, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
+import type { Ask, BackgroundTask, FilePlace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
 import { ConnectorsPage } from "./connectors-page.tsx";
 import { ContextMenu, type MenuItem, type MenuState } from "./context-menu.tsx";
+import { FileActsContext, fileItems, type FileActs } from "./file-acts.ts";
 import { Crumbs } from "./crumbs.tsx";
 import { focusComposer, giveBack } from "./drafts.ts";
 import { carryOver } from "./moved.ts";
@@ -95,6 +96,36 @@ export const App: React.FC = () => {
   const [jump, setJump] = React.useState<Jump | null>(null);
   const [naming, setNaming] = React.useState<Naming | null>(null);
   const [toast, setToast] = React.useState<Toast | null>(null);
+  /** What a click on a file does, wherever the file stands in the window. */
+  const fileActs = React.useMemo<FileActs>(() => {
+    const acts = {
+      open(path: string) {
+        void api().invoke("path:open", path);
+      },
+      show(path: string) {
+        void api().invoke("path:reveal", path);
+      },
+      copy(path: string) {
+        void api()
+          .invoke("path:copy", path)
+          .then(() => setToast({ text: "The path is copied" }));
+      },
+    };
+    return {
+      ...acts,
+      ask(path, from, how) {
+        const beside = () => setDoc({ kind: "file", path, ...from });
+        if (!how) return beside();
+        void api()
+          .invoke("file:place", path, from)
+          .then((file) => {
+            // What is not there has nothing to open: the viewer says so.
+            if ("out" in how) return file.kind === "missing" ? beside() : acts.open(file.path);
+            setMenu({ key: `file:${file.path}`, ...how.menu, items: fileItems(file, acts, how.here ? undefined : beside) });
+          });
+      },
+    };
+  }, []);
   /** The topic moved last, for the sidebar to carry over what it keeps of it. */
   const [moved, setMoved] = React.useState<{ readonly from: string; readonly to: string } | null>(null);
   const [started, setStarted] = React.useState<{ readonly id: string; readonly text: string } | null>(null);
@@ -413,7 +444,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const scheduleItems = (target: Schedule): readonly MenuItem[] => [
+  const scheduleItems = (target: Schedule, file: FilePlace): readonly MenuItem[] => [
     {
       label: "Run now",
       onPick() {
@@ -429,18 +460,7 @@ export const App: React.FC = () => {
       },
     },
     "line",
-    {
-      label: "Show in Finder",
-      onPick() {
-        api().invoke("path:reveal", target.file);
-      },
-    },
-    {
-      label: "Open the file",
-      onPick() {
-        api().invoke("path:open", target.file);
-      },
-    },
+    ...fileItems(file, fileActs),
     "line",
     {
       label: "Delete…",
@@ -551,7 +571,7 @@ export const App: React.FC = () => {
           },
         }]),
     {
-      label: "Show in Finder",
+      label: "Open in Finder",
       async onPick() {
         const page = await api().invoke("topic:page", path);
         if (page) void api().invoke("path:open", page.dir);
@@ -574,17 +594,17 @@ export const App: React.FC = () => {
         },
   ];
 
-  const openMenu = (kind: RowKind, id: string, x: number, y: number) => {
-    const itemsOf = (): readonly MenuItem[] | null => {
+  const openMenu = async (kind: RowKind, id: string, x: number, y: number) => {
+    const itemsOf = async (): Promise<readonly MenuItem[] | null> => {
       if (kind === "topic") return topicItems(id);
       if (kind === "schedule") {
         const schedule = schedules.find(s => s.id === id);
-        return schedule ? scheduleItems(schedule) : null;
+        return schedule ? scheduleItems(schedule, await api().invoke("file:place", schedule.file)) : null;
       }
       const target = sessions.find(s => s.id === id);
       return target ? sessionItems(target) : null;
     };
-    const items = itemsOf();
+    const items = await itemsOf();
     if (items) setMenu({ key: `${kind}:${id}`, x, y, items });
   };
 
@@ -612,7 +632,7 @@ export const App: React.FC = () => {
   const schedule = place.kind === "schedule" ? schedules.find(s => s.id === place.id) ?? null : null;
   const childOf = place.kind === "child" ? sessions.find(s => s.id === place.parent) ?? null : null;
 
-  return (
+  const all = (
     <Around.Provider value={around}>
       <div className={`app ${doc ? "viewing" : ""}`} style={rail.style}>
         <Sidebar
@@ -655,7 +675,7 @@ export const App: React.FC = () => {
                   onTopic={toTopic}
                   onSession={toSession}
                   onSchedule={() => session.schedule && go({ kind: "schedule", id: session.schedule })}
-                  onFile={path => setDoc({ kind: "file", path, session: session.id })}
+                  onFile={(path, how) => fileActs.ask(path, { session: session.id }, how)}
                 />
               )
             : childOf && place.kind === "child"
@@ -671,7 +691,7 @@ export const App: React.FC = () => {
                       tree={workspace.tree}
                       onFork={fork => setPlace({ ...place, fork })}
                       onStart={(text, options) => void start(childOf.topic, text, { ...options, parent: childOf.id, fork: place.fork })}
-                      onFile={path => setDoc({ kind: "file", path, session: childOf.id })}
+                      onFile={(path, how) => fileActs.ask(path, { session: childOf.id }, how)}
                     />
                   </>
                 )
@@ -755,4 +775,5 @@ export const App: React.FC = () => {
       </div>
     </Around.Provider>
   );
+  return <FileActsContext.Provider value={fileActs}>{all}</FileActsContext.Provider>;
 };

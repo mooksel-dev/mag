@@ -20,6 +20,7 @@ import { Steps } from "./steps.tsx";
 import { Trace } from "./trace.tsx";
 import { WhichCard } from "./which-card.tsx";
 import { Aside, Work } from "./work.tsx";
+import type { FileHow } from "./file-acts.ts";
 
 /** The main process says when a chat changed; this is for what it could not see. */
 const LOOK_AGAIN_MS = 5000;
@@ -101,7 +102,7 @@ type RowViewProps = {
   readonly found?: string;
   /** Nothing came after it yet. */
   readonly last?: boolean;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
   onSession?(id: string): void;
 };
 
@@ -109,7 +110,7 @@ type RowViewProps = {
 const LINE_FITS = 80;
 
 /** A command the person ran and what it printed: in the line when that is short, folded under it when it is not. */
-const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean; onFile(path: string): void }> = (props) => {
+const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean; onFile(path: string, how?: FileHow): void }> = (props) => {
   const { id, text, output } = props.command;
   const lines = output && !output.markdown ? output.text.split("\n").length : 0;
   const beside = lines === 1 ? output?.text : lines > 1 ? `${lines} lines` : "";
@@ -319,7 +320,7 @@ type ConversationProps = {
   readonly found?: string;
   readonly marks?: Marks;
   onEarlier(): void;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
   onSession?(id: string): void;
   /** From this message on it leaves the conversation when what is being written is sent. */
   readonly leaving?: string;

@@ -59,7 +59,7 @@ export const CopyIcon = icon(Copy, 14);
 export const PlusIcon = icon(Plus, 16);
 export const DotsIcon = icon(Ellipsis, 16);
 export const CloseIcon = icon(X, 16);
-/** Opens a file in the person's editor, or takes a message of theirs into the box again. */
+/** Takes a message of the person's into the box again. */
 export const EditIcon = icon(Pencil, 16);
 export const SaveIcon = icon(Download, 16);
 export const ExpandIcon = icon(Maximize2, 16);
@@ -71,7 +71,7 @@ export const ThemeIcon = icon(Contrast, 16);
 export const ClaudeIcon = icon(SquareTerminal, 16);
 
 export const CheckIcon = icon(Check, 12);
-/** Leads out of mag. */
+/** Leads out of mag: to a page in the browser, to a file in its app. */
 export const OutIcon = icon(ArrowUpRight, 12);
 /** A button that opens a menu. */
 export const CaretIcon = icon(ChevronDown, 12);

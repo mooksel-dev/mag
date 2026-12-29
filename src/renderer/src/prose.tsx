@@ -1,9 +1,10 @@
 import { Markdown } from "./ui/markdown-view.tsx";
 import React from "react";
 import { codePart } from "./mermaid.tsx";
+import { howOf, type FileHow } from "./file-acts.ts";
 
 // What an agent wrote, with the files it names as links: "`src/app.tsx:12`" and "[notes](docs/notes.md)" open in the
-// viewer beside the conversation.
+// viewer beside the conversation; ⌘ and a click, and the other button, do what file-acts.ts says.
 
 const NAMED_FILE = /^[~\p{L}\p{M}\p{N}_./@+-]*[\p{L}\p{M}\p{N}_+-]\.([A-Za-z][A-Za-z0-9]{0,7})(?::\d+(?:[-:]\d+)?)?$/u;
 /** From the top of the disk a path may have spaces: it is not taken for a command then. */
@@ -41,7 +42,7 @@ const withPlainMarks = (text: string): string =>
 
 type ProseProps = {
   readonly text: string;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
 };
 
 export const Prose: React.FC<ProseProps> = React.memo((props) => {
@@ -53,12 +54,24 @@ export const Prose: React.FC<ProseProps> = React.memo((props) => {
     }
   }, [props.text]);
 
+  /** The file the pointer is on: a path in the marks of code, or a link to a file. */
+  const fileAt = (e: React.MouseEvent): string | null => {
+    const named = (e.target as HTMLElement).closest<HTMLElement>("code.path, .own-link");
+    return named ? named.dataset.path ?? named.textContent ?? "" : null;
+  };
+
   return (
     <div
       ref={host}
       onClick={(e) => {
-        const code = (e.target as HTMLElement).closest("code.path");
-        if (code && !window.getSelection()?.toString()) props.onFile(code.textContent ?? "");
+        const path = fileAt(e);
+        if (path !== null && !window.getSelection()?.toString()) props.onFile(path, howOf(e));
+      }}
+      onContextMenu={(e) => {
+        const path = fileAt(e);
+        if (path === null) return;
+        e.preventDefault();
+        props.onFile(path, howOf(e));
       }}
     >
       <Markdown
@@ -69,7 +82,7 @@ export const Prose: React.FC<ProseProps> = React.memo((props) => {
             return /^[a-z][\w+.-]*:/i.test(href) && !href.startsWith("file:")
               ? null
               : (
-                  <span className="own-link" onClick={() => props.onFile(pathIn(href))}>
+                  <span className="own-link" data-path={pathIn(href)}>
                     {children}
                   </span>
                 );

@@ -11,7 +11,7 @@ import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { isBetweenTurns, markOf } from "../shared/status.ts";
 import { isWithin } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
-import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
+import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, FileFrom, HookEvent, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
 import { filesIn } from "./at-files.ts";
 import { createAsks } from "./asks.ts";
@@ -19,8 +19,9 @@ import { createCatalogs } from "./catalog.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
 import { relationNote, runNote, startedByNote } from "./context.ts";
 import { allowDrawings, lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
-import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
+import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
+import { copyPath, openInItsApp, opensIn, showInFinder } from "./leaves.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
 import { checkHelper, helperOf } from "./key-helper.ts";
 import { loginEnv } from "./login-env.ts";
@@ -565,16 +566,24 @@ const registerIpc = () => {
     await environment;
     return CATALOGS.of(resolveCwd(need().root, topic));
   });
-  handle("file:read", (path, from) => {
+  /** The folders a path may be named from: a session names files from its own, a topic's file from the topic's or the project's. */
+  const basesOf = (from?: FileFrom): readonly string[] => {
     const { root, sessions } = need();
     const session = from?.session ? sessions.list().find(s => s.id === from.session) : undefined;
     const topic = from?.topic ?? session?.topic;
-    // A session names files from its own folder, a topic's file from the topic's or from the project's.
-    return readFileView(path, [
+    return [
       ...(session ? [sessions.where(session.id).cwd] : []),
       ...(topic === undefined ? [] : session ? [resolveCwd(root, topic), topicPaths(root, topic).dir] : [topicPaths(root, topic).dir, resolveCwd(root, topic)]),
       root,
-    ]);
+    ];
+  };
+  handle("file:read", async (path, from) => {
+    const view = readFileView(path, basesOf(from));
+    return { ...view, opensIn: view.kind === "missing" ? "" : await opensIn(view.path) };
+  });
+  handle("file:place", async (path, from) => {
+    const place = filePlace(path, basesOf(from));
+    return { ...place, opensIn: place.kind === "missing" ? "" : await opensIn(place.path) };
   });
   handle("file:list", () => filesOfTopics(need().root));
   handle("file:find", async (from, query) => {
@@ -585,7 +594,8 @@ const registerIpc = () => {
   });
   handle("find:written", query => need().find.written(query));
   handle("find:said", query => need().find.said(query));
-  handle("path:reveal", path => shell.showItemInFolder(path));
+  handle("path:reveal", showInFinder);
+  handle("path:copy", copyPath);
   handle("file:about", aboutFile);
   handle("claude:find", async () => {
     await environment;
@@ -611,11 +621,7 @@ const registerIpc = () => {
     nativeTheme.themeSource = choice;
     savePrefs({ theme: choice });
   });
-  handle("path:open", (path) => {
-    // A path can come from a plan or an answer of Claude: what would run when opened is shown in its folder instead.
-    if (runsWhenOpened(path)) shell.showItemInFolder(path);
-    else void shell.openPath(path);
-  });
+  handle("path:open", openInItsApp);
   handle("session:list", () => withJournal(need().sessions.shown()));
   handle("need:answer", answerNeeds);
   handle("session:start", async (topic, prompt, options) => {
@@ -648,7 +654,7 @@ const registerIpc = () => {
   handle("session:reveal", (id) => {
     const at = need().sessions.where(id);
     const file = findTranscript(at.resumeId, at.cwd);
-    if (file) shell.showItemInFolder(file);
+    if (file) showInFinder(file);
   });
   handle("pty:snapshot", id => need().sessions.snapshot(id));
   // The window asks again and again, also while mag quits.

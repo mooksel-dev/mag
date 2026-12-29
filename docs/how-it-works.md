@@ -116,7 +116,7 @@ and keys go back on `pty:input`.
 ## The modules
 
 Factories (`createSessions`, `createMemory`, …) are put together in `src/main/index.ts`. Only `index.ts`,
-`drawings.ts` and `menu.ts` load Electron, so the tests run the rest in plain Node.
+`drawings.ts`, `leaves.ts` and `menu.ts` load Electron, so the tests run the rest in plain Node.
 
 ### `src/main`
 
@@ -150,6 +150,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `connectors.ts`, `catalog.ts` | the Connectors page over `claude mcp` and `claude plugin`; what can be picked |
 | `drawings.ts` | serving and checking what the `draw` tool drew |
 | `pictures.ts`, `files.ts` | pictures put to a message; a file for the viewer, and what a file put to a message is now |
+| `leaves.ts` | what leaves mag for another app: a file opened in its app or shown in Finder, and the name of that app |
 | `at-files.ts` | the files of a folder, as git lists them, for `@` in the message box |
 | `login-env.ts`, `login-shell.ts` | the environment of your own terminal; starting a program of yours with it |
 | `find-claude.ts` | whether there is a `claude` |
@@ -204,6 +205,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `terminals.ts` | one xterm per session |
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
 | `viewer.tsx`, `index-menu.tsx` | a file beside the chat; ⌘F |
+| `file-acts.ts` | what a click on a file does, wherever the file stands, and the words of its menu |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace; a newer mag |
 | `claude-pick.tsx`, `helper-why.tsx` | which `claude` sessions run; why its key helper fails |
 | `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), code in its colours (`highlight.ts`), panes, tokens |
@@ -228,6 +230,7 @@ For development and tests; in everyday use none of them is needed.
 | `MAG_BACKGROUND=1` | starts without showing the window |
 | `MAG_LOGIN_ENV=1` | asks the shell for its environment also when mag was started from a terminal |
 | `MAG_GATHER_MS` | how long ends of work are gathered before a session is told of them, in place of twenty seconds |
+| `MAG_OPENS` | a file: what mag would open in another app or show in Finder is written there, a line each, and nothing leaves mag |
 | `MAG_SHOTS_KEEP` | for `site/shots/shoot.mjs`: keeps the folder it made, to look into |
 
 mag sets two itself, in the environment of each session's process, and reads neither:

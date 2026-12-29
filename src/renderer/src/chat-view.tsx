@@ -27,6 +27,7 @@ import { RunBar, StartBar } from "./run-bar.tsx";
 import { ScreenCard, useScreenAsk } from "./screen-card.tsx";
 import { useStartOptions } from "./start-options.ts";
 import type { Terminals } from "./terminals.ts";
+import type { FileHow } from "./file-acts.ts";
 
 // The session as a chat, drawn from the transcript the harness writes. The session itself keeps running in its
 // terminal: what is typed here goes into its prompt; what it asks (a permission, a question, a plan) comes as a card
@@ -151,7 +152,7 @@ type ChatViewProps = {
   readonly target: Target | null;
   readonly terminals: Terminals;
   onTerminal(): void;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
   onSession(id: string): void;
   onStop(): void;
 };
@@ -533,7 +534,7 @@ type ChildViewProps = {
   readonly tree: Topic;
   onFork(fork: boolean): void;
   onStart(text: string, options: StartOptions): void;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
 };
 
 /** A child session not started yet: clean, or a fork of its parent's conversation. */
