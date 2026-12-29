@@ -24,6 +24,8 @@ import { Sidebar, type RowKind } from "./sidebar.tsx";
 import { createTerminals } from "./terminals.ts";
 import { NewTopicPage, TopicView } from "./topic-view.tsx";
 import { Viewer, type Doc } from "./viewer.tsx";
+import { AgentPane } from "./agent-view.tsx";
+import type { AgentRef } from "./agents.tsx";
 
 const TERMINALS = createTerminals(api());
 const VIEW_KEY = "mag.view";
@@ -92,6 +94,8 @@ export const App: React.FC = () => {
   const [place, setPlace] = React.useState<Place>(savedPlace);
   const [view, setView] = React.useState<View>(savedView);
   const [doc, setDoc] = React.useState<Doc | null>(null);
+  /** The agent whose conversation stands beside the chat, after the agents that sent it down to it; none for no agent. */
+  const [agents, setAgents] = React.useState<readonly AgentRef[]>([]);
   const [menu, setMenu] = React.useState<MenuState | null>(null);
   const [jump, setJump] = React.useState<Jump | null>(null);
   const [naming, setNaming] = React.useState<Naming | null>(null);
@@ -182,6 +186,7 @@ export const App: React.FC = () => {
 
   const go = (to: Place, message?: string) => {
     setDoc(null);
+    setAgents([]);
     setNaming(null);
     setFound(message ? { id: message } : null);
     setPlace(to);
@@ -189,6 +194,12 @@ export const App: React.FC = () => {
   };
 
   const session = place.kind === "session" ? sessions.find(s => s.id === place.id) ?? null : null;
+  /** The session whose agent is shown beside its chat. */
+  const agentOf = agents[0] ? sessions.find(s => s.id === agents[0]?.session) ?? null : null;
+  const showAgent = React.useCallback((agent: AgentRef) => {
+    setDoc(null);
+    setAgents([agent]);
+  }, []);
   const viewed = looking && session ? session.id : null;
 
   // When they went away from it, for the line above what came since.
@@ -240,6 +251,7 @@ export const App: React.FC = () => {
     }
     if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).closest(".terminal-host")) return;
     if (doc) setDoc(null);
+    else if (agents.length > 0) setAgents([]);
     else if (view === "chat" && session?.status === "working") void stop(session.id);
   };
   React.useEffect(() => {
@@ -634,7 +646,7 @@ export const App: React.FC = () => {
 
   const all = (
     <Around.Provider value={around}>
-      <div className={`app ${doc ? "viewing" : ""}`} style={rail.style}>
+      <div className={`app ${doc || agentOf ? "viewing" : ""}`} style={rail.style}>
         <Sidebar
           workspace={workspace}
           sessions={sessions}
@@ -676,6 +688,7 @@ export const App: React.FC = () => {
                   onSession={toSession}
                   onSchedule={() => session.schedule && go({ kind: "schedule", id: session.schedule })}
                   onFile={(path, how) => fileActs.ask(path, { session: session.id }, how)}
+                  onAgent={showAgent}
                 />
               )
             : childOf && place.kind === "child"
@@ -751,7 +764,11 @@ export const App: React.FC = () => {
                         />
                       )}
         </main>
-        {doc ? <Viewer doc={doc} workspace={workspace} onClose={() => setDoc(null)} /> : null}
+        {doc
+          ? <Viewer doc={doc} workspace={workspace} onClose={() => setDoc(null)} />
+          : agentOf
+            ? <AgentPane session={agentOf} trail={agents} onTrail={setAgents} onFile={(path, how) => fileActs.ask(path, { session: agentOf.id }, how)} onClose={() => setAgents([])} />
+            : null}
         {menu ? <ContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}
         {jump
           ? (

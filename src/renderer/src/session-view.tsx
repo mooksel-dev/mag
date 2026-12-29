@@ -2,6 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { markAsked } from "../../shared/transcript.ts";
 import type { Ask, Schedule, Session, Topic } from "../../shared/types.ts";
+import type { AgentRef } from "./agents.tsx";
 import { ChatView, type Target } from "./chat-view.tsx";
 import { useChat } from "./conversation.tsx";
 import { Crumbs } from "./crumbs.tsx";
@@ -34,6 +35,7 @@ type SessionViewProps = {
   onSession(id: string): void;
   onSchedule(): void;
   onFile(path: string, how?: FileHow): void;
+  onAgent(agent: AgentRef): void;
   onStop(): void;
 };
 
@@ -175,6 +177,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
                 onTerminal={() => props.onView("terminal")}
                 onFile={props.onFile}
                 onSession={props.onSession}
+                onAgent={props.onAgent}
                 onStop={props.onStop}
               />
             )

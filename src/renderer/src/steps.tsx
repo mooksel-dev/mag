@@ -1,14 +1,16 @@
 import React from "react";
 import { DRAW_TOOL } from "../../shared/drawing.ts";
 import { took } from "../../shared/time.ts";
+import { isAgentCall } from "../../shared/agents.ts";
 import { stepsSummary, toolVerb, type ChatTool } from "../../shared/transcript.ts";
+import { AgentRow } from "./agents.tsx";
 import { Around, withNames } from "./around.ts";
 import { ChevronIcon } from "./icons.tsx";
 
 /** This many steps in a row are listed as they are; more fold to one line. */
 const LISTED = 4;
 /** Of a long run that still goes on, the latest are shown. */
-const LATEST = 3;
+export const LATEST = 3;
 
 /** A step shorter than this took no time worth a word. */
 const SHOWN_MS = 100;
@@ -110,9 +112,8 @@ export const Steps: React.FC<{ readonly tools: readonly ChatTool[]; /** Listed, 
               <span>{running && !open ? `${props.tools.length - LATEST} earlier steps` : stepsSummary(props.tools)}</span>
             </button>
           )}
-      {shown.map(t => (
-        <Step key={t.id} tool={t} />
-      ))}
+      {/* An agent is no step: its row lives as long as it does, and opens its own conversation. */}
+      {shown.map(t => (isAgentCall(t) ? <AgentRow key={t.id} call={t} /> : <Step key={t.id} tool={t} />))}
     </div>
   );
 };

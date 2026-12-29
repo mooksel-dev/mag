@@ -43,6 +43,9 @@ const API: Api = {
   onChat(listener) {
     return subscribe("chat:changed", listener);
   },
+  onAgents(listener) {
+    return subscribe("agents:changed", listener);
+  },
   onNotice(listener) {
     return subscribe("notice", listener);
   },

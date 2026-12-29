@@ -909,6 +909,11 @@ export const createSessions = (deps: SessionsDeps) => {
       return ptys.has(id);
     },
 
+    /** When the session's process began; "" when it has none. What it ran before that, it runs no more. */
+    runningSince(id: string): string {
+      return ptys.has(id) ? (launched.get(id) ?? "") : "";
+    },
+
     /**
      * The permission mode the session may pass on to another. Only what its hooks said counts for more: the footer is
      * text on the terminal, which anything the session prints can imitate, so it can only lower the mode.

@@ -232,6 +232,12 @@ body.resizing { cursor: col-resize; user-select: none }
 .step .what { font: 12px/1.5 var(--f-mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
 .step .what.words { font: inherit }
 .step :is(.add, .del) { font: 500 12px/1 var(--f-mono); flex: none } .step .add { color: var(--mint) } .step .del { color: var(--coral) }
+/* an agent among the steps: how it stands, what it is for, what it does now or how it ended */
+.step.agent { text-align: left } .step.agent:disabled { cursor: default }
+.step.agent .what { flex: 0 1 auto; max-width: 62% }
+.step .said { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12.5px } .step .said.bad { color: var(--coral) }
+.steps.agents-now { margin: 4px 0 }
+.note.agents-now { cursor: default; color: var(--muted) } .note.agents-now > .chev { margin-left: 2px }
 .step .dur { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; padding-left: 8px } .step .dur.asks { color: var(--sun-text) }
 .detail { margin: 2px 0 8px 20px; background: var(--inset); border-radius: var(--r-ctl); padding: 10px 12px; font: 12px/1.6 var(--f-mono); max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
 .detail .del { color: var(--coral) } .detail .add { color: var(--mint) } .detail.res { color: var(--muted) }
@@ -482,6 +488,13 @@ section > .why, .draft .why, .card .why { margin: 4px 0 }
 .doc.about .also { display: flex; gap: 16px; margin-top: 14px; font-size: 13px }
 .doc .entry { display: flex; align-items: center; gap: 8px; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 6px; font: 13px/1.6 var(--f-mono); text-align: left }
 .doc .entry:hover { background: var(--hover) } .doc .entry .ic { flex: none; color: var(--muted) }
+/* an agent's conversation, beside the chat it was sent from */
+.agent-pane .head .way { direction: ltr; display: flex; align-items: center; gap: 6px; min-width: 0 } .agent-pane .head .way button { color: var(--faint); font-size: 12px; min-width: 2ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .agent-pane .head .way button:hover { color: var(--text) } .agent-pane .head .way i { font-style: normal }
+.agent-pane .head b { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 9ch }
+.doc.agent { padding: 14px 26px 40px; font-size: 14px }
+.doc.agent .stands { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--muted); font-size: 12.5px; line-height: 20px }
+.doc.agent .why { margin: 0 0 8px; color: var(--coral); font-size: 13px; line-height: 19px }
+.doc.agent .msg-user { max-width: 92%; font-size: 13.5px; line-height: 20px } .doc.agent .msg-ai { font-size: 14px; line-height: 22px }
 
 .empty-app { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; -webkit-app-region: drag }
 .empty-app h1 { font: 600 22px/30px var(--f-head); margin: 0 }

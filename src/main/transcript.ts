@@ -38,6 +38,9 @@ export const conversationAt = (resumeId: string, cwd: string): number => {
   return WITH_WORDS.has(file) ? statSync(file).mtimeMs : 0;
 };
 
+/** Where the harness keeps the conversations of the agents a conversation sent: in a folder beside its transcript. */
+export const agentsFolder = (transcript: string): string => join(transcript.slice(0, -".jsonl".length), "subagents");
+
 /** All the harness keeps of a conversation: the transcript, and the folder beside it with its subagents and long outputs. */
 export const conversationFiles = (resumeId: string, cwd: string): readonly string[] => {
   const file = findTranscript(resumeId, cwd);
@@ -83,24 +86,23 @@ const readFrom = (file: string, from: number, size: number): Buffer => {
 export const createTranscripts = () => {
   const cache = new Map<string, Known>();
 
-  /** The chat of a session; empty while the harness has written nothing yet. */
-  const read = (resumeId: string, cwd: string): Chat => {
-    const known = cache.get(resumeId);
-    const file = known && existsSync(known.file) ? known.file : findTranscript(resumeId, cwd);
+  /** The chat in a file, kept under a name of its own; `agent`: the file is that agent's, and the chat its conversation. */
+  const readFile = (key: string, file: string | null, agent?: string): Chat => {
+    const known = cache.get(key);
     if (!file || !existsSync(file)) return EMPTY;
     const info = statSync(file);
     const stamp = `${info.size}:${info.mtimeMs}`;
     if (known && known.file === file && known.stamp === stamp) return known.chat;
     // Shorter than what is read, or another file under the name: from the start.
     const on = known && known.file === file && known.inode === info.ino && info.size >= known.read ? known : undefined;
-    const reader = on?.reader ?? transcriptReader();
+    const reader = on?.reader ?? transcriptReader(agent === undefined ? undefined : { agent });
     const added = readFrom(file, on?.read ?? 0, info.size);
     const bytes = Buffer.concat([on?.rest ?? Buffer.alloc(0), added]);
     const end = bytes.lastIndexOf(NEWLINE) + 1;
     bytes.subarray(0, end).toString("utf8").split("\n").forEach(reader.line);
     const { items, usage } = reader.read();
-    const chat: Chat = { stamp: `${resumeId}:${stamp}`, items, tokens: usage.tokens, model: usage.model };
-    cache.set(resumeId, {
+    const chat: Chat = { stamp: `${key}:${stamp}`, items, tokens: usage.tokens, model: usage.model };
+    cache.set(key, {
       file,
       inode: info.ino,
       reader,
@@ -112,5 +114,11 @@ export const createTranscripts = () => {
     return chat;
   };
 
-  return { read };
+  /** The chat of a session; empty while the harness has written nothing yet. */
+  const read = (resumeId: string, cwd: string): Chat => {
+    const known = cache.get(resumeId);
+    return readFile(resumeId, known && existsSync(known.file) ? known.file : findTranscript(resumeId, cwd));
+  };
+
+  return { read, readFile };
 };
