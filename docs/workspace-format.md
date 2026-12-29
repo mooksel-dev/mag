@@ -56,7 +56,7 @@ cwd: payments
 # A file the project keeps already, from the workspace folder. "state:" and "backlog:" too.
 decisions: payments/docs/decisions.md
 ---
-Free text: what this topic is about.
+Free text: what this topic is, what it is for, for whom, and what it must not be or look like.
 ```
 
 `cwd` is the topic's working folder. A topic made in mag with Create in a folder… has the line from the start, and

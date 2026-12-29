@@ -22,7 +22,8 @@ to the one in bold.
 - **moved topic:** A topic put under another one, with its subtopics, sessions and schedules. Its path changes, and
   everything that names it by its path is written anew. In the code: `moveTopic`, `movedPath`, `topic:move`;
   `memory.moved`.
-- **`context.md`:** The topic's file that says what it is: its goal, for whom, its limits. It may open with front matter
+- **`context.md`:** The topic's file that says what it is: what it is for, for whom, and what it must not be or look
+  like. A topic has no goal beside it; what is aimed at just now is in the state. It may open with front matter
   (`title`, `summary`, `cwd`). The docs call its text the description. In the code: the text is the `brief`
   (`TopicPage.brief`, `BriefNote`, `brief:undo`); the tool is `write_context`.
 - **working folder:** The folder a topic's sessions run in: the `cwd` its `context.md` names, else that of the nearest

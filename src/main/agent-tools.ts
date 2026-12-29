@@ -163,7 +163,7 @@ const TOOLS: readonly Tool[] = [
     name: "write_context",
     title: "Write what the topic is",
     free: true,
-    description: "Rewrites the topic's context.md: what it is, for whom, its goal, its limits. Every new session here and in the subtopics reads it first, so all of it has to be true now. The whole text goes in, without the front matter; what it leaves out is gone. Not for decisions, quotes of the person, or where the work stands: those have files of their own. The person sees what changed, with Undo, so it needs no question. mag refuses it when the file says something you have not seen, and shows you what.",
+    description: "Rewrites the topic's context.md: what it is, and in the first paragraph what it is for, for whom, and what it must not be or look like. Every new session here and in the subtopics reads it first, so all of it has to be true now. The whole text goes in, without the front matter; what it leaves out is gone. Not for decisions, quotes of the person, or where the work stands and what is aimed at just now: those have files of their own. The person sees what changed, with Undo, so it needs no question. mag refuses it when the file says something you have not seen, and shows you what.",
     input: {
       description: text("The whole new text, markdown"),
       summary: text("One line for the lists of topics, when the one it has is not right any more"),
