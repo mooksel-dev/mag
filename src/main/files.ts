@@ -43,11 +43,11 @@ export const filePlace = (path: string, bases: readonly string[]): Omit<FilePlac
   return { path: file, name: basename(file), kind: stat?.isDirectory() ? "folder" : stat?.isFile() ? "file" : "missing" };
 };
 
-/** A file by the path somebody wrote, as the viewer shows it; the app it opens in is not known here. */
-export const readFileView = (path: string, bases: readonly string[]): Omit<FileView, "opensIn"> => {
+/** A file by the path somebody wrote, as the viewer shows it; the app it opens in and a page's address are not known here. */
+export const readFileView = (path: string, bases: readonly string[]): Omit<FileView, "opensIn" | "page"> => {
   const file = fileNamed(path, bases);
   const stat = statOf(file);
-  const view = { path: file, name: basename(file), size: stat?.isFile() ? Number(stat.size) : 0, text: "" };
+  const view = { path: file, name: basename(file), size: stat?.isFile() ? Number(stat.size) : 0, changed: Number(stat?.mtimeMs ?? 0), text: "" };
   if (stat?.isDirectory()) {
     const inside = readdirSync(file, { withFileTypes: true }).filter(e => !e.name.startsWith("."));
     return { ...view, kind: "folder", text: inside.map(e => `${e.name}${e.isDirectory() ? "/" : ""}`).sort((a, b) => a.localeCompare(b)).join("\n") };

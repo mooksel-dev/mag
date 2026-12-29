@@ -39,7 +39,9 @@ test("a place says whether the path is a file, a folder or not there", () => {
 test("the viewer gets text as text, a picture as a picture, a folder as its list, and of the rest only what it is", () => {
   const root = shop();
   const read = (path: string) => readFileView(path, [root]);
-  assert.deepEqual(read("docs/prices.md"), { path: join(root, "docs/prices.md"), name: "prices.md", size: 9, kind: "text", text: "# Prices\n" });
+  const { changed, ...prices } = read("docs/prices.md");
+  assert.deepEqual(prices, { path: join(root, "docs/prices.md"), name: "prices.md", size: 9, kind: "text", text: "# Prices\n" });
+  assert.ok(changed > 0);
   assert.equal(read("docs/overview.html").kind, "text");
 
   const logo = read("docs/pictures/logo.png");

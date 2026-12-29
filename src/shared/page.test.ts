@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { isPage, linkedFrom, pagePolicy, pageUrl } from "./page.ts";
+
+test("a page is told by its ending, and has an address under its folder's name", () => {
+  assert.ok(isPage("overview.html") && isPage("INDEX.HTM"));
+  assert.ok(!isPage("overview.html.md") && !isPage("html"));
+  const url = new URL(pageUrl("4f9a-71c2", "price list.html"));
+  assert.deepEqual([url.protocol, url.host, url.pathname], ["mag-page:", "4f9a-71c2", "/price%20list.html"]);
+});
+
+test("a page loads from its own folder and from nowhere else", () => {
+  const policy = pagePolicy("mag-page://4f9a-71c2");
+  assert.match(policy, /^default-src 'none'; /);
+  assert.match(policy, /script-src 'unsafe-inline' mag-page:\/\/4f9a-71c2;/);
+  assert.doesNotMatch(policy, /https?:|\*|connect-src|frame-src|unsafe-eval/);
+});
+
+test("a link of a page leads to a file beside the page, above it, or out to the browser", () => {
+  const page = "/shop/docs/work/price list.html";
+  const to = (raw: unknown) => linkedFrom(page, { raw });
+  assert.deepEqual(to("launch.md"), { kind: "file", path: "/shop/docs/work/launch.md" });
+  assert.deepEqual(to("../tasks/READ%20ME.md#first"), { kind: "file", path: "/shop/docs/tasks/READ ME.md" });
+  assert.deepEqual(to("sub/"), { kind: "file", path: "/shop/docs/work/sub/" });
+  assert.deepEqual(to("/shop/notes.txt"), { kind: "file", path: "/shop/notes.txt" });
+  assert.deepEqual(to("file:///shop/notes.txt"), { kind: "file", path: "/shop/notes.txt" });
+  assert.deepEqual(to("https://example.com/a?b=1"), { kind: "link", url: "https://example.com/a?b=1" });
+  assert.deepEqual(to("mailto:shop@example.com"), { kind: "link", url: "mailto:shop@example.com" });
+});
+
+test("what is no link to a file or to the web leads nowhere", () => {
+  const to = (said: unknown) => linkedFrom("/shop/docs/overview.html", said);
+  for (const raw of ["javascript:alert(1)", "data:text/html,<p>x", "mag-page://other/x.html", "ftp://example.com/x", "", "x".repeat(4001), 7, null]) assert.equal(to({ raw }), null, String(raw).slice(0, 30));
+  assert.equal(to("launch.md"), null);
+  assert.equal(to(null), null);
+});
