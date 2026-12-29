@@ -104,6 +104,15 @@ How mag looks and what each part does. The memory of a topic and how its session
   come back, a line says what is new since you last looked, and the chat opens there; a long answer is shown from its
   beginning. A block of code is in the colours of the language it names, with Copy in its corner; one that names none
   stays plain.
+- **An agent a session sent** has a row of its own among the steps, where the session sent it. The row says how the
+  agent stands for as long as it lives: that it works and what it does at the moment, or how it ended (finished, failed
+  and why, stopped, or did not finish because Claude Code's process ended first), with its steps and how long it
+  worked. While agents work, one line at the end of the chat says how many, also after the session's own turn is over;
+  a click lists them. A click on an agent opens its conversation beside the chat: what it was asked, what it did, what
+  it handed back. The agents it sent itself stand in there as rows, and open the same way. It is to read only: writing
+  to an agent and stopping it are the session's to do. Of an agent that wrote nothing for a while mag says since when,
+  and never that it hangs: a command may run for an hour without a line. Claude Code keeps an agent's conversation for
+  thirty days unless you set it otherwise; after that its row stays, and says that the conversation is gone.
 - **A session** is shown as a chat, read from the transcript Claude Code writes, or as Claude Code's own terminal: the
   same process, switched at the top. Permissions, questions and plans are answered in the chat, or left to the terminal.
   So is what Claude Code asks only in its terminal, such as whether to trust a folder: the chat reads it off the

@@ -67,7 +67,7 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
 };
 
 /** Whether an item begins a turn: the person wrote, mag did, or something in the background ended. */
-const begins = (item: ChatItem): boolean =>
+export const begins = (item: ChatItem): boolean =>
   (item.kind === "user" && !item.midTurn) || item.kind === "command" || item.kind === "left" || (item.kind === "note" && item.task === true && !item.midTurn);
 
 const turnsIn = (items: readonly ChatItem[]): readonly (readonly ChatItem[])[] => {

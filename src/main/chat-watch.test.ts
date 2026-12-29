@@ -69,3 +69,25 @@ test("a chat nobody reads any more is let go of when another is read", async () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a folder that is read from is told of when a file in it is written to or comes to be", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mag-watch-"));
+  const told: string[] = [];
+  const watch = createChatWatch(id => told.push(id), Date.now, 40);
+  try {
+    const agent = join(dir, "agent-a1.jsonl");
+    writeFileSync(agent, "{}\n");
+    const tells = async (what: string, write: () => void) => {
+      const before = told.length;
+      write();
+      assert.ok(await until(() => told.length > before), what);
+    };
+    await tells("the watch began", () => watch.read("paper", [dir]));
+    await tells("a line added to a file in it", () => appendFileSync(agent, "{}\n"));
+    await tells("another file in it", () => writeFileSync(join(dir, "agent-a2.jsonl"), "{}\n"));
+    await tells("a line in that one", () => appendFileSync(join(dir, "agent-a2.jsonl"), "{}\n"));
+  } finally {
+    watch.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -2,7 +2,7 @@ import { findMessages, myMessages, outcomes } from "./session-index.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NEWS_MARK } from "./news.ts";
-import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
+import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, transcriptReader, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
 
 const line = (value: unknown): string => JSON.stringify(value);
 
@@ -301,4 +301,99 @@ test("what a conversation went back from stands in one item where it was, and no
   assert.deepEqual(read(user("j", null, "Count"), call("k", "j"), result("l", "k", "k"), middle, call("n", "m"), user("o", "l", "And glue"), result("p", "n", "n")), ["Count", "Bash", ["And tape", "Bash"], "And glue"]);
   // Two calls at once, their results in any order: nobody went back.
   assert.deepEqual(read(user("j", null, "Count"), call("k", "j"), call("q", "k"), result("r", "k", "k"), user("o", "r", "And glue")), ["Count", "Bash", "Bash", "And glue"]);
+});
+
+// An agent the session sends: what its call says of it comes from several lines, as the harness writes them.
+const sends = (id: string, description: string, at: string) =>
+  line({ type: "assistant", uuid: `s-${id}`, timestamp: at, message: { id: `m-${id}`, content: [{ type: "tool_use", id, name: "Agent", input: { description, prompt: "Count them." } }] } });
+const launched = (call: string, agent: string, at: string) =>
+  line({
+    type: "user",
+    uuid: `l-${call}`,
+    timestamp: at,
+    message: { content: [{ type: "tool_result", tool_use_id: call, content: [{ type: "text", text: `Async agent launched successfully.\nagentId: ${agent} (internal ID)` }] }] },
+    toolUseResult: { isAsync: true, status: "async_launched", agentId: agent },
+  });
+const notice = (agent: string, call: string, status: string, summary: string, usage = "") =>
+  `<task-notification>\n<task-id>${agent}</task-id>\n<tool-use-id>${call}</tool-use-id>\n<status>${status}</status>\n<summary>${summary}</summary>\n${usage}</task-notification>`;
+const USAGE = "<usage><subagent_tokens>900</subagent_tokens><tool_uses>41</tool_uses><duration_ms>720000</duration_ms></usage>\n";
+const queued = (content: string, at: string) => line({ type: "queue-operation", operation: "enqueue", timestamp: at, content });
+const agentOf = (source: string, call: string) => {
+  const tool = parseTranscript(source).find(i => i.kind === "tool" && i.id === call);
+  assert.ok(tool?.kind === "tool" && tool.agent);
+  return tool.agent;
+};
+
+test("an agent in the background: its call says its id once it starts, and how it ended when the harness says so", () => {
+  const start = [line({ type: "user", uuid: "u1", timestamp: "2026-12-29T10:00:00Z", message: { content: "Count the stock" } }), sends("c1", "Count the shelves", "2026-12-29T10:00:01Z")];
+  assert.deepEqual(agentOf(start.join("\n"), "c1"), { id: "", background: false });
+  const going = [...start, launched("c1", "a1", "2026-12-29T10:00:02Z")];
+  assert.deepEqual(agentOf(going.join("\n"), "c1"), { id: "a1", background: true });
+  const done = [...going, queued(notice("a1", "c1", "completed", "Agent \"Count the shelves\" finished", USAGE), "2026-12-29T10:12:02Z")];
+  assert.deepEqual(agentOf(done.join("\n"), "c1"), { id: "a1", background: true, end: { at: "2026-12-29T10:12:02Z", how: "finished", why: "" }, steps: 41, ms: 720000 });
+  // The model is told a moment later, in the same words: the first one stands.
+  const told = [...done, line({ type: "user", uuid: "n1", timestamp: "2026-12-29T10:12:09Z", origin: { kind: "task-notification" }, message: { content: notice("a1", "c1", "completed", "Agent \"Count the shelves\" finished", USAGE) } })];
+  assert.equal(agentOf(told.join("\n"), "c1").end?.at, "2026-12-29T10:12:02Z");
+  assert.deepEqual(parseTranscript(told.join("\n")).at(-1), { kind: "note", id: "n1", text: "The agent “Count the shelves” finished", at: "2026-12-29T10:12:09Z", task: true });
+});
+
+test("an agent that failed or was stopped says so, and why", () => {
+  const start = [sends("c1", "Check the \"till\"", "2026-12-29T10:00:01Z"), launched("c1", "a1", "2026-12-29T10:00:02Z")];
+  const failed = [...start, queued(notice("a1", "c1", "failed", "Agent \"Check the \"till\"\" failed: Agent terminated early due to an API error: the limit is hit\nmore"), "2026-12-29T10:05:00Z")];
+  assert.deepEqual(agentOf(failed.join("\n"), "c1").end, { at: "2026-12-29T10:05:00Z", how: "failed", why: "Agent terminated early due to an API error: the limit is hit" });
+  const killed = [...start, queued(notice("a1", "c1", "killed", "Agent \"Check the \"till\"\" was stopped"), "2026-12-29T10:05:00Z")];
+  assert.deepEqual(agentOf(killed.join("\n"), "c1").end, { at: "2026-12-29T10:05:00Z", how: "stopped", why: "" });
+  // Something else that ended in the background is no agent's end.
+  const shell = [...start, queued("<task-notification>\n<task-id>b7</task-id>\n<status>completed</status>\n<summary>Background command \"pnpm dev\" completed</summary>\n</task-notification>", "2026-12-29T10:05:00Z")];
+  assert.equal(agentOf(shell.join("\n"), "c1").end, undefined);
+});
+
+test("an agent the session waits for ends with its call's result", () => {
+  const start = [sends("c1", "Count the coins", "2026-12-29T10:00:01Z")];
+  const result = (content: string, isError: boolean, toolUseResult?: unknown) =>
+    line({ type: "user", uuid: "r1", timestamp: "2026-12-29T10:03:01Z", message: { content: [{ type: "tool_result", tool_use_id: "c1", content, is_error: isError }] }, toolUseResult });
+  const done = [...start, result("Forty coins.", false, { status: "completed", agentId: "a9", totalToolUseCount: 7, totalDurationMs: 180000 })];
+  assert.deepEqual(agentOf(done.join("\n"), "c1"), { id: "a9", background: false, end: { at: "2026-12-29T10:03:01Z", how: "finished", why: "" }, steps: 7, ms: 180000 });
+  const failed = [...start, result("Agent terminated early due to an API error: the limit is hit", true, "Agent terminated early")];
+  assert.deepEqual(agentOf(failed.join("\n"), "c1").end, { at: "2026-12-29T10:03:01Z", how: "failed", why: "Agent terminated early due to an API error: the limit is hit" });
+  const stopped = [...start, result("The user doesn't want to proceed with this tool use.", true)];
+  assert.equal(agentOf(stopped.join("\n"), "c1").end?.how, "stopped");
+});
+
+test("an agent that is written to again works again, and its next end is told under the call that wrote to it", () => {
+  const first = [sends("c1", "Count the shelves", "2026-12-29T10:00:01Z"), launched("c1", "a1", "2026-12-29T10:00:02Z"), queued(notice("a1", "c1", "completed", "Agent \"Count the shelves\" finished", USAGE), "2026-12-29T10:12:02Z")];
+  const again = [...first, line({ type: "assistant", uuid: "s2", timestamp: "2026-12-29T10:20:00Z", message: { content: [{ type: "tool_use", id: "c2", name: "SendMessage", input: { to: "a1", message: "And the cellar?" } }] } })];
+  assert.deepEqual(agentOf(again.join("\n"), "c1"), { id: "a1", background: true });
+  const ended = [...again, queued(notice("a1", "c2", "failed", "Agent \"Count the shelves\" failed: no light in the cellar"), "2026-12-29T10:25:00Z")];
+  assert.deepEqual(agentOf(ended.join("\n"), "c1").end, { at: "2026-12-29T10:25:00Z", how: "failed", why: "no light in the cellar" });
+});
+
+test("an agent's own file is its conversation: its task was said to it, its report is its answer", () => {
+  const own = (value: Record<string, unknown>) => line({ isSidechain: true, agentId: "a1", ...value });
+  const file = [
+    // What the person said to the session, passed on by the harness: nobody said it to the agent.
+    own({ type: "attachment", uuid: "f1", attachment: { type: "queued_command", prompt: "Count the stock, I am in a hurry", isMeta: true, origin: { kind: "unclassified" }, forwardedIntent: { source: "typed" } } }),
+    own({ type: "user", uuid: "u1", timestamp: "2026-12-29T10:00:02Z", message: { content: "Count the shelves and say how many are empty." } }),
+    own({ type: "user", uuid: "m1", isMeta: true, message: { content: "<system-reminder>Your final report is delivered through SubagentHandback.</system-reminder>" } }),
+    own({ type: "assistant", uuid: "a1", timestamp: "2026-12-29T10:00:03Z", message: { content: [{ type: "tool_use", id: "x1", name: "Bash", input: { command: "ls shelves" } }] } }),
+    own({ type: "user", uuid: "r1", timestamp: "2026-12-29T10:00:04Z", message: { content: [{ type: "tool_result", tool_use_id: "x1", content: "a b c" }] } }),
+    own({ type: "assistant", uuid: "a2", timestamp: "2026-12-29T10:00:05Z", message: { content: [{ type: "tool_use", id: "x2", name: "Agent", input: { description: "Count the cellar" } }] } }),
+    own({ type: "user", uuid: "r2", timestamp: "2026-12-29T10:00:06Z", message: { content: [{ type: "tool_result", tool_use_id: "x2", content: "Async agent launched successfully.\nagentId: a2 (internal ID)" }] } }),
+    // In an agent's file the end of one it sent stands only as it was told to it.
+    own({ type: "attachment", uuid: "n1", timestamp: "2026-12-29T10:04:00Z", attachment: { type: "queued_command", prompt: notice("a2", "x2", "completed", "Agent \"Count the cellar\" finished"), origin: { kind: "task-notification" } } }),
+    own({ type: "assistant", uuid: "a3", timestamp: "2026-12-29T10:05:00Z", message: { content: [{ type: "tool_use", id: "x3", name: "SubagentHandback", input: { message: "Three shelves, one of them empty." } }] } }),
+    own({ type: "user", uuid: "r3", timestamp: "2026-12-29T10:05:01Z", message: { content: [{ type: "tool_result", tool_use_id: "x3", content: "Report delivered." }] } }),
+    line({ isSidechain: true, agentId: "a2", type: "assistant", uuid: "o1", message: { content: [{ type: "text", text: "another agent's" }] } }),
+  ].join("\n");
+  const reader = transcriptReader({ agent: "a1" });
+  file.split("\n").forEach(reader.line);
+  const items = reader.read().items;
+  assert.deepEqual(items.map(i => i.kind), ["user", "tool", "tool", "note", "assistant"]);
+  assert.equal(items[0]?.kind === "user" && items[0].text, "Count the shelves and say how many are empty.");
+  const sent = items[2];
+  assert.ok(sent?.kind === "tool");
+  assert.deepEqual(sent.agent, { id: "a2", background: true, end: { at: "2026-12-29T10:04:00Z", how: "finished", why: "" }, steps: undefined, ms: undefined });
+  assert.deepEqual(items.at(-1), { kind: "assistant", id: "a3:0", text: "Three shelves, one of them empty.", at: "2026-12-29T10:05:00Z" });
+  // The session's own file takes none of it.
+  assert.deepEqual(parseTranscript(file), []);
 });

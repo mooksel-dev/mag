@@ -49,6 +49,9 @@ to the one in bold.
   read; `CLAUDE_BIN`.
 - **agent:** The model at work in a session, as distinct from the session's row and process. In the code: "agent" in
   comments and tool texts.
+- **an agent a session sent:** A helper the agent starts for one errand (Claude Code calls it a subagent): it has a
+  conversation of its own and hands a report back, and leaves nothing in the list of sessions. An agent can send
+  agents too. In the code: `AgentRun` on the call that sent it; `src/shared/agents.ts`, `src/main/agents.ts`.
 - **the person:** You: whoever sits at the window. In the code: `"owner"` in `Author`; "the person" in comments and
   prompts.
 - **child:** A session started from another one. It starts clean; a fork starts with a copy of the parent's

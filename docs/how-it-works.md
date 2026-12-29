@@ -61,6 +61,13 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
 - **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment.
 - **The transcript** in `~/.claude/projects/<folder>/<id>.jsonl`, or under `CLAUDE_CONFIG_DIR` when that is set. mag
   only reads it; what it does not know it leaves out (`src/shared/transcript.ts`).
+- **The agents' files** beside a transcript, in `<id>/subagents/`: `agent-<agent>.jsonl`, written like a transcript with
+  the agent's id on its lines, and `agent-<agent>.meta.json`, of which mag reads `toolUseId`, `description`,
+  `agentType`, `model` and `parentAgentId`. Of the agent itself the transcript it was sent from says the rest: its id
+  in what the call got back (`toolUseResult.agentId`, with `status: "async_launched"` for one in the background), and
+  its end as a line `queue-operation` with a `<task-notification>` (`task-id`, `tool-use-id`, `status`, `usage`),
+  written at that moment. An agent hands its report back with the tool `SubagentHandback`. mag listens to no hook for
+  agents: `SubagentStop` does not come for one that was stopped, so a hook could not say that an agent still works.
 - **The terminal's screen:** the footer's words for the permission mode and the effort
   (`src/shared/session-info.ts`), the questions Claude Code asks only there, and whether something of its own stands
   where its prompt was: a line on the keys ("esc to cancel") under the last rule, and no prompt
@@ -109,6 +116,15 @@ From Enter in the window to the answer in the chat. The names are files under `s
    call carries a stamp and returns `null` when nothing changed. `rowsOf` (`shared/turns.ts`) folds the items into the
    rows the chat draws, and `Markdown` (`renderer/src/ui/markdown-view.tsx`) draws the answer. A block of code is
    coloured after the page has shown (`renderer/src/ui/highlight.ts`).
+8. **An agent the session sent is read from what Claude Code keeps of it.** The call that sent it carries what the
+   transcript says (`AgentRun` in `shared/transcript.ts`): the agent's id, and how it ended once a line says so. While
+   no line does, `useAgentsNow` (`renderer/src/agents.tsx`) asks `"session:agents"`: `createAgents` (`main/agents.ts`)
+   finds the agent's file by the call, reads its last step from the end of the file, and says whether it wrote since
+   the session's process began (`runningSince` in `main/sessions.ts`). Only then is it shown as working
+   (`agentStates` in `shared/agents.ts`); one that no line says ended and nothing runs any more "did not finish". A
+   second watch tells the window on `agents:changed` when something in the folder is written to, a few times a second
+   at most. The agent's conversation (`"agent:read"`, `renderer/src/agent-view.tsx`) is read by the same
+   `transcriptReader`, which takes the agent's lines, its task as what was said to it and its report as its answer.
 
 The terminal view shows the same process: its output comes on `pty:data` into an xterm (`renderer/src/terminals.ts`),
 and keys go back on `pty:input`.
@@ -144,6 +160,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `safe-write.ts` | changing a file that others write to at the same time |
 | `transcript.ts` | finding and reading Claude Code's transcripts |
 | `chat-watch.ts` | telling the window when the files a chat is read from change |
+| `agents.ts` | the agents a session sent, read from the files Claude Code keeps of them |
 | `find.ts` | the search over what is written and what was said |
 | `schedules.ts`, `schedule-files.ts` | running schedules by the clock; their files |
 | `agent-tools.ts`, `mcp.ts` | mag's tools for agents; the part of MCP they need |
@@ -168,6 +185,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `types.ts` | the types both sides share, and `ApiChannels`: every call from the window to the main process |
 | `status.ts` | a session's status after a hook event, and its mark |
 | `transcript.ts`, `turns.ts`, `tail.ts` | a transcript as chat items; items as rows; only what was said |
+| `agents.ts` | how an agent a session sent stands, and what its row says |
 | `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |
 | `journal.ts` | the journal's lines, and reading them |
 | `needs.ts` | what a session proposed and only the person's word does |
@@ -201,6 +219,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |
 | `needs-card.tsx`, `which-card.tsx` | a session a session proposes to start or close; two statements to pick from |
 | `receipts.tsx`, `work.tsx`, `steps.tsx`, `trace.tsx`, `ended.tsx` | what stands under and between messages |
+| `agents.tsx`, `agent-view.tsx` | an agent's row and the line of those at work; an agent's conversation beside the chat |
 | `prose.tsx`, `mermaid.tsx`, `drawing.tsx`, `pictures.tsx`, `clamp.tsx` | text, diagrams, pictures and files in the chat |
 | `terminals.ts` | one xterm per session |
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |

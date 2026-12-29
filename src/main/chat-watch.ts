@@ -1,7 +1,8 @@
 import { existsSync, watch, type FSWatcher } from "node:fs";
 
 // Says when the files a chat is read from were written to, so that the window reads it then and not by the clock. Only
-// the chats the window asks for are watched, and one it stopped asking for is let go of.
+// the chats the window asks for are watched, and one it stopped asking for is let go of. A folder is watched like a
+// file: it is told of when something in it is written to.
 
 /** What is written in one go comes as several events: they are told of once. */
 const TOGETHER_MS = 25;
@@ -19,7 +20,7 @@ type Watched = {
   readonly looking?: ReturnType<typeof setInterval>;
 };
 
-export const createChatWatch = (tell: (id: string) => void, clock: () => number = Date.now) => {
+export const createChatWatch = (tell: (id: string) => void, clock: () => number = Date.now, together = TOGETHER_MS) => {
   const watched = new Map<string, Watched>();
   /** When the window last read each chat, and the word to it that is on its way. */
   const read = new Map<string, number>();
@@ -40,7 +41,7 @@ export const createChatWatch = (tell: (id: string) => void, clock: () => number 
     read.delete(id);
   };
 
-  const changed = (id: string, ms = TOGETHER_MS) => {
+  const changed = (id: string, ms = together) => {
     if (telling.has(id)) return;
     telling.set(id, setTimeout(() => {
       telling.delete(id);

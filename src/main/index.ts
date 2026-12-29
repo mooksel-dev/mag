@@ -35,8 +35,9 @@ import { setMenu } from "./menu.ts";
 import { createSchedules, type Schedules } from "./schedules.ts";
 import { chooseClaude, claudeBin, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from "./sessions.ts";
 import { readSettings, saveSettings, takeOver, type Settings } from "./settings.ts";
+import { createAgents } from "./agents.ts";
 import { createChatWatch } from "./chat-watch.ts";
-import { conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
+import { agentsFolder, conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
 import { createUpdates, updateWords } from "./updates.ts";
 import {
   createTopic,
@@ -82,6 +83,10 @@ const LIST_DEBOUNCE_MS = 100;
 const CATCH_UP_GAP_MS = 4000;
 const TRANSCRIPTS = createTranscripts();
 const CHAT_WATCH = createChatWatch(id => send("chat:changed", id));
+/** Agents at work write many times a second, each to its own file: the window is told of all of it together. */
+const AGENTS_TOGETHER_MS = 400;
+const AGENTS = createAgents({ readFile: TRANSCRIPTS.readFile });
+const AGENT_WATCH = createChatWatch(id => send("agents:changed", id), Date.now, AGENTS_TOGETHER_MS);
 const CATALOGS = createCatalogs(claudeBin, () => sessionEnv(process.env, {}));
 const ASKS = createAsks({
   waitMs: PERMISSION_WAIT_MS,
@@ -178,6 +183,7 @@ const closeWorkspace = () => {
   current?.connectors.dispose();
   for (const watcher of current?.watchers ?? []) watcher.close();
   CHAT_WATCH.close();
+  AGENT_WATCH.close();
   current = null;
 };
 
@@ -510,6 +516,26 @@ const answerAgent = (key: string, message: unknown): Promise<unknown> => {
   return answerMcp(agentTools(deps, me), message);
 };
 
+/**
+ * What the agents of a session are read from: its conversations, the folders beside them where the harness keeps the
+ * agents', and how its process stands. The window asks as long as it shows them, and from then on is told when an
+ * agent writes.
+ */
+const agentsOf = (id: string) => {
+  const { sessions } = need();
+  const where = sessions.where(id);
+  const conversations = [...where.earlier, where.resumeId];
+  const folders = conversations.flatMap(own => [findTranscript(own, where.cwd) ?? []].flat().map(agentsFolder));
+  AGENT_WATCH.read(id, folders.filter(folder => existsSync(folder)));
+  const status = sessions.list().find(s => s.id === id)?.status;
+  return {
+    folders,
+    items: conversations.flatMap(own => TRANSCRIPTS.read(own, where.cwd).items),
+    since: sessions.runningSince(id),
+    at: { runs: sessions.running(id), working: status === "working" || status === "needs-you" || status === "starting" },
+  };
+};
+
 const handle = <K extends keyof ApiChannels>(
   channel: K,
   fn: (...args: Parameters<ApiChannels[K]>) => ReturnType<ApiChannels[K]> | Promise<ReturnType<ApiChannels[K]>>,
@@ -662,6 +688,18 @@ const registerIpc = () => {
     if (!current) return null;
     CHAT_WATCH.read(id, current.memory.chatFiles(id));
     return current.memory.chat(id, stamp);
+  });
+  handle("session:agents", (id, stamp) => {
+    if (!current) return null;
+    const of = agentsOf(id);
+    const next = AGENTS.now(of.items, of.folders, of.since);
+    return next.stamp === stamp ? null : next;
+  });
+  handle("agent:read", (session, agent, stamp) => {
+    if (!current) return null;
+    const of = agentsOf(session);
+    const next = AGENTS.read(agent, of.folders, of.items, of.since, of.at);
+    return next.stamp === stamp ? null : next;
   });
   handle("drawing:save", saveDrawing);
   handle("picture:keep", (type, bytes) => keepPicture(need().root, type, bytes));

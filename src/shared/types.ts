@@ -4,6 +4,7 @@ import type { ServerDraft } from "./server-draft.ts";
 import type { Entry } from "./decisions.ts";
 import type { Ended } from "./process-end.ts";
 import type { Author, Choice } from "./journal.ts";
+import type { AgentChat, AgentsNow } from "./agents.ts";
 import type { ChatItem } from "./transcript.ts";
 
 // What the main process and the window share: the workspace's tree, sessions and the IPC surface.
@@ -645,6 +646,10 @@ export type ApiChannels = {
   "pty:snapshot"(id: string): string;
   /** The session's chat; null when it is still the one with this stamp. */
   "session:chat"(id: string, stamp?: string): Chat | null;
+  /** What the session's agents that have not ended do now; null when it is still as with this stamp. */
+  "session:agents"(id: string, stamp?: string): AgentsNow | null;
+  /** The conversation of an agent the session sent, or one of its agents did; null when it is still the one with this stamp. */
+  "agent:read"(session: string, agent: string, stamp?: string): AgentChat | null;
   "session:send"(id: string, text: string): void;
   /**
    * Takes the conversation back to before this message, `files` as well when it changed some since, and sends the text
@@ -702,6 +707,8 @@ export type PushChannels = {
   readonly "connectors:changed": readonly [connectors: Connectors];
   /** What a session's chat is read from was written to. */
   readonly "chat:changed": readonly [session: string];
+  /** One of the session's agents wrote to its file. */
+  readonly "agents:changed": readonly [session: string];
   /** There is a notice to take. */
   readonly notice: readonly [];
   readonly "update:changed": readonly [state: UpdateState];
@@ -727,6 +734,7 @@ export type Api = {
   readonly onSchedules: Listen<"schedules:changed">;
   readonly onConnectors: Listen<"connectors:changed">;
   readonly onChat: Listen<"chat:changed">;
+  readonly onAgents: Listen<"agents:changed">;
   readonly onNotice: Listen<"notice">;
   readonly onUpdate: Listen<"update:changed">;
 };
