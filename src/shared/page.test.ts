@@ -36,9 +36,19 @@ test("what is no link to a file or to the web leads nowhere", () => {
 });
 
 test("the script that tells of clicks is the first thing in a page, after its doctype", () => {
-  assert.match(withTells("<!doctype html><html><p>x</p>", "k1"), /^<!doctype html><script>.*"k1".*<\/script><html><p>x<\/p>$/s);
+  assert.match(withTells("<!doctype html><html><p>x</p>", "k1"), /^<!doctype html><script>.*'k1'.*<\/script><html><p>x<\/p>$/s);
   assert.match(withTells("\uFEFF\n<!-- made by hand -->\n<!DOCTYPE html>\n<p>x</p>", "k1"), /^\uFEFF\n<!-- made by hand -->\n<!DOCTYPE html><script>/);
   assert.match(withTells("<p>x</p>", "k1"), /^<script>.*<\/script><p>x<\/p>$/s);
+  assert.match(withTells("<!-- never closed <!doctype html><p>x</p>", "k1"), /^<script>/);
+  // Many comments and no doctype: read once, from the left.
+  const long = "<!---->".repeat(200_000);
+  const began = Date.now();
+  assert.ok(withTells(long, "k1").startsWith("<script>"));
+  assert.ok(Date.now() - began < 1000);
+});
+
+test("a key that could end the script it stands in is no key", () => {
+  for (const key of ["</script><script>alert(1)//", "k'+alert(1)+'", "k\u2028", "", "k 1"]) assert.throws(() => withTells("<p>x</p>", key), /key/);
 });
 
 test("the window takes a page's word only with the page's key", () => {

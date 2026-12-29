@@ -55,7 +55,7 @@ test("a page is served with its policy, and with the script that tells the windo
   assert.equal(page.headers.get("connection-allowlist"), "(response-origin)");
   const text = await page.text();
   assert.ok(text.startsWith("<!doctype html><script>"));
-  assert.ok(text.includes(JSON.stringify(shown.key)));
+  assert.ok(text.includes(`'${shown.key}'`));
   assert.ok(text.endsWith("</script><link rel=\"stylesheet\" href=\"site.css\"><h1>Shop</h1>"));
 
   const style = answerPage(`mag-page://${origin}/site.css`);

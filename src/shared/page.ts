@@ -39,19 +39,36 @@ export const PAGE_CONNECTS = "(response-origin)";
  * the browser says a person did (`isTrusted`). A page can still make any real click in it count as a link of its own
  * choice: that is a link.
  */
-export const pageTells = (key: string): string =>
-  `(()=>{const key=${JSON.stringify(key)},up=parent,apply=Reflect.apply,El=Element,closest=El.prototype.closest,attr=El.prototype.getAttribute;
+export const pageTells = (key: string): string => {
+  // The key stands in the script as it is written here, so it is made of what cannot end a string or a script.
+  if (!/^[\w-]+$/.test(key)) throw new Error("A page's key is letters, digits and hyphens");
+  return `(()=>{const key='${key}',up=parent,apply=Reflect.apply,El=Element,closest=El.prototype.closest,attr=El.prototype.getAttribute;
 document.currentScript.remove();
 const tell=(magPage)=>up.postMessage({magPage,key},'*');
 addEventListener('click',(e)=>{if(!e.isTrusted||e.defaultPrevented||e.button!==0)return;
 const a=e.target instanceof El?apply(closest,e.target,['a[href]']):null;const raw=a?apply(attr,a,['href']):'';
 if(!raw||raw[0]==='#')return;e.preventDefault();tell({raw})});
 addEventListener('keydown',(e)=>{if(e.isTrusted&&e.key==='Escape'&&!e.defaultPrevented)tell('close')})})()`;
+};
+
+/** Where a page's doctype ends, after the comments and the space that may stand before it; 0 when it has none. */
+const afterDoctype = (html: string): number => {
+  let at = html.startsWith("\uFEFF") ? 1 : 0;
+  for (;;) {
+    while (at < html.length && html.charAt(at).trim() === "") at++;
+    if (!html.startsWith("<!--", at)) break;
+    const end = html.indexOf("-->", at + 4);
+    if (end < 0) return 0;
+    at = end + 3;
+  }
+  const end = html.slice(at, at + 9).toLowerCase() === "<!doctype" ? html.indexOf(">", at) : -1;
+  return end < 0 ? 0 : end + 1;
+};
 
 /** The page with that script as the first thing in it: after the doctype, which has to stay first. */
 export const withTells = (html: string, key: string): string => {
-  const first = /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i.exec(html)?.[0] ?? "";
-  return `${first}<script>${pageTells(key)}</script>${html.slice(first.length)}`;
+  const first = afterDoctype(html);
+  return `${html.slice(0, first)}<script>${pageTells(key)}</script>${html.slice(first)}`;
 };
 
 /** What a page told the window, when it is signed with the page's key; undefined for anything else in a message. */
