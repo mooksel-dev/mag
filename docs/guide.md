@@ -111,8 +111,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
 - **A topic's page** has a line for everything, and what is there for reference is folded. On the left is what goes
   on. Needs you has a line for each of the topic's own sessions that waits for you or broke off, and for each question
-  about two decisions that cannot both hold: a click leads into the session, where you answer. Sessions are the topic's
-  own, a line each: the name, and beside it what the session said last; the latest seven, the rest and those you
+  about two decisions that cannot both hold: a click leads into the session, where you answer. What
+  stands there is not listed again below. Sessions are the topic's own, a line each: the name, and beside it what the session said last; the latest seven, the rest and those you
   closed behind a line. Each subtopic is a line with what it holds (sessions, open tasks, schedules, subtopics) and
   marks for the sessions that need you, work or were not read; under it are its sessions that wait for you, a line
   each that leads into the session. Below is what the work in the subtopics came to lately, by the day; the page of the workspace so shows what was done everywhere. Schedules lists every schedule of

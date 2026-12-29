@@ -270,6 +270,8 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   // The topic's own sessions that wait, a line each: what they wait with is answered in the session. Those of the
   // topics under it stand with each of them.
   const stuck = sessions.filter(s => s.topic === topic.path && isLive(s) && isStuck(s));
+  // What stands under Needs you is not listed a second time below.
+  const listedAbove = new Set([...stuck.map(s => s.id), ...page.questions.map(q => q.session)]);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
   const force = page.decisions.filter(e => e.kind === "force" || e.kind === "leaning");
   const dropped = page.decisions.filter(e => e.kind === "dropped");
@@ -319,7 +321,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
                 </Section>
               )
             : null}
-          <Sessions {...props} />
+          <Sessions {...props} listedAbove={listedAbove} />
           <Topics {...props} />
           <Latest {...props} placeOf={placeOf} />
           {schedules.length > 0
@@ -550,7 +552,7 @@ const AskedRow: React.FC<AskedRowProps> = (props) => {
       <Dot mark="needs" />
       <span className="x">
         {name}
-        <span className="said">Which holds?</span>
+        <span className="said">{`Which holds? ${question.why}`}</span>
       </span>
       <span className="m">waits for you</span>
     </button>
@@ -590,8 +592,10 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
 };
 
 /** The sessions of the topic itself: the latest of those the person works with, then a line for the rest and one for those they closed. */
-const Sessions: React.FC<TopicSectionsProps> = (props) => {
-  const { open, closed } = sessionsOf(props.topic.path, props.sessions, props.schedules);
+const Sessions: React.FC<TopicSectionsProps & { readonly listedAbove: ReadonlySet<string> }> = (props) => {
+  const own = sessionsOf(props.topic.path, props.sessions, props.schedules);
+  const open = own.open.filter(s => !props.listedAbove.has(s.id));
+  const { closed } = own;
   const [all, setAll] = React.useState(false);
   const [shown, setShown] = React.useState(CLOSED_SHOWN);
   if (open.length + closed.length === 0) return null;

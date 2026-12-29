@@ -60,9 +60,9 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
   // Once the conversation is there.
   React.useEffect(() => {
     if (!props.goTo) return;
-    // Who comes for a question names it: it stands in the chat at the call that asked.
+    // Who comes for a question names it: it stands in the chat at the call that asked, or at its end.
     const id = callThatAsked(chat.items, props.goTo.id) || props.goTo.id;
-    if (chat.items.some(i => i.id === id)) setTarget({ ...props.goTo, id });
+    if (chat.items.some(i => i.id === id) || chat.questions?.[id]) setTarget({ ...props.goTo, id });
   }, [props.goTo, chat.items.length > 0]);
 
   React.useEffect(() => {

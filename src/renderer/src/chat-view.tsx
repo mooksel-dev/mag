@@ -502,7 +502,11 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           {session.status === "your-turn" && !working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
           {Object.values(chat.questions ?? {})
             .filter(q => q.state === "open" && !callThatAsked(items, q.id))
-            .map(q => <WhichCard key={q.id} question={q} />)}
+            .map(q => (
+              <div key={q.id} data-item={q.id}>
+                <WhichCard question={q} />
+              </div>
+            ))}
           <AskedBefore session={session} />
           <NeedsCard session={session} />
           {asks.map(a => (
