@@ -74,6 +74,43 @@ export type TopicFiles = {
   readonly cwd: string;
 };
 
+/**
+ * A folder sessions run in, and what Claude Code takes from it as far as its files say: mag reads them to tell the
+ * person, Claude Code finds them itself.
+ */
+export type Folder = {
+  readonly path: string;
+  /** False when nothing is there: a session meant for it runs in the workspace folder. */
+  readonly exists: boolean;
+  /** It is the workspace folder itself. */
+  readonly whole: boolean;
+  /** The checkout git keeps it in, by its path: itself or a folder above; "" when it is in none. */
+  readonly repo: string;
+  /** How many folders stand right in it, when it is the workspace folder and no checkout; else 0. */
+  readonly holds: number;
+  /** The files of instructions it has itself, by name: CLAUDE.md and the like. */
+  readonly rules: readonly string[];
+  /** The folders above it that have such files, the nearest first, by name. */
+  readonly rulesAbove: readonly string[];
+  readonly skills: number;
+  readonly agents: number;
+  readonly commands: number;
+  /** MCP servers its .mcp.json names. */
+  readonly servers: number;
+  readonly hooks: boolean;
+  /** The notes in Claude Code's own memory for it, which every session that runs there shares. */
+  readonly notes: number;
+};
+
+/** The folder a topic's sessions run in. */
+export type TopicFolder = Folder & {
+  /** The topic whose context.md names it: this one or one above; null when none does, and it is the workspace folder. */
+  readonly namedBy: string | null;
+};
+
+/** Where a session runs, and where one started in its topic now would; with the workspace folder, to name them from. */
+export type SessionFolder = { readonly path: string; readonly topics: string; readonly root: string };
+
 /** A topic above, with what it says that holds below too. */
 export type Above = {
   readonly topic: string;
@@ -466,6 +503,8 @@ export type StartOptions = {
   readonly mode?: PermissionMode;
   readonly parent?: string;
   readonly fork?: boolean;
+  /** Another folder to run in than the topic's, or the parent's; a fork stays where its parent's conversation is. */
+  readonly cwd?: string;
 };
 
 /** What a schedule's file says. */
@@ -605,7 +644,16 @@ export type ApiChannels = {
   "workspace:open"(root: string, folders: readonly string[]): OpenedWorkspace | null;
   /** What the person has to know that is about no session, each once. */
   "notices:take"(): readonly string[];
-  "topic:create"(parent: string, name: string): string;
+  /** A new topic; with a folder its sessions run there, without one where those of the topic above do. */
+  "topic:create"(parent: string, name: string, folder?: string): string;
+  /** The folder the topic's sessions run in, and what it gives them. */
+  "topic:folder"(topic: string): TopicFolder;
+  /** Names the folder the topic's sessions run in, in its context.md; null takes the name away, and they run where those of the topic above do. */
+  "topic:set-folder"(topic: string, folder: string | null): void;
+  /** What a folder gives the sessions that run in it. */
+  "folder:about"(path: string): Folder;
+  /** Has the person choose a folder, in the system's own window; null when they chose none. */
+  "folder:choose"(): string | null;
   /** Changes the title in the topic's context.md; its folder keeps its name. */
   "topic:rename"(topic: string, title: string): void;
   /**
@@ -678,6 +726,8 @@ export type ApiChannels = {
   "theme:set"(choice: ThemeChoice): void;
   "session:list"(): readonly Session[];
   "session:start"(topic: string, prompt: string, options?: StartOptions): Session;
+  /** Where the session runs, and where one started in its topic now would. */
+  "session:folder"(id: string): SessionFolder;
   "session:open"(id: string): Session;
   /** The person's answer to what a session waits for: one of its options, or "" to take it off the list. */
   "need:answer"(session: string, answers: readonly NeedAnswer[]): void;

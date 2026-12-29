@@ -59,6 +59,11 @@ decisions: payments/docs/decisions.md
 Free text: what this topic is about.
 ```
 
+`cwd` is the topic's working folder. A topic made in mag with Create in a folder… has the line from the start, and
+Change folder… under the box on its page writes it: a folder in the workspace is named from the workspace folder, one
+in your home folder with `~`, any other in full. A folder that is not there counts as none while it is not: sessions
+then start in the workspace folder.
+
 A comment is a line of its own that begins with `#`: after a value it would be a part of the value. A file named by
 `decisions`, `state` or `backlog` is a markdown file in the workspace folder or in the topic's `cwd`; any other name
 counts as none, and the topic keeps the file in its own folder. mag's tools read and write these files without asking.

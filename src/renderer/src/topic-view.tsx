@@ -1,11 +1,13 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
+import { folderLabel, lastOf } from "../../shared/folder.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
 import type { Schedule, Session, StartOptions, Topic, Workspace } from "../../shared/types.ts";
 import { Composer } from "./composer.tsx";
 import { useCatalog } from "./conversation.tsx";
 import { Crumbs } from "./crumbs.tsx";
 import { focusComposer, setDraft } from "./drafts.ts";
+import { FolderLine } from "./folder-line.tsx";
 import { DotsIcon, TopicIcon } from "./icons.tsx";
 import { StartBar } from "./run-bar.tsx";
 import { useStartPicks } from "./start-options.ts";
@@ -116,13 +118,19 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
     return () => void (alive = false);
   }, [topic.path, workspace]);
   const way = titlesTo(workspace.tree, topic.path).map(t => t.title);
+  // Another folder for the one session to start: not kept, the next one runs where the topic's do.
+  const [elsewhere, setElsewhere] = React.useState<{ readonly topic: string; readonly path: string } | null>(null);
+  const folder = elsewhere?.topic === topic.path ? elsewhere.path : null;
   return (
     <Composer
       draftKey={props.draftKey}
       autoFocus={props.autoFocus}
       rows={2}
       placeholder={`Start a session in ${topic.title}…`}
-      onSend={text => props.onStart(text, { ...above.picks, ...picked })}
+      onSend={(text) => {
+        props.onStart(text, { ...above.picks, ...picked, ...(folder && { cwd: folder }) });
+        setElsewhere(null);
+      }}
       commands={catalog.commands}
       files={{ topic: topic.path }}
       foot={
@@ -138,11 +146,14 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
                   {(size / CHARS_PER_TOKEN / 1000).toFixed(1)}
                   k tokens
                 </button>
-                <span title={cwd}>
-                  Runs in
-                  {" "}
-                  {cwd.replace(/^\/(?:Users|home)\/[^/]+/, "~")}
-                </span>
+                <FolderLine
+                  root={workspace.root}
+                  tree={workspace.tree}
+                  topic={topic}
+                  cwd={cwd}
+                  picked={folder}
+                  onPick={path => setElsewhere(path ? { topic: topic.path, path } : null)}
+                />
               </div>
             )
           : null
@@ -180,30 +191,73 @@ const TitleField: React.FC<{ readonly name: string; onDone(name: string): void }
 
 type NewTopicPageProps = {
   readonly parent: Topic;
-  readonly tree: Topic;
+  readonly workspace: Workspace;
   onTopic(path: string): void;
-  /** The name, or "" when the person thought better of it. */
-  onDone(name: string): void;
+  /** The name, or "" when the person thought better of it; with a folder, the one its sessions are to run in. */
+  onDone(name: string, folder?: string): void;
 };
 
-/** A topic that is not there yet: its folder is made, and named, when it gets its name. */
-export const NewTopicPage: React.FC<NewTopicPageProps> = props => (
-  <div className="chat on-topic">
-    <header className="head">
-      <Crumbs tree={props.tree} topic={props.parent.path} current="New topic" onTopic={props.onTopic} />
-    </header>
-    <div className="scroll">
-      <div className="tpage">
-        <h1>
-          <TopicIcon size={22} />
-          <TitleField name="" onDone={props.onDone} />
-        </h1>
-        <p className="brief">
-          {props.parent.path === "" ? "A place for work with its own context." : `A place inside ${props.parent.title}: its sessions get what ${props.parent.title} knows, too.`}
-          {" "}
-          Press Enter to create it.
-        </p>
+/**
+ * A topic that is not there yet: its folder is made, and named, when it gets its name. It is made in one of two ways:
+ * as it is, and its sessions run where those of the topic above do, or in a folder the person chooses, and they run
+ * there.
+ */
+export const NewTopicPage: React.FC<NewTopicPageProps> = (props) => {
+  const { parent, workspace } = props;
+  const [name, setName] = React.useState("");
+  const [runs, setRuns] = React.useState("");
+  React.useEffect(() => {
+    let alive = true;
+    void api().invoke("topic:folder", parent.path).then(folder => alive && setRuns(folderLabel(workspace.root, folder.path))).catch(() => undefined);
+    return () => void (alive = false);
+  }, [parent.path, workspace.root]);
+  const inFolder = async () => {
+    const folder = await api().invoke("folder:choose");
+    if (folder) props.onDone(name.trim() || lastOf(folder), folder);
+  };
+  return (
+    <div className="chat on-topic">
+      <header className="head">
+        <Crumbs tree={workspace.tree} topic={parent.path} current="New topic" onTopic={props.onTopic} />
+      </header>
+      <div className="scroll">
+        <div className="tpage">
+          <h1>
+            <TopicIcon size={22} />
+            <input
+              autoFocus
+              value={name}
+              placeholder="Name the topic"
+              aria-label="Topic name"
+              onChange={e => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key !== "Enter" && e.key !== "Escape") return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.key === "Escape") props.onDone("");
+                else if (name.trim()) props.onDone(name.trim());
+              }}
+            />
+          </h1>
+          <p className="brief">
+            {parent.path === "" ? "A place for work with its own context." : `A place inside ${parent.title}: its sessions get what ${parent.title} knows, too.`}
+          </p>
+          <div className="btns new-topic">
+            <button className="btn primary" disabled={!name.trim()} onClick={() => props.onDone(name.trim())}>
+              Create
+            </button>
+            <button className="btn" onClick={() => void inFolder()}>
+              Create in a folder…
+            </button>
+          </div>
+          <p className="brief">
+            {runs ? `Create: its sessions run in ${runs}${parent.path === "" ? "" : `, as those of ${parent.title} do`}.` : null}
+            <br />
+            Create in a folder: they run in a folder you choose, such as a repository, with its CLAUDE.md, skills and memory.
+          </p>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};

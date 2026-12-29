@@ -1,7 +1,7 @@
 import { request } from "node:http";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_CONNECTORS } from "../shared/connectors.ts";
@@ -186,6 +186,17 @@ test("every tool that is listed is there, and wrong arguments are told", async (
   assert.match((await call("start_session", { ...PIECE, mode: "yolo" })).text, /"mode" is one of/);
   assert.match((await call("start_session", { ...PIECE, message: 5 })).text, /has to be a string/);
   assert.match((await call("read_topic", { topic: "nope" })).text, /There is no topic "nope"/);
+});
+
+test("a topic made with a folder runs its sessions there, and is told when the folder is not there yet", async () => {
+  const { root, call } = setUp("default");
+  mkdirSync(join(root, "shop"));
+  assert.equal((await call("create_topic", { title: "Shop", folder: "shop" })).text, `Created "shop". Its sessions run in ${join(root, "shop")}. Say what it is about with write_context.`);
+  assert.match(readFileSync(join(topicsDir(root), "shop", "context.md"), "utf8"), /^cwd: shop$/m);
+  assert.match((await call("read_topic", { topic: "shop" })).text, new RegExp(`sessions run in ${join(root, "shop")}\n`));
+  assert.match((await call("create_topic", { title: "Mail", folder: join(root, "mail") })).text, /mail, which is not there yet: until it is, they run in the workspace folder\./);
+  assert.equal((await call("create_topic", { title: "Notes" })).text, "Created \"notes\". Say what it is about with write_context.");
+  assert.doesNotMatch(readFileSync(join(topicsDir(root), "notes", "context.md"), "utf8"), /^cwd:/m);
 });
 
 const PIECE = { name: "Refunds", about: "Looks into refunds", message: "Look into refunds" };

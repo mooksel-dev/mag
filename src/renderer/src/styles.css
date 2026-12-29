@@ -300,6 +300,15 @@ body.resizing { cursor: col-resize; user-select: none }
 .gline { max-width: 736px; margin: 8px auto 0; padding: 0 6px; display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: 12px; white-space: nowrap }
 .gline > * { overflow: hidden; text-overflow: ellipsis }
 .gline button:hover { color: var(--text); text-decoration: underline }
+/* where sessions run: the line opens what that folder gives them */
+.gline > span:has(> .runs) { overflow: visible; min-width: 0 } .gline .runs { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit } .gline .runs b { font-weight: 500 }
+.gline .runs[aria-expanded="true"] { color: var(--text) }
+.pop.wide { width: 430px; max-width: min(430px, 90vw); padding: 10px 8px 8px; white-space: normal; color: var(--text); font-size: 13px; line-height: 19px }
+.folder-here h6 { margin: 0 9px 2px; color: var(--text); font-size: 13.5px; overflow-wrap: anywhere; user-select: text }
+.folder-here p { margin: 0 9px 10px; color: var(--muted) }
+.folder-here dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 9px 10px } .folder-here dt { color: var(--faint) } .folder-here dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
+.folder-here .acts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 9px 2px } .folder-here .link { font-size: 12.5px }
+.btns.new-topic { margin: 16px 0 12px }
 .waiting { max-width: 736px; margin: 0 auto 8px; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; background: var(--block); box-shadow: inset 2px 0 0 var(--sun-edge); border-radius: var(--r-ctl) }
 .waiting > span:not(.dot) { flex: 1 }
 .col .needs-card { --btn: var(--block-2); margin: 18px 0; padding: 7px 8px 7px 16px; background: var(--block); box-shadow: inset 2px 0 0 var(--sun-edge); border-radius: var(--r-ctl) }

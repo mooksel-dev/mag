@@ -83,6 +83,10 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
   decisions, a topic's state, tasks and files, and what you or Claude said in any session. It leads to the very place.
   Any form of a word will do. `+` and `⋯` show on a row under the pointer; a right-click opens the same menu.
+- **A new topic** is made with `+` at the top of the tree, or New subtopic in a topic's menu: a page with a name to
+  type and two buttons. Create makes it as it is: its sessions run where those of the topic above do. Create in a
+  folder… has you choose a folder, a repository say, and the topic's sessions run there; without a name the topic
+  takes the folder's. The folder may be anywhere on the disk, not only in the workspace folder.
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
   brings it back.
   Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
@@ -113,6 +117,20 @@ How mag looks and what each part does. The memory of a topic and how its session
   Default there. What was never picked in a topic is as in the nearest topic above that has it, up to the workspace: a
   new subtopic starts its sessions as its parent does. Claude Code's own default is only what no topic above says. A
   line under the box says how much the session is told at its start, and a click shows that text.
+- **The folder a session runs in** is its topic's working folder: the one the topic was made in or was given since,
+  else the one of the nearest topic above that has one, else the workspace folder. It matters, because Claude Code
+  takes from that folder what a session knows of the project: its `CLAUDE.md` and those of the folders above it, its
+  skills, agents, commands, hooks and MCP servers, and its own memory, which every session of one repository shares.
+  The line "Runs in …" under the box names the folder, and a click on it says what that folder gives: whether it is a
+  repository, which files of rules it has, how many skills and notes. In the workspace folder itself, when that is a
+  folder of projects and no repository, a session starts with the rules of none of them, and `@` offers no files.
+  Change folder… there gives the topic another folder, for the sessions started from then on and for its subtopics
+  that name none; Same as … takes the topic's own away again. For this session only… picks a folder for the one
+  session you are about to start, for a topic that goes over more than one repository: Claude Code reads the rules of
+  the folder a session runs in, never those of a folder beside it.
+- **A session keeps its folder.** Claude Code keeps a conversation with the folder it began in, so a session goes on
+  there also when its topic gets another folder or it is moved to another topic. Then a line under its chat says where
+  it runs, and where a new session of its topic would.
 - **A session started from another one** (a child, a fork, a session its agent starts) begins with the model, effort
   and permission mode that session has at that moment, not with Claude Code's default: the box of a child shows them,
   and a pick there is for that child only. "Never ask" is passed on only by a session that runs.

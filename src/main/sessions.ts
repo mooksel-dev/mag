@@ -871,10 +871,10 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     /**
-     * A new session, started by its first message. A child runs in its parent's topic and folder; a fork takes the
-     * parent's conversation with it (the parent may be working: the harness copies what is there). What is not picked
-     * for it is as the session it is started from has it: the one whose agent started it, else its parent. Started from
-     * none (a topic's page, a schedule), it is the harness's own default.
+     * A new session, started by its first message. A child runs in its parent's topic and, when no other is picked for
+     * it, in its folder; a fork takes the parent's conversation with it (the parent may be working: the harness copies
+     * what is there). What is not picked for it is as the session it is started from has it: the one whose agent
+     * started it, else its parent. Started from none (a topic's page, a schedule), it is the harness's own default.
      */
     start(topicPath: string, prompt: string, picked: StartOptions = {}, from: StartedBy = {}): Session {
       const id = randomUUID();
@@ -892,7 +892,8 @@ export const createSessions = (deps: SessionsDeps) => {
         lastActiveAt: now(),
         status: "starting",
         lastMessage: "",
-        cwd: parent ? folderOf(parent) : deps.cwdOf(topic),
+        // A folder picked for this one session; a copy of a conversation stays where the conversation is kept.
+        cwd: named.cwd && !options.fork && existsSync(named.cwd) ? named.cwd : parent ? folderOf(parent) : deps.cwdOf(topic),
         hidden: false,
         info: EMPTY_INFO,
         ...((options.model || options.effort || options.mode) && {

@@ -20,6 +20,7 @@ import { Composer } from "./composer.tsx";
 import { useAway } from "./around.ts";
 import { Conversation, PAGE, useCatalog, useChat, type Marks } from "./conversation.tsx";
 import { DeafNote, EndedCard } from "./ended.tsx";
+import { ElsewhereLine, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";
 import { AskedBefore, NeedsCard } from "./needs-card.tsx";
 import { Sent } from "./pictures.tsx";
@@ -244,6 +245,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const id = session.id;
   const key = `session:${id}`;
   const catalog = useCatalog("session", id);
+  const elsewhere = useElsewhere(id, session.topic);
   const [limit, setLimit] = React.useState(PAGE);
   /** What was sent and is not in the transcript yet: shown at once, as the harness writes it only when it takes it. */
   const sent = useSent(id);
@@ -537,6 +539,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         commands={catalog.commands}
         files={{ session: id }}
         onInterrupt={session.status === "working" ? props.onStop : undefined}
+        foot={elsewhere ? <ElsewhereLine folder={elsewhere} /> : undefined}
       >
         <RunBar
           session={session}
