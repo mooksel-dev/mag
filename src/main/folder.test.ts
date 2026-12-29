@@ -117,4 +117,9 @@ test("where there is no CLAUDE.md, AGENTS.md is the rule; the person's own instr
   const under = withConfig(join(home, ".claude"), () => folderFacts(home, join(home, "notes")));
   assert.deepEqual(under.rules, []);
   assert.deepEqual(under.rulesAbove, [home.split("/").pop()]);
+  // A home folder that git keeps: the skills the person has for every project are not this folder's.
+  mkdirSync(join(home, ".git"));
+  mkdirSync(join(home, ".claude", "skills", "mine"), { recursive: true });
+  writeFileSync(join(home, ".claude", "skills", "mine", "SKILL.md"), "---\nname: mine\n---");
+  assert.equal(withConfig(join(home, ".claude"), () => folderFacts(home, join(home, "notes"))).skills, 0);
 });

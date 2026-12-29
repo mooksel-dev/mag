@@ -28,7 +28,6 @@ type CardProps = FolderLineProps & { onSet(folder: string): void };
 const FolderCard: React.FC<CardProps> = (props) => {
   const { root, tree, topic, picked } = props;
   const [read, setRead] = React.useState<{ readonly folder: Folder; readonly namedBy: string | null } | null>(null);
-  const [turn, setTurn] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
     const asked = picked
@@ -36,15 +35,17 @@ const FolderCard: React.FC<CardProps> = (props) => {
       : api().invoke("topic:folder", topic.path).then(folder => ({ folder, namedBy: folder.namedBy }));
     void asked.then(found => alive && setRead(found)).catch(() => undefined);
     return () => void (alive = false);
-  }, [picked, topic.path, turn]);
+  }, [picked, topic.path]);
   if (!read) return <p>Looking at the folder…</p>;
   const { folder, namedBy } = read;
   const own = !picked && namedBy === topic.path;
   const who = picked ? "for this session only" : own ? "set in this topic" : namedBy === null ? "no folder is set for this topic" : `set in the topic ${titleOf(tree, namedBy)}`;
   const set = async (to: string | null) => {
     await api().invoke("topic:set-folder", topic.path, to);
-    if (to) props.onSet(to);
-    setTurn(turn + 1);
+    // Where its sessions run from now on: the folder that was named, or the one of a topic above.
+    const now = await api().invoke("topic:folder", topic.path);
+    setRead({ folder: now, namedBy: now.namedBy });
+    props.onSet(now.path);
   };
   const choose = async (then: (folder: string) => void) => {
     const chosen = await api().invoke("folder:choose");

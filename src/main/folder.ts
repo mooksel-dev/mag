@@ -70,7 +70,8 @@ export const folderFacts = (root: string, folder: string): Folder => {
   const chain = upFrom(path);
   const repo = exists ? (chain.find(dir => existsSync(join(dir, ".git"))) ?? "") : "";
   // Skills, agents, commands and servers are a project's: of the folder, and of those above it as far as its checkout.
-  const project = repo ? chain.slice(0, chain.indexOf(repo) + 1) : [path];
+  // What the person keeps for every project, in the harness's own folder, is no folder's.
+  const project = (repo ? chain.slice(0, chain.indexOf(repo) + 1) : [path]).filter(dir => resolve(dir, ".claude") !== resolve(configDir()));
   const kinds = [RULES, OTHER_RULES].find(names => chain.some(dir => namedIn(dir, names).length > 0)) ?? [];
   const whole = path === resolve(root);
   return {
