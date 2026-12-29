@@ -203,7 +203,13 @@ const RowView: React.FC<RowViewProps> = (props) => {
   if (row.kind === "drawing") return <Drawing session={props.session} tool={row.tool} />;
   if (row.kind === "which") {
     const question = props.marks?.questions[row.question];
-    return question ? <WhichCard question={question} /> : null;
+    return question
+      ? (
+          <div data-item={row.id}>
+            <WhichCard question={question} />
+          </div>
+        )
+      : null;
   }
   if (row.kind === "settings") {
     const set = [row.model && `Model ${row.model}`, row.effort && `Effort ${row.effort}`].filter(Boolean).join(" · ");

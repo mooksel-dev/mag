@@ -6,8 +6,9 @@ import { Dot } from "./icons.tsx";
 import { readAgain } from "./read-again.ts";
 import { reasonOf } from "./reason.ts";
 
-// Two statements that cannot both hold, for the person to pick from. It stands where the session asked and on the page
-// of each topic it is about, and stops nothing. What the model would keep is shown as its advice, never picked for them.
+// Two statements that cannot both hold, for the person to pick from. It stands in the chat of the session that asked,
+// where the context is, and stops nothing; the pages of the topics it is about only lead there. What the model would
+// keep is shown as its advice, never picked for them.
 
 type Side = 0 | 1;
 const PICKS = ["first", "second"] as const;

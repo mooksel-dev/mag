@@ -44,6 +44,10 @@ const WHICH_TOOL = "mcp__mag__ask_which_holds";
 /** The question a call of that tool put to the person; "" when they were asked already. */
 const questionOf = (tool: ChatTool): string => /\bas (q[0-9a-f]{6})\b/.exec(tool.result)?.[1] ?? "";
 
+/** The call in the conversation that put that question to the person; "" when it is not there: a subagent of the session asked. */
+export const callThatAsked = (items: readonly ChatItem[], question: string): string =>
+  items.find(i => i.kind === "tool" && i.name === WHICH_TOOL && questionOf(i) === question)?.id ?? "";
+
 const isDrawn = (item: ChatTool): boolean => item.drawing !== undefined && item.done && !item.failed;
 
 /** The items as they came: tool calls in a row are one row of steps, a drawing that came out stands by itself. */

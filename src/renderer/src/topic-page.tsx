@@ -8,14 +8,13 @@ import { firstLine, markOf, saidLine } from "../../shared/status.ts";
 import { clock, dayLabel, since, timeOf } from "../../shared/time.ts";
 import { parseBacklog, plainText, type BacklogItem } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
-import type { Above, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, TopicPage, Workspace } from "../../shared/types.ts";
+import type { Above, Disagreement, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, TopicPage, Workspace } from "../../shared/types.ts";
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
 import { ChevronIcon, ClockIcon, Dot, TopicIcon } from "./icons.tsx";
 import { Prose } from "./prose.tsx";
 import { readAgain, useReadAgain } from "./read-again.ts";
 import type { Doc } from "./viewer.tsx";
-import { WhichCard } from "./which-card.tsx";
 import { FileActsContext, howOf, type FileHow } from "./file-acts.ts";
 
 // The topic's page: what the topic knows and what goes on in it. All of it is read as it is now, from the files and the
@@ -309,7 +308,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
             ? (
                 <Section title="Needs you">
                   {page.questions.map(q => (
-                    <WhichCard key={q.id} question={q} />
+                    <AskedRow key={q.id} question={q} sessions={sessions} placeOf={placeOf} onOpen={props.onSession} />
                   ))}
                   {stuck.map(s => (
                     <SessionRow key={s.id} session={s} place={placeOf(s)} onOpen={() => props.onSession(s.id)} />
@@ -532,6 +531,31 @@ const Marks: React.FC<{ readonly sessions: readonly Session[] }> = (props) => {
 };
 
 const MARK_WORDS: Readonly<Record<string, string>> = { failed: "stopped", working: "working" };
+
+type AskedRowProps = {
+  readonly question: Disagreement;
+  readonly sessions: readonly Session[];
+  placeOf(session: Session): string;
+  onOpen(session: string, question: string): void;
+};
+
+/** A question of two that do not agree, in one line: it is answered in the chat of the session that asked, where its context is. */
+const AskedRow: React.FC<AskedRowProps> = (props) => {
+  const { question } = props;
+  const session = props.sessions.find(s => s.id === question.session);
+  if (!session) return null;
+  const name = [props.placeOf(session), session.name].filter(Boolean).join(" › ");
+  return (
+    <button className="prow needs" title={[name, question.why].join("\n\n")} onClick={() => props.onOpen(session.id, question.id)}>
+      <Dot mark="needs" />
+      <span className="x">
+        {name}
+        <span className="said">Which holds?</span>
+      </span>
+      <span className="m">waits for you</span>
+    </button>
+  );
+};
 
 type SessionRowProps = {
   readonly session: Session;

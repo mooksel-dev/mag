@@ -109,9 +109,9 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Deleting a topic** is at the end of its menu. mag says first what goes with it: its subtopics, its sessions (those
   at work stop) and its schedules. The folder goes to the Trash, from where you can put it back by hand; the sessions
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
-- **A topic's page** has a line for everything, and what is there for reference is folded; in full it shows only two
-  decisions that cannot both hold. On the left is what goes on. Needs you has a line for each of the topic's own
-  sessions that waits for you or broke off: a click leads into the session, where you answer. Sessions are the topic's
+- **A topic's page** has a line for everything, and what is there for reference is folded. On the left is what goes
+  on. Needs you has a line for each of the topic's own sessions that waits for you or broke off, and for each question
+  about two decisions that cannot both hold: a click leads into the session, where you answer. Sessions are the topic's
   own, a line each: the name, and beside it what the session said last; the latest seven, the rest and those you
   closed behind a line. Each subtopic is a line with what it holds (sessions, open tasks, schedules, subtopics) and
   marks for the sessions that need you, work or were not read; under it are its sessions that wait for you, a line

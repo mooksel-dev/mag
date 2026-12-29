@@ -11,7 +11,7 @@ import { sameWords } from "../../shared/journal.ts";
 import { openNeeds } from "../../shared/needs.ts";
 import { changesFiles, placesIn } from "../../shared/go-back.ts";
 import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
-import { rowsOf } from "../../shared/turns.ts";
+import { rowsOf, callThatAsked } from "../../shared/turns.ts";
 import type { Ask, AskAnswer, Chat, Picked, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { AimLine, TalkContext, type Talk } from "./acts.tsx";
 import { AgentsContext, AgentsLine, useAgentsNow, type AgentRef } from "./agents.tsx";
@@ -22,6 +22,7 @@ import { Conversation, PAGE, useCatalog, useChat, type Marks } from "./conversat
 import { DeafNote, EndedCard } from "./ended.tsx";
 import { ElsewhereLine, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";
+import { WhichCard } from "./which-card.tsx";
 import { AskedBefore, NeedsCard } from "./needs-card.tsx";
 import { Sent } from "./pictures.tsx";
 import { aimBack, aimEdit, aimReply, cancelAim, focusComposer, setAim, setSent, useAim, useSent, type Aim, type Pending } from "./drafts.ts";
@@ -315,6 +316,8 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     return requestAnimationFrame(() => {
       const message = scroller.current?.querySelector(`[data-item="${CSS.escape(to)}"]`);
       if (!message) return;
+      // Again: in a chat opened just now, its own scroll to the end is heard only here and reads as "stay at the end".
+      stick.current = false;
       const tall = message.clientHeight > (scroller.current?.clientHeight ?? 0) * 0.8;
       message.scrollIntoView({ block: tall ? "start" : "center" });
       message.classList.remove("found");
@@ -497,6 +500,9 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
             <AgentsLine session={id} calls={agents.line} />
           </AgentsContext.Provider>
           {session.status === "your-turn" && !working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
+          {Object.values(chat.questions ?? {})
+            .filter(q => q.state === "open" && !callThatAsked(items, q.id))
+            .map(q => <WhichCard key={q.id} question={q} />)}
           <AskedBefore session={session} />
           <NeedsCard session={session} />
           {asks.map(a => (

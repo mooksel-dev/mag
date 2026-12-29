@@ -88,8 +88,8 @@ and what you send meanwhile goes in after it.
   and nothing waits.
 - **Two that do not agree.** When two topics' decisions exclude each other, or a yes of yours rested on something
   untrue, the session puts both before you with their dates and says which it would keep. You pick one, or both; the
-  other goes to the history. The question stands in the chat and on the pages of both topics, and the work goes on
-  meanwhile. mag does not look for such pairs by itself: a session finds them as it works.
+  other goes to the history. The question stands in the chat of the session that asked; the pages of both topics have
+  a line that leads to it. The work goes on meanwhile. mag does not look for such pairs by itself: a session finds them as it works.
 - **Changed without mag.** When `decisions.md` was edited in another program, or by a session past mag's tool, a line on
   the page says what was added, reworded or gone since you last looked, and puts any of it back. What the file says
   holds either way.
