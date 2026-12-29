@@ -1,6 +1,6 @@
 import { isNothingNeeded } from "./ends.ts";
 import { isOpen } from "./needs.ts";
-import { endedTask } from "./transcript.ts";
+import { endedTask, isTaskNotice } from "./transcript.ts";
 import type { BackgroundTask, HookEvent, Session, SessionStatus } from "./types.ts";
 
 // The notifications that mean the harness is waiting on the person, not merely idle.
@@ -44,11 +44,11 @@ export const statusAfterSentAgent = (current: SessionStatus, event: HookEvent, b
 };
 
 /**
- * Whether nobody wrote the prompt: the harness says that something the session ran has ended, or a timer of the
- * session's own went off, whose prompt is the label it is listed with.
+ * Whether nobody wrote the prompt: the harness has word of something the session runs, or a timer of the session's
+ * own went off, whose prompt is the label it is listed with.
  */
 export const isNobodys = (prompt: string, background: readonly BackgroundTask[]): boolean =>
-  endedTask(prompt) !== "" || background.some(t => isTimer(t) && t.label === firstLine(prompt, LABEL_MAX));
+  isTaskNotice(prompt) || background.some(t => isTimer(t) && t.label === firstLine(prompt, LABEL_MAX));
 
 /**
  * The session's status after a hook event of its own; the status it had when the event says nothing new. `opens`: it

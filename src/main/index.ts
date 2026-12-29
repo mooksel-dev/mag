@@ -9,7 +9,7 @@ import { endedWords } from "../shared/process-end.ts";
 import { needWords } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
-import { isBetweenTurns, markOf } from "../shared/status.ts";
+import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
 import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, FileFrom, HookEvent, JoinedWorkspace, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
@@ -331,7 +331,7 @@ const openWorkspace = (root: string): Workspace => {
   current = { root, sessions, memory, find, connectors, schedules, clock, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
   savePrefs({ root });
-  app.dock?.setBadge(badgeOf(sessions.shown()));
+  app.dock?.setBadge(badgeOf(withJournal(sessions.shown())));
   return workspaceOf(root);
 };
 
@@ -1000,7 +1000,7 @@ const start = async () => {
         HEARD.note(magId, event, { left: "no such session here" });
         return "";
       }
-      if (isBetweenTurns(was, event)) {
+      if (!isSentAgents(event) && isBetweenTurns(was, event)) {
         HEARD.note(magId, event, { was, left: "an error of the harness's own, between two turns" });
         return "";
       }

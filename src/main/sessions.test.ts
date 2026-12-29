@@ -231,6 +231,13 @@ test("after a question the session is where it was when the asking began, also w
   assert.equal(sessions.list()[0]?.status, "needs-you");
   sessions.asks("1", false);
   assert.equal(sessions.list()[0]?.status, "your-turn");
+  // Its own question, which the harness also gives notice of while the chat holds it: allowed there, it works on.
+  sessions.hook("1", event("UserPromptSubmit", "h1"));
+  sessions.hook("1", event("PermissionRequest", "h1"), true);
+  sessions.hook("1", event("Notification", "h1", { notification_type: "permission_prompt" }), true);
+  sessions.asks("1", false);
+  assert.equal(sessions.list()[0]?.status, "working");
+  sessions.hook("1", event("Stop", "h1", { background_tasks: [{ id: "a", type: "subagent", description: "the fix" }] }));
   // It asks again, and while that is open the session's own turn begins: another task of its ended.
   sessions.hook("1", event("PermissionRequest", "h1", sent), true);
   sessions.hook("1", event("UserPromptSubmit", "h1", { prompt: "<task-notification>\n<task-id>b</task-id>\n</task-notification>" }), true);

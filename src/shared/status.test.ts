@@ -149,6 +149,10 @@ test("what runs behind a session stays until the next Stop says otherwise", () =
   const ended = (id: string) => event("UserPromptSubmit", { prompt: `<task-notification>\n<task-id>${id}</task-id>\n<status>killed</status>\n</task-notification>` });
   assert.deepEqual(backgroundAfter(running, ended("0")), []);
   assert.deepEqual(backgroundAfter(running, ended("another")), running);
+  // A monitor that has news goes on: its notice names no way it ended.
+  const news = "<task-notification>\n<task-id>0</task-id>\n<summary>Monitor event: \"the shop's log\"</summary>\n<event>an order</event>\n</task-notification>";
+  assert.deepEqual(backgroundAfter(running, event("UserPromptSubmit", { prompt: news })), running);
+  assert.equal(isNobodys(news, []), true);
   assert.deepEqual(backgroundAfter(running, event("UserPromptSubmit", { prompt: "go on" })), running);
   assert.deepEqual(backgroundAfter(running, event("Interrupt")), running);
 });

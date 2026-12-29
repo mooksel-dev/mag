@@ -853,6 +853,12 @@ export const createSessions = (deps: SessionsDeps) => {
     return false;
   };
 
+  /** That the harness asks too (its own notice of the permission) says nothing of the turn. */
+  const turnUnderAsk = (id: string, event: HookEvent) => {
+    const turn = nextStatus(askedIn.get(id) ?? "working", event);
+    if (turn !== "needs-you") askedIn.set(id, turn);
+  };
+
   /** An agent the session sent did something: the session's turn is where it was, and so is all that its own events say. */
   const heardSentAgent = (id: string, event: HookEvent, asking: boolean) => {
     const before = askedIn.get(id) ?? "working";
@@ -1183,7 +1189,7 @@ export const createSessions = (deps: SessionsDeps) => {
       if (event.hook_event_name === "SessionEnd" && event.reason === "other" && AT_WORK.has(known.status)) cutOff.add(id);
       noteCompaction(id, event);
       // While the chat holds a question, the turn under it goes on with the session's own events.
-      if (asking && known.status === "needs-you") askedIn.set(id, nextStatus(askedIn.get(id) ?? "working", event));
+      if (asking && known.status === "needs-you") turnUnderAsk(id, event);
       const pending = queued.get(id);
       if (event.hook_event_name === "SessionStart") booting.delete(id);
       const opens = event.hook_event_name === "SessionStart" && (opening.delete(id) || (pending ?? []).some(m => !isCommand(m.text)));
