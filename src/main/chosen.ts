@@ -21,7 +21,7 @@ const repositoriesIn = (dir: string): readonly FoundRepository[] => {
       .filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && isRepository(join(dir, entry.name)))
       .map((entry) => {
         const path = join(dir, entry.name);
-        return { name: entry.name, path, rules: RULES.find(file => existsSync(join(path, file))) ?? "" };
+        return { name: entry.name, path, rules: RULES.find(file => existsSync(join(path, file))) ?? "", workspace: isWorkspace(path) };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
   } catch {

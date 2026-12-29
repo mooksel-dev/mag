@@ -31,6 +31,8 @@ export type FoundRepository = {
   readonly path: string;
   /** The file it keeps its rules for Claude Code in: "CLAUDE.md", "AGENTS.md", or "" for none. */
   readonly rules: string;
+  /** It is a workspace of its own: as a topic it comes with its topics, decisions and sessions. */
+  readonly workspace: boolean;
 };
 
 /** A folder above the chosen one that could be the workspace instead. */
@@ -58,10 +60,24 @@ export type ChosenFolder = {
   readonly above: (FolderAbove & { readonly repositories: readonly string[] }) | null;
 };
 
+/** A workspace that became a topic of another one, with all that was in it. */
+export type JoinedWorkspace = {
+  /** The topic it is now. */
+  readonly topic: string;
+  readonly title: string;
+  /** The folder it was the workspace of. */
+  readonly from: string;
+  /** How many topics came, its own among them, and how many sessions. */
+  readonly topics: number;
+  readonly sessions: number;
+};
+
 /** A workspace that was opened, and the topics made for it on the way. */
 export type OpenedWorkspace = {
   readonly workspace: Workspace;
+  /** The topics that are new in it: one for each folder, also those that came as a workspace of their own. */
   readonly made: readonly string[];
+  readonly joined: readonly JoinedWorkspace[];
 };
 
 export type TopicFiles = {
@@ -639,9 +655,12 @@ export type ApiChannels = {
   "workspace:look"(folder?: string): ChosenFolder | null;
   /**
    * Opens a folder that was looked at as the workspace, and makes a topic for each of these folders that has none: its
-   * sessions run there. Null when the person stayed where they were.
+   * sessions run there. A folder that is a workspace of its own is joined: it comes with its topics and sessions, and
+   * is no workspace afterwards. Null when the person stayed where they were.
    */
   "workspace:open"(root: string, folders: readonly string[]): OpenedWorkspace | null;
+  /** The workspace that is open, looked at as a folder: whether it is one repository with others beside it. */
+  "workspace:here"(): ChosenFolder | null;
   /** What the person has to know that is about no session, each once. */
   "notices:take"(): readonly string[];
   /** A new topic; with a folder its sessions run there, without one where those of the topic above do. */

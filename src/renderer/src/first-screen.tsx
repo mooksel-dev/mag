@@ -142,6 +142,21 @@ const Ways: React.FC<React.PropsWithChildren<Pick<ChosenProps, "onLook" | "onCan
   </div>
 );
 
+/** What becomes of a workspace that is brought into another one. */
+const Trashed: React.FC<{ readonly names: readonly string[] }> = props => (
+  <p className="small">
+    {props.names.length === 1 ? "Its" : "Their"}
+    {" "}
+    old
+    {" "}
+    <code>.mag</code>
+    {" "}
+    {props.names.length === 1 ? "folder goes" : "folders go"}
+    {" "}
+    to the Trash once everything is carried over.
+  </p>
+);
+
 /** The folder lies in a workspace: there it is a topic. */
 const Inside: React.FC<ChosenProps & { readonly inside: NonNullable<ChosenFolder["inside"]>; onAnyway(): void }> = ({ chosen, inside, ...props }) => {
   const here = inside.root === props.open;
@@ -155,23 +170,23 @@ const Inside: React.FC<ChosenProps & { readonly inside: NonNullable<ChosenFolder
       <p>
         <b>{chosen.name}</b>
         {" "}
-        lies in it. One workspace holds all your work:
+        {chosen.isWorkspace ? "lies in it and is a workspace of its own. One workspace holds all your work:" : "lies in it. One workspace holds all your work:"}
         {" "}
-        {here ? "make it a topic here, and its sessions run in that folder." : `open it, and ${chosen.name} is a topic there, whose sessions run in that folder.`}
+        {chosen.isWorkspace
+          ? "bring it in, and it is a topic there, with its topics, decisions and sessions."
+          : here ? "make it a topic here, and its sessions run in that folder." : `open it, and ${chosen.name} is a topic there, whose sessions run in that folder.`}
       </p>
       <Ways {...props}>
         <button className="btn primary" onClick={() => props.onOpen(inside.root, [chosen.root])}>
-          {here ? `Make ${chosen.name} a topic` : `Open ${inside.name}`}
+          {chosen.isWorkspace ? `Bring ${chosen.name} into ${inside.name}` : here ? `Make ${chosen.name} a topic` : `Open ${inside.name}`}
         </button>
         <button className="link" onClick={props.onAnyway}>
-          Use
-          {" "}
-          {chosen.name}
-          {" "}
-          anyway
+          {chosen.isWorkspace ? `Open ${chosen.name} as it is` : `Use ${chosen.name} anyway`}
         </button>
       </Ways>
-      <p className="small">With a second workspace you would switch between the two, and the sessions in the other one stop.</p>
+      {chosen.isWorkspace
+        ? <Trashed names={[chosen.name]} />
+        : <p className="small">With a second workspace you would switch between the two, and the sessions in the other one stop.</p>}
     </div>
   );
 };
@@ -217,10 +232,7 @@ const OneRepository: React.FC<ChosenProps & { onAnyway(): void }> = ({ chosen, .
           )
         : null}
       <button className={chosen.above ? "link" : "btn primary"} onClick={props.onAnyway}>
-        Use
-        {" "}
-        {chosen.name}
-        {chosen.above ? " anyway" : ""}
+        {chosen.isWorkspace ? `Open ${chosen.name} as it is` : `Use ${chosen.name}${chosen.above ? " anyway" : ""}`}
       </button>
     </Ways>
     <p className="small">If all your work is this one repository, use it: its topics are then the parts of it.</p>
@@ -231,6 +243,7 @@ const OneRepository: React.FC<ChosenProps & { onAnyway(): void }> = ({ chosen, .
 const Becomes: React.FC<ChosenProps> = ({ chosen, ...props }) => {
   const [left, setLeft] = React.useState<ReadonlySet<string>>(new Set());
   const taken = chosen.repositories.filter(found => !left.has(found.path));
+  const own = taken.filter(found => found.workspace);
   const toggle = (path: string) => setLeft(new Set(left.has(path) ? [...left].filter(p => p !== path) : [...left, path]));
   return (
     <div className="empty-app">
@@ -253,10 +266,25 @@ const Becomes: React.FC<ChosenProps> = ({ chosen, ...props }) => {
                   <label key={found.path}>
                     <input type="checkbox" checked={!left.has(found.path)} onChange={() => toggle(found.path)} />
                     <span>{found.name}</span>
-                    <small>{found.rules}</small>
+                    {found.workspace ? <small className="words">a workspace of its own</small> : <small>{found.rules}</small>}
                   </label>
                 ))}
               </div>
+              {own.length > 0
+                ? (
+                    <p className="first-note">
+                      <b>{namesOf(own.map(found => found.name))}</b>
+                      {" "}
+                      {own.length === 1 ? "is a workspace of its own. It comes" : "are workspaces of their own. They come"}
+                      {" "}
+                      with
+                      {" "}
+                      {own.length === 1 ? "its" : "their"}
+                      {" "}
+                      topics, decisions and sessions.
+                    </p>
+                  )
+                : null}
             </>
           )
         : <p>No repositories right inside it. You make the topics yourself, and each can run in a folder of its own.</p>}
@@ -265,17 +293,75 @@ const Becomes: React.FC<ChosenProps> = ({ chosen, ...props }) => {
           {chosen.repositories.length === 0 ? `Open ${chosen.name}` : taken.length === 0 ? "Open without topics" : `Open with ${count(taken.length, "topic", "topics")}`}
         </button>
       </Ways>
-      <p className="small">
-        mag adds a
+      {own.length > 0
+        ? <Trashed names={own.map(found => found.name)} />
+        : (
+            <p className="small">
+              mag adds a
+              {" "}
+              <code>.mag</code>
+              {" "}
+              folder to
+              {" "}
+              {chosen.name}
+              {" "}
+              and changes nothing else in it.
+            </p>
+          )}
+    </div>
+  );
+};
+
+type OneOfManyProps = {
+  /** The workspace that is open, as a folder. */
+  readonly here: ChosenFolder;
+  /** Brings it into the workspace it lies in. */
+  onJoin(root: string, folder: string): void;
+  /** Looks at the folder above, to make one workspace of all it holds. */
+  onLook(folder: string): void;
+  /** It stays as it is, and the line is not shown again. */
+  onLeave(): void;
+};
+
+/**
+ * In a workspace that would be a topic of a larger one: it lies in another workspace, or it is one repository with more
+ * beside it. One line on its own page says so and leads there; nothing is asked of whoever wants it as it is.
+ */
+export const OneOfMany: React.FC<OneOfManyProps> = ({ here, ...props }) => {
+  const { inside, above } = here;
+  if (!inside && !(here.isRepository && above)) return null;
+  return (
+    <div className="one-of">
+      <p>
+        {inside
+          ? (
+              <>
+                <b>{inside.name}</b>
+                , the folder above, is a workspace too. One workspace holds all your work:
+              </>
+            )
+          : (
+              <>
+                <b>{here.name}</b>
+                {" "}
+                is one repository, and
+                {" "}
+                {above?.name}
+                {" "}
+                holds
+                {" "}
+                {count(above?.repositories.length ?? 0, "more", "more")}
+                . One workspace holds all your work:
+              </>
+            )}
         {" "}
-        <code>.mag</code>
-        {" "}
-        folder to
-        {" "}
-        {chosen.name}
-        {" "}
-        and changes nothing else in it.
+        <button className="link" onClick={() => (inside ? props.onJoin(inside.root, here.root) : above ? props.onLook(above.root) : undefined)}>
+          {inside ? `Bring ${here.name} into ${inside.name}` : `Bring them together in ${above?.name ?? ""}…`}
+        </button>
       </p>
+      <button className="link quiet" title="Keep this workspace as it is" onClick={props.onLeave}>
+        Not now
+      </button>
     </div>
   );
 };

@@ -13,11 +13,18 @@ type Known = { readonly file: string; readonly at: string; readonly text: string
 
 type Outside = EntryDiff & { readonly since: string };
 
+/** Where a workspace keeps what the person last knew of a file. */
+export const knownDir = (root: string): string => join(journalDir(root), ".known");
+
+/** The place of one file in it: by the file's path, so a file that moves has another one. */
+export const knownPlace = (root: string, file: string): string =>
+  join(knownDir(root), `${createHash("sha1").update(file).digest("hex").slice(0, 16)}.json`);
+
 export const createOutside = (root: string, now: () => Date = () => new Date()) => {
-  const dir = join(journalDir(root), ".known");
+  const dir = knownDir(root);
   mkdirSync(dir, { recursive: true });
   const cache = new Map<string, { readonly stamp: string; readonly known: Known }>();
-  const placeOf = (file: string): string => join(dir, `${createHash("sha1").update(file).digest("hex").slice(0, 16)}.json`);
+  const placeOf = (file: string): string => knownPlace(root, file);
 
   const parse = (text: string): Known | null => {
     try {

@@ -12,6 +12,9 @@ to the one in bold.
 - **chosen folder:** A folder you picked to be the workspace, as mag sees it before it opens it: a workspace already,
   one repository, or a folder whose repositories can each become a topic. In the code: `ChosenFolder`, `lookAt` in
   `src/main/chosen.ts`; `workspace:look`, `workspace:open`.
+- **joined workspace:** A workspace that became a topic of another one, with its topics, decisions, sessions and
+  journal; the folder it was in is that topic's working folder. In the code: `joinWorkspace` in `src/main/join.ts`,
+  `JoinedWorkspace`.
 - **topic:** A folder under `.mag/topics` with a `context.md`: a project, a feature, anything you work on. `.mag/topics`
   itself is the workspace's own topic. In the code: `Topic`; its `path` is `"payments/refunds"`, `""` for the workspace.
 - **subtopic:** A topic inside another one. What the topics above it say holds for it too. In the code:
