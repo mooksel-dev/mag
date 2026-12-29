@@ -89,9 +89,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   above are there for the sessions more than for you, so each is one line that opens. A part with nothing in it is not
   shown; on a narrow window the two stand one under the other.
 - **A new session** is started from the box under the page, or with `+` on the topic, which leads there. It starts with
-  the model, effort and permission mode in the box; what you leave is Claude Code's own default. Each topic keeps the
-  permission mode you last picked there, until you pick Default. A line under the box says how much the session is told
-  at its start, and a click shows that text.
+  the model, effort and permission mode the box shows. Each topic keeps what you last picked in its box, until you pick
+  Default there. What was never picked in a topic is as in the nearest topic above that has it, up to the workspace: a
+  new subtopic starts its sessions as its parent does. Claude Code's own default is only what no topic above says. A
+  line under the box says how much the session is told at its start, and a click shows that text.
+- **A session started from another one** (a child, a fork, a session its agent starts) begins with the model, effort
+  and permission mode that session has at that moment, not with Claude Code's default: the box of a child shows them,
+  and a pick there is for that child only. "Never ask" is passed on only by a session that runs.
 - **Under your message** stands what was recorded from it, in the words it was written with, and what became of it
   since, with Change and Undo. Nothing asks you to confirm. A small ring beside a message says that no session has
   looked at it for a decision yet.
@@ -229,7 +233,8 @@ Some of these tools run without asking, whatever the permission mode:
 - what keeps the memory, which you see under your message and can undo: `record_decision`, `no_decision`,
   `write_state`, `write_context`, `ask_which_holds`;
 - `start_session` and `update_session`: mag itself looks for your words before a session is opened or closed, and no
-  session gets a higher permission mode than the one that asks.
+  session gets a higher permission mode than the one that asks. A session an agent starts runs with the model and
+  effort of the agent's own session, unless you asked for another.
 
 The rest goes through Claude Code's permissions, as any other tool: asked in "Ask first", decided by itself in Auto. So
 do creating and renaming a topic, writing to a session, interrupting or deleting one, everything that changes a

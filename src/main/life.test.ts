@@ -267,6 +267,69 @@ test("a switch the person types in the terminal is asked about there, where they
   await until("the harness switched", () => now(mag, id).info?.model === "sonnet");
 });
 
+/** The model, effort and permission mode the session with this first message was started with, as its command line has them. */
+const givenTo = async (mag: Mag, prompt: string): Promise<string> => {
+  const start = () => starts(mag).find(s => s.prompt === prompt);
+  await until(`a start with "${prompt}"`, () => start() !== undefined);
+  const args = start()?.args ?? [];
+  return `${["--model", "--effort", "--permission-mode"].map(flag => (args.includes(flag) ? args[args.indexOf(flag) + 1] : "-")).join(" ")}${args.includes("--fork-session") ? " fork" : ""}`;
+};
+
+test("a session started from another one runs as that one does now: a child, a fork, one its agent starts", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { model: "opus", effort: "high", mode: "auto" });
+  await answered(mag, id, "hello");
+  const child = mag.sessions.start("", "a child", { parent: id });
+  assert.equal(await givenTo(mag, "a child"), "opus high auto");
+  await answered(mag, child.id, "a child");
+  // What is picked for it goes first, each for itself.
+  mag.sessions.start("", "another child", { parent: id, effort: "max", mode: "plan" });
+  assert.equal(await givenTo(mag, "another child"), "opus max plan");
+  // As the parent runs now, not as it started.
+  mag.sessions.pick(id, { model: SONNET });
+  mag.sessions.pick(id, { effort: "low" });
+  await until("the harness switched", () => now(mag, id).info?.model === "sonnet");
+  mag.sessions.start("", "a fork", { parent: id, fork: true });
+  assert.equal(await givenTo(mag, "a fork"), "sonnet low auto fork");
+  // An agent's session is started from the session of that agent, wherever it stands: under another one, or in another topic.
+  mag.sessions.start("", "its own", { parent: child.id, mode: "default" }, { name: "Its own", by: id });
+  assert.equal(await givenTo(mag, "its own"), "sonnet low manual");
+  // And a child of the child has what the child has.
+  mag.sessions.start("", "a grandchild", { parent: child.id });
+  assert.equal(await givenTo(mag, "a grandchild"), "opus high auto");
+  // One started from no session has what is picked for it, the rest is the harness's own.
+  mag.sessions.start("", "by itself", { effort: "medium" });
+  assert.equal(await givenTo(mag, "by itself"), "- medium -");
+});
+
+test("a mode is passed on as far as it is sure: an agent gives what its hooks said, and nobody gets \"never ask\" from a footer", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { mode: "auto" });
+  await answered(mag, id, "hello");
+  // Its footer says auto; its hooks said nothing.
+  mag.sessions.start("", "an agent's", {}, { name: "Its own", by: id });
+  assert.equal(await givenTo(mag, "an agent's"), "- - manual");
+  const says = (in_: Mag, permission_mode: string) => in_.sessions.hook(id, { hook_event_name: "PostToolUse", session_id: in_.sessions.where(id).resumeId, permission_mode });
+  says(mag, "auto");
+  mag.sessions.start("", "an agent's, as said", {}, { name: "Its own", by: id });
+  assert.equal(await givenTo(mag, "an agent's, as said"), "- - auto");
+  // Without a process only its row says how it ran: enough for the person's child, but not for "never ask".
+  mag.sessions.rest(id);
+  mag.sessions.start("", "a child", { parent: id });
+  assert.equal(await givenTo(mag, "a child"), "- - auto");
+  mag.quit();
+  const file = join(mag.root, ".mag", "sessions.json");
+  writeFileSync(file, JSON.stringify((JSON.parse(readFileSync(file, "utf8")) as Session[]).map(r => (r.id === id ? { ...r, info: { ...r.info, mode: "bypassPermissions" } } : r))));
+  const again = await open(mag.root);
+  assert.equal(now(again, id).info?.mode, "bypassPermissions");
+  again.sessions.start("", "a child of never ask", { parent: id });
+  assert.equal(await givenTo(mag, "a child of never ask"), "- - -");
+  says(again, "bypassPermissions");
+  again.sessions.start("", "a child of what is sure", { parent: id });
+  assert.equal(await givenTo(mag, "a child of what is sure"), "- - bypassPermissions");
+  again.quit();
+});
+
 test("a command is no turn: a session that starts for one is not at work after it", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "hello");

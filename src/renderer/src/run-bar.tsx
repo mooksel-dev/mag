@@ -1,13 +1,13 @@
 import React from "react";
 import { EMPTY_INFO, modeLabel, modelLabel, tokensLabel } from "../../shared/session-info.ts";
-import type { Catalog, ModelChoice, PermissionMode, Repick, Session, StartOptions } from "../../shared/types.ts";
+import type { Catalog, ModelChoice, PermissionMode, Picked, Repick, Session } from "../../shared/types.ts";
 import { Pick, Popover } from "./popover.tsx";
 
 // Model, effort, permission mode and context, under the composer. In a session a pick is shown at once and goes to it as
 // the terminal would do it: /model and /effort typed in, Shift+Tab pressed for the mode; from then on what is shown is
 // what its hooks and its terminal say. One without a process gets it with its next start. For a new session the picks go
-// on its command line, and what is not picked stays Claude Code's default; its topic keeps the permission mode for the
-// next one.
+// on its command line. What is not picked for it is shown as it will be: as the session it is started from runs, or as
+// the topic and the topics above it have it; Claude Code's own default is what none of them says.
 
 const ALL_EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
 const MODES: readonly PermissionMode[] = ["default", "acceptEdits", "plan", "auto"];
@@ -35,36 +35,58 @@ const PROBLEMS: Readonly<Record<NonNullable<Catalog["problem"]>, string>> = {
   silent: "Claude Code did not say which models it has. /model in the chat still works.",
 };
 
+/** In the box of a new session: the way back from a pick, and what the session has without one. */
+type Unpicked = { readonly on: boolean; readonly note: string; pick(): void };
+
 type ChipsProps = {
   readonly models: readonly ModelChoice[];
   readonly problem: Catalog["problem"];
+  /** The model it has: its efforts are the ones to pick from. */
   readonly current: ModelChoice | undefined;
   readonly modelText: string;
   readonly modelNote: string;
   readonly effort: string;
+  readonly effortNote?: string;
   readonly mode: PermissionMode | "";
   readonly modeDisabled?: boolean;
   onModel(choice: ModelChoice): void;
   onEffort(value: string): void;
   onMode(value: PermissionMode): void;
-  /** For a new session: back to what Claude Code's own settings say. */
-  onDefaultMode?(): void;
+  /** For a new session: each list begins with Default, and marks what it has only when that was picked for it. */
+  readonly unpicked?: Readonly<Record<keyof Picked, Unpicked>>;
   readonly modeNote?: string;
 };
 
+const Default: React.FC<{ readonly to: Unpicked | undefined; close(): void }> = ({ to, close }) =>
+  to
+    ? (
+        <Pick
+          on={to.on}
+          label="Default"
+          note={to.note}
+          onPick={() => {
+            close();
+            to.pick();
+          }}
+        />
+      )
+    : null;
+
 const Chips: React.FC<ChipsProps> = (props) => {
   const efforts = props.current?.efforts.length ? props.current.efforts : ALL_EFFORTS;
-  const modes = props.mode && !MODES.includes(props.mode) ? [...MODES, props.mode] : MODES;
+  // A mode outside the list is shown for a session that has it. A new one is not given it from here.
+  const modes = !props.unpicked && props.mode && !MODES.includes(props.mode) ? [...MODES, props.mode] : MODES;
   return (
     <>
       <Popover className="chip" title="Model" caret face={props.modelText}>
         {close => (
           <>
             <h6>Model</h6>
+            <Default to={props.unpicked?.model} close={close} />
             {props.models.map(m => (
               <Pick
                 key={m.value}
-                on={m === props.current}
+                on={!props.unpicked?.model.on && m === props.current}
                 label={m.label}
                 note={m.description}
                 onPick={() => {
@@ -81,10 +103,11 @@ const Chips: React.FC<ChipsProps> = (props) => {
         {close => (
           <>
             <h6>Effort</h6>
+            <Default to={props.unpicked?.effort} close={close} />
             {efforts.map(e => (
               <Pick
                 key={e}
-                on={e === props.effort}
+                on={!props.unpicked?.effort.on && e === props.effort}
                 label={e}
                 onPick={() => {
                   close();
@@ -92,6 +115,7 @@ const Chips: React.FC<ChipsProps> = (props) => {
                 }}
               />
             ))}
+            {props.effortNote ? <p>{props.effortNote}</p> : null}
           </>
         )}
       </Popover>
@@ -105,23 +129,11 @@ const Chips: React.FC<ChipsProps> = (props) => {
         {close => (
           <>
             <h6>Permissions</h6>
-            {props.onDefaultMode
-              ? (
-                  <Pick
-                    on={props.mode === ""}
-                    label="Default"
-                    note="As Claude Code's settings say"
-                    onPick={() => {
-                      close();
-                      props.onDefaultMode?.();
-                    }}
-                  />
-                )
-              : null}
+            <Default to={props.unpicked?.mode} close={close} />
             {modes.map(m => (
               <Pick
                 key={m}
-                on={m === props.mode}
+                on={!props.unpicked?.mode.on && m === props.mode}
                 label={modeLabel(m)}
                 note={MODE_NOTES[m]}
                 onPick={() => {
@@ -267,33 +279,60 @@ export const RunBar: React.FC<RunBarProps> = (props) => {
   );
 };
 
+/** What a new session has where nothing is picked for it, and whose each of these is, in words ("As in Shop"). */
+export type StartBase = { readonly picks: Picked; readonly whose: Readonly<Partial<Record<keyof Picked, string>>> };
+
 type StartBarProps = {
   readonly catalog: Catalog;
-  readonly options: StartOptions;
-  onChange(options: StartOptions): void;
-  /** What the picks are for, when not for one new session of a topic. */
-  readonly notes?: { readonly model: string; readonly mode: string };
+  /** What is picked for it. */
+  readonly options: Picked;
+  onChange(options: Picked): void;
+  /** What it starts with where nothing is picked. Left out: Claude Code's own default. */
+  readonly base?: StartBase;
+  /** What a pick is for. */
+  readonly note: string;
 };
 
+const without = (options: Picked, key: keyof Picked): Picked => {
+  const { [key]: _unpicked, ...others } = options;
+  return others;
+};
+
+/** The model, effort and permission mode of a session that is not started yet: each shown as it will be. */
 export const StartBar: React.FC<StartBarProps> = (props) => {
-  const standard = props.catalog.models.find(m => m.value === "default");
+  const { options, base } = props;
   const models = props.catalog.models.filter(m => m.value !== "default");
-  const picked = models.find(m => m.value === props.options.model);
+  // A topic keeps a model as /model takes it; a session says the one it runs with in full.
+  const choiceOf = (value: string | undefined) => (value ? models.find(m => m.value === value) ?? models.find(m => bare(m.model) === bare(value)) : undefined);
+  const nameOf = (value: string): string => modelLabel(bare(choiceOf(value)?.model ?? value));
+  const has: Picked = { ...base?.picks, ...options };
+  const unpicked = (key: keyof Picked, has: string | undefined): Unpicked => ({
+    on: options[key] === undefined,
+    note: has ? `${base?.whose[key] ?? "As it is above"}: ${has}` : "As Claude Code's settings say",
+    pick() {
+      props.onChange(without(options, key));
+    },
+  });
   return (
     <>
       <Chips
         models={models}
         problem={props.catalog.problem}
-        current={picked}
-        modelText={picked ? modelLabel(bare(picked.model)) : standard?.model && standard.model !== "default" ? modelLabel(bare(standard.model)) : "Default model"}
-        modelNote={props.notes?.model ?? "For this session only."}
-        effort={props.options.effort ?? ""}
-        mode={props.options.mode ?? ""}
-        onModel={model => props.onChange({ ...props.options, model: model.value })}
-        onEffort={effort => props.onChange({ ...props.options, effort })}
-        onMode={mode => props.onChange({ ...props.options, mode })}
-        onDefaultMode={() => props.onChange({ ...props.options, mode: undefined })}
-        modeNote={props.notes?.mode ?? "Kept for this topic's next sessions."}
+        current={choiceOf(has.model)}
+        modelText={has.model ? nameOf(has.model) : "Default model"}
+        modelNote={props.note}
+        effort={has.effort ?? ""}
+        effortNote={props.note}
+        mode={has.mode ?? ""}
+        modeNote={props.note}
+        onModel={model => props.onChange({ ...options, model: model.value })}
+        onEffort={effort => props.onChange({ ...options, effort })}
+        onMode={mode => props.onChange({ ...options, mode })}
+        unpicked={{
+          model: unpicked("model", base?.picks.model && nameOf(base.picks.model)),
+          effort: unpicked("effort", base?.picks.effort),
+          mode: unpicked("mode", base?.picks.mode && modeLabel(base.picks.mode)),
+        }}
       />
       <span className="sp" />
     </>

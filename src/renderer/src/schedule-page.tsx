@@ -412,7 +412,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
                         catalog={catalog}
                         options={form.options}
                         onChange={options => change({ ...form, options })}
-                        notes={{ model: "For the runs of this schedule.", mode: "For the runs of this schedule." }}
+                        note="For the runs of this schedule."
                       />
                     </div>
                     {alone ? null : <p className="none">In this mode a run stops at the first permission and waits for you.</p>}

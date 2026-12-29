@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, type HookEvent, type PermissionMode, type SessionInfo } from "./types.ts";
+import { PERMISSION_MODES, type HookEvent, type PermissionMode, type Picked, type SessionInfo } from "./types.ts";
 
 // What a session runs with: its model, effort, permission mode and context window. The hooks say all of it with each
 // event; a mode or effort switched between events (Shift+Tab, /effort) shows first in the terminal's footer, so the
@@ -9,6 +9,16 @@ export const EMPTY_INFO: SessionInfo = { model: "", effort: "", mode: "", contex
 const MODES: ReadonlySet<string> = new Set(PERMISSION_MODES);
 
 export const isMode = (value: unknown): value is PermissionMode => typeof value === "string" && MODES.has(value);
+
+/** What --effort takes. */
+const EFFORTS: ReadonlySet<string> = new Set(["low", "medium", "high", "xhigh", "max"]);
+
+/** What a session runs with, as far as it said so: what its next start, and a session started from it, can be given. */
+export const runsWith = ({ model, effort, mode }: SessionInfo = EMPTY_INFO): Picked => ({
+  ...(model && { model }),
+  ...(EFFORTS.has(effort) && { effort }),
+  ...(mode && { mode }),
+});
 
 /**
  * The session's info after a hook event: what the event says, the rest as it was. `before`: the model it had until a

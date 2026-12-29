@@ -1,6 +1,6 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { titlesTo } from "../../shared/tree.ts";
+import { findTopic, titlesTo } from "../../shared/tree.ts";
 import type { Schedule, Session, StartOptions, Topic, Workspace } from "../../shared/types.ts";
 import { Composer } from "./composer.tsx";
 import { useCatalog } from "./conversation.tsx";
@@ -8,7 +8,7 @@ import { Crumbs } from "./crumbs.tsx";
 import { focusComposer, setDraft } from "./drafts.ts";
 import { DotsIcon, TopicIcon } from "./icons.tsx";
 import { StartBar } from "./run-bar.tsx";
-import { useStartOptions } from "./start-options.ts";
+import { useStartPicks } from "./start-options.ts";
 import { TopicSections, useTopicPage } from "./topic-page.tsx";
 import type { Doc } from "./viewer.tsx";
 
@@ -106,7 +106,9 @@ type StartBoxProps = {
 const StartBox: React.FC<StartBoxProps> = (props) => {
   const { topic, workspace, cwd } = props;
   const catalog = useCatalog("topic", topic.path);
-  const [options, setOptions] = useStartOptions(workspace.root, topic.path);
+  const [picked, above, setPicked] = useStartPicks(workspace.root, topic.path);
+  const titleOf = (path: string | undefined): string | undefined => (path === undefined ? undefined : `As in ${findTopic(workspace.tree, path)?.title ?? path}`);
+  const base = { picks: above.picks, whose: { model: titleOf(above.from.model), effort: titleOf(above.from.effort), mode: titleOf(above.from.mode) } };
   const [size, setSize] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
@@ -120,7 +122,7 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
       autoFocus={props.autoFocus}
       rows={2}
       placeholder={`Start a session in ${topic.title}…`}
-      onSend={text => props.onStart(text, options)}
+      onSend={text => props.onStart(text, { ...above.picks, ...picked })}
       commands={catalog.commands}
       files={{ topic: topic.path }}
       foot={
@@ -146,7 +148,7 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
           : null
       }
     >
-      <StartBar catalog={catalog} options={options} onChange={setOptions} />
+      <StartBar catalog={catalog} options={picked} base={base} onChange={setPicked} note="Kept for this topic's next sessions, and for the topics in it." />
     </Composer>
   );
 };

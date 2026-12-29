@@ -191,7 +191,7 @@ test("every tool that is listed is there, and wrong arguments are told", async (
 const PIECE = { name: "Refunds", about: "Looks into refunds", message: "Look into refunds" };
 
 test("a session starts by the word of the person: under this one, under another, or by itself in another topic", async () => {
-  const { log, call, said, needs } = setUp("default", [session("en")]);
+  const { log, call, said, needs, server } = setUp("default", [session("en")]);
   said("Open a session for refunds, and one under it for each country");
   const quote = "Open a session for refunds";
   await call("start_session", { ...PIECE, quote });
@@ -204,6 +204,11 @@ test("a session starts by the word of the person: under this one, under another,
     ["start", "", "Look into refunds", { mode: "plan" }, { name: "Tidy up", by: "me" }],
   ]);
   assert.deepEqual(needs(), []);
+  // A model and an effort go along only when they are named: left out, the session starts with what this one has then.
+  await call("start_session", { ...PIECE, name: "Quick look", model: "haiku", effort: "low", quote });
+  assert.deepEqual(log.at(-1), ["start", "pay", "Look into refunds", { mode: "default", model: "haiku", effort: "low", parent: "me", fork: false }, { name: "Quick look", by: "me" }]);
+  const input = server.tools.find(t => t.name === "start_session")?.input ?? {};
+  for (const key of ["mode", "model", "effort"]) assert.match(String(input[key]?.description), /Left out: the one this session/);
   assert.match((await call("start_session", { ...PIECE, quote, mode: "auto" })).text, /cannot give "auto"/);
   assert.match((await call("start_session", { ...PIECE, quote, under: "en", topic: "" })).text, /is in its topic/);
 });

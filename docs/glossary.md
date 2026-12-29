@@ -55,7 +55,8 @@ to the one in bold.
 - **the person:** You: whoever sits at the window. In the code: `"owner"` in `Author`; "the person" in comments and
   prompts.
 - **child:** A session started from another one. It starts clean; a fork starts with a copy of the parent's
-  conversation. In the code: `Session.parent`, `Session.fork`, `Launch`.
+  conversation. Either runs with the model, effort and permission mode its parent has then. In the code:
+  `Session.parent`, `Session.fork`, `Launch`; `passesOn` in `src/main/sessions.ts`.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
