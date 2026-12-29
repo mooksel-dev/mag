@@ -582,14 +582,8 @@ const registerIpc = () => {
   });
   handle("topic:set-folder", (topic, folder) => setTopicFolder(need().root, topic, folder));
   handle("folder:about", path => folderFacts(need().root, path));
-  handle("folder:choose", async () => {
-    // For a check that nobody sits at: a file names the folder, and no window opens.
-    const told = process.env.MAG_CHOOSES;
-    if (told) return (existsSync(told) && readFileSync(told, "utf8").trim()) || null;
-    const options = { title: "Choose a folder", defaultPath: need().root, properties: ["openDirectory" as const, "createDirectory" as const] };
-    const { filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
-    return filePaths[0] ?? null;
-  });
+  handle("folder:choose", () =>
+    pickFolder({ title: "Choose a folder for sessions to run in", message: "Choose the folder the sessions run in: a repository, say.", defaultPath: need().root }));
   handle("topic:rename", (topic, title) => {
     const { root, memory } = need();
     const before = memory.decisions.titleOf(topic);
@@ -843,19 +837,20 @@ const showWindow = () => {
 /** The folders the last look named: the window opens one of these and no other. */
 let looked: readonly string[] = [];
 
+/** What the system's window says when the person picks the folder that becomes their workspace. */
+const FOR_WORKSPACE = {
+  title: "Choose the folder with your repositories",
+  message: "Choose the folder that holds your repositories: it becomes your workspace.",
+};
+
 /**
- * The folder the person picks to be their workspace. A check names a file in MAG_CHOOSES instead: what that file says
- * is the answer, and no window of the system is shown.
+ * A folder the person picks: to be their workspace, or for a topic's sessions to run in. A check names a file in
+ * MAG_CHOOSES instead: what that file says is the answer, and no window of the system is shown.
  */
-const pickFolder = async (): Promise<string | null> => {
+const pickFolder = async (words: { readonly title: string; readonly message: string; readonly defaultPath?: string } = FOR_WORKSPACE): Promise<string | null> => {
   const told = process.env.MAG_CHOOSES;
   if (told) return (existsSync(told) && readFileSync(told, "utf8").trim()) || null;
-  const options = {
-    title: "Choose the folder with your repositories",
-    message: "Choose the folder that holds your repositories: it becomes your workspace.",
-    buttonLabel: "Choose",
-    properties: ["openDirectory" as const, "createDirectory" as const],
-  };
+  const options = { ...words, buttonLabel: "Choose", properties: ["openDirectory" as const, "createDirectory" as const] };
   const { filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
   return filePaths[0] ?? null;
 };
