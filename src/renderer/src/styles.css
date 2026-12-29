@@ -419,7 +419,6 @@ body.resizing { cursor: col-resize; user-select: none }
 .todo .mag-md { display: contents } .tpage .todo .mag-md p { display: inline; margin: 0 }
 .todo .link { opacity: 0; font-size: 12px; flex: none } .todo:hover .link, .todo .link:focus-visible { opacity: 1 }
 .elsewhere { margin-bottom: 4px } .elsewhere > .fold { color: var(--sun-text) } .elsewhere .x { color: var(--muted) } .elsewhere i { font-style: normal; color: var(--faint) } .elsewhere .link { opacity: 1; font-size: 12px }
-.tpage .ask-card { margin: 4px 0 10px }
 .above { margin-bottom: 10px }
 .above .t { display: flex; align-items: center; gap: 7px; color: var(--muted); font-weight: 550; padding: 2px 0 } .above .t:hover { color: var(--text) }
 .above .rules { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); padding: 1px 0 3px; overflow-wrap: anywhere } .above .rules:hover { color: var(--text) }

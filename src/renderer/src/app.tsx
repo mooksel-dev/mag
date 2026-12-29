@@ -211,6 +211,8 @@ export const App: React.FC = () => {
     setAgents([]);
     setNaming(null);
     setFound(message ? { id: message } : null);
+    // What is gone to is in the chat: the terminal would not show it.
+    if (message && to.kind === "session") setView("chat");
     setPlace(to);
     if (to.kind === "topic" || to.kind === "session") localStorage.setItem(PLACE_KEY, JSON.stringify(to));
   };

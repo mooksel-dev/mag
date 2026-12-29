@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { NOTHING_NEEDED, wakeText } from "./ends.ts";
 import { outsideOf } from "./outside-steps.ts";
 import type { ChatItem, ChatTool } from "./transcript.ts";
-import { didOf, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
+import { callThatAsked, didOf, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
 
@@ -143,4 +143,10 @@ test("sessions nobody can name are counted", () => {
     ["started", "z"],
     ["wrote to a session", ""],
   ]);
+});
+
+test("a question is found at the call that asked it, and at none when a subagent asked", () => {
+  const asked = tool("t1", 0, "mcp__mag__ask_which_holds", { result: "The person sees both, as q0a1b2c. Their pick changes the files." });
+  assert.equal(callThatAsked([user("hi", 0), asked], "q0a1b2c"), "t1");
+  assert.equal(callThatAsked([user("hi", 0), asked], "q999999"), "");
 });
