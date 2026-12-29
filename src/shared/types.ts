@@ -170,6 +170,10 @@ export type Session = {
   readonly ended?: Ended;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
   readonly deaf?: true;
+  /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
+  readonly dialog?: true;
+  /** A message of the person's was typed there and the harness did not take it. */
+  readonly missed?: true;
   /** The schedule it is a run of. */
   readonly schedule?: string;
   /** A run the person started, not the clock. */

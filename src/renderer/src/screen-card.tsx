@@ -32,10 +32,10 @@ const same = (a: ScreenAsk | null, b: ScreenAsk | null): boolean => JSON.stringi
 
 const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 
-/** Reads the session's terminal while the harness starts or waits on the person and no card of its own is there. */
+/** Reads the session's terminal while the harness starts, waits on the person or has a dialog open, and no card of its own is there. */
 export const useScreenAsk = (session: Session, free: boolean, terminals: Terminals): Screen => {
-  const { id, status } = session;
-  const follows = free && (status === "starting" || status === "needs-you");
+  const { id, status, dialog } = session;
+  const follows = free && (status === "starting" || status === "needs-you" || dialog === true);
   const [ask, setAsk] = React.useState<ScreenAsk | null>(null);
   const [read, setRead] = React.useState(false);
   const [busy, setBusy] = React.useState(false);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchOf, proposedBy, resultsOf, sessionsOf, type Results } from "./results.ts";
+import { branchOf, waitsWith, resultsOf, sessionsOf, type Results } from "./results.ts";
 import type { Need, Schedule, Session, Topic } from "./types.ts";
 
 const NOW = new Date("2026-12-26T18:00:00");
@@ -73,8 +73,10 @@ test("A topic's own sessions are those the person works with, then those they cl
 
 test("What a session proposed stands in a line, and a question of before is none of it", () => {
   const start: Need = { id: "p1", kind: "start", text: "Refunds", at: at(26, 9) };
-  assert.equal(proposedBy(session("pay", "shop", at(26, 9), { needs: [ask("Which bank?", 9), start] })), "Start a session “Refunds”?");
-  assert.equal(proposedBy(session("mail", "shop", at(26, 9), { needs: [ask("Send it?", 10)] })), "");
+  assert.equal(waitsWith(session("pay", "shop", at(26, 9), { needs: [ask("Which bank?", 9), start] })), "Start a session “Refunds”?");
+  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { needs: [ask("Send it?", 10)] })), "");
+  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { dialog: true })), "Claude Code asks something in its terminal");
+  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: true })), "A message did not reach Claude");
 });
 
 test("A topic under the page says how it stands with all that is under it", () => {

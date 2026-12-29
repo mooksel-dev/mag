@@ -59,8 +59,12 @@ export const sessionsOf = (topic: string, sessions: readonly Session[], schedule
   return { open: own.filter(isLive), closed: own.filter(s => !isLive(s)) };
 };
 
-/** What a session proposed and the person pressed nothing for, in a line; "" for one that waits in its own chat only. */
-export const proposedBy = (session: Session): string => openNeeds(session).map(needWords).join(" · ");
+/** Why a session waits for the person, where a line can say it: what it proposed, a dialog, a lost message; "" for one that waits in its own chat only. */
+export const waitsWith = (session: Session): string =>
+  [
+    ...(session.dialog ? ["Claude Code asks something in its terminal"] : session.missed ? ["A message did not reach Claude"] : []),
+    ...openNeeds(session).map(needWords),
+  ].join(" · ");
 
 /** How a topic under this one stands, with all that is under it. */
 export type Branch = {

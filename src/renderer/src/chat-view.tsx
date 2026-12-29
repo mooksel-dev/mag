@@ -246,9 +246,11 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     return from < 0 ? chat.items : chat.items.slice(0, from);
   }, [chat.items, instead]);
   const closed = session.status === "closed";
-  // What a closed session never took is in the journal: `chat.unsent` has it.
-  const pending = closed ? [] : sent.filter(p => !hasArrived(p, items, session.status === "your-turn"));
+  // What the harness never took is in the journal: `chat.unsent` has it.
   const unsent = chat.unsent ?? [];
+  const pending = closed ? [] : sent.filter(p => !hasArrived(p, items, session.status === "your-turn") && !unsent.some(m => sameWords(m.text) === sameWords(p.text)));
+  /** The harness asks something, and what is sent waits for that. */
+  const isAsked = session.status === "needs-you" || session.dialog === true;
   const unsaid = props.first !== null && !items.some(i => i.kind === "user" && i.at >= session.createdAt) ? props.first : null;
   const first = closed ? null : unsaid;
   const screen = useScreenAsk(session, asks.length === 0, props.terminals);
@@ -263,7 +265,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   }, [compacted]);
   React.useEffect(() => setCompacted(false), [id, session.status]);
   // A closed one is opened for it, as for a message.
-  const isFree = (session.status === "your-turn" || closed) && !compacted;
+  const isFree = ((session.status === "your-turn" && !session.dialog) || closed) && !compacted;
   const away = useAway(session);
   const live = session.status === "working" || session.status === "needs-you";
   const at = { opened: `${id}|${away.until}`, over: session.status === "your-turn", last: lastSaid(items) };
@@ -327,7 +329,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     void api().invoke("session:send", id, words);
   };
   // While the session asks something, its terminal takes keys for the answer.
-  const canGoBack = asks.length === 0 && !screen.ask && session.status !== "needs-you" && session.status !== "starting" && pending.length === 0;
+  const canGoBack = asks.length === 0 && !screen.ask && !isAsked && session.status !== "starting" && pending.length === 0;
   const places = React.useMemo(() => (canGoBack ? placesIn(items) : new Map<string, string>()), [items, canGoBack]);
   const act = (aimAt: () => void) => {
     aimAt();
@@ -359,7 +361,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const leaving = aim && aim.kind !== "reply" ? aim.message : undefined;
   const resend = (message: { readonly id: string; readonly text: string }) => {
     follow();
-    setSent(id, [{ text: message.text, known: known() }]);
+    setSent(id, [...pending, { text: message.text, known: known() }]);
     void api().invoke("message:resend", message.id);
   };
   const command = (text: string) => {
@@ -419,6 +421,13 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               <Sent text={m.text} />
               <small>
                 Did not reach Claude
+                {closed
+                  ? null
+                  : (
+                      <button className="link" onClick={props.onTerminal}>
+                        Look in the terminal
+                      </button>
+                    )}
                 <button className="link" onClick={() => resend(m)}>
                   Send
                 </button>
@@ -446,7 +455,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           {pending.map((p, i) => (
             <div key={i} className="msg-user pending">
               <Sent text={p.text} />
-              {session.status === "needs-you" ? <small>Goes in once you answer</small> : session.status === "working" ? <small>In the queue: Claude takes it after the step it is on</small> : null}
+              {isAsked ? <small>Goes in once you answer</small> : session.status === "working" ? <small>In the queue: Claude takes it after the step it is on</small> : null}
             </div>
           ))}
           {working
@@ -473,14 +482,16 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
             </div>
           )
         : null}
-      {session.status === "needs-you" && asks.length === 0 && screen.read && !screen.ask && !screen.goesOn
+      {isAsked && asks.length === 0 && screen.read && !screen.ask && !screen.goesOn
         ? (
             <div className="waiting">
               <Dot mark="needs" />
               <span>
-                {items.length === 0 || first
-                  ? "Claude Code has not started yet. It may ask something in its terminal, such as whether to trust this folder."
-                  : "Claude Code asks something only its terminal can show."}
+                {session.dialog
+                  ? "Claude Code has something open in its terminal. What you send waits until you close it there."
+                  : items.length === 0 || first
+                    ? "Claude Code has not started yet. It may ask something in its terminal, such as whether to trust this folder."
+                    : "Claude Code asks something only its terminal can show."}
               </span>
               <button className="btn primary" onClick={props.onTerminal}>
                 Look in the terminal
