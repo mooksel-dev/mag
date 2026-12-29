@@ -5,6 +5,7 @@ import type { Entry } from "./decisions.ts";
 import type { Ended } from "./process-end.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { AgentChat, AgentsNow } from "./agents.ts";
+import type { Spot } from "./tree.ts";
 import type { ChatItem } from "./transcript.ts";
 
 // What the main process and the window share: the workspace's tree, sessions and the IPC surface.
@@ -676,10 +677,11 @@ export type ApiChannels = {
   /** Changes the title in the topic's context.md; its folder keeps its name. */
   "topic:rename"(topic: string, title: string): void;
   /**
-   * Puts the topic, with the topics, sessions and schedules in it, under another topic; returns the path it has then.
-   * Not the workspace's own topic, and not into itself or below.
+   * Puts the topic, with the topics, sessions and schedules in it, in another topic, or before or after one; returns
+   * the path it has then. Beside a neighbour it only gets another place in their order, and keeps its path. Not the
+   * workspace's own topic, and not into itself or below.
    */
-  "topic:move"(topic: string, parent: string): string;
+  "topic:move"(topic: string, to: Spot): string;
   /**
    * The topic's folder goes to the Trash, with the topics and schedules in it; every session in them is deleted. Not
    * the workspace's own topic.

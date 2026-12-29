@@ -10,7 +10,7 @@ import { needWords } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { isBetweenTurns, markOf } from "../shared/status.ts";
-import { isWithin } from "../shared/tree.ts";
+import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
 import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, FileFrom, HookEvent, JoinedWorkspace, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
@@ -412,18 +412,20 @@ const deleteSchedule = async (id: string) => {
 };
 
 /**
- * Puts a topic under another one, with all that is in it. Its sessions go on where they run; those with a process hear
- * where the topic's files are now, for the context they started with names the old folder.
+ * Puts a topic in another one or beside one, with all that is in it. Its sessions go on where they run; those with a
+ * process hear where the topic's files are now, for the context they started with names the old folder. Another place
+ * among the same neighbours changes no path, and is nothing to tell.
  */
-const moveTopicTo = (topic: string, parent: string): string => {
+const moveTopicTo = (topic: string, spot: Spot): string => {
   const { root, sessions, memory, schedules } = need();
-  const to = moveTopic(root, topic, parent);
+  const to = moveTopic(root, topic, spot);
   // The tree first: sessions of a topic the window does not know yet would stand under the workspace for a moment.
   send("tree:changed", workspaceOf(root));
+  if (to === topic) return to;
   sessions.moveTopic(topic, to);
   schedules.moved(topic, to);
   memory.moved(topic, to);
-  const moved = `The person moved the topic "${memory.decisions.titleOf(to)}" under "${memory.decisions.titleOf(parent)}".`;
+  const moved = `The person moved the topic "${memory.decisions.titleOf(to)}" under "${memory.decisions.titleOf(parentAt(spot))}".`;
   for (const s of sessions.list()) {
     if (isWithin(to, s.topic) && sessions.running(s.id)) memory.tellAlong(s.id, `${moved} The folder of your topic is ${topicDir(root, s.topic)} now: its files are there, not where you were told at the start.`);
   }

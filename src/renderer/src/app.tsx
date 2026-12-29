@@ -1,7 +1,7 @@
 import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { canDrop, findTopic, flatten, isWithin, mayMove, parentOf, type Dragged } from "../../shared/tree.ts";
+import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
 import { isTimer, markOf } from "../../shared/status.ts";
 import type { Ask, BackgroundTask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
@@ -529,7 +529,7 @@ export const App: React.FC = () => {
 
   /** Lists a session under another topic; it can go back. */
   const moveSession = async (target: Session, topic: string) => {
-    if (!canDrop({ kind: "session", id: target.id, topic: target.topic }, topic)) return;
+    if (!canDrop({ kind: "session", id: target.id, topic: target.topic }, { at: "in", by: topic })) return;
     await api().invoke("session:move", target.id, topic);
     setToast({
       text: `“${target.name}” is in ${titleOf(topic)} now`,
@@ -542,27 +542,29 @@ export const App: React.FC = () => {
     });
   };
 
-  /** Puts a topic under another one. The person stays where they are, under the path that place has now. */
-  const moveTopic = async (path: string, parent: string) => {
-    if (!mayMove(path, parent)) return;
+  /** Puts a topic in another one or beside one. The person stays where they are, under the path that place has now. */
+  const moveTopic = async (path: string, spot: Spot) => {
+    if (!canDrop({ kind: "topic", path, head: path }, spot)) return;
     const title = titleOf(path);
     try {
-      const to = await api().invoke("topic:move", path, parent);
+      const to = await api().invoke("topic:move", path, spot);
+      // Another place among the same neighbours: the tree shows it, and nothing goes by another path.
+      if (to === path) return;
       carryOver(workspace.root, path, to);
       setMoved({ from: path, to });
       const next = movedPlace(place, path, to);
       setPlace(next);
       if (next.kind === "topic" || next.kind === "session") localStorage.setItem(PLACE_KEY, JSON.stringify(next));
-      setToast({ text: `“${title}” is in ${titleOf(parent)} now` });
+      setToast({ text: `“${title}” is in ${titleOf(parentAt(spot))} now` });
     } catch (e) {
       setToast({ text: `“${title}” is not moved: ${reasonOf(e)}` });
     }
   };
 
-  const dropped = (what: Dragged, topic: string) => {
-    if (what.kind === "topic") return void moveTopic(what.path, topic);
+  const dropped = (what: Dragged, spot: Spot) => {
+    if (what.kind === "topic") return void moveTopic(movedBy(what, spot), spot);
     const target = sessions.find(s => s.id === what.id);
-    if (target) void moveSession(target, topic);
+    if (target) void moveSession(target, spot.by);
   };
 
   const removeTopic = async (path: string) => {
@@ -674,7 +676,7 @@ export const App: React.FC = () => {
       return;
     }
     if (jump?.kind === "move-topic") {
-      if (target.kind === "topic") void moveTopic(jump.topic, target.topic.path);
+      if (target.kind === "topic") void moveTopic(jump.topic, { at: "in", by: target.topic.path });
       return;
     }
     if (target.kind === "file") return setDoc({ kind: "file", path: target.file.path });

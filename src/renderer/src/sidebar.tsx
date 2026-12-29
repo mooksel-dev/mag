@@ -15,10 +15,12 @@ import {
   movedKeys,
   parentOf,
   pathsTo,
+  spotOn,
   titlesTo,
   type Dragged,
   type Filter,
   type SessionRow,
+  type Spot,
   type TopicNode,
 } from "../../shared/tree.ts";
 import type { Schedule, Session, Topic, Workspace } from "../../shared/types.ts";
@@ -49,8 +51,8 @@ type SidebarProps = {
   onStartIn(topic: string): void;
   onNamed(id: string, name: string): void;
   onMenu(kind: RowKind, id: string, x: number, y: number): void;
-  /** A row was dragged onto a topic it can go to. */
-  onDrop(dragged: Dragged, topic: string): void;
+  /** A row was dragged to where it can go: in a topic, or between two. */
+  onDrop(dragged: Dragged, spot: Spot): void;
   onPalette(): void;
   onNextNeeds(): void;
 };
@@ -59,11 +61,33 @@ const STICKY_DEPTH = 3;
 
 type Folded = Readonly<Record<string, boolean>>;
 
-/** Which topics there are, and in what order: another title moves no row. */
+/** Which topics there are, in whatever order: another title moves no row, and another order is the person's own. */
 const pathsIn = (tree: Topic): string =>
   flatten(tree)
     .map(t => t.path)
+    .sort()
     .join("\n");
+
+/** The place in the tree under the pointer for what is dragged; null where there is none. */
+const spotUnder = (tree: HTMLElement, target: Element, y: number, dragged: Dragged): Spot | null => {
+  const node = target.closest<HTMLElement>(".node");
+  if (!node) {
+    // Above the first topic, or in the empty space under the last.
+    const nodes = [...tree.querySelectorAll<HTMLElement>(":scope > .tree-root > .node")];
+    const [first, last] = [nodes[0], nodes.at(-1)];
+    if (dragged.kind === "session" || !first || !last) return null;
+    return y < first.getBoundingClientRect().top ? { at: "before", by: first.dataset.head ?? "" } : { at: "after", by: last.dataset.head ?? "" };
+  }
+  const row = node.querySelector<HTMLElement>(":scope > .row.topic");
+  if (!row) return null;
+  const box = row.getBoundingClientRect();
+  const part = (y - box.top) / box.height;
+  const at = dragged.kind === "topic" ? spotOn(part, node.dataset.open !== undefined) : part >= 0 && part <= 1 ? "in" : null;
+  if (at === null) return null;
+  if (at !== "in") return { at, by: node.dataset.head ?? "" };
+  // A parent written on the row is a topic of its own.
+  return { at, by: target.closest<HTMLElement>("[data-lead]")?.dataset.lead ?? row.dataset.topic ?? "" };
+};
 
 export const Sidebar: React.FC<SidebarProps> = (props) => {
   const [filter, setFilter] = useStored<Filter>("mag.filter", "active");
@@ -78,9 +102,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   const tree0 = props.workspace.tree;
   // A topic that is gone or moved leaves at once: the person did that, and its sessions are somewhere else already.
   const root = useHeld(tree0, over, held => findTopic(held, here) === null || pathsIn(held) === pathsIn(tree0) || flatten(held).some(t => findTopic(tree0, t.path) === null));
-  /** The row that is being dragged, and the topic under it that takes it. */
+  /** The row that is being dragged, and where it goes when it is let go now. */
   const dragged = React.useRef<Dragged | null>(null);
-  const [dropOn, setDropOn] = React.useState<string | null>(null);
+  const [spot, setSpot] = React.useState<Spot | null>(null);
 
   const needs = props.sessions.filter(s => markOf(s) === "needs").length;
   const needsShown = useHeld(needs > 0, over, () => false);
@@ -119,8 +143,8 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
 
   const fold = (path: string, closed: boolean) => setFolded({ ...folded, [path]: closed });
 
-  const drop: DropProps = {
-    dropOn,
+  const drag: DragProps = {
+    spot,
     dragOf(what, name) {
       return {
         draggable: true,
@@ -132,34 +156,39 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         },
         onDragEnd() {
           dragged.current = null;
-          setDropOn(null);
+          setSpot(null);
         },
       };
     },
-    dropOf(topic) {
-      const takes = () => dragged.current !== null && canDrop(dragged.current, topic);
-      return {
-        onDragOver(e) {
-          if (!takes()) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          if (dropOn !== topic) setDropOn(topic);
-        },
-        onDragLeave(e) {
-          // Onto a part of the same row is no leaving.
-          if (e.currentTarget.contains(e.relatedTarget as HTMLElement | null)) return;
-          setDropOn(now => (now === topic ? null : now));
-        },
-        onDrop(e) {
-          const what = dragged.current;
-          dragged.current = null;
-          setDropOn(null);
-          if (!what || !canDrop(what, topic)) return;
-          e.preventDefault();
-          props.onDrop(what, topic);
-        },
-      };
-    },
+  };
+  /** What makes a part of the sidebar take rows, by the place that is under the pointer there. */
+  const dropBy = (find: (e: React.DragEvent<HTMLElement>, what: Dragged) => Spot | null): DropHandlers => {
+    const spotOf = (e: React.DragEvent<HTMLElement>): Spot | null => {
+      const found = dragged.current && find(e, dragged.current);
+      return found && dragged.current && canDrop(dragged.current, found) ? found : null;
+    };
+    return {
+      onDragOver(e) {
+        const found = spotOf(e);
+        if (found?.at !== spot?.at || found?.by !== spot?.by) setSpot(found);
+        if (!found) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+      },
+      onDragLeave(e) {
+        // Onto a part of the same element is no leaving.
+        if (!e.currentTarget.contains(e.relatedTarget as HTMLElement | null)) setSpot(null);
+      },
+      onDrop(e) {
+        const what = dragged.current;
+        const found = spotOf(e);
+        dragged.current = null;
+        setSpot(null);
+        if (!what || !found) return;
+        e.preventDefault();
+        props.onDrop(what, found);
+      },
+    };
   };
   const anyOpen = tree.nodes.some(n => n.open);
   const foldAll = () =>
@@ -171,7 +200,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     selected,
     sessionId,
     here,
-    ...drop,
+    ...drag,
     onFold: fold,
     onMore(key) {
       return setExpanded(new Set([...expanded, key]));
@@ -186,9 +215,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     <aside className="side">
       <div className="side-head">
         <button
-          className={`ws ${selected === "" ? "on" : ""} ${dropOn === "" ? "drop" : ""}`}
+          className={`ws ${selected === "" ? "on" : ""} ${takes(spot, "") ? "drop" : ""}`}
           title={props.workspace.root}
-          {...drop.dropOf("")}
+          {...dropBy(() => ({ at: "in", by: "" }))}
           onClick={() => props.onPlace({ kind: "topic", path: "" })}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -255,6 +284,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
           onPointerEnter={() => setOver(true)}
           onPointerLeave={() => setOver(false)}
           onKeyDown={moveFocus}
+          {...dropBy((e, what) => spotUnder(e.currentTarget, e.target as Element, e.clientY, what))}
         >
           <SessionRows {...row} rows={tree.rows} rest={tree.rest} depth={0} topic="" />
           <div className="tree-root">
@@ -294,33 +324,21 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
 type DragHandlers = Pick<React.HTMLAttributes<HTMLElement>, "draggable" | "onDragStart" | "onDragEnd">;
 type DropHandlers = Pick<React.HTMLAttributes<HTMLElement>, "onDragOver" | "onDragLeave" | "onDrop">;
 
-/** Dragging a row onto a topic: a session goes to that topic, a topic under it. Nothing is put in an order by hand. */
-type DropProps = {
-  /** The topic that would take what is dragged over it now. */
-  readonly dropOn: string | null;
+/**
+ * Dragging a row: a session goes in the topic it is let go on; a topic goes in it too, or between two topics, which is
+ * how the person puts them in an order.
+ */
+type DragProps = {
+  /** Where what is dragged goes when it is let go now. */
+  readonly spot: Spot | null;
   /** What makes a row draggable; `name` is what another app gets when it is let go there. */
   dragOf(what: Dragged, name: string): DragHandlers;
-  /** What makes a topic's row take a row that can go there. */
-  dropOf(topic: string): DropHandlers;
 };
 
-/** For a name inside a row: what is dragged over it is over that topic, not over the row's own. */
-const aloneOf = (handlers: DropHandlers): DropHandlers => ({
-  onDragOver(e) {
-    e.stopPropagation();
-    handlers.onDragOver?.(e);
-  },
-  onDragLeave(e) {
-    e.stopPropagation();
-    handlers.onDragLeave?.(e);
-  },
-  onDrop(e) {
-    e.stopPropagation();
-    handlers.onDrop?.(e);
-  },
-});
+/** Whether what is dragged would go in this topic. */
+const takes = (spot: Spot | null, topic: string): boolean => spot?.at === "in" && spot.by === topic;
 
-type RowProps = SidebarProps & DropProps & {
+type RowProps = SidebarProps & DragProps & {
   readonly root: Topic;
   readonly selected: string | null;
   readonly sessionId: string | null;
@@ -535,6 +553,9 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   const node = props.node;
   const path = node.topic.path;
   const selected = props.selected === path;
+  /** The first topic on the row: it is what stands among the neighbours. */
+  const head = node.lead[0]?.path ?? path;
+  const beside = props.spot?.by === head && props.spot.at !== "in" ? props.spot.at : "";
   // The way to where the person is, when no row under it can say so.
   const inside = !selected && ((!node.open && pathsTo(props.here).includes(path)) || (props.place.kind === "schedule" && props.here === path));
   const marks = countMarks(node.live);
@@ -547,10 +568,16 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
     inside ? "has-sel" : "",
     node.live.length === 0 ? "empty" : "",
     props.menuKey === `topic:${path}` ? "menu-on" : "",
-    props.dropOn === path ? "drop" : "",
+    takes(props.spot, path) ? "drop" : "",
+    beside === "before" ? "before" : "",
   ];
   return (
-    <div className="node" style={{ "--d": node.depth } as React.CSSProperties}>
+    <div
+      className={`node ${beside === "after" ? "after" : ""}`}
+      style={{ "--d": node.depth } as React.CSSProperties}
+      data-head={head}
+      data-open={node.open ? "" : undefined}
+    >
       <div
         className={classes.filter(Boolean).join(" ")}
         role="treeitem"
@@ -559,8 +586,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
         tabIndex={selected ? 0 : -1}
         data-topic={path}
         title={[wayTo(props.root, path), node.topic.summary].filter(Boolean).join("\n")}
-        {...props.dragOf({ kind: "topic", path }, node.topic.title)}
-        {...props.dropOf(path)}
+        {...props.dragOf({ kind: "topic", path, head }, node.topic.title)}
         onClick={() => props.onPlace({ kind: "topic", path })}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -587,8 +613,8 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
                       <React.Fragment key={t.path}>
                         {i > 0 ? " › " : ""}
                         <span
-                          className={props.dropOn === t.path ? "drop" : undefined}
-                          {...aloneOf(props.dropOf(t.path))}
+                          className={takes(props.spot, t.path) ? "drop" : undefined}
+                          data-lead={t.path}
                           onClick={(e) => {
                             e.stopPropagation();
                             props.onPlace({ kind: "topic", path: t.path });

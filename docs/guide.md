@@ -98,12 +98,14 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
   brings it back.
   Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
-- **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the workspace's
-  name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The row that
-  would take it is outlined. Move to topic… in the menu of a session or a topic does the same with a list to pick from.
-  A session goes on in the folder it runs in. A moved topic keeps its folder's name, with a number when the name is
-  taken there, and what the topics above it say now holds for it: its open sessions are told. Within a topic the order
-  is by the folder's name; nothing is put in an order by hand.
+- **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
+  workspace's name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The
+  row that would take it is outlined. Drag a topic between two others and it goes there: a line shows where. That is
+  how topics get an order of your own; a topic with rows under it ends below the last of them. Move to topic… in the
+  menu of a session or a topic does the same with a list to pick from. A session goes on in the folder it runs in. A
+  moved topic keeps its folder's name, with a number when the name is taken there, and what the topics above it say
+  now holds for it: its open sessions are told. Topics nobody put in an order stand by their folder's name, and a new
+  one comes after those that have a place. Sessions are not put in an order by hand.
 - **Deleting a topic** is at the end of its menu. mag says first what goes with it: its subtopics, its sessions (those
   at work stop) and its schedules. The folder goes to the Trash, from where you can put it back by hand; the sessions
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
