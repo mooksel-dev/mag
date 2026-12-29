@@ -3,6 +3,7 @@ import { api } from "../../preload/api.ts";
 import { endingOf, nameOf, putIn, sizeOf } from "../../shared/pictures.ts";
 import type { FileAbout } from "../../shared/types.ts";
 import { Words } from "./clamp.tsx";
+import { FileActsContext, howOf } from "./file-acts.ts";
 import { CloseIcon, FileIcon, TopicIcon } from "./icons.tsx";
 
 // Pictures and files in the chat: beside the message being written, and in the messages that were sent.
@@ -27,9 +28,14 @@ const Picture: React.FC<PictureProps> = (props) => {
     sourceOf(props.path).then(next => alive && setSource(next), () => alive && setSource(""));
     return () => void (alive = false);
   }, [props.path]);
+  const acts = React.useContext(FileActsContext);
+  const ask = (e: React.MouseEvent) => {
+    e.preventDefault();
+    acts.ask(props.path, undefined, howOf(e));
+  };
   return (
     <span className="picture">
-      <button title="Open the picture" onClick={() => void api().invoke("path:open", props.path)}>
+      <button title="Open the picture" onClick={ask} onContextMenu={ask}>
         {source ? <img src={source} alt="" /> : <i>{source === "" ? "The picture is gone" : ""}</i>}
       </button>
       {props.onRemove
@@ -67,9 +73,14 @@ const PutFile: React.FC<PictureProps> = (props) => {
     return () => void (alive = false);
   }, [props.path]);
   const name = nameOf(props.path);
+  const acts = React.useContext(FileActsContext);
+  const ask = (e: React.MouseEvent) => {
+    e.preventDefault();
+    acts.ask(props.path, undefined, howOf(e));
+  };
   return (
     <span className={`put-file ${about === null ? "gone" : ""}`}>
-      <button title={`${props.path}\nShow in Finder`} onClick={() => void api().invoke("path:reveal", props.path)}>
+      <button title={props.path} onClick={ask} onContextMenu={ask}>
         {about?.folder ? <TopicIcon /> : <FileIcon />}
         <b>{name}</b>
         <span>{noteOf(about)}</span>

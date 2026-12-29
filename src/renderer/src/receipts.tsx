@@ -4,6 +4,7 @@ import { flatten } from "../../shared/tree.ts";
 import type { BriefNote, Receipt, Topic } from "../../shared/types.ts";
 import { readAgain } from "./read-again.ts";
 import { reasonOf } from "./reason.ts";
+import type { FileHow } from "./file-acts.ts";
 
 // Under the person's message: what mag wrote down from it, in the words it was written with, and what became of it since.
 // It asks nothing: a wrong one is changed or taken back right here.
@@ -44,7 +45,7 @@ type ReceiptViewProps = {
   /** The topic of the session it is shown in. */
   readonly topic: string;
   readonly tree: Topic;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
 };
 
 const ReceiptView: React.FC<ReceiptViewProps> = (props) => {
@@ -203,7 +204,7 @@ const ReceiptForm: React.FC<ReceiptFormProps> = (props) => {
 };
 
 /** What the topic says of itself, rewritten: a line, and what came and went when it is asked for. */
-const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; onFile(path: string): void }> = (props) => {
+const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; onFile(path: string, how?: FileHow): void }> = (props) => {
   const { note } = props;
   const [open, setOpen] = React.useState(false);
   const [failure, setFailure] = React.useState("");
@@ -269,7 +270,7 @@ type ReceiptsProps = {
   readonly briefs: readonly BriefNote[];
   readonly topic: string;
   readonly tree: Topic;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
 };
 
 export const Receipts: React.FC<ReceiptsProps> = props =>

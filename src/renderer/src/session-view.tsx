@@ -9,6 +9,7 @@ import { EndedCard } from "./ended.tsx";
 import { Dot, ListIcon } from "./icons.tsx";
 import { IndexMenu, runningIn } from "./index-menu.tsx";
 import type { Terminals } from "./terminals.ts";
+import type { FileHow } from "./file-acts.ts";
 
 /** How a session is shown: as a chat from its transcript, or as the harness's own terminal. */
 export type View = "chat" | "terminal";
@@ -32,7 +33,7 @@ type SessionViewProps = {
   onTopic(path: string): void;
   onSession(id: string): void;
   onSchedule(): void;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
   onStop(): void;
 };
 

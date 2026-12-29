@@ -140,7 +140,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   stays where it is and goes at the end of the message as `@` and its path, from anywhere on the disk. Claude Code puts
   a text file or the list of a folder to the message itself. Of what it cannot read that way, such as a zip,
   Claude has the path and opens it with a command, which Claude Code asks you about as the session's permission mode
-  says. In the chat the file is its name again; a click shows it in Finder. A picture in another format than the four
+  says. In the chat the file is its name again, and opens like any other file. A picture in another format than the four
   above goes as a file too. What is no file on the disk, such as a picture in another format copied out of a page, has
   no path to go by: the box says so, and you save it first.
 - **A file of the session's folder, by its name.** Type `@` in the message box and a part of a file's name or path: a
@@ -149,8 +149,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   those git knows of in the folder, without what it ignores; a folder that is no git checkout has none, and there you
   type the path.
 - **⌘F** opens what a session holds: what runs, which files came out, your messages, and a search.
-- **Files** a session names open beside it, to read, code in the colours of its language; Edit opens them in your
-  editor.
+- **Files** open beside what you read, with a click: text to read, code in the colours of its language, a picture as
+  the picture, a folder as its list, each name a way further. What mag does not show itself, such as a PDF, a video or
+  an archive, stands there as what it is. The button at the top names the app the file opens in ("Open in Preview"),
+  and the menu beside it shows the file in Finder or copies its path. ⌘ and a click open a file in its app at once; the
+  other button of the mouse gives the same menu. It is the same wherever a file stands: a path in an answer, in a plan
+  or on a topic's page, a file or a picture in a message, a schedule's file. What would run when it is opened (an app,
+  a script, a disk image), and what no app on your Mac takes, is never opened from mag: Finder shows it.
 - **Claude Code** (the terminal icon at the bottom of the sidebar) shows which `claude` your sessions run, with its
   path and version, and lets you set another by path. It speaks up by itself when mag could not get your terminal's
   environment or when your PATH has several `claude`s. When a session fails with "Your apiKeyHelper script is failing",

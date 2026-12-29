@@ -1,8 +1,8 @@
 import React from "react";
-import { api } from "../../preload/api.ts";
 import { alwaysOf } from "../../shared/ask-always.ts";
 import { toolSummary, toolTitle } from "../../shared/transcript.ts";
 import type { Ask, AskAnswer } from "../../shared/types.ts";
+import { FileActsContext } from "./file-acts.ts";
 import { Dot } from "./icons.tsx";
 import { Prose } from "./prose.tsx";
 
@@ -105,6 +105,7 @@ const QuestionsCard: React.FC<AskCardProps> = (props) => {
 
 const PlanCard: React.FC<AskCardProps> = (props) => {
   const [feedback, setFeedback] = React.useState("");
+  const acts = React.useContext(FileActsContext);
   return (
     <div className="ask-card">
       <div className="q">
@@ -112,7 +113,7 @@ const PlanCard: React.FC<AskCardProps> = (props) => {
         Claude has a plan. Go ahead?
       </div>
       <div className="plan">
-        <Prose text={string(props.ask.input.plan)} onFile={path => void api().invoke("path:open", path)} />
+        <Prose text={string(props.ask.input.plan)} onFile={(path, how) => acts.ask(path, { session: props.ask.session }, how)} />
       </div>
       <textarea
         rows={2}

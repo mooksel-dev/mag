@@ -6,6 +6,7 @@ import type { ChatItem, ChatTool } from "../../shared/transcript.ts";
 import type { Session } from "../../shared/types.ts";
 import { Dot, OutIcon } from "./icons.tsx";
 import { useDismiss } from "./popover.tsx";
+import type { FileHow } from "./file-acts.ts";
 
 const SHOWN = 12;
 
@@ -23,7 +24,7 @@ type IndexMenuProps = {
   /** The button that opens it: a press there is its own. */
   readonly anchor: React.RefObject<HTMLElement | null>;
   onMessage(id: string): void;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
   onClose(): void;
 };
 

@@ -56,6 +56,8 @@ const child = spawn(program, ["--remote-debugging-port=0"], {
     MAG_WORKSPACE: root,
     STAND_IN: home,
     CLAUDE_CONFIG_DIR: join(home, "claude-config"),
+    // Nothing is opened in another app on the screen of whoever runs this: what would be is written down.
+    MAG_OPENS: join(home, "opens"),
   },
   stdio: ["ignore", "inherit", "pipe"],
 });
@@ -131,6 +133,14 @@ try {
   await until("the dropped file over the text", () => page.run(`document.querySelector('.composer .put-file')?.textContent === 'price list.zip5 B'`));
   await page.run(`document.querySelector('.composer .send:not(.stop)').click()`);
   await until("the file's path in the session", async () => (await page.run(`mag.invoke('session:list').then(([s]) => s.lastMessage)`)).includes(`@"${dropped}"`));
+  // In the chat the file is its name, and a click opens it beside. mag does not show an archive: it names the app that
+  // does, which only macOS knows, and that button opens the file there.
+  await until("the file in the chat", () => page.run(`document.querySelector('.msg-user .put-file button') !== null`));
+  await page.run(`document.querySelector('.msg-user .put-file button').click()`);
+  const opener = await until("the viewer to name the app the file opens in", () => page.run(`document.querySelector('.viewer .head b')?.textContent === 'price list.zip' && document.querySelector('.viewer .head .btn')?.textContent`));
+  if (!opener.startsWith("Open in ")) throw new Error(`The viewer's button says "${opener}"`);
+  await page.run(`document.querySelector('.viewer .head .btn').click()`);
+  await until("the file to go to its app", () => existsSync(join(home, "opens")) && readFileSync(join(home, "opens"), "utf8") === `open ${dropped}\n`);
   // A key helper that fails: the chat says why, without the key.
   await page.run(`mag.invoke('session:list').then(([s]) => (document.querySelector('[data-session="' + s.id + '"]').click(), mag.invoke('session:send', s.id, 'NOKEY')))`);
   const why = await until("the reason under the helper's error", () => page.run(`document.querySelector('.helper-why pre') && document.querySelector('.helper-why').textContent`));
@@ -142,7 +152,7 @@ try {
     await new Promise(done => setTimeout(done, 1500));
     writeFileSync(shot, Buffer.from((await page.call("Page.captureScreenshot")).data, "base64"));
   }
-  console.log(`${app}: starts, runs a session, shows its answer, takes a dropped file, shows its claude and why a key helper fails`);
+  console.log(`${app}: starts, runs a session, shows its answer, takes a dropped file and opens it, shows its claude and why a key helper fails`);
 } finally {
   const gone = new Promise(done => (child.exitCode === null && child.signalCode === null ? child.once("exit", done) : done()));
   child.kill();

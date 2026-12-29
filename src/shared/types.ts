@@ -454,13 +454,33 @@ export type Schedule = ScheduleDraft & {
   readonly note: string;
 };
 
+/** Who names a file by a path: a relative one is from that session's folder, or from that topic's. */
+export type FileFrom = { readonly session?: string; readonly topic?: string };
+
+/** A file or a folder as a path names it, and where opening it leads. */
+export type FilePlace = {
+  readonly path: string;
+  readonly name: string;
+  readonly kind: "file" | "folder" | "missing";
+  /** The app that opens it, by its name; "" when opening it would run it or no app here takes it: Finder shows it then. */
+  readonly opensIn: string;
+};
+
 /** A file as the viewer shows it. */
 export type FileView = {
   readonly path: string;
   readonly name: string;
-  /** A folder has what stands in it as its text, a name a line. */
-  readonly kind: "text" | "binary" | "folder" | "missing";
+  /**
+   * A folder has what stands in it as its text, a name a line. A picture has `picture`, and its text as well when it is
+   * written as one (an SVG). Binary is all the viewer does not show: it only says what the file is.
+   */
+  readonly kind: "text" | "picture" | "binary" | "folder" | "missing";
   readonly text: string;
+  /** The picture as an address the window shows. */
+  readonly picture?: string;
+  readonly size: number;
+  /** As in `FilePlace`. */
+  readonly opensIn: string;
 };
 
 /** The files of a folder for what is typed after "@" in a message. */
@@ -568,13 +588,18 @@ export type ApiChannels = {
   /** The text a new session of the topic gets when it starts. */
   "topic:gets"(topic: string): string;
   "topic:catalog"(topic: string): Catalog;
+  /** Opens it in its app. What would run when it is opened is shown in Finder instead. */
   "path:open"(path: string): void;
+  /** Shows it in Finder; of what is not there, the nearest folder that is. */
   "path:reveal"(path: string): void;
+  /** Puts the path on the clipboard. */
+  "path:copy"(path: string): void;
+  /** Where a path leads that a session or a topic's own file names. */
+  "file:place"(path: string, from?: FileFrom): FilePlace;
   /** A file or a folder put to a message, as it is now; null when it is not there. */
   "file:about"(path: string): FileAbout | null;
-  /** A file to look at; a relative path is from the session's folder. */
-  /** A path as a session of this id or a topic's own file names it. */
-  "file:read"(path: string, from?: { readonly session?: string; readonly topic?: string }): FileView;
+  /** A file to look at, by a path as a session of this id or a topic's own file names it. */
+  "file:read"(path: string, from?: FileFrom): FileView;
   /** What stands in the topics' folders beside the files mag keeps: reports, notes. */
   "file:list"(): readonly TopicFile[];
   /** The files of the folder a message goes to that fit what is typed after "@"; none in a folder git does not keep. */

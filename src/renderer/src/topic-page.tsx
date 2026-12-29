@@ -16,6 +16,7 @@ import { Prose } from "./prose.tsx";
 import { readAgain, useReadAgain } from "./read-again.ts";
 import type { Doc } from "./viewer.tsx";
 import { WhichCard } from "./which-card.tsx";
+import { FileActsContext, howOf, type FileHow } from "./file-acts.ts";
 
 // The topic's page: what the topic knows and what goes on in it. All of it is read as it is now, from the files and the
 // sessions; an empty part is not shown. Nothing here changes a file by itself.
@@ -134,7 +135,7 @@ type EntriesProps = {
   /** The one to open and bring into sight. */
   readonly goTo?: { readonly id: string } | null;
   onSession?(id: string, message?: string): void;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
 };
 
 /** The latest first; without a date, the order of the file stands. */
@@ -260,8 +261,9 @@ type TopicSectionsProps = {
 export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const { page, topic, sessions } = props;
   const newFrom = useLastVisit(props.workspace.root, topic.path);
-  const open = (path: string) => props.onDoc({ kind: "file", path });
-  const onFile = (path: string) => props.onDoc({ kind: "file", path, topic: topic.path });
+  const acts = React.useContext(FileActsContext);
+  const open = (path: string, how?: FileHow) => acts.ask(path, undefined, how);
+  const onFile = (path: string, how?: FileHow) => acts.ask(path, { topic: topic.path }, how);
   const brief = briefLine(page.brief);
   const tasks = parseBacklog(page.backlog);
   const mine = tasks.filter(t => WAITS_ON_YOU.test(t.group));
@@ -468,13 +470,22 @@ const ScheduleLine: React.FC<ScheduleLineProps> = (props) => {
 };
 
 /** Reports and notes that stand in the topic's folder. */
-const Files: React.FC<{ readonly files: readonly TopicFile[]; onOpen(path: string): void }> = (props) => {
+const Files: React.FC<{ readonly files: readonly TopicFile[]; onOpen(path: string, how?: FileHow): void }> = (props) => {
   const [all, setAll] = React.useState(false);
   const rest = all ? 0 : props.files.length - FILES_SHOWN;
   return (
     <Section title="Files">
       {(rest > 0 ? props.files.slice(0, FILES_SHOWN) : props.files).map(f => (
-        <button key={f.path} className="prow dim" title={f.path} onClick={() => props.onOpen(f.path)}>
+        <button
+          key={f.path}
+          className="prow dim"
+          title={f.path}
+          onClick={e => props.onOpen(f.path, howOf(e))}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            props.onOpen(f.path, howOf(e));
+          }}
+        >
           <span className="x">{f.name}</span>
           <span className="m">{since(f.at)}</span>
         </button>
@@ -497,7 +508,7 @@ const titleOf = (tree: Topic, path: string): string => {
   return find(tree) ?? path;
 };
 
-const Task: React.FC<{ readonly item: BacklogItem; onFile(path: string): void; onWrite(text: string): void }> = props => (
+const Task: React.FC<{ readonly item: BacklogItem; onFile(path: string, how?: FileHow): void; onWrite(text: string): void }> = props => (
   <div className="todo">
     <span className="x">
       <Prose text={props.item.text} onFile={props.onFile} />
@@ -760,7 +771,7 @@ type FromAboveProps = {
   readonly above: Above;
   onTopic(path: string): void;
   onOpen(path: string): void;
-  onFile(path: string): void;
+  onFile(path: string, how?: FileHow): void;
 };
 
 /** What a topic above says that holds here too: its rules as they are, its decisions by their leads. */

@@ -475,6 +475,13 @@ section > .why, .draft .why, .card .why { margin: 4px 0 }
 .doc { flex: 1; overflow: auto; padding: 18px 34px 48px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere } .doc > .mag-md { max-width: 640px }
 .doc.code { padding: 14px 20px } .doc pre.plain { margin: 0; font: 12.5px/1.6 var(--f-mono); tab-size: 2 } .doc pre.plain code { font: inherit }
 .doc p.dim { color: var(--muted); font-size: 13px }
+.viewer .head .btn { flex: none; height: 26px; padding: 0 9px; gap: 5px; font-size: 12.5px } .viewer .head .btn .ic { color: var(--muted) }
+.doc.shown { display: grid; place-items: center; padding: 20px } .doc.shown img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px } .doc.shown img[src^="data:image/svg"] { width: 100% }
+.doc.about { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding-bottom: 16vh; text-align: center }
+.doc.about > .ic { color: var(--faint); margin-bottom: 8px } .doc.about b { font: 600 15px/22px var(--f-head) } .doc.about p { margin: 0 0 16px; color: var(--muted); font-size: 13px }
+.doc.about .also { display: flex; gap: 16px; margin-top: 14px; font-size: 13px }
+.doc .entry { display: flex; align-items: center; gap: 8px; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 6px; font: 13px/1.6 var(--f-mono); text-align: left }
+.doc .entry:hover { background: var(--hover) } .doc .entry .ic { flex: none; color: var(--muted) }
 
 .empty-app { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; -webkit-app-region: drag }
 .empty-app h1 { font: 600 22px/30px var(--f-head); margin: 0 }
