@@ -113,17 +113,9 @@ const UNFOLDED = new Map<string, boolean>();
 /** The agents of a session that work now: one line at the end of the chat, and all of them under it when it is opened. */
 export const AgentsLine: React.FC<{ readonly session: string; readonly calls: readonly AgentCall[] }> = ({ session, calls }) => {
   const [open, setOpen] = React.useState(() => UNFOLDED.get(session) ?? false);
-  const clock = useClock(calls.length > 1);
+  const clock = useClock(calls.length > 0);
   React.useEffect(() => setOpen(UNFOLDED.get(session) ?? false), [session]);
-  const [only] = calls;
-  if (!only) return null;
-  if (calls.length === 1) {
-    return (
-      <div className="steps agents-now">
-        <AgentRow call={only} />
-      </div>
-    );
-  }
+  if (calls.length === 0) return null;
   const longest = Math.max(...calls.map(call => clock - Date.parse(call.startedAt)));
   const turn = () => {
     UNFOLDED.set(session, !open);
@@ -135,7 +127,7 @@ export const AgentsLine: React.FC<{ readonly session: string; readonly calls: re
         <Dot mark="working" />
         <span className="line">
           {workingWords(calls.length)}
-          {" · longest "}
+          {calls.length > 1 ? " · longest " : " · "}
           {agentTime(longest)}
         </span>
         <button className="chev" aria-expanded={open} aria-label={open ? "Fold them" : "Show them"}>

@@ -208,7 +208,7 @@ const GoesOn: React.FC<{ readonly session: Session; readonly agents: ReadonlySet
   if (background.length + waits.length === 0) return null;
   return (
     <div className="note goes-on">
-      <Dot mark={runs.length > 0 ? "working" : "timer"} />
+      <Dot mark={comesBack(runs) ? "working" : "timer"} />
       <span>
         {waits.length > 0
           ? (

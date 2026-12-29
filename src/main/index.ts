@@ -9,7 +9,7 @@ import { endedWords } from "../shared/process-end.ts";
 import { needWords } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
-import { isBetweenTurns, markOf } from "../shared/status.ts";
+import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
 import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, FileFrom, HookEvent, JoinedWorkspace, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
@@ -25,6 +25,7 @@ import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
 import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder } from "./leaves.ts";
+import { createHeard } from "./heard.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
 import { checkHelper, helperOf } from "./key-helper.ts";
 import { loginEnv } from "./login-env.ts";
@@ -83,6 +84,8 @@ protocol.registerSchemesAsPrivileged([DRAWING_SCHEME, PAGE_SCHEME].map(scheme =>
 
 /** What went wrong and was caught by nothing else: so that it can be looked at later. */
 const errorsFile = (): string => join(app.getPath("userData"), "errors.log");
+/** What the harness said of each session (heard.ts). */
+const HEARD = createHeard(join(app.getPath("userData"), "heard.log"));
 /** What is turned on on this computer (schedules.ts). */
 const schedulesFile = (): string => join(app.getPath("userData"), "schedules.json");
 const SCHEDULES_TICK_MS = 15_000;
@@ -105,7 +108,7 @@ const ASKS = createAsks({
     return send("asks:changed", list);
   },
   onSession(id, waiting) {
-    return current?.sessions.setStatus(id, waiting ? "needs-you" : "working");
+    return current?.sessions.asks(id, waiting);
   },
 });
 
@@ -328,16 +331,24 @@ const openWorkspace = (root: string): Workspace => {
   current = { root, sessions, memory, find, connectors, schedules, clock, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
   savePrefs({ root });
-  app.dock?.setBadge(badgeOf(sessions.shown()));
+  app.dock?.setBadge(badgeOf(withJournal(sessions.shown())));
   return workspaceOf(root);
 };
 
-/** With what only the journal knows: what each waits for of the work it gave to others, and whether it missed a message. */
+const statusOf = (id: string): Session["status"] | undefined => current?.sessions.list().find(s => s.id === id)?.status;
+
+/** With what only the journal knows: what each waits for of the work it gave to others, whether it missed a message, and whether it asked which of two statements holds. */
 const withJournal = (list: readonly Session[]): readonly Session[] => {
   const memory = current?.memory;
   if (!memory) return list;
   const waits = memory.waits();
-  return list.map(s => ({ ...s, ...(waits.has(s.id) && { waits: waits.get(s.id) }), ...(s.status !== "closed" && memory.missed(s.id) && { missed: true as const }) }));
+  const asksWhich = memory.asksWhich();
+  return list.map(s => ({
+    ...s,
+    ...(waits.has(s.id) && { waits: waits.get(s.id) }),
+    ...(s.status !== "closed" && memory.missed(s.id) && { missed: true as const }),
+    ...(asksWhich.has(s.id) && { asksWhich: true as const }),
+  }));
 };
 
 const showList = (list: readonly Session[]) => {
@@ -984,19 +995,33 @@ const start = async () => {
     },
     event(magId, event) {
       const state = current;
-      const status = state?.sessions.list().find(s => s.id === magId)?.status;
-      if (status && isBetweenTurns(status, event)) return "";
+      const was = statusOf(magId);
+      if (!state || !was) {
+        HEARD.note(magId, event, { left: "no such session here" });
+        return "";
+      }
+      if (!isSentAgents(event) && isBetweenTurns(was, event)) {
+        HEARD.note(magId, event, { was, left: "an error of the harness's own, between two turns" });
+        return "";
+      }
       ASKS.passed(magId, event);
-      if (!state) return "";
       state.sessions.hook(magId, event, ASKS.pending(magId));
+      HEARD.note(magId, event, { was, now: statusOf(magId) });
       return state.memory.told(magId, event);
     },
     permission(magId, event, gone) {
-      if (!current?.sessions.list().some(s => s.id === magId)) return Promise.resolve(null);
+      const was = statusOf(magId);
+      if (!current || !was) {
+        HEARD.note(magId, event, { left: "no such session here" });
+        return Promise.resolve(null);
+      }
       current.sessions.hook(magId, event, true);
+      HEARD.note(magId, event, { was, now: statusOf(magId) });
       return ASKS.ask(magId, event, gone);
     },
     switching(magId, event) {
+      const was = statusOf(magId);
+      HEARD.note(magId, event, { was, now: was });
       return event.source === "command" && current?.sessions.isSwitching(magId) === true;
     },
     tools: answerAgent,

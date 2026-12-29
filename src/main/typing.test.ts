@@ -60,9 +60,9 @@ test("what the person has typed and not sent is put aside before mag types, and 
   // Begun while a question was open: the words stand there all the same.
   sessions.write(id, "\r");
   hook("Stop");
-  sessions.setStatus(id, "needs-you");
+  sessions.asks(id, true);
   sessions.write(id, "and not");
-  sessions.setStatus(id, "your-turn");
+  sessions.asks(id, false);
   sessions.send(id, "The third", "mag");
   await until(() => typed().endsWith("third\r"));
   assert.ok(typed().endsWith(`and not${PUT_ASIDE}The third\r`), typed());

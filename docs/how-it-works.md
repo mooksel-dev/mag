@@ -114,7 +114,8 @@ From Enter in the window to the answer in the chat. The names are files under `s
    `additionalContext`: decisions that changed, messages not sorted yet. `PostToolUse` follows each step.
    `PermissionRequest` goes to `/permission` and is held open by `createAsks` (`main/asks.ts`) until the person
    answers (`"ask:answer"`). `Stop` ends the turn: the status becomes `your-turn`, and its `last_assistant_message`
-   is the session's line in the tree.
+   is the session's line in the tree. [What Claude Code says, and what mag shows](#what-claude-code-says-and-what-mag-shows)
+   has every event.
 6. **The list changes.** Every change of a session is written to `.mag/sessions.json` (`main/session-file.ts`) and
    sent to the window on `sessions:changed`.
 7. **The chat is read from the transcript.** `useChat` (`renderer/src/conversation.tsx`) asks `"session:chat"` when the
@@ -139,6 +140,65 @@ From Enter in the window to the answer in the chat. The names are files under `s
 The terminal view shows the same process: its output comes on `pty:data` into an xterm (`renderer/src/terminals.ts`),
 and keys go back on `pty:input`.
 
+## What Claude Code says, and what mag shows
+
+A session's status and mark come from the hook events of its own turn (`src/shared/status.ts`, applied in `hook` in
+`src/main/sessions.ts`). Every event is one of three kinds, and mag tells them apart before any rule reads it:
+
+- **The session's own:** it has no `agent_id`. Only these begin and end its turn.
+- **Of an agent the session sent** (`agent_id` is set; also of the agents Claude Code runs for itself, to sum up or to
+  find a title): its steps and its end are not the session's. It can ask the person, and go on past what it asked; the
+  session is then where it was when the asking began (`statusAfterSentAgent`). Its model and effort are not the
+  session's either.
+- **A prompt nobody wrote:** Claude Code begins a turn by itself with a `UserPromptSubmit` whose prompt is a
+  `<task-notification>` (something the session ran has ended: finished, failed or stopped) or the prompt of a timer
+  the session set. The turn is the session's own; the words are no one's (`isNobodys`).
+
+| Claude Code says (the session's own) | The status after it | What else it settles |
+|---|---|---|
+| `SessionStart` (`startup`, `resume`, `fork`) | `your-turn`; `working` when it starts with a message | nothing runs behind it any more |
+| `SessionStart` (`clear`, `compact`) | as it was | |
+| `UserPromptSubmit` | `working` | a task notification takes its task off what runs behind the session |
+| `PostToolUse` | `working` | a turn that broke off is past |
+| `PermissionRequest`; `Notification` of a permission, a dialog, an agent that needs input | `needs-you` | |
+| `Stop` | `your-turn` | what it said; what still runs and which timers are set; unread, unless only its own agents are awaited |
+| `StopFailure` in a turn | `your-turn` | the turn broke off |
+| `StopFailure` between turns | as it was | nothing: a request of the harness's own failed, no turn did |
+| `Interrupt` | `your-turn` | the message goes back to the box when its answer had not begun |
+| `PreCompact`, `PostCompact` (`manual`) | `working`, then `your-turn` | "Compacting the chat…" |
+| `PreCompact`, `PostCompact` (`auto`) | as it was | |
+| `Notification` (`idle_prompt`) | `your-turn` if it was `working` | |
+| `PostModelSwitch` | as it was | the model |
+| `SessionEnd` (`clear`, `resume`) | as it was | |
+| `SessionEnd` (anything else) | `closed` | nothing runs behind it; in the middle of a turn, that it was cut off |
+
+Of an agent the session sent, a `PermissionRequest` or one of those notifications makes the session `needs-you`, and
+`PostToolUse`, `Stop`, `StopFailure` or `Interrupt` puts it back. Nothing else of such an agent changes the session.
+
+Claude Code has more events than mag listens to (`PreToolUse`, `PostToolUseFailure`, `PostToolBatch`, `SubagentStart`,
+`SubagentStop`, `InstructionsLoaded`, `ConfigChange` and others): none says something about the turn that the ones
+above do not. `/effort`, `/context`, `/cost`, `/status` and a `!` command send no event at all.
+
+What no event says, and what mag shows then:
+
+| What happens | How mag knows | What it shows |
+|---|---|---|
+| No hook reaches mag, though Claude Code runs | its terminal has a footer, or its transcript grows, and no `SessionStart` came | `deaf`: a note in the chat says that nothing of what it does reaches mag |
+| Claude Code opens something of its own in its terminal (a question, a menu) | the screen (`hasDialog`) | `dialog`: the yellow dot; what is sent waits |
+| A message was typed and never taken | twenty quiet seconds and no such line in the transcript | `missed`: the yellow dot, "Did not reach Claude" |
+| The process ends in the middle of a turn | the pseudo-terminal's exit | the red `!` and why |
+| An agent the session sent ends, fails or is stopped | the transcript and the agent's files, not a hook: `SubagentStop` does not come for one that was stopped | its own row in the chat |
+| A command left running ends in a turn that is then stopped | the task notification that began that turn | it is off the list |
+| A turn ends and neither `Stop` nor `Interrupt` arrives | `idle_prompt`, a minute later | `working` until then |
+
+`src/main/recorded/` holds what Claude Code 2.1.358 really sent in fourteen runs (a plain turn, a background command,
+a background agent, an agent that asks, a timer, compactions, a stop), and `recorded.test.ts` holds the rules against
+them: the stand-in sends no event of an agent and no prompt of the harness's own. For a new version of Claude Code the
+runs are recorded again, with a hook on every event that appends its input to a file.
+
+Each event and the status before and after it is written to `heard.log` beside `errors.log` (`src/main/heard.ts`),
+without anything that was written or run: when a session was shown wrongly, that file says what mag had been told.
+
 ## The modules
 
 Factories (`createSessions`, `createMemory`, …) are put together in `src/main/index.ts`. Only `index.ts`,
@@ -155,6 +215,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `screen.ts` | what stands on a terminal's screen, as lines |
 | `hook-server.ts` | the HTTP server for hooks and for mag's tools, and the settings a session is started with |
 | `asks.ts` | permission requests and questions held open until the person answers |
+| `heard.ts` | `heard.log`: every hook event and what mag made of it, for looking up later |
 | `context.ts` | the text a session is given at its start, in parts |
 | `workspace.ts` | the `.mag` folder: topics, their files and paths, the working folder |
 | `chosen.ts` | a folder before it is the workspace: whether it is one already, a repository, or holds repositories |
@@ -197,7 +258,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | File | What it is responsible for |
 |---|---|
 | `types.ts` | the types both sides share, and `ApiChannels`: every call from the window to the main process |
-| `status.ts` | a session's status after a hook event, and its mark |
+| `status.ts` | a session's status after a hook event, whose event it is, and its mark |
 | `transcript.ts`, `turns.ts`, `tail.ts` | a transcript as chat items; items as rows; only what was said |
 | `agents.ts` | how an agent a session sent stands, and what its row says |
 | `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |

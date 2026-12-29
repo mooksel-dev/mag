@@ -1,0 +1,20 @@
+[
+  {"at": 0.0, "hook_event_name": "SessionStart", "source": "startup"},
+  {"at": 5.4, "hook_event_name": "UserPromptSubmit", "prompt": "Start one agent with the Agent tool, subagent_type general-purpose, run_in_background true. Its whole task: run `sleep 30` with Bash four times one after another, then report ok. After starting it reply only the word started and end your turn at once. Do not wait for the agent."},
+  {"at": 7.6, "hook_event_name": "PreToolUse", "tool_name": "Agent"},
+  {"at": 7.7, "hook_event_name": "PostToolUse", "tool_name": "Agent"},
+  {"at": 7.7, "hook_event_name": "SubagentStart", "agent_id": "agent1", "agent_type": "general-purpose"},
+  {"at": 7.7, "hook_event_name": "PostToolBatch"},
+  {"at": 8.6, "hook_event_name": "Stop", "last_assistant_message": "started", "background_tasks": [{"id": "agent1", "type": "subagent", "description": "Run sleep 30 four times"}], "session_crons": []},
+  {"at": 10.0, "hook_event_name": "SubagentStop", "agent_id": "agent2", "agent_type": ""},
+  {"at": 10.3, "hook_event_name": "PreToolUse", "agent_id": "agent1", "agent_type": "general-purpose", "tool_name": "Bash"},
+  {"at": 17.0, "hook_event_name": "UserPromptSubmit", "prompt": "Stop that agent now with the TaskStop tool, then reply only the word stopped."},
+  {"at": 18.2, "hook_event_name": "PreToolUse", "tool_name": "ToolSearch"},
+  {"at": 18.2, "hook_event_name": "PostToolUse", "tool_name": "ToolSearch"},
+  {"at": 18.2, "hook_event_name": "PostToolBatch"},
+  {"at": 19.0, "hook_event_name": "PreToolUse", "tool_name": "TaskStop"},
+  {"at": 19.0, "hook_event_name": "PostToolUse", "tool_name": "TaskStop"},
+  {"at": 19.1, "hook_event_name": "PostToolBatch"},
+  {"at": 19.1, "hook_event_name": "UserPromptSubmit", "prompt": "<task-notification>\n<task-id>agent1</task-id>\n<status>killed</status>\n</task-notification>"},
+  {"at": 19.8, "hook_event_name": "Stop", "last_assistant_message": "stopped", "background_tasks": [], "session_crons": []}
+]

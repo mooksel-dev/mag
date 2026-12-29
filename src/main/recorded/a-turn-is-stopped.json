@@ -1,0 +1,9 @@
+[
+  {"at": 0.0, "hook_event_name": "SessionStart", "source": "startup"},
+  {"at": 3.9, "hook_event_name": "UserPromptSubmit", "prompt": "Run `sleep 40` with the Bash tool."},
+  {"at": 5.5, "hook_event_name": "PreToolUse", "tool_name": "Bash"},
+  {"at": 7.9, "hook_event_name": "Interrupt", "source": "user", "reason": "stop"},
+  {"at": 13.4, "hook_event_name": "UserPromptSubmit", "prompt": "Say hi in one word."},
+  {"at": 14.3, "hook_event_name": "Stop", "last_assistant_message": "Hi.", "background_tasks": [], "session_crons": []},
+  {"at": 14.9, "hook_event_name": "SubagentStop", "agent_id": "agent1", "agent_type": ""}
+]

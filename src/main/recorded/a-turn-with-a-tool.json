@@ -1,0 +1,9 @@
+[
+  {"at": 0.0, "hook_event_name": "SessionStart", "source": "startup"},
+  {"at": 4.4, "hook_event_name": "UserPromptSubmit", "prompt": "Run `echo hi` with the Bash tool, then reply done."},
+  {"at": 6.1, "hook_event_name": "PreToolUse", "tool_name": "Bash"},
+  {"at": 8.7, "hook_event_name": "PostToolUse", "tool_name": "Bash"},
+  {"at": 8.7, "hook_event_name": "PostToolBatch"},
+  {"at": 9.5, "hook_event_name": "Stop", "last_assistant_message": "hi\n\nDone.", "background_tasks": [], "session_crons": []},
+  {"at": 10.4, "hook_event_name": "SubagentStop", "agent_id": "agent1", "agent_type": ""}
+]

@@ -1,0 +1,11 @@
+[
+  {"at": 0.0, "hook_event_name": "SessionStart", "source": "startup"},
+  {"at": 4.3, "hook_event_name": "UserPromptSubmit", "prompt": "Run `sleep 15; echo finished` with the Bash tool with run_in_background set to true. Then reply only the word started and end your turn at once. Do not wait for the command and do not check on it."},
+  {"at": 6.3, "hook_event_name": "PreToolUse", "tool_name": "Bash"},
+  {"at": 8.4, "hook_event_name": "PostToolUse", "tool_name": "Bash"},
+  {"at": 8.4, "hook_event_name": "PostToolBatch"},
+  {"at": 9.0, "hook_event_name": "Stop", "last_assistant_message": "started", "background_tasks": [{"id": "task1", "type": "shell", "description": "sleep 15; echo finished"}], "session_crons": []},
+  {"at": 10.2, "hook_event_name": "SubagentStop", "agent_id": "agent1", "agent_type": ""},
+  {"at": 23.4, "hook_event_name": "UserPromptSubmit", "prompt": "<task-notification>\n<task-id>task1</task-id>\n<status>completed</status>\n</task-notification>"},
+  {"at": 25.2, "hook_event_name": "Stop", "last_assistant_message": "(its answer)", "background_tasks": [], "session_crons": []}
+]

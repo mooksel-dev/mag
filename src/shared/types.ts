@@ -269,6 +269,8 @@ export type Session = {
   readonly dialog?: true;
   /** A message of the person's was typed there and the harness did not take it. */
   readonly missed?: true;
+  /** It asked which of two statements holds, and the person has not picked. */
+  readonly asksWhich?: true;
   /** The schedule it is a run of. */
   readonly schedule?: string;
   /** A run the person started, not the clock. */
@@ -434,6 +436,8 @@ export type Ask = {
   readonly id: string;
   readonly session: string;
   readonly tool: string;
+  /** The agent of the session that asks; none when the session itself does. */
+  readonly agent?: string;
   readonly input: Readonly<Record<string, unknown>>;
   /** The rules the harness offers for "don't ask again", as it gives them. */
   readonly suggestions: readonly unknown[];
@@ -489,6 +493,8 @@ export type HookEvent = {
   readonly prompt?: string;
   /** The event is a subagent's, not the session's own. */
   readonly agent_id?: string;
+  /** What kind of agent that is, as the harness names it; "" for one it runs for itself. */
+  readonly agent_type?: string;
   readonly model?: string;
   /** Of a switch of the model: what it was, and what it is from the next request on. */
   readonly from_model?: string;

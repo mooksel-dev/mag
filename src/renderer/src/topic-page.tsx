@@ -3,7 +3,7 @@ import { api } from "../../preload/api.ts";
 import { inWords } from "../../shared/pictures.ts";
 import { pastLead, type Entry } from "../../shared/decisions.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
-import { branchOf, isStuck, waitsWith, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
+import { branchOf, goesOnWith, isStuck, waitsWith, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
 import { firstLine, markOf, saidLine } from "../../shared/status.ts";
 import { clock, dayLabel, since, timeOf } from "../../shared/time.ts";
 import { parseBacklog, plainText, type BacklogItem } from "../../shared/topic-files.ts";
@@ -269,7 +269,8 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const next = tasks.filter(t => !WAITS_ON_YOU.test(t.group));
   // The topic's own sessions that wait, a line each: what they wait with is answered in the session. Those of the
   // topics under it stand with each of them.
-  const stuck = sessions.filter(s => s.topic === topic.path && isLive(s) && isStuck(s));
+  // One that asked which of two statements holds stands there with its question.
+  const stuck = sessions.filter(s => s.topic === topic.path && isLive(s) && isStuck(s) && !page.questions.some(q => q.session === s.id));
   // What stands under Needs you is not listed a second time below.
   const listedAbove = new Set([...stuck.map(s => s.id), ...page.questions.map(q => q.session)]);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
@@ -574,11 +575,12 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
   const mark = markOf(session);
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
   const waits = waitsWith(session);
-  const said = mark === "needs" ? waits : saidLine(session.lastMessage, 200);
+  const going = goesOnWith(session);
+  const said = mark === "needs" ? waits : [going, saidLine(session.lastMessage, 200)].filter(Boolean).join(" · ");
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
-      title={[name, waits && `Waits for you: ${waits}`, session.lastMessage].filter(Boolean).join("\n\n")}
+      title={[name, waits && `Waits for you: ${waits}`, going, session.lastMessage].filter(Boolean).join("\n\n")}
       onClick={props.onOpen}
     >
       <Dot mark={mark} />
