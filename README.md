@@ -11,6 +11,8 @@ plugins, MCP servers and modes.
   <img alt="mag: topics and their sessions on the left, and the page of one topic: what needs you, how its sessions stand, and its decisions" src="site/public/img/mag-claude-code-workspace-light.webp">
 </picture>
 
+- **One workspace for all your work.** Not one per repository: the folder that holds your repositories is the workspace,
+  and each repository is a topic in it.
 - **Topics are folders.** A project, a feature, anything you work on: a folder with a `context.md`, nested as deep as you
   like. Each has a page that shows how it stands, and the sessions that do its work.
 - **It remembers what you decided.** What you settle in a session is written into the topic's list of decisions, resting on
@@ -38,11 +40,11 @@ uses of Claude Code is listed in [how it works](docs/how-it-works.md#what-mag-ne
 1. Download mag for [Apple Silicon](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-arm64.dmg) or for
    [Intel](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg).
 2. Open the file and drag mag to Applications.
-3. Open mag and choose a workspace folder, usually the one that holds your repositories. mag adds a `.mag` folder there and
-   touches nothing else in it.
+3. Open mag and choose the folder that holds your repositories. It becomes your workspace, one for all your work, and
+   each repository in it becomes a topic. mag adds a `.mag` folder there and touches nothing else in it.
 
-Then make a topic with `+` for each thing you work on, and write what you want done: that starts a session. mag updates
-itself: a newer version is downloaded in the background and goes in when you quit.
+Then write in a topic what you want done: that starts a session in its repository. Make more topics with `+`, for
+anything you work on. mag updates itself: a newer version is downloaded in the background and goes in when you quit.
 
 ## Read more
 

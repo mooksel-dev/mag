@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, join } from "node:path";
 import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, protocol, shell } from "electron";
 import electronUpdater from "electron-updater";
@@ -17,6 +17,7 @@ import { agentTools, FREE, standing } from "./agent-tools.ts";
 import { filesIn } from "./at-files.ts";
 import { createAsks } from "./asks.ts";
 import { createCatalogs } from "./catalog.ts";
+import { lookAt } from "./chosen.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
 import { relationNote, runNote, startedByNote } from "./context.ts";
 import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
@@ -54,6 +55,7 @@ import {
   scanTopic,
   sessionsFile,
   topicDir,
+  topicOfFolder,
   topicPaths,
   topicsDir,
 } from "./workspace.ts";
@@ -548,12 +550,22 @@ const handle = <K extends keyof ApiChannels>(
 
 const registerIpc = () => {
   handle("workspace:get", () => (current ? workspaceOf(current.root) : null));
-  handle("workspace:choose", async () => {
-    const options = { title: "Choose a workspace folder", properties: ["openDirectory" as const, "createDirectory" as const] };
-    const { filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
-    const root = filePaths[0];
-    if (!root || root === current?.root || !(await mayLeave())) return null;
-    return openWorkspace(root);
+  handle("workspace:look", async (folder) => {
+    if (folder !== undefined && !looked.includes(folder)) return null;
+    const root = folder ?? (await pickFolder());
+    if (!root) return null;
+    const chosen = lookAt(root);
+    looked = [chosen.root, chosen.inside?.root, chosen.above?.root].filter((dir): dir is string => dir !== undefined);
+    return chosen;
+  });
+  handle("workspace:open", async (root, folders) => {
+    if (!looked.includes(root)) return null;
+    if (root !== current?.root && !(await mayLeave())) return null;
+    if (root !== current?.root) openWorkspace(root);
+    const made = folders
+      .filter(folder => statSync(folder, { throwIfNoEntry: false })?.isDirectory() && topicOfFolder(root, folder) === null)
+      .map(folder => createTopic(root, "", basename(folder), folder));
+    return { workspace: workspaceOf(root), made };
   });
   handle("notices:take", () => {
     const taken = notices;
@@ -804,6 +816,26 @@ const showWindow = () => {
   if (!window) return createWindow();
   if (window.isMinimized()) window.restore();
   window.show();
+};
+
+/** The folders the last look named: the window opens one of these and no other. */
+let looked: readonly string[] = [];
+
+/**
+ * The folder the person picks to be their workspace. A check names a file in MAG_CHOOSES instead: what that file says
+ * is the answer, and no window of the system is shown.
+ */
+const pickFolder = async (): Promise<string | null> => {
+  const told = process.env.MAG_CHOOSES;
+  if (told) return (existsSync(told) && readFileSync(told, "utf8").trim()) || null;
+  const options = {
+    title: "Choose the folder with your repositories",
+    message: "Choose the folder that holds your repositories: it becomes your workspace.",
+    buttonLabel: "Choose",
+    properties: ["openDirectory" as const, "createDirectory" as const],
+  };
+  const { filePaths } = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
+  return filePaths[0] ?? null;
 };
 
 /** Going to another workspace ends what goes on in this one: asked first, as before quitting. */

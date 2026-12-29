@@ -5,7 +5,10 @@ How mag looks and what each part does. The memory of a topic and how its session
 
 ## The idea
 
-- **Topics are folders.** A workspace is a folder you choose; each topic is a folder under its `.mag/topics` with a
+- **One workspace for all your work.** It is a folder you choose, usually the one that holds your repositories, and each
+  repository is a topic in it. mag is not opened once for every repository, as an editor is: it has one workspace at a
+  time, and going to another one stops the sessions in the one you leave.
+- **Topics are folders.** Each topic is a folder under the workspace's `.mag/topics` with a
   `context.md`, nested as deep as you like. The tree in mag is that folder tree, read from disk and watched for
   changes.
 - **A topic is a page, and the talk is in sessions.** A click on a topic opens its page: what needs you, what goes on,
@@ -37,6 +40,23 @@ How mag looks and what each part does. The memory of a topic and how its session
   session it starts then.
 - **An agent can do in mag what you can:** list and start sessions, make topics and schedules, add connectors. Ask any
   session for it.
+
+## The first start
+
+- **The first screen** says that there is one workspace, shows what a folder with repositories becomes, and asks for
+  that folder. Repositories that lie in different places need no common folder: choose any folder, and give each topic
+  its own working folder.
+- **mag looks at the folder you chose before it opens it,** and says what it becomes:
+  - *A folder with repositories* becomes the workspace, and each repository right inside it that you leave ticked
+    becomes a topic whose sessions run in that repository, with its rules, skills and files.
+  - *One repository* is what an editor would open. mag says so, and when the folder above holds more repositories it
+    offers that one instead. "Use it anyway" stays: when all your work is one repository, it is your workspace, and
+    its topics are the parts of it.
+  - *A folder inside a workspace* is offered as a topic of that workspace, not as a second one.
+  - *A folder that is a workspace already* opens as it is.
+- mag adds a `.mag` folder to the workspace and changes nothing else in it.
+- **Another workspace** is opened from the menu of the workspace's name ("Open another workspace…"), the same way. mag
+  remembers one workspace, the one it opened last.
 
 ## The window
 

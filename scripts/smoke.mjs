@@ -54,7 +54,8 @@ const child = spawn(program, ["--remote-debugging-port=0"], {
     ZDOTDIR: zsh,
     MAG_BACKGROUND: "1",
     MAG_USER_DATA: join(home, "data"),
-    MAG_WORKSPACE: root,
+    // No workspace is named: mag asks for one, and the folder a person would pick is what this file says.
+    MAG_CHOOSES: join(home, "chooses"),
     STAND_IN: home,
     CLAUDE_CONFIG_DIR: join(home, "claude-config"),
     // Nothing is opened in another app on the screen of whoever runs this: what would be is written down.
@@ -114,6 +115,16 @@ const connect = async (port, isIt = p => p.type === "page" && p.url.startsWith("
 try {
   const port = await until("the app to start", () => /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(said)?.[1]);
   const page = await connect(port);
+  // The first screen asks for the folder. One with a repository in it is shown as the workspace it would become, with
+  // that repository as a topic; one that is a workspace already opens as it is.
+  mkdirSync(join(home, "work/shop-web/.git"), { recursive: true });
+  writeFileSync(join(home, "chooses"), join(home, "work"));
+  await until("the first screen", () => page.run(`document.querySelector('.empty-app .btn.primary') !== null`));
+  await page.run(`document.querySelector('.empty-app .btn.primary').click()`);
+  await until("the repository in the chosen folder", () => page.run(`document.querySelector('.first-pick')?.textContent === 'shop-web'`));
+  if (existsSync(join(home, "work/.mag"))) throw new Error("A folder that was only looked at got a .mag");
+  writeFileSync(join(home, "chooses"), root);
+  await page.run(`[...document.querySelectorAll('.first-ways .link')].find(b => b.textContent === 'Choose another folder').click()`);
   await until("the sidebar", () => page.run(`document.querySelector('.side .ws')?.textContent === 'Shop'`));
   await page.run(`mag.invoke('session:start', 'payments', 'hello')`);
   await until("an answer", () => page.run(`mag.invoke('session:list').then((all) => all.some((s) => s.lastMessage === 'Answer to: hello'))`));
@@ -178,7 +189,7 @@ try {
     await new Promise(done => setTimeout(done, 1500));
     writeFileSync(shot, Buffer.from((await page.call("Page.captureScreenshot")).data, "base64"));
   }
-  console.log(`${app}: starts, runs a session, shows its answer, takes a dropped file and opens it, shows a page, shows its claude and why a key helper fails`);
+  console.log(`${app}: starts, asks for the workspace, runs a session, shows its answer, takes a dropped file and opens it, shows a page, shows its claude and why a key helper fails`);
 } finally {
   const gone = new Promise(done => (child.exitCode === null && child.signalCode === null ? child.once("exit", done) : done()));
   child.kill();

@@ -6,8 +6,12 @@ to the one in bold.
 
 ## The workspace and its topics
 
-- **workspace:** The folder you choose, usually the one that holds your repositories. mag keeps everything of its own in
-  its `.mag` folder. In the code: `Workspace`, `root`; `src/main/workspace.ts`.
+- **workspace:** The one folder all your work in mag is in, usually the one that holds your repositories: each of them
+  is a topic there. mag keeps everything of its own in its `.mag` folder. In the code: `Workspace`, `root`;
+  `src/main/workspace.ts`.
+- **chosen folder:** A folder you picked to be the workspace, as mag sees it before it opens it: a workspace already,
+  one repository, or a folder whose repositories can each become a topic. In the code: `ChosenFolder`, `lookAt` in
+  `src/main/chosen.ts`; `workspace:look`, `workspace:open`.
 - **topic:** A folder under `.mag/topics` with a `context.md`: a project, a feature, anything you work on. `.mag/topics`
   itself is the workspace's own topic. In the code: `Topic`; its `path` is `"payments/refunds"`, `""` for the workspace.
 - **subtopic:** A topic inside another one. What the topics above it say holds for it too. In the code:

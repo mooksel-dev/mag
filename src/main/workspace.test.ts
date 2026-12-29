@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { buildCompacted, contextText, CONTEXT_PARTS, PART_MAX, relationNote } from "./context.ts";
 import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
 import { firstProse, parseContext, withBody, withTitle } from "./frontmatter.ts";
-import { createTopic, ensureWorkspace, folderName, movedFile, moveTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicContext, topicPaths } from "./workspace.ts";
+import { createTopic, cwdText, cwdTopic, ensureWorkspace, folderName, movedFile, moveTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, setTopicFolder, topicContext, topicPaths } from "./workspace.ts";
 
 const workspace = (): string => {
   const root = mkdtempSync(join(tmpdir(), "mag-"));
@@ -48,6 +48,52 @@ test("cwd comes from the nearest context.md that names one, from the workspace f
   assert.ok(resolveCwd(root, "payments/refunds").endsWith("/code/payments"));
   assert.equal(resolveCwd(root, "payments/ledger"), join(root, "ledger-repo"));
   assert.equal(resolveCwd(root, ""), root);
+});
+
+test("a context.md names a folder from the workspace folder, from the home folder, or in full", () => {
+  const root = workspace();
+  assert.equal(cwdText(root, join(root, "shop", "web")), "shop/web");
+  assert.equal(cwdText(root, "shop"), "shop");
+  assert.equal(cwdText(root, root), ".");
+  assert.equal(cwdText(root, join(homedir(), "code", "shop")), "~/code/shop");
+  assert.equal(cwdText(root, "~/code/shop/"), "~/code/shop");
+  assert.equal(cwdText(root, "/srv/shop"), "/srv/shop");
+  // A folder beside the workspace that only begins with its name is not in it.
+  assert.equal(cwdText("/srv/acme", "/srv/acme-old/shop"), "/srv/acme-old/shop");
+});
+
+test("a topic made in a folder runs its sessions there, and so do the topics under it", () => {
+  const root = workspace();
+  const shop = createTopic(root, "", "Shop", join(root, "shop"));
+  assert.equal(parseContext(readFileSync(join(root, ".mag", "topics", shop, "context.md"), "utf8")).meta.cwd, "shop");
+  assert.equal(resolveCwd(root, shop), join(root, "shop"));
+  const cart = createTopic(root, shop, "Cart");
+  assert.equal(parseContext(readFileSync(join(root, ".mag", "topics", cart, "context.md"), "utf8")).meta.cwd, undefined);
+  assert.equal(resolveCwd(root, cart), join(root, "shop"));
+  assert.equal(cwdTopic(root, cart), shop);
+  assert.equal(cwdTopic(root, shop), shop);
+  const notes = createTopic(root, "", "Notes");
+  assert.equal(resolveCwd(root, notes), root);
+  assert.equal(cwdTopic(root, notes), null);
+});
+
+test("a topic's folder is set and taken away in its context.md, and nothing else in it changes", () => {
+  const root = workspace();
+  const file = join(root, ".mag", "topics", "payments", "refunds", "context.md");
+  setTopicFolder(root, "payments/refunds", join(root, "refunds-repo"));
+  assert.equal(readFileSync(file, "utf8"), "---\ncwd: refunds-repo\n---\n\nRefunds flow.");
+  assert.equal(resolveCwd(root, "payments/refunds"), join(root, "refunds-repo"));
+  setTopicFolder(root, "payments/refunds", join(homedir(), "code", "refunds"));
+  assert.equal(parseContext(readFileSync(file, "utf8")).meta.cwd, "~/code/refunds");
+  setTopicFolder(root, "payments/refunds", null);
+  assert.equal(readFileSync(file, "utf8"), "---\n---\n\nRefunds flow.");
+  // Back to the folder of the topic above.
+  assert.ok(resolveCwd(root, "payments/refunds").endsWith("/code/payments"));
+  const ledger = join(root, ".mag", "topics", "payments", "ledger", "context.md");
+  setTopicFolder(root, "payments/ledger", null);
+  assert.equal(readFileSync(ledger, "utf8"), "---\n---\nThe ledger.");
+  setTopicFolder(root, "payments/ledger", null);
+  assert.equal(readFileSync(ledger, "utf8"), "---\n---\nThe ledger.");
 });
 
 test("a folder becomes a workspace once: .mag/topics and its own context.md, named after the folder", () => {
