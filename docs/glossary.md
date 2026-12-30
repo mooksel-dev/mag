@@ -48,8 +48,9 @@ to the one in bold.
   `Replaced`, `Amended`.
 - **receipt:** The line under your message that says what was recorded from it, with Change and Undo. In the code:
   `Receipt`, `MessageNote`.
-- **backlog:** `backlog.md`: the topic's open and done tasks, as a checklist. The page calls the open ones tasks. In the
-  code: `TopicFiles.backlog`, `parseBacklog`.
+- **backlog:** `backlog.md`: what is still to be done in the topic, as a checklist the sessions read and keep. The window
+  has no tasks: only what stands there under "Waiting on you" is on the page, as what only you can do. In the code:
+  `TopicFiles.backlog`; `onlyYouIn`, `TopicPage.onlyYou`.
 - **journal:** Your messages and what was recorded from them, in `.mag/journal`, one file per session, only added to. It
   stays on this computer. In the code: `src/shared/journal.ts` reads it, `src/main/journal.ts` writes it.
 - **not sorted:** A message of yours that no session has looked at yet for a decision. In the code: `Waiting`,

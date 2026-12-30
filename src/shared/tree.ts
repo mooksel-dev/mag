@@ -178,16 +178,29 @@ export const withoutRuns = (sessions: readonly Session[], schedules: readonly Sc
   return sessions.filter(s => s.schedule === undefined || topicOf.get(s.schedule) !== s.topic);
 };
 
+/** The sessions the person comes back to: a run of a schedule is one once they wrote in it. */
+export const workIn = (sessions: readonly Session[], schedules: readonly Schedule[]): readonly Session[] => {
+  const plain = new Set(withoutRuns(sessions, schedules));
+  return sessions.filter(s => plain.has(s) || s.talked === true);
+};
+
+/** Those, and of the other runs the latest of each schedule and each that works or waits for the person: what is told of a topic counts these. */
+export const currentIn = (sessions: readonly Session[], schedules: readonly Schedule[]): readonly Session[] => {
+  const work = new Set(workIn(sessions, schedules));
+  const latest = new Set(schedules.flatMap(s => runsOf(s, sessions).filter(isLive).slice(0, 1)));
+  return sessions.filter(s => work.has(s) || latest.has(s) || isGoing(s) || markOf(s) === "needs");
+};
+
 export const buildTree = (input: TreeInput): Tree => {
   const known = new Set(flatten(input.root).map(t => t.path));
   // What is left of a topic whose folder is gone is work of the workspace.
   const sessions = input.sessions.map((s): Session => (known.has(s.topic) ? s : { ...s, topic: "" }));
-  const liveIn = (path: string): readonly Session[] => sessions.filter(s => isLive(s) && isWithin(path, s.topic));
+  const current = new Set(currentIn(sessions, input.schedules));
+  const liveIn = (path: string): readonly Session[] => sessions.filter(s => current.has(s) && isLive(s) && isWithin(path, s.topic));
   const shown = (topic: Topic): boolean =>
     input.filter === "all" || isWithin(topic.path, input.here) || hasActive(topic.path, { ...input, sessions });
   const plain = new Set(withoutRuns(sessions, input.schedules));
-  /** Work the person comes back to: a run is, once they wrote in it. */
-  const isWork = (s: Session): boolean => plain.has(s) || s.talked === true;
+  const work = new Set(workIn(sessions, input.schedules));
 
   /** The closed ones of these to list, and how many are left; `key` is what the person opened to see them all. */
   const awayOf = (mine: readonly Session[], key: string): { readonly listed: readonly Session[]; readonly rest: number } => {
@@ -205,8 +218,7 @@ export const buildTree = (input: TreeInput): Tree => {
         .flatMap((schedule) => {
           const live = runsOf(schedule, sessions).filter(r => isLive(r) || (r.id === input.keep && !r.talked));
           const latest = live.find(isLive);
-          const isShown = (r: Session): boolean =>
-            r === latest || r.talked === true || isGoing(r) || markOf(r) === "needs" || r.id === input.keep;
+          const isShown = (r: Session): boolean => current.has(r) || r.id === input.keep;
           const more = live.filter(r => !isShown(r) && ["unread", "failed"].includes(markOf(r))).length;
           return live.filter(isShown).map((r): readonly [Session, SessionRow["run"]] => [r, { schedule, more: r === latest ? more : 0 }]);
         }),
@@ -215,7 +227,7 @@ export const buildTree = (input: TreeInput): Tree => {
   const own = (path: string): Pick<Tree, "rows" | "rest"> => {
     const mine = sessions.filter(s => s.topic === path);
     const runs = runsIn(path);
-    const { listed, rest } = awayOf(mine.filter(isWork), path);
+    const { listed, rest } = awayOf(mine.filter(s => work.has(s)), path);
     const rows = nested([...mine.filter(s => plain.has(s) && isLive(s)), ...runs.keys()], sessions);
     return {
       rows: [
@@ -252,7 +264,7 @@ export const buildTree = (input: TreeInput): Tree => {
     ...top,
     nodes: input.root.children.filter(shown).map(t => node(t, 0)),
     quietTopics: flatten(input.root).filter(t => t.path !== "" && !shown(t)).length,
-    putAway: sessions.filter(s => !isLive(s) && isWork(s)).length,
+    putAway: sessions.filter(s => !isLive(s) && work.has(s)).length,
   };
 };
 

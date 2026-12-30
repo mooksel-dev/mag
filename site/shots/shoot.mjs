@@ -78,7 +78,7 @@ const shootIn = async (theme, port) => {
     // A window nobody sees reads its chat again only now and then.
     await m.until(() => document.querySelectorAll(".receipt").length === 2);
     await topic("trail-app/offline-maps");
-    await m.until(() => document.querySelectorAll(".dec em").length === 2 && document.querySelector(".tpage .prow.needs") !== null);
+    await m.until(() => document.querySelector(".tpage .prow.needs") !== null);
     await sleep(1200);
     await settle();
     await save("claude-code-workspace");
@@ -87,10 +87,13 @@ const shootIn = async (theme, port) => {
     const rail = await around([".side"], 0);
     await save("topics-tree", { x: 0, y: tree.y - 5, width: rail.x + rail.width - 7, height: tree.height + 14 });
 
+    await m.run(() => document.querySelector(".parts > .folded:last-child h3 > button").click());
+    await m.until(() => document.querySelectorAll(".dec em").length === 2);
     await m.run(() => [...document.querySelectorAll(".dec button")].find(b => b.textContent.includes("never deletes")).click());
     await settle();
     const decisions = await m.run(() => {
-      const section = [...document.querySelectorAll(".cols section")].find(s => s.textContent.startsWith("Decisions"));
+      const section = [...document.querySelectorAll(".known section")].find(s => s.textContent.startsWith("Decisions"));
+      section.scrollIntoView({ block: "start" });
       const { x, y, width } = section.getBoundingClientRect();
       return { x, y, width, height: section.querySelector(".dec.open").getBoundingClientRect().bottom - y };
     });

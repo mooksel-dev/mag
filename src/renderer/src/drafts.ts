@@ -37,6 +37,12 @@ const write = (key: string, written: Written) => {
 
 export const setDraft = (key: string, text: string) => write(key, { ...writtenAt(key), text });
 
+/** Puts words under what is written already; those that stand there are not put twice. */
+export const addToDraft = (key: string, words: string) => {
+  const { text } = writtenAt(key);
+  if (!text.includes(words)) setDraft(key, [text, words].filter(part => part.trim()).join("\n"));
+};
+
 export const useDraft = (key: string): readonly [string, (text: string) => void] => {
   const text = React.useSyncExternalStore(subscribe, () => writtenAt(key).text);
   return [text, next => setDraft(key, next)];

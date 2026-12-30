@@ -6,7 +6,7 @@ import { isQuoted, sameWords, wordCount, type Brief, type Message, type Choice, 
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
 import { isOver, isSentAgents } from "../shared/status.ts";
-import { parseBacklog } from "../shared/topic-files.ts";
+import { onlyYouIn } from "../shared/topic-files.ts";
 import { flatten, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
 import { spokenIn } from "../shared/tail.ts";
@@ -478,13 +478,13 @@ export const createMemory = (deps: MemoryDeps) => {
     const elsewhere = outside.of(topic);
     const questions = openQuestions(topic);
     const files = filesOf(root, topic);
-    const below = scanTopic(root, topic).children.map(kid => ({ topic: kid.path, backlogs: flatten(kid).map(t => topicPaths(root, t.path).backlog) }));
+    const backlogs = flatten(scanTopic(root, topic)).map(t => ({ topic: t.path, file: topicPaths(root, t.path).backlog }));
     const next = [
-      ...[paths, ...above.map(a => a.paths)].flatMap(p => [p.context, p.state, ...p.lists, p.backlog]).map(mark),
+      ...[paths, ...above.map(a => a.paths)].flatMap(p => [p.context, p.state, ...p.lists]).map(mark),
+      ...backlogs.map(b => mark(b.file)),
       ...here.map(s => `${journal.stamp(s.id)}${isBusy(s) ? "!" : ""}`),
       ...questions.map(q => `${q.id}:${q.sides.map(s => s.text.length).join()}`),
       files.map(f => `${f.path}:${f.at}`).join(),
-      below.map(b => `${b.topic}:${b.backlogs.map(mark).join()}`).join(),
       elsewhere ? `${elsewhere.since}:${[...elsewhere.added, ...elsewhere.gone, ...elsewhere.changed.map(c => c.after)].map(e => e.id).join()}` : "",
     ].join("|");
     if (stamp === next) return null;
@@ -503,8 +503,7 @@ export const createMemory = (deps: MemoryDeps) => {
       state: read(paths.state).trim(),
       stateFile: paths.state,
       stateAt: writtenAt(paths.state),
-      backlog: read(paths.backlog),
-      backlogFile: paths.backlog,
+      onlyYou: backlogs.flatMap(b => onlyYouIn(read(b.file)).map(text => ({ topic: b.topic, text }))),
       decisions: own,
       decisionsFiles: paths.lists.filter(file => read(file).trim() !== ""),
       origins: Object.fromEntries(origins),
@@ -524,7 +523,6 @@ export const createMemory = (deps: MemoryDeps) => {
       questions,
       elsewhere,
       files,
-      tasksBelow: Object.fromEntries(below.map(b => [b.topic, b.backlogs.reduce((sum, file) => sum + parseBacklog(read(file)).length, 0)])),
       cwd: resolveCwd(root, topic),
     };
   };

@@ -1,14 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBacklog, plainText } from "./topic-files.ts";
+import { onlyYouIn, plainText } from "./topic-files.ts";
 import { ago, dayLabel, took } from "./time.ts";
 
-test("the backlog: open items under their headings, without the file's title and the ticked ones", () => {
-  const text = "# Backlog\n\nBrought over.\n\n## Waiting on you\n- Retry policy (due 2026-12-24)\n\n## Later\n- [x] Done\n- [ ] Partial refunds\n  - a detail\n";
-  assert.deepEqual(parseBacklog(text), [
-    { group: "Waiting on you", text: "Retry policy (due 2026-12-24)" },
-    { group: "Later", text: "Partial refunds" },
-  ]);
+test("of the backlog the page has only what waits on the person and is not ticked", () => {
+  const text = "# Backlog\n\nBrought over.\n\n## Waiting on you\n- Sign the **lease** (due 2026-12-24)\n- [x] Call the bank\n- [ ] Pick a courier\n  - a detail\n\n## Later\n- [ ] Partial refunds\n";
+  assert.deepEqual(onlyYouIn(text), ["Sign the lease (due 2026-12-24)", "Pick a courier"]);
+  assert.deepEqual(onlyYouIn("## Чекає на тебе\n- [ ] Підписати договір\n"), ["Підписати договір"]);
+  assert.deepEqual(onlyYouIn("- [ ] Partial refunds\n"), []);
 });
 
 test("an item goes into a message as words", () => {

@@ -26,6 +26,7 @@ import {
   RotateCw,
   Search,
   Square,
+  User,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -53,6 +54,8 @@ export const FileIcon = icon(FileText, 14);
 export const ClockIcon = icon(Clock, 14);
 /** A session that waits, and not for the person. */
 const WaitsIcon = icon(Hourglass, 14);
+/** What only the person can do. */
+export const PersonIcon = icon(User, 14);
 export const ConnectorsIcon = icon(Plug, 14);
 export const SearchIcon = icon(Search, 14);
 
