@@ -162,9 +162,8 @@ const turn = async (text) => {
   if (wentBack) appendFileSync(file, `${JSON.stringify({ type: "last-prompt", leafUuid: "0", explicit: true, sessionId: id })}\n`);
   wentBack = false;
   await fire("UserPromptSubmit", { prompt: text });
-  // In the middle of its work: it goes on until it is killed, or falls over by itself.
+  // In the middle of its work it falls over by itself.
   if (text.includes("CRASH")) process.exit(3);
-  if (text.includes("LONG")) return;
   // The API refused: the harness writes its own words in the place of an answer, and the turn is over.
   if (text.includes("OVERLOAD")) {
     open = null;
@@ -184,7 +183,9 @@ const turn = async (text) => {
   // What it does, when a test says so: calls of tools, its last words, and what it leaves running. "\\n" there is a new line.
   const does = existsSync(join(home, "script")) ? JSON.parse(readFileSync(join(home, "script"), "utf8")).find(s => text.includes(s.on)) : undefined;
   for (const [name, input] of does?.calls ?? []) await callTool(name, input);
-  if (does?.wait) await sleep(does.wait);
+  const end = Date.now() + (text.includes("LONG") ? Infinity : does?.wait ?? 0);
+  while (open && Date.now() < end) await sleep(20);
+  if (!open) return;
   open = null;
   const answer = does?.say ?? `Answer to: ${text}`;
   line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: answer }], usage: { input_tokens: 10 } } });
@@ -197,6 +198,8 @@ const turn = async (text) => {
 
 process.stdin.setRawMode?.(true);
 let aside = "";
+/** Its turns, one after the other. As in the harness, a message typed during one waits for its end, and a command does not. */
+let turns = Promise.resolve();
 process.stdin.on("data", async (data) => {
   if (menu) return menuKey(data.toString("utf8"));
   if (dialog) return dialogKey(data.toString("utf8"));
@@ -241,7 +244,8 @@ process.stdin.on("data", async (data) => {
       await fire("SessionEnd", { reason: "prompt_input_exit" });
       process.exit(0);
     }
-    if (text) await turn(text);
+    if (COMMANDS.test(text)) await turn(text);
+    else if (text) turns = turns.then(() => turn(text));
   }
 });
 if (mode === "asks") {
@@ -249,5 +253,4 @@ if (mode === "asks") {
   await sleep(600_000);
 }
 process.stdout.write("\x1b[?2004h❯ \r\n  auto mode on (shift+tab to cycle)");
-await fire("SessionStart", { source: from ? "resume" : "startup" });
-if (prompt) await turn(prompt);
+turns = fire("SessionStart", { source: from ? "resume" : "startup" }).then(() => prompt && turn(prompt));
