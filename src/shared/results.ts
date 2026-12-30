@@ -1,6 +1,6 @@
 import { needWords, openNeeds } from "./needs.ts";
 import { runsOf } from "./schedule.ts";
-import { markOf, waitsOf, type Wait } from "./status.ts";
+import { isWorking, markOf, type Wait, waitsOf } from "./status.ts";
 import { dayLabel } from "./time.ts";
 import { countMarks, flatten, isLive, isWithin, withoutRuns } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
@@ -33,7 +33,6 @@ export const resultsOf = (topic: string, sessions: readonly Session[], schedules
   const latest = new Set(schedules.filter(s => s.topic !== topic).flatMap(s => runsOf(s, sessions).slice(0, 1)));
   const plain = new Set(withoutRuns(sessions, schedules));
   const here = sessions.filter(s => isWithin(topic, s.topic) && (plain.has(s) || latest.has(s)) && !isStuck(s));
-  const isWorking = (s: Session): boolean => markOf(s) === "working";
   const done = here.filter(s => !isWorking(s)).sort((a, b) => saidAt(b).localeCompare(saidAt(a)));
   const listed = done.slice(0, shown);
   const days = [...new Set(listed.map(s => dayLabel(saidAt(s), at)))];

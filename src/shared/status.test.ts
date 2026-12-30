@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_NEEDED } from "./ends.ts";
-import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitsOf, waitWords } from "./status.ts";
+import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, isWorking, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitsOf, waitWords } from "./status.ts";
 import { clock } from "./time.ts";
 import type { Session } from "./types.ts";
 
@@ -96,17 +96,20 @@ const stop = (...types: readonly string[]) => ({
   background_tasks: types.map((type, i) => ({ id: String(i), type, description: `${type} task` })),
 });
 
-test("a turn that ends is unread, unless the session only waits for its own agents", () => {
-  const after = (e: ReturnType<typeof stop>) => unreadAfter(false, e, backgroundAfter([], e));
-  assert.equal(after(stop()), true);
-  assert.equal(after(stop("shell")), true);
-  assert.equal(after(stop("shell", "subagent")), false);
+test("a turn that ends is unread, also while agents the session sent still work", () => {
+  assert.equal(unreadAfter(false, stop()), true);
+  assert.equal(unreadAfter(false, stop("shell", "subagent")), true);
+  const answered = session({ unread: true, background: backgroundAfter([], stop("subagent")) });
+  // Not read comes first, and that something still works is not lost with it.
+  assert.deepEqual([markOf(answered), isWorking(answered)], ["unread", true]);
+  assert.deepEqual([markOf({ ...answered, unread: false }), markOf(answered, true)], ["working", "working"]);
+  assert.equal(isWorking(session({ unread: true, background: backgroundAfter([], stop("shell")) })), false);
 });
 
 test("only the person's look takes unread away: a prompt may be an agent's, a schedule's or the harness's own", () => {
-  assert.equal(unreadAfter(true, event("UserPromptSubmit", { prompt: "go on" }), []), true);
-  assert.equal(unreadAfter(true, event("PostToolUse"), []), true);
-  assert.equal(unreadAfter(false, event("UserPromptSubmit"), []), false);
+  assert.equal(unreadAfter(true, event("UserPromptSubmit", { prompt: "go on" })), true);
+  assert.equal(unreadAfter(true, event("PostToolUse")), true);
+  assert.equal(unreadAfter(false, event("UserPromptSubmit")), false);
 });
 
 test("the harness's word that something ended, and a timer's own prompt, are nobody's words", () => {
@@ -120,18 +123,18 @@ test("the harness's word that something ended, and a timer's own prompt, are nob
 
 test("what mag asks about work that ended leaves unread as it was, and so does \"nothing needed\"", () => {
   const nothing = { hook_event_name: "Stop", session_id: "s", last_assistant_message: NOTHING_NEEDED };
-  assert.equal(unreadAfter(true, nothing, [], true), true);
-  assert.equal(unreadAfter(false, nothing, [], true), false);
+  assert.equal(unreadAfter(true, nothing, true), true);
+  assert.equal(unreadAfter(false, nothing, true), false);
   // To the person themself it is an answer.
-  assert.equal(unreadAfter(false, nothing, []), true);
-  assert.equal(unreadAfter(false, { ...nothing, last_assistant_message: "Nothing needed from you, but look at the logs" }, [], true), true);
+  assert.equal(unreadAfter(false, nothing), true);
+  assert.equal(unreadAfter(false, { ...nothing, last_assistant_message: "Nothing needed from you, but look at the logs" }, true), true);
 });
 
 test("a session with a timer waits for it; its answer is still unread, and what runs wins", () => {
   const crons = { ...stop(), session_crons: [{ id: "c", prompt: "check the oven", next_fire_at: Date.parse("2026-12-22T13:17:00Z") }] };
   const background = backgroundAfter([], crons);
   assert.deepEqual(background, [{ id: "c", type: "timer", label: "check the oven", next: "2026-12-22T13:17:00.000Z" }]);
-  assert.equal(unreadAfter(false, crons, background), true);
+  assert.equal(unreadAfter(false, crons), true);
   assert.equal(markOf(session({ background })), "waits");
   assert.equal(markOf(session({ unread: true, background })), "unread");
   // A command it left running is not the session at work; an agent it sent is, and brings it back.

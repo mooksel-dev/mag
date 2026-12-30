@@ -8,7 +8,7 @@ import type { Schedule, ScheduleDraft, Session, StartOptions, Topic } from "../.
 import { DAY_NAMES, draftOf, HOUR_STEPS, nextTimes, parseWhen, textOf, WEEK, whenLabel, whenProblem, type WhenDraft } from "../../shared/when.ts";
 import { useCatalog } from "./catalog.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { ClockIcon, Dot, DotsIcon } from "./icons.tsx";
+import { ClockIcon, DotsIcon, SessionDot } from "./icons.tsx";
 import { StartBar } from "./run-bar.tsx";
 
 // A schedule: the runs there were, by day, and behind a button what they do, when they start and with what. The form is
@@ -239,10 +239,10 @@ const Runs: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly 
           {shown
             .filter(r => dayLabel(r.createdAt) === day)
             .map((run) => {
-              const mark = markOf({ ...run, hidden: false });
+              const own = { ...run, hidden: false };
               return (
-                <button key={run.id} type="button" className={`prow ${mark}`} title={run.lastMessage || run.name} onClick={() => props.onSession(run.id)}>
-                  <Dot mark={mark} />
+                <button key={run.id} type="button" className={`prow ${markOf(own)}`} title={run.lastMessage || run.name} onClick={() => props.onSession(run.id)}>
+                  <SessionDot session={own} />
                   <span className="x">{outcomeOf(props.schedule, run)}</span>
                   <span className="m">
                     {run.hand ? "by hand · " : ""}

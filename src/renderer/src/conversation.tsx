@@ -76,8 +76,6 @@ export type Marks = {
   /** The topic of the session, and the workspace's tree to pick another from. */
   readonly topic: string;
   readonly tree: Topic;
-  /** The message the session works on now: nobody can have sorted it yet. */
-  readonly current: string;
 };
 
 type RowViewProps = {
@@ -214,7 +212,6 @@ const RowView: React.FC<RowViewProps> = (props) => {
     const note = notes[item.id];
     const { text, pictures, files } = putIn(item.text);
     const said = authorOf(text, note);
-    const open = note?.by === "owner" && !note.sorted && item.id !== props.marks?.current;
     return (
       <>
         <div className={`msg-user ${said.from ? "other" : ""}`} data-item={item.id}>
@@ -232,7 +229,6 @@ const RowView: React.FC<RowViewProps> = (props) => {
                 </small>
               )
             : null}
-          {open ? <i className="unsorted" title="Not sorted yet: with your next message mag asks whether something in it is a decision" /> : null}
           <Acts item={item} text={said.text} mine={!said.from} />
         </div>
         {receipts(item.id)}

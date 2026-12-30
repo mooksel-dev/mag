@@ -80,7 +80,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes
   to start or close, which of two decisions holds), or it did not get a message of yours. A green ring
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
-  you have not read. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
+  you have not read, and stands inside the green ring while an agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
   for is done. That is work it gave to another session, a command it left running, or a timer it set; the mark under
   the pointer and the end of its chat say which, in the same words, and its row on the topic's page in fewer. A clock
   is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has going. A check
@@ -156,8 +156,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   for a session only when you named it in your message, or press Create on a proposal that has it. Which model you want
   for which work, you say in your `CLAUDE.md`: that goes before what mag tells the agent.
 - **Under your message** stands what was recorded from it, in the words it was written with, and what became of it
-  since, with Change and Undo. Nothing asks you to confirm. A small ring beside a message says that no session has
-  looked at it for a decision yet.
+  since, with Change and Undo. Nothing asks you to confirm. A message that no session has looked at for a
+  decision yet stands on the topic's page, not here.
 - **The chat reads like a talk.** A turn that is over is one line and the answer: how long it took, which sessions it
   wrote to, what it changed, how many steps; a click opens them. What it changed outside your computer (a push, a deploy, a
   record in a service) stands under that line in words, as far as the commands tell. Of the turns nobody asked for, only

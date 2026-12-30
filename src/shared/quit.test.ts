@@ -48,6 +48,9 @@ test("quitting names what stops and that it goes on: turns, questions, timers an
     "3 sessions are still going. They stop now and go on by themselves when you open mag again. 1 schedule will not run until you open mag again.",
   );
   assert.equal(cutOffByQuit([session({ status: "working" })], [], "you open this workspace again"), "1 session is still going. It stops now and goes on by itself when you open this workspace again.");
+  // Also behind an answer that was not read.
+  const agent = { id: "a", type: "subagent", label: "the fix" };
+  assert.equal(cutOffByQuit([session({ unread: true, background: [agent] }), session({ unread: true, background: [TIMER] })], []), "2 sessions are still going. They stop now and go on by themselves when you open mag again.");
   assert.equal(cutOffByQuit([], [schedule({}), schedule({})]), "2 schedules will not run until you open mag again.");
 });
 

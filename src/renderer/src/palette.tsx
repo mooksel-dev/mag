@@ -1,12 +1,11 @@
 import React from "react";
 import { marked, stems } from "../../shared/find.ts";
 import { findTargets, type Target } from "../../shared/search.ts";
-import { markOf } from "../../shared/status.ts";
 import { dayLabel } from "../../shared/time.ts";
 import { titlesTo } from "../../shared/tree.ts";
 import { api } from "../../preload/api.ts";
 import type { Found, Schedule, Session, Topic, TopicFile } from "../../shared/types.ts";
-import { ClockIcon, ConnectorsIcon, Dot, FileIcon, TopicIcon } from "./icons.tsx";
+import { ClockIcon, ConnectorsIcon, FileIcon, TopicIcon, SessionDot } from "./icons.tsx";
 
 // Finds a thing by its name, and under the names what is written or was said with these words.
 
@@ -167,7 +166,7 @@ export const Palette: React.FC<PaletteProps> = (props) => {
                       >
                         {target.kind === "session"
                           ? (
-                              <Dot mark={markOf(target.session)} />
+                              <SessionDot session={target.session} />
                             )
                           : (
                               <span className="tw">{target.kind === "topic" ? <TopicIcon /> : target.kind === "schedule" ? <ClockIcon /> : target.kind === "file" ? <FileIcon /> : <ConnectorsIcon />}</span>
