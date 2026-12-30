@@ -160,7 +160,6 @@ type ChatViewProps = {
   onTerminal(): void;
   onFile(path: string, how?: FileHow): void;
   onSession(id: string): void;
-  /** Shows the conversation of an agent the session sent. */
   onStop(): void;
 };
 

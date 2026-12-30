@@ -9,7 +9,7 @@ import type { ChatItem } from "../../shared/transcript.ts";
 import { titlesTo } from "../../shared/tree.ts";
 import type { BackgroundTask, Schedule, Session, Topic } from "../../shared/types.ts";
 import { AgentRow, AgentsContext, type SessionAgents } from "./agents.tsx";
-import type { FileHow } from "./file-acts.ts";
+import { howOf, type FileHow } from "./file-acts.ts";
 import { ClockIcon, Dot, FileIcon, OutIcon, SessionDot } from "./icons.tsx";
 import { Folded, Link, Rows, Section } from "./page-parts.tsx";
 import type { Doc } from "./viewer.tsx";
@@ -32,6 +32,8 @@ type SessionPanelProps = {
   readonly tree: Topic;
   readonly items: readonly ChatItem[];
   readonly agents: SessionAgents;
+  /** Something else stands in its place: it stays as the person left it meanwhile. */
+  readonly hidden: boolean;
   /** The search field takes the cursor, again with each new number. */
   readonly search: number;
   onMessage(id: string): void;
@@ -51,7 +53,7 @@ export const SessionPanel: React.FC<SessionPanelProps> = (props) => {
   }, [props.search]);
   const found = findMessages(items, query);
   return (
-    <aside className="panel" aria-label="What this session has">
+    <aside className="panel" hidden={props.hidden} aria-label="What this session has">
       <input
         ref={field}
         value={query}
@@ -97,7 +99,7 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
   const missing = [
     ...(open.length + closed.length === 0 ? ["no sessions from here"] : []),
     ...(agents.calls.length === 0 ? ["no agents"] : []),
-    ...(running.length === 0 ? ["nothing left running"] : []),
+    ...(running.length === 0 ? ["no commands or timers left running"] : []),
     ...(schedules.length === 0 ? [`no schedules in ${topic.at(-1)?.title ?? ""}`] : []),
   ].join(", ");
   return (
@@ -111,7 +113,7 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
                 <div key={task.id} className="prow still" title={task.label}>
                   {isTimer(task) ? <ClockIcon /> : <Dot mark="waits" title="It started this and left it running" />}
                   <span className="x">{task.label}</span>
-                  <span className="m">{task.next ? clock(task.next) : ""}</span>
+                  <span className="m">{task.next ? `next ${clock(task.next)}` : ""}</span>
                 </div>
               ))}
             </Section>
@@ -137,7 +139,16 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
                 {out.map(o =>
                   o.kind === "file"
                     ? (
-                        <button key={o.path} className="prow" title={o.path} onClick={() => props.onFile(o.path)}>
+                        <button
+                          key={o.path}
+                          className="prow"
+                          title={o.path}
+                          onClick={e => props.onFile(o.path, howOf(e))}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            props.onFile(o.path, howOf(e));
+                          }}
+                        >
                           <FileIcon />
                           <span className="x">{o.name}</span>
                         </button>
@@ -166,9 +177,10 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
               </Folded>
             )
           : null}
-        <button className="fold" title="What its topic gives a session at the start, as it is now" onClick={() => props.onDoc({ kind: "gets", topic: session.topic })}>
-          {`What it knows: ${topic.map(t => t.title).join(" + ")}`}
-        </button>
+        <p className="none">
+          {"What it knows: "}
+          <Link title="What its topic gives a session at the start, as it is now" onClick={() => props.onDoc({ kind: "gets", topic: session.topic })}>{topic.map(t => t.title).join(" + ")}</Link>
+        </p>
         {missing
           ? (
               <p className="none">

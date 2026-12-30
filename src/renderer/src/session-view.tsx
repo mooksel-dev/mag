@@ -81,6 +81,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
 
   React.useEffect(() => {
     setTarget(null);
+    setSearch({ session: id, count: 0 });
   }, [id]);
 
   // Once the conversation is there.
@@ -174,9 +175,8 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
                   {active}
                 </>
               )
-            : (
-                <PanelIcon />
-              )}
+            : null}
+          <PanelIcon />
         </button>
       </header>
       <div className="beside">
@@ -224,10 +224,11 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
               )
             : null}
         </div>
-        {isPanelShown
+        {panel
           ? (
               <SessionPanel
                 key={id}
+                hidden={!isPanelShown}
                 session={session}
                 sessions={props.sessions}
                 schedules={props.schedules}

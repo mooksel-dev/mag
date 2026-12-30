@@ -140,8 +140,8 @@ export const workingWords = (count: number): string => `${count} agent${count ==
 
 const OVER: readonly (readonly [AgentState, string])[] = [["finished", "finished"], ["failed", "failed"], ["stopped", "stopped"], ["cut", "did not finish"]];
 
-/** "14 finished · 1 failed": how the agents that are over ended, in a line. One not looked at yet is only counted. */
+/** "14 finished · 1 failed": how the agents that are over ended, in a line. Those not looked at yet are counted apart. */
 export const agentsWords = (states: readonly AgentState[]): string => {
-  const said = OVER.map(([state, word]) => ({ word, count: states.filter(s => s === state).length })).filter(o => o.count > 0);
-  return said.map(o => `${o.count} ${o.word}`).join(" · ") || `${states.length} earlier`;
+  const said = [...OVER, ["unknown", "earlier"] as const].map(([state, word]) => ({ word, count: states.filter(s => s === state).length }));
+  return said.filter(o => o.count > 0).map(o => `${o.count} ${o.word}`).join(" · ");
 };

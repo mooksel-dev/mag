@@ -74,7 +74,6 @@ export const SaveIcon = icon(Download, 16);
 export const ExpandIcon = icon(Maximize2, 16);
 export const FoldAllIcon = icon(ListChevronsDownUp, 16);
 export const UnfoldAllIcon = icon(ListChevronsUpDown, 16);
-/** The topic's page beside its chat. */
 export const PanelIcon = icon(PanelRight, 16);
 export const ThemeIcon = icon(Contrast, 16);
 export const ClaudeIcon = icon(SquareTerminal, 16);

@@ -80,6 +80,6 @@ test("how long an agent worked", () => {
 });
 
 test("how the agents that are over ended, in a line", () => {
-  assert.equal(agentsWords(["finished", "failed", "finished", "cut", "unknown"]), "2 finished · 1 failed · 1 did not finish");
+  assert.equal(agentsWords(["finished", "failed", "finished", "cut", "unknown"]), "2 finished · 1 failed · 1 did not finish · 1 earlier");
   assert.equal(agentsWords(["unknown", "unknown"]), "2 earlier");
 });
