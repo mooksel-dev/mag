@@ -915,7 +915,8 @@ export const createSessions = (deps: SessionsDeps) => {
         // A folder picked for this one session; a copy of a conversation stays where the conversation is kept.
         cwd: named.cwd && !options.fork && existsSync(named.cwd) ? named.cwd : parent ? folderOf(parent) : deps.cwdOf(topic),
         hidden: false,
-        info: EMPTY_INFO,
+        // What it is started with, until its hooks say what it has.
+        info: { ...EMPTY_INFO, model: from.agentPick?.model ?? options.model ?? "", effort: options.effort ?? "" },
         ...((options.model || options.effort || options.mode) && {
           picked: { ...(options.model && { model: options.model }), ...(options.effort && { effort: options.effort }), ...(options.mode && { mode: options.mode }) },
         }),

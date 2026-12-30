@@ -38,6 +38,10 @@ test("a window that is set: the model's own before the one for all, the nearer f
   assert.equal(of("claude-fable-5-2"), 167_000);
   const env = (CLAUDE_CODE_AUTO_COMPACT_WINDOW: string) => of("claude-opus-5-6", 1_000_000, { CLAUDE_CODE_AUTO_COMPACT_WINDOW });
   assert.deepEqual([env("500k"), env("1M"), env("600000"), env("200"), env("much")], [467_000, 967_000, 567_000, 67_000, 167_000]);
+  // What a settings file puts into the environment goes before what the shell gave.
+  says("shop", { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: 800_000 } });
+  assert.equal(env("500k"), 767_000);
+  says("shop", {});
   // Never more than the model has.
   assert.equal(of("claude-opus-5-6", 200_000, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "1M" }), 167_000);
 });
@@ -45,6 +49,8 @@ test("a window that is set: the model's own before the one for all, the nearer f
 test("turned off, it is summed up nowhere", () => {
   const { says, of } = setUp();
   assert.equal(of("claude-opus-5-6", 1_000_000, { DISABLE_AUTO_COMPACT: "1" }), 0);
+  says("mine", { env: { DISABLE_AUTO_COMPACT: "1" } });
+  assert.equal(of("claude-opus-5-6"), 0);
   says("mine", { autoCompactEnabled: false });
   assert.equal(of("claude-opus-5-6"), 0);
   says("shop", { autoCompactEnabled: true });

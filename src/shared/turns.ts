@@ -1,7 +1,7 @@
 import { endsIn, isNothingNeeded, isWake, type EndNote } from "./ends.ts";
 import { outsideOf } from "./outside-steps.ts";
 import { modelLabel } from "./session-info.ts";
-import { isProposed, type ChatCommand, type ChatItem, type ChatTool } from "./transcript.ts";
+import type { ChatCommand, ChatItem, ChatTool } from "./transcript.ts";
 
 // The rows a conversation is drawn as. A turn that is over is one line of what was done and the answer; the turn that
 // goes on is shown as it comes. Of the turns nobody asked for, only the last one in a row stands whole.
@@ -55,10 +55,10 @@ const isStart = (tool: ChatTool): boolean => tool.name === START_TOOL && tool.do
 const startedIn = (tool: ChatTool): string => /\bStarted ([\w-]{8,})\b/.exec(tool.result)?.[1] ?? "";
 const proposalIn = (tool: ChatTool): string => /\bas (p[0-9a-f]{6})\b/.exec(tool.result)?.[1] ?? "";
 
-/** Without the proposals that were put again later, or that the person had started in words: one session is one row. */
+/** Without the calls that put a proposal which was put again later: one session is one row. */
 const withoutOldProposals = (items: readonly ChatItem[]): readonly ChatItem[] => {
-  const last = new Map(items.flatMap(i => (i.kind === "tool" && isStart(i) ? [[i.summary, i.id]] : [])));
-  return items.filter(i => i.kind !== "tool" || !isStart(i) || !isProposed(i.name, i.done, i.result) || last.get(i.summary) === i.id);
+  const last = new Map(items.flatMap(i => (i.kind === "tool" && isStart(i) ? [[proposalIn(i), i.id]] : [])));
+  return items.filter(i => i.kind !== "tool" || !isStart(i) || !proposalIn(i) || last.get(proposalIn(i)) === i.id);
 };
 
 const isDrawn = (item: ChatTool): boolean => item.drawing !== undefined && item.done && !item.failed;
@@ -76,8 +76,10 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
     if (item.name === WHICH_TOOL && item.done && !item.failed) {
       const question = questionOf(item);
       if (question) rows.push({ kind: "which", id: item.id, question, at: item.startedAt });
-    } else if (isStart(item)) rows.push({ kind: "started", id: item.id, name: item.summary, session: startedIn(item), proposal: proposalIn(item), at: item.startedAt });
-    else if (isDrawn(item)) rows.push({ kind: "drawing", id: item.id, tool: item });
+    } else if (isStart(item)) {
+      const [session, proposal] = [startedIn(item), proposalIn(item)];
+      if (session || proposal) rows.push({ kind: "started", id: item.id, name: item.summary, session, proposal, at: item.startedAt });
+    } else if (isDrawn(item)) rows.push({ kind: "drawing", id: item.id, tool: item });
     else if (last?.kind === "tools") rows[rows.length - 1] = { ...last, tools: [...last.tools, item] };
     else rows.push({ kind: "tools", id: item.id, tools: [item] });
   }

@@ -22,16 +22,16 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
   const [busy, setBusy] = React.useState(false);
   const [told, setTold] = React.useState("");
   const [failure, setFailure] = React.useState("");
-  /** What the person picked instead of what is proposed, by proposal. */
+  /** What the person picked instead of what is proposed, by the moment it was: put again, it is another proposal. */
   const [picks, setPicks] = React.useState<Readonly<Record<string, NonNullable<NeedAnswer["picked"]>>>>({});
   const catalog = useCatalog("session", session.id);
   if (needs.length === 0) return null;
 
-  const answer = async (need: string, words: string) => {
+  const answer = async (need: Need, words: string) => {
     setBusy(true);
     setFailure("");
-    const picked = picks[need];
-    await api().invoke("need:answer", session.id, [{ need, words, ...(picked && { picked }) }]).catch((e: unknown) => setFailure(reasonOf(e)));
+    const picked = picks[need.at];
+    await api().invoke("need:answer", session.id, [{ need: need.id, words, ...(picked && { picked }) }]).catch((e: unknown) => setFailure(reasonOf(e)));
     setBusy(false);
   };
 
@@ -39,8 +39,8 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
     <div className="needs-card" aria-label="Waits for you">
       {needs.map((need) => {
         const [yes, no] = DOES[need.kind] ?? ["", ""];
-        const picked = { ...need.start?.options, ...picks[need.id] };
-        const pick = (more: NonNullable<NeedAnswer["picked"]>) => setPicks({ ...picks, [need.id]: { ...picks[need.id], ...more } });
+        const picked = { ...need.start?.options, ...picks[need.at] };
+        const pick = (more: NonNullable<NeedAnswer["picked"]>) => setPicks({ ...picks, [need.at]: { ...picks[need.at], ...more } });
         return (
           <div key={need.id} className="need">
             <div className="x">
@@ -50,7 +50,7 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
                 ? (
                     <div className="picks">
                       <ModelAndEffort catalog={catalog} model={picked.model} noModel="" effort={picked.effort ?? ""} onModel={m => pick({ model: m.value })} onEffort={effort => pick({ effort })} />
-                      {picks[need.id] ? null : <small>{need.start?.why}</small>}
+                      {picks[need.at] ? null : <small>{need.start?.agentPick?.why}</small>}
                     </div>
                   )
                 : null}
@@ -63,10 +63,10 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
                 : null}
               {need.start && told === need.id ? <pre>{need.start.message}</pre> : null}
             </div>
-            <button className="btn primary" disabled={busy} onClick={() => void answer(need.id, yes)}>
+            <button className="btn primary" disabled={busy} onClick={() => void answer(need, yes)}>
               {yes}
             </button>
-            <button className="btn quiet" disabled={busy} onClick={() => void answer(need.id, "")}>
+            <button className="btn quiet" disabled={busy} onClick={() => void answer(need, "")}>
               {no}
             </button>
           </div>

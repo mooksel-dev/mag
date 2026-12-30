@@ -64,8 +64,8 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     putAway: write("putAway"),
     bringBack: write("bringBack"),
     pick: write("pick"),
-    async mode(_id: string, wanted: PermissionMode) {
-      return wanted;
+    async mode(id: string, wanted: PermissionMode) {
+      return id === "off" ? "default" : wanted;
     },
     setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
       waits.set(id, next(needsOf(id)));
@@ -213,7 +213,7 @@ test("a topic made with a folder runs its sessions there, and is told when the f
 const RUNS = { model: "opus", effort: "high" };
 const WHY = "the rules are not written down";
 const PIECE = { name: "Refunds", about: "Looks into refunds", message: "Look into refunds", ...RUNS, why: WHY };
-const AGENT_PICK = { ...RUNS, why: WHY };
+const AGENT_PICK = { ...RUNS, model: "claude-opus-5-6", why: WHY };
 
 test("a session starts by the word of the person: under this one, under another, or by itself in another topic", async () => {
   const { log, call, said, needs, server } = setUp("default", [session("en")]);
@@ -260,12 +260,16 @@ test("Fable is the person's to give: named in what they wrote, or pressed by the
     assert.match((await call("start_session", { ...PIECE, model, quote: "Open a session for refunds" })).text, /did not name Fable there\. Proposed to the person as p[0-9a-f]{6}, not done/);
     assert.match((await call("update_session", { session: "en", model, quote: "Open a session for refunds" })).text, /Only the person gives Fable/);
   }
-  assert.deepEqual([log, needs().map(n => [n.start?.options.model, n.start?.why])], [[], [["claude-fable-5-2", WHY]]]);
+  assert.deepEqual([log, needs().map(n => [n.start?.options.model, n.start?.agentPick?.model, n.start?.agentPick?.why])], [[], [["claude-fable-5-2", "claude-fable-5-2", WHY]]]);
+  // A schedule would start its sessions with it.
+  const nightly = { title: "Nightly", when: "0 3 * * *", recipe: "Go" };
+  assert.match((await call("save_schedule", { ...nightly, model: "fable" })).text, /Only the person gives Fable/);
   said("Plan the whole move to the new shop with Fable, in a session of its own");
   await call("start_session", { ...PIECE, model: "fable", quote: "in a session of its own" });
   said("А для польської версії візьми фейбл");
   await call("update_session", { session: "en", model: "fable", quote: "візьми фейбл" });
   assert.deepEqual(log.map(l => (l as readonly unknown[])[0]), ["start", "pick"]);
+  assert.match((await call("save_schedule", { ...nightly, model: "fable", quote: "візьми фейбл" })).text, /model fable/);
 });
 
 test("another model or effort for a session that is there: mag types it, and the agent hears what it costs", async () => {
@@ -278,7 +282,8 @@ test("another model or effort for a session that is there: mag types it, and the
     (await call("update_session", { session: "en", model: "sonnet", effort: "low" })).text,
     /^It goes on with Sonnet 5\.6, effort low\. Its next answer reads the whole conversation anew: 260k tokens, about \$1\.04 at the API prices of .*\. Claude Code takes it for new sessions too/,
   );
-  assert.equal((await call("update_session", { session: "off", effort: "low" })).text, "It goes on with effort low.");
+  assert.match((await call("update_session", { session: "off", effort: "low", mode: "plan" })).text, /^It goes on with effort low\.\nIts permission mode is "default": it can be switched only while/);
+  assert.match((await call("update_session", { session: "me", model: "sonnet" })).text, /That is this session itself/);
   // The model it has already is no switch.
   assert.equal((await call("update_session", { session: "en", model: "opus" })).text, "It runs with Opus 5.6 already.");
   assert.deepEqual(log, [["pick", "en", { model: sonnet, effort: "low" }, "mag"], ["pick", "off", { effort: "low" }, "mag"]]);
@@ -288,7 +293,7 @@ test("another model or effort for a session that is there: mag types it, and the
 });
 
 test("without the word of the person a session is only proposed", async () => {
-  const { log, call, said, needs } = setUp("auto");
+  const { log, call, said, needs, setNeeds } = setUp("auto");
   said("Open a session for refunds");
   said("Shall we open a session for taxes?", "agent");
   said("> Shall I open a session for taxes?\nNo");
@@ -298,8 +303,12 @@ test("without the word of the person a session is only proposed", async () => {
     assert.equal(answer.failed, false);
   }
   assert.deepEqual(log, []);
-  // The same again is the same proposal.
+  // The same again is the same proposal, for as long as it waits; a later one of the same name is another.
   assert.deepEqual(needs().map(n => [n.kind, n.text, n.about, n.start?.topic]), [["start", "Taxes", "Looks into refunds", "pay"]]);
+  const first = needs()[0]?.id;
+  setNeeds(() => []);
+  await call("start_session", { ...PIECE, name: "Taxes" });
+  assert.notEqual(needs()[0]?.id, first);
   // A bare "yes" is an answer to what was just asked, not to everything.
   said("Yes");
   await call("start_session", { ...PIECE, name: "Taxes", quote: "yes" });

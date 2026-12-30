@@ -225,7 +225,7 @@ export type Need = {
   readonly at: string;
   /** Of a session to start: what it is for, and how it starts. */
   readonly about?: string;
-  readonly start?: { readonly topic: string; readonly message: string; readonly options: StartOptions; readonly why?: string };
+  readonly start?: { readonly topic: string; readonly message: string; readonly options: StartOptions; readonly agentPick?: AgentPick };
   /** The session to close or open. */
   readonly target?: string;
   /** Of a question of before: it was written past, or settled elsewhere. */
@@ -235,7 +235,7 @@ export type Need = {
 /** What the person said to one of them: the word of its button; "" leaves it. `picked`: the session starts with these instead. */
 export type NeedAnswer = { readonly need: string; readonly words: string; readonly picked?: Pick<StartOptions, "model" | "effort"> };
 
-/** The model and effort an agent gave a session it started, as the harness takes them, and why, in its words. */
+/** The model (by its full name, where that is known) and effort an agent gave a session it started, and why, in its words. */
 export type AgentPick = { readonly model: string; readonly effort: string; readonly why: string };
 
 export type Session = {

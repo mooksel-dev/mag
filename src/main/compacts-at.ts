@@ -1,6 +1,6 @@
-import { plainModel } from "../shared/switch-cost.ts";
+import { plainModel } from "../shared/session-info.ts";
 import type { SessionInfo } from "../shared/types.ts";
-import { settingsFor, type Env } from "./claude-settings.ts";
+import { settingsFor, withSettings, type Env } from "./claude-settings.ts";
 
 // Where the harness sums a chat up by itself. It tells no hook, so mag works it out from what decides it, as Claude
 // Code's documentation has it (model-config: "Context window and auto-compaction"): a window in the environment, else
@@ -28,9 +28,11 @@ const windowIn = (settings: Readonly<Record<string, unknown>>, model: string): u
 };
 
 /** How many tokens a chat has when it is summed up; 0 when it is not, or when that is not known yet. */
-export const compactsAt = ({ model, contextSize }: Pick<SessionInfo, "model" | "contextSize">, cwd: string, env: Env, managed?: string): number => {
-  if (contextSize === 0 || isOn(env.DISABLE_AUTO_COMPACT)) return 0;
-  const settings = settingsFor(cwd, env, managed);
+export const compactsAt = ({ model, contextSize }: Pick<SessionInfo, "model" | "contextSize">, cwd: string, shell: Env, managed?: string): number => {
+  if (contextSize === 0) return 0;
+  const settings = settingsFor(cwd, shell, managed);
+  const env = withSettings(shell, settings);
+  if (isOn(env.DISABLE_AUTO_COMPACT)) return 0;
   if (settings.map(s => s.autoCompactEnabled).find(on => typeof on === "boolean") === false) return 0;
   const plain = plainModel(model);
   const said = tokensIn(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) || settings.map(s => windowIn(s, plain)).find(w => w !== undefined);

@@ -1,3 +1,4 @@
+import { plainModel } from "./session-info.ts";
 import type { Chat } from "./types.ts";
 
 // What it costs to go on with another model. The provider keeps what a model read of a chat for a while, and a next
@@ -32,9 +33,6 @@ const HOUR = 60;
 /** Reading what is to be kept costs more than reading it once: twice the price for an hour, a quarter more for five minutes. */
 const KEPT_HOUR = 2;
 const KEPT_SHORT = 1.25;
-
-/** A model's id without what says only which build or window of it. */
-export const plainModel = (model: string): string => model.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
 
 const priceOf = (model: string, tokens: number): number | undefined => {
   const plain = plainModel(model);

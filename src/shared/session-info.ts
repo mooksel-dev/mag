@@ -1,4 +1,3 @@
-import { plainModel } from "./switch-cost.ts";
 import { PERMISSION_MODES, type HookEvent, type PermissionMode, type Picked, type Session, type SessionInfo } from "./types.ts";
 
 // What a session runs with: its model, effort, permission mode and context window. The hooks say all of it with each
@@ -74,6 +73,9 @@ const MODE_LABELS: Readonly<Record<PermissionMode, string>> = {
 };
 
 export const modeLabel = (mode: PermissionMode): string => MODE_LABELS[mode];
+
+/** A model's id without what says only which build or window of it. */
+export const plainModel = (model: string): string => model.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
 
 /** Whether a model the harness names in full is the one that was asked for, by an alias ("opus") or an id. */
 export const isModel = (model: string, asked: string): boolean => plainModel(model) === plainModel(asked) || model.startsWith(`claude-${asked}-`);

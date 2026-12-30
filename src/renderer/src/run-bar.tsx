@@ -1,6 +1,6 @@
 import React from "react";
 import { contextUsed } from "../../shared/context-used.ts";
-import { EMPTY_INFO, modeLabel, tokensLabel } from "../../shared/session-info.ts";
+import { EMPTY_INFO, modeLabel, tokensLabel, whyItRunsSo } from "../../shared/session-info.ts";
 import type { Catalog, Chat, PermissionMode, Picked, Repick, Session } from "../../shared/types.ts";
 import { Default, ModelAndEffort, nameOfModel, SessionModel, type Unpicked } from "./model-chips.tsx";
 import { Pick, Popover } from "./popover.tsx";
@@ -111,7 +111,7 @@ export const RunBar: React.FC<RunBarProps> = (props) => {
   const used = contextUsed({ tokens: chat.tokens, compactsAt: chat.compactsAt, contextSize: info.contextSize });
   return (
     <>
-      <SessionModel session={props.session} catalog={props.catalog} chat={chat} model={chat.model} onPick={props.onPick} />
+      <SessionModel session={props.session} catalog={props.catalog} chat={chat} model={chat.model} why={whyItRunsSo(props.session)} onPick={props.onPick} />
       <ModeChip mode={info.mode} disabled={status !== "working" && status !== "your-turn"} onMode={props.onMode} />
       <span className="sp" />
       {chat.tokens > 0

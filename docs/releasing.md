@@ -6,7 +6,8 @@ both kinds of Mac, looks at the result, and publishes it. Installed copies find 
 1. In a pull request, set `version` in `package.json`. In the same one, look whether the site and the README still show the
    app as it is: take the pictures again (`site/README.md`) and read the words beside them. Hold the prices in
    `src/shared/switch-cost.ts` against [Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing), and set
-   the month there.
+   the month there. Hold the models with a window of 1M in `src/main/compacts-at.ts` against
+   [Claude Code's page on them](https://code.claude.com/docs/en/model-config).
 2. Once it is merged: `git switch main && git pull && git tag v0.2.0 && git push origin v0.2.0`.
 3. Watch the run. When it fails, nothing is published. Fix the cause in a pull request, and give the next tag a new version.
 

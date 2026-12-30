@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dollarsLabel, isWarm, plainModel, switchPrice } from "./switch-cost.ts";
+import { plainModel } from "./session-info.ts";
+import { dollarsLabel, isWarm, switchPrice } from "./switch-cost.ts";
 
 const AT = "2026-12-30T10:00:00Z";
 const later = (minutes: number) => Date.parse(AT) + minutes * 60_000;

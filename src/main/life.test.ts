@@ -297,6 +297,8 @@ test("a session started from another one runs as that one does now: a child, a f
   // What the agent picked for it goes first, and is kept with the reason.
   const agentPick = { model: "opus", effort: "high", why: "the rules are not written down" };
   const picked = mag.sessions.start("", "picked", { mode: "default", model: "opus", effort: "high" }, { name: "Picked", by: id, proposal: "p0a1b2c", agentPick });
+  // It is shown with that before its hooks say anything.
+  assert.deepEqual([picked.info?.model, picked.info?.effort], ["opus", "high"]);
   assert.equal(await givenTo(mag, "picked"), "opus high manual");
   assert.deepEqual([now(mag, picked.id).agentPick, now(mag, picked.id).proposal], [agentPick, "p0a1b2c"]);
   // And a child of the child has what the child has.

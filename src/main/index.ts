@@ -508,10 +508,10 @@ const answerNeeds = async (session: string, answers: readonly NeedAnswer[]) => {
       continue;
     }
     if (asked.kind === "start" && asked.start) {
-      const { topic, message, options, why } = asked.start;
-      const { model, effort } = options;
-      const agentPick = model && effort && why ? { model, effort, why } : undefined;
-      const started = sessions.start(topic, message, { ...options, ...picked }, { name: asked.text, by: session, proposal: asked.id, ...(agentPick && { agentPick }) });
+      const { topic, message, agentPick } = asked.start;
+      const options = { ...asked.start.options, ...picked };
+      const isAsProposed = options.model === asked.start.options.model && options.effort === asked.start.options.effort;
+      const started = sessions.start(topic, message, options, { name: asked.text, by: session, proposal: asked.id, ...(agentPick && isAsProposed && { agentPick }) });
       memory.tellAlong(session, `The person had the session "${asked.text}" started: it is ${started.id}. mag tells you here when its turn ends.`);
     }
     if (asked.kind === "close" && asked.target) sessions.putAway(asked.target);

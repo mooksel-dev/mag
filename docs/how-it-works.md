@@ -128,8 +128,8 @@ From Enter in the window to the answer in the chat. The names are files under `s
    the chats the window reads. It also asks when the session's status changes, and every few seconds while the session
    runs, for what no watch saw. `createTranscripts` (`main/transcript.ts`) reads
    only what was added to the file, and `transcriptReader` (`shared/transcript.ts`) turns its lines into `ChatItem`s.
-   `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent). The
-   call carries a stamp and returns `null` when nothing changed. `rowsOf` (`shared/turns.ts`) folds the items into the
+   `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent), and where
+   Claude Code will sum the chat up (`main/compacts-at.ts`). The call carries a stamp and returns `null` when nothing changed. `rowsOf` (`shared/turns.ts`) folds the items into the
    rows the chat draws, and `Markdown` (`renderer/src/ui/markdown-view.tsx`) draws the answer. A block of code is
    coloured after the page has shown (`renderer/src/ui/highlight.ts`).
 8. **An agent the session sent is read from what Claude Code keeps of it.** The call that sent it carries what the
@@ -252,6 +252,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `login-env.ts`, `login-shell.ts` | the environment of your own terminal; starting a program of yours with it |
 | `find-claude.ts` | whether there is a `claude` |
 | `key-helper.ts` | why an `apiKeyHelper` fails: run once more, shown without the key |
+| `claude-settings.ts`, `compacts-at.ts` | the settings files Claude Code reads for a session; where it sums a chat up by itself |
 | `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
 | `one-mag.ts` | whether another mag has the workspace open |
 | `stand-in/claude.mjs` | the stand-in for `claude` that the tests and `pnpm smoke` run |

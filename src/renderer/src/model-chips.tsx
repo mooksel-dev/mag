@@ -1,6 +1,6 @@
 import React from "react";
-import { EMPTY_INFO, modelLabel, tokensLabel, whyItRunsSo } from "../../shared/session-info.ts";
-import { dollarsLabel, isWarm, plainModel, PRICES_OF, switchPrice } from "../../shared/switch-cost.ts";
+import { EMPTY_INFO, modelLabel, plainModel, tokensLabel } from "../../shared/session-info.ts";
+import { dollarsLabel, isWarm, PRICES_OF, switchPrice } from "../../shared/switch-cost.ts";
 import type { Catalog, Chat, ModelChoice, Repick, Session } from "../../shared/types.ts";
 import { Pick, Popover } from "./popover.tsx";
 
@@ -121,6 +121,8 @@ type SessionModelProps = {
   readonly chat: Pick<Chat, "tokens" | "kept"> | null;
   /** The model the transcript last shows, while the hooks have not said. */
   readonly model?: string;
+  /** Why it has them, where that does not stand beside the chips. */
+  readonly why?: string;
   onPick(pick: Repick): void;
   onOpen?(): void;
 };
@@ -128,21 +130,19 @@ type SessionModelProps = {
 /** The model and effort of a session that is there already. A pick goes to it at once; the list says what a switch costs. */
 export const SessionModel: React.FC<SessionModelProps> = ({ session, catalog, chat, ...props }) => {
   const info = session.info ?? EMPTY_INFO;
-  const model = info.model || props.model || session.agentPick?.model;
+  const model = info.model || props.model;
   const note = () => {
-    const why = whyItRunsSo(session);
     const warm = chat !== null && isWarm(chat, Date.now());
     // Claude Code would ask about it first, in its terminal. A pick here is the answer, so it has to be read here.
     const cost = chat === null || chat.tokens === 0
       ? ""
       : warm
-        ? `Another model reads the whole chat again (${tokensLabel(chat.tokens)}), here at the API prices of ${PRICES_OF}. Free after ${chat.kept?.minutes === 60 ? "an hour" : "five minutes"} without an answer.`
-        : "Free to switch now: the next answer reads the whole chat again anyway.";
+        ? `Another model reads the whole chat again (${tokensLabel(chat.tokens)}), here at the API prices of ${PRICES_OF}. Free after ${chat.kept?.minutes === 60 ? "an hour" : "five minutes"} without an answer. `
+        : "Free to switch now: the next answer reads the whole chat again anyway. ";
     return (
       <>
-        {why ? <p>{`Picked by the agent that started it: ${why}`}</p> : null}
-        {cost ? <p>{cost}</p> : null}
-        <p>{session.status === "closed" ? "For this session only." : "Also becomes Claude Code's default for new sessions."}</p>
+        {props.why ? <p>{`Picked by the agent that started it: ${props.why}`}</p> : null}
+        <p>{`${cost}${session.status === "closed" ? "For this session only." : "A pick also becomes Claude Code's default for new sessions."}`}</p>
       </>
     );
   };
@@ -151,7 +151,7 @@ export const SessionModel: React.FC<SessionModelProps> = ({ session, catalog, ch
       catalog={catalog}
       model={model}
       noModel="Model"
-      effort={info.effort || (info.model ? "" : session.agentPick?.effort ?? "")}
+      effort={info.effort}
       modelNote={note()}
       priceOf={(choice) => {
         const now = Date.now();

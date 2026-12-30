@@ -88,7 +88,7 @@ test("the line names what matters: sessions, files, notes", () => {
   assert.deepEqual([400, 42_000, 125_000, 3_900_000].map(workTime), ["", "42 sec", "2 min", "1 h 5 min"]);
 });
 
-test("a session it started is a row of its own, during the turn and after it; one put again, or started in words after all, is one row", () => {
+test("a session it started is a row of its own, during the turn and after it; a proposal that is put again is one row", () => {
   const id = "88a2de3c-4813-4cbb-9f0e-1c2d3e4f5a6b";
   const start = (call: string, name: string, result: string, more: Partial<ChatTool> = {}) => tool(call, 1, "mcp__mag__start_session", { summary: name, result, ...more });
   const proposed = (proposal: string) => `Proposed to the person${proposal && ` as ${proposal}`}, not done: they see "it" with a button`;
@@ -99,6 +99,8 @@ test("a session it started is a row of its own, during the turn and after it; on
   assert.deepEqual(shapes([user("ask", 0), tool("a", 1), start("s", "Tales", started), tool("c", 1)], true), ["ask", "tools:a", "started:s", "tools:c"]);
   assert.deepEqual(rows(start("s", "Tales", started), start("p", "Shop", proposed("p0a1b2c"))), [["s", "Tales", id, ""], ["p", "Shop", "", "p0a1b2c"]]);
   assert.deepEqual(rows(start("p1", "Shop", proposed("p0a1b2c")), start("p2", "Shop", proposed("p0a1b2c"))), [["p2", "Shop", "", "p0a1b2c"]]);
+  // Two of one name are two sessions; a proposal of before had no id to find its session by.
+  assert.deepEqual(rows(start("p1", "Shop", proposed("p0a1b2c")), start("p2", "Shop", proposed("p3d4e5f"))).map(r => r[3]), ["p0a1b2c", "p3d4e5f"]);
   assert.deepEqual(rows(start("p1", "Shop", proposed("")), start("s", "Shop", started)), [["s", "Shop", id, ""]]);
   // One that was refused, or is on its way, is a step as any other.
   assert.deepEqual(rows(start("x", "Shop", "Pick the model", { failed: true }), start("y", "Shop", "", { done: false })), []);
