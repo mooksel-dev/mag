@@ -29,7 +29,8 @@ type OpensFor = {
 
 const useOpen = (openFor: object | null = null) => {
   const [open, setOpen] = React.useState(openFor !== null);
-  React.useEffect(() => {
+  // Before it is drawn: what is in it scrolls to the thing in the next frame, and has to be on the screen by then.
+  React.useLayoutEffect(() => {
     if (openFor) setOpen(true);
   }, [openFor]);
   return [open, setOpen] as const;

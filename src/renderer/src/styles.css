@@ -410,8 +410,7 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .known { padding: 8px 0 0 18px } .known section { margin-bottom: 20px }
 .stand { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; font-size: 13px; color: var(--muted); vertical-align: bottom }
 .prow:is(:has(.came), .only-you) { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: flex-start; white-space: normal } .prow:is(:has(.came), .only-you) > :is(.dot, .ic) { margin-top: 3px }
-.prow.only-you .x { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
-.prow .came { display: block; font-weight: 400; font-size: 13px; line-height: 19px; color: var(--muted); overflow-wrap: anywhere }
+.prow .came { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 400; font-size: 13px; line-height: 19px; color: var(--muted); overflow-wrap: anywhere }
 .folded h3 { margin: 0 } .folded h3 > button { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font: inherit; color: var(--muted) } .folded h3 > button:is(:hover, .open) { color: var(--text) } .folded small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .folded > h3 + * { margin-top: 6px } .tpage section.folded { margin-bottom: 20px }
 .state { overflow: hidden; overflow-wrap: anywhere; color: var(--muted); max-width: 72ch }
 .tpage .mag-md { line-height: 21px } .tpage .mag-md p { white-space: normal; margin: 0 0 6px } .tpage .mag-md :is(ul, ol) { margin: 2px 0 6px; padding-left: 18px } .tpage .mag-md li { margin: 2px 0 }

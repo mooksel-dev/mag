@@ -12,7 +12,7 @@ import { useLastVisit } from "./around.ts";
 import { FileActsContext } from "./file-acts.ts";
 import { ClockIcon, Dot, PersonIcon, TopicIcon } from "./icons.tsx";
 import { Knowledge } from "./knowledge.tsx";
-import { Folded, Link, Rows, Section } from "./page-parts.tsx";
+import { Folded, FoldedSection, Link, Rows, Section } from "./page-parts.tsx";
 import { useReadAgain } from "./read-again.ts";
 
 // The topic's page, to come back to the work: what needs the person, what is new, what goes on, and where to begin the
@@ -141,21 +141,19 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
           : null}
         {onlyYou.length > 0
           ? (
-              <Section title="Only you can do">
-                <Rows shown={NEWS_SHOWN}>
-                  {onlyYou.map(item => (
-                    <button
-                      key={item.text}
-                      className="prow only-you"
-                      title={`${item.text}\n\nPuts it in the message: say that it is done, or ask for help`}
-                      onClick={() => props.onWrite(item.text)}
-                    >
-                      <PersonIcon />
-                      <span className="x">{item.text}</span>
-                    </button>
-                  ))}
-                </Rows>
-              </Section>
+              <FoldedSection title="Only you can do" note={onlyYou.length === 1 ? "1 thing" : `${onlyYou.length} things`}>
+                {onlyYou.map(item => (
+                  <button
+                    key={item.text}
+                    className="prow only-you"
+                    title="Puts it in the message: say that it is done, or ask for help"
+                    onClick={() => props.onWrite(item.text)}
+                  >
+                    <PersonIcon />
+                    <span className="x">{item.text}</span>
+                  </button>
+                ))}
+              </FoldedSection>
             )
           : null}
         {parts.unread.length > 0
@@ -279,7 +277,7 @@ const AskedRow: React.FC<AskedRowProps> = (props) => {
       <Dot mark="needs" />
       <span className="x">
         {name}
-        <span className="said">{`Which holds? ${question.why}`}</span>
+        <span className="came">{`Which holds? ${question.why}`}</span>
       </span>
       <span className="m">waits for you</span>
     </button>
@@ -297,7 +295,10 @@ type SessionRowProps = {
   onOpen(): void;
 };
 
-/** A session in one line: its name, and beside it what it said last, or why it waits for the person. What it asks is in its chat. */
+/**
+ * A session: its name, and what it said last, or why it waits for the person; what it asks is in its chat. That stands
+ * beside the name, and under it where it is news to them: there it has the room to be read.
+ */
 const SessionRow: React.FC<SessionRowProps> = (props) => {
   const { session } = props;
   const mark = markOf(session);
@@ -306,10 +307,10 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
   const going = waitsIn(session);
   // What it said before the turn it is in is no news of that turn.
   const isInTurn = session.status === "working" || session.status === "starting";
-  const answer = isInTurn ? "" : saidLine(session.lastMessage, 200);
-  const waitsFor = going.map(wait => waitWords(wait, false));
-  // Of an unread one the answer is the news; of the others, what they wait for.
-  const said = mark === "needs" ? waits : (mark === "unread" ? [answer, ...waitsFor] : [...waitsFor, answer]).filter(Boolean).join(" · ");
+  const answer = isInTurn ? "" : saidLine(session.lastMessage, 400);
+  const waitsFor = going.map(wait => waitWords(wait, false)).join(" · ");
+  const isNews = mark === "needs" || mark === "unread";
+  const said = isNews ? "" : [waitsFor, answer].filter(Boolean).join(" · ");
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
@@ -319,7 +320,8 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
       <Dot mark={mark} />
       <span className="x">
         {name}
-        {said ? <span className={mark === "unread" ? "came" : "said"}>{said}</span> : null}
+        {said ? <span className="said">{said}</span> : null}
+        {isNews ? [mark === "needs" ? waits : answer, waitsFor].filter(Boolean).map(line => <span key={line} className="came">{line}</span>) : null}
       </span>
       <span className="m">{mark === "needs" ? "waits for you" : MARK_WORDS[mark] ?? props.when}</span>
     </button>

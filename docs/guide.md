@@ -117,15 +117,16 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **A topic's page** is for coming back to the work: what needs you, what is new, what goes on. It is one column, and
   what stands in one part is not listed again in another. Needs you has a line for each session that waits for you or
   broke off, and for each question about two decisions that cannot both hold: a click leads into the session, where
-  you answer. Only you can do has what is to be done outside mag (sign a contract, ask a customer), as a session wrote
-  it down for you; a click puts it in the box. Unread is what you have not read yet, with what came of it under the
-  name. Going on is what works now, and after it the sessions that wait, and not for you, with what for. Needs you,
-  Unread and Going on are about the topics under this one too, with the topic's name before the session's. Each
-  subtopic is a line that says how many of its sessions need you, broke off, are unread or work, and how much there
-  only you can do; the quiet ones come last. Then come the topic's other sessions, a line each with what the session
-  said last, and those you closed behind a line; the workspace's page has instead what the work came to in all topics,
-  by the day. Schedules lists every schedule of the topic and of the topics under it, with where it is and when it
-  runs; with none there is one line that makes one. A long part shows its first rows, and a line brings the rest.
+  you answer. Only you can do is a line that opens to what is to be done outside mag (sign a contract, ask a
+  customer), as a session wrote it down for you; a click on one puts it in the box. Unread is what you have not read
+  yet, with what came of it under the name. Going on is what works now, and after it the sessions that wait, and not
+  for you, with what for. Needs you, Unread and Going on are about the topics under this one too, with the topic's
+  name before the session's. Each subtopic is a line that says how many of its sessions need you, broke off, are
+  unread or work, and how much there only you can do; the quiet ones come last. Then come the topic's other sessions,
+  a line each with what the session said last, and those you closed behind a line; the workspace's page has instead
+  what the work came to in all topics, by the day. Schedules lists every schedule of the topic and of the topics under
+  it, with where it is and when it runs; with none there is one line that makes one. A long part shows its first rows,
+  and a line brings the rest.
 - **What sessions here know** is the last line of the page: the decisions, the state, the files in the topic's folder
   and what holds from the topics above. The sessions read and keep all that; you need it only to look something up, so
   it is closed until you click it, or until a hit in Find anything or a receipt leads you to a decision. A decision
