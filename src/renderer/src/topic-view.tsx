@@ -6,7 +6,7 @@ import type { Schedule, Session, StartOptions, Topic, Workspace } from "../../sh
 import { Composer } from "./composer.tsx";
 import { useCatalog } from "./catalog.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { focusComposer, setDraft } from "./drafts.ts";
+import { addToDraft, focusComposer } from "./drafts.ts";
 import { FolderLine } from "./folder-line.tsx";
 import { DotsIcon, TopicIcon } from "./icons.tsx";
 import { StartBar } from "./run-bar.tsx";
@@ -44,7 +44,8 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
   const { topic, workspace } = props;
   const page = useTopicPage(topic.path, workspace);
   // Two workspaces may each have a topic at the same path.
-  const draftKey = `topic:${workspace.root}\n${topic.path}`;
+  const draftKeyOf = (path: string): string => `topic:${workspace.root}\n${path}`;
+  const draftKey = draftKeyOf(topic.path);
   return (
     <div className="chat on-topic">
       <header className="head">
@@ -81,9 +82,9 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
                   onSession={props.onSession}
                   onSchedule={props.onSchedule}
                   onNewSchedule={props.onNewSchedule}
-                  onDoc={props.onDoc}
-                  onWrite={(text) => {
-                    setDraft(draftKey, text);
+                  onWrite={(path, text) => {
+                    addToDraft(draftKeyOf(path), text);
+                    if (path !== topic.path) props.onTopic(path);
                     focusComposer();
                   }}
                 />

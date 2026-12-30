@@ -383,7 +383,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .tpage h1 span { overflow-wrap: anywhere }
 .tpage h1 input { flex: 1; font: inherit; letter-spacing: inherit; color: var(--text); background: none; border: 0; outline: 0; padding: 0; border-bottom: 1.5px solid var(--sky) }
 .brief { font-size: 14px; line-height: 21px; color: var(--muted); margin: 6px 0 0; max-width: 66ch; display: block }
-.brief .clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; -webkit-line-clamp: 3 } button.brief:hover { color: var(--text) }
+button.brief { width: 100%; max-width: none; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } button.brief:hover { color: var(--text) }
 .tpage section { margin-bottom: 28px }
 .tpage h3 { font: 600 13px/20px var(--f-head); color: var(--muted); margin: 0 0 6px; display: flex; align-items: baseline; gap: 9px }
 .tpage h3 small { font: 400 12.5px/18px var(--f-body); color: var(--faint) }
@@ -397,22 +397,22 @@ body.resizing { cursor: col-resize; user-select: none }
 .prow .marks { gap: 7px }
 .on-topic .scroll { scrollbar-gutter: stable both-edges } .on-topic .composer-wrap { padding: 8px 28px 14px } .on-topic :is(.composer, .gline) { max-width: 924px }
 
-/* a topic's page: what goes on in it on the left, what it knows on the right */
+/* a topic's page: what needs you, what is new, what goes on; what it remembers for its sessions is one line at the end */
 .talk { flex: 1; min-height: 0; display: flex; flex-direction: column }
-.cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 0 52px; margin-top: 24px }
-.cols:has(> :empty) { grid-template-columns: minmax(0, 1fr) } .cols > :empty { display: none }
-@container (max-width: 680px) { .cols { grid-template-columns: minmax(0, 1fr) } }
-.cols h3 .link { opacity: 0 } .cols section:hover h3 .link, .cols h3 .link:focus-visible { opacity: 1 }
-.folded h3 { margin: 0 } .folded h3 > button { display: flex; align-items: center; gap: 6px; min-width: 0; font: inherit; color: var(--muted) } .folded h3 > button:is(:hover, .open) { color: var(--text) } .folded small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .folded > h3 + * { margin-top: 6px } .tpage section.folded { margin-bottom: 20px }
+.parts { margin-top: 24px }
+.parts h3 .link { opacity: 0 } .parts section:hover > h3 .link, .parts h3 .link:focus-visible { opacity: 1 }
+.known { padding: 8px 0 0 18px } .known section { margin-bottom: 20px }
+.stand { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; font-size: 13px; color: var(--muted); vertical-align: bottom }
+.prow:has(.came), .prow.only-you { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: flex-start; white-space: normal } .prow:has(.came) > .dot, .prow.only-you > .dot { margin-top: 3px }
+.prow .came { display: block; font-weight: 400; font-size: 13px; line-height: 19px; color: var(--muted); overflow-wrap: anywhere }
+.prow.only-you .x { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 400 }
+.folded h3 { margin: 0 } .folded h3 > button { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; font: inherit; color: var(--muted) } .folded h3 > button:is(:hover, .open) { color: var(--text) } .folded small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .folded > h3 + * { margin-top: 6px } .tpage section.folded { margin-bottom: 20px }
 .state { overflow: hidden; overflow-wrap: anywhere; color: var(--muted); max-width: 72ch }
 .tpage .mag-md { line-height: 21px } .tpage .mag-md p { white-space: normal; margin: 0 0 6px } .tpage .mag-md :is(ul, ol) { margin: 2px 0 6px; padding-left: 18px } .tpage .mag-md li { margin: 2px 0 }
 .prow.two { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: flex-start } .prow.two > :is(.dot, .ic) { margin-top: 3px } .prow.two > .marks { height: 21px }
 .prow + .fold { margin-top: 5px } .prow .x > .said { margin-left: 10px; font-weight: 400; font-size: 13px; color: var(--faint) } .prow:is(.unread, .working) .x > .said { color: var(--muted) }
-.prow.needs .m { color: var(--sun-text) } .marks.counted { gap: 5px } .marks.counted b { margin: 0 3px 0 -2px; color: var(--muted) } .marks.counted .needs + b { color: var(--sun-text) }
+.prow.needs .m { color: var(--sun-text) }
 .tpage .none.aside { margin: 0 0 20px; font-size: 13px }
-.asks-of { margin: 0 0 6px 7px; padding-left: 17px; border-left: 1px solid var(--line-2) } .asks-of > button:not(.fold) { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 0; font-size: 13px; line-height: 19px; color: var(--muted); text-align: left }
-.asks-of > button:not(.fold):hover { color: var(--text) } .asks-of > button > span:not(.dot) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .asks-of i { font-style: normal; color: var(--faint) }
-.todo .x { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
 .fold { display: block; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }
 .inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) }

@@ -100,6 +100,17 @@ test("sorted messages are quiet, and an unsorted one stays on the page", () => {
   assert.deepEqual(Object.keys(memory.chat("a")?.notes ?? {}), ["u2"]);
 });
 
+test("a page has what only the person can do there and in the topics under it, and is read again when that changes", () => {
+  const { memory, root } = setUp([session("a")]);
+  const backlog = join(topicsDir(root), "pay/refunds/backlog.md");
+  writeFileSync(backlog, "## Waiting on you\n- [ ] Sign the contract\n\n## Later\n- [ ] Partial refunds\n");
+  const page = memory.page("pay");
+  assert.deepEqual(page?.onlyYou, [{ topic: "pay/refunds", text: "Sign the contract" }]);
+  assert.equal(memory.page("pay", page?.stamp), null);
+  writeFileSync(backlog, "## Waiting on you\n- [x] Sign the contract\n");
+  assert.deepEqual(memory.page("pay", page?.stamp)?.onlyYou, []);
+});
+
 test("a chat is read again when the place it is summed up at moves, though nothing new was said", () => {
   const { memory, live } = setUp([session("a")]);
   const stamp = memory.chat("a")?.stamp;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchOf, waitsIn, waitsWith, resultsOf, sessionsOf, type Results } from "./results.ts";
+import { branchOf, waitsIn, waitsWith, resultsOf, sessionsOf, sessionsByPart, type Results } from "./results.ts";
 import type { Need, Schedule, Session, Topic } from "./types.ts";
 
 const NOW = new Date("2026-12-26T18:00:00");
@@ -18,41 +18,52 @@ const session = (id: string, topic: string, said: string, patch: Partial<Session
 });
 const schedule = (id: string, topic: string): Schedule => ({ id, topic, title: id }) as Schedule;
 
-const words = (r: Results) => ({ now: r.now.map(s => s.id), days: r.days.map(d => [d.day, ...d.rows.map(s => s.id)].join(" ")), rest: r.rest });
+const days = (r: Results) => r.days.map(d => [d.day, ...d.rows.map(s => s.id)].join(" "));
+const ids = (sessions: readonly Session[]) => sessions.map(s => s.id);
 
-test("What the work came to stands by the day it was said, with the topics under it and what was closed", () => {
+test("What the work came to stands by the day it was said, the newest first, and the rest is counted", () => {
   const sessions = [
     session("old", "shop", at(20, 9), { hidden: true }),
     session("pay", "shop/checkout", at(26, 9)),
-    session("page", "shop", at(26, 12), { unread: true }),
+    session("page", "shop", at(26, 12)),
     session("mail", "shop", at(25, 12)),
-    session("talk", "talk", at(26, 13)),
   ];
-  assert.deepEqual(words(resultsOf("shop", sessions, [], 9, NOW)), { now: [], days: ["Today page pay", "Yesterday mail", "20 Dec old"], rest: 0 });
-  assert.deepEqual(words(resultsOf("", sessions, [], 2, NOW)), { now: [], days: ["Today talk page"], rest: 3 });
+  assert.deepEqual(days(resultsOf(sessions, 9, NOW)), ["Today page pay", "Yesterday mail", "20 Dec old"]);
+  const two = resultsOf(sessions, 2, NOW);
+  assert.deepEqual([days(two), two.rest], [["Today page pay"], 2]);
 });
 
 test("A session that was only closed or opened since keeps the day of its answer", () => {
   const sessions = [session("pay", "shop", at(26, 12), { saidAt: at(24, 9) }), session("mail", "shop", at(25, 12))];
-  assert.deepEqual(words(resultsOf("shop", sessions, [], 9, NOW)).days, ["Yesterday mail", "24 Dec pay"]);
+  assert.deepEqual(days(resultsOf(sessions, 9, NOW)), ["Yesterday mail", "24 Dec pay"]);
 });
 
-test("One at work has come to nothing yet, and one that waits for the person is told of elsewhere", () => {
-  const need = { id: "p", kind: "start", text: "Refunds", at: at(26, 9) } as const;
+test("Of a schedule's runs only the latest is new or broke off, but each one that waits for the person is told", () => {
+  const daily = schedule("support/schedules/inbox.md", "support");
+  const run = (day: number, patch: Partial<Session> = {}) => session(`run${day}`, "support", at(day, 8), { schedule: daily.id, ...patch });
+  assert.deepEqual(ids(sessionsByPart("", [25, 26].map(day => run(day)), [daily]).rest), []);
+  assert.deepEqual(ids(sessionsByPart("support", [24, 25, 26].map(day => run(day, { unread: true })), [daily]).unread), ["run26"]);
+  assert.deepEqual(ids(sessionsByPart("support", [24, 25, 26].map(day => run(day, { status: "needs-you" })), [daily]).needYou), ["run26", "run25", "run24"]);
+  assert.deepEqual(ids(sessionsByPart("support", [25, 26].map(day => run(day, { failed: true })), [daily]).needYou), ["run26"]);
+});
+
+test("A topic's page begins with what waits for the person, what is new and what goes on, there and in the topics under it", () => {
+  const server = { id: "1", type: "shell", label: "dev server" };
   const sessions = [
     session("first", "shop", at(26, 8), { status: "working" }),
-    session("second", "shop", at(26, 9), { status: "working" }),
-    session("proposes", "shop", at(26, 9), { needs: [need] }),
-    session("broke", "shop", at(26, 9), { failed: true }),
+    session("second", "shop/checkout", at(26, 9), { status: "working", unread: true }),
+    session("serves", "shop", at(26, 11), { status: "your-turn", background: [server] }),
+    session("proposes", "shop/checkout", at(26, 9), { needs: [{ id: "p", kind: "start", text: "Refunds", at: at(26, 9) }] }),
+    session("broke", "shop", at(26, 10), { failed: true }),
+    session("read", "shop", at(26, 12)),
+    session("early", "shop", at(25, 9), { unread: true }),
+    session("late", "shop/checkout", at(26, 7), { unread: true }),
+    session("closed", "shop", at(26, 13), { unread: true, hidden: true }),
+    session("talk", "talk", at(26, 13), { unread: true }),
   ];
-  assert.deepEqual(words(resultsOf("shop", sessions, [], 9, NOW)), { now: ["second", "first"], days: [], rest: 0 });
-});
-
-test("A schedule gives its latest run to the pages above, and none to its own, which has the schedule", () => {
-  const daily = schedule("support/schedules/inbox.md", "support");
-  const sessions = [24, 25, 26].map(day => session(`run${day}`, "support", at(day, 8), { schedule: daily.id }));
-  assert.deepEqual(words(resultsOf("", sessions, [daily], 9, NOW)).days, ["Today run26"]);
-  assert.deepEqual(words(resultsOf("support", sessions, [daily], 9, NOW)).days, []);
+  const { needYou, unread, goingOn, rest } = sessionsByPart("shop", sessions, []);
+  assert.deepEqual([needYou, unread, goingOn, rest].map(ids), [["broke", "proposes"], ["late", "early"], ["second", "first", "serves"], ["read", "closed"]]);
+  assert.deepEqual(ids(sessionsByPart("", sessions, []).unread), ["talk", "late", "early"]);
 });
 
 const ask = (text: string, hour: number): Need => ({ id: text, kind: "ask", text, options: [], at: at(26, hour) });
@@ -100,10 +111,8 @@ test("A topic under the page says how it stands with all that is under it", () =
     session("old", "shop", at(20, 9), { hidden: true }),
     session("talk", "talk", at(26, 9), { status: "working" }),
   ];
-  const branch = branchOf(shop, sessions, [schedule("shop/mail/schedules/inbox.md", "shop/mail")], 4);
-  assert.deepEqual(branch.marks, [{ mark: "needs", count: 1 }, { mark: "working", count: 1 }, { mark: "unread", count: 1 }]);
-  assert.deepEqual(branch.holds, ["4 sessions", "4 tasks", "1 schedule", "2 subtopics"]);
-  assert.deepEqual(branch.waiting.map(s => s.id), ["pay"]);
-  const empty = branchOf(topic("empty"), sessions, []);
-  assert.deepEqual([empty.marks, empty.holds, empty.waiting], [[], [], []]);
+  const branch = branchOf(shop, sessions);
+  assert.deepEqual(branch.marks, [{ mark: "needs", count: 1 }, { mark: "unread", count: 1 }, { mark: "working", count: 1 }]);
+  assert.equal(branch.live.length, 4);
+  assert.deepEqual(branchOf(topic("empty"), sessions), { live: [], marks: [] });
 });

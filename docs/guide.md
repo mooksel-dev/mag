@@ -11,8 +11,8 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Topics are folders.** Each topic is a folder under the workspace's `.mag/topics` with a
   `context.md`, nested as deep as you like. The tree in mag is that folder tree, read from disk and watched for
   changes.
-- **A topic is a page, and the talk is in sessions.** A click on a topic opens its page: what needs you, what goes on,
-  what was decided. What you write in the box under it starts a session there, in the topic's working folder (its
+- **A topic is a page, and the talk is in sessions.** A click on a topic opens its page: what needs you, what is
+  new, what goes on. What you write in the box under it starts a session there, in the topic's working folder (its
   repository).
 - **A session is a piece of work that lasts.** Only you open and close them: with a click, or by saying so in one. It
   does the work itself or gives parts of it to other sessions, and then what they come to goes back to it. One that
@@ -92,7 +92,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   buttons, since only your word does that. It marks the session yellow until you press one. When you write about
   something else instead, the proposal goes, and Claude is told.
 - **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
-  decisions, a topic's state, tasks and files, and what you or Claude said in any session. It leads to the very place.
+  decisions, a topic's state, backlog and files, and what you or Claude said in any session. It leads to the very place.
   Any form of a word will do. `+` and `⋯` show on a row under the pointer; a right-click opens the same menu.
 - **A new topic** is made with `+` at the top of the tree, or New subtopic in a topic's menu: a page with a name to
   type and two buttons. Create makes it as it is: its sessions run where those of the topic above do. Create in a
@@ -112,19 +112,22 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Deleting a topic** is at the end of its menu. mag says first what goes with it: its subtopics, its sessions (those
   at work stop) and its schedules. The folder goes to the Trash, from where you can put it back by hand; the sessions
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
-- **A topic's page** has a line for everything, and what is there for reference is folded. On the left is what goes
-  on. Needs you has a line for each of the topic's own sessions that waits for you or broke off, and for each question
-  about two decisions that cannot both hold: a click leads into the session, where you answer. What
-  stands there is not listed again below. Sessions are the topic's own, a line each: the name, and beside it what the session said last; the latest seven, the rest and those you
-  closed behind a line. Each subtopic is a line with what it holds (sessions, open tasks, schedules, subtopics) and
-  marks for the sessions that need you, work or were not read; under it are its sessions that wait for you, a line
-  each that leads into the session. Below is what the work in the subtopics came to lately, by the day; the page of the workspace so shows what was done everywhere. Schedules lists every schedule of
-  the topic and of the topics under it, with where it is and when it runs; with none there is one line that makes one.
-  On the right is what the topic knows: the latest decisions and the open tasks, the files in its folder, and what holds
-  from the topics above. A decision opens to your words it rests on and the way to the message;
-  one made since you last looked at the page says New. Start on a task puts it in the box. The state and what holds from
-  above are there for the sessions more than for you, so each is one line that opens. A part with nothing in it is not
-  shown; on a narrow window the two stand one under the other.
+- **A topic's page** is for coming back to the work: what needs you, what is new, what goes on. It is one column, and
+  what stands in one part is not listed again in another. Needs you has a line for each session that waits for you or
+  broke off, for each question about two decisions that cannot both hold, and for what only you can do outside mag, as
+  a session wrote it down for you. A click on a session leads into it, where you answer; a click on what only you can
+  do puts it in the box of its topic. Unread is what you have not read yet, with what came of it under the name. Going
+  on is what works now, and after it the sessions that wait, and not for you, with what for. These three are about the
+  topics under this one too, with the topic's name before the session's. Below are the topic's other sessions, a line
+  each with what the session said last, and those you closed behind a line; the workspace's page has instead what the
+  work came to in all topics, by the day. Each subtopic is a line that says how many of its sessions need you, broke
+  off, are unread or work. Schedules lists every schedule of the topic and of the topics under it, with where it is
+  and when it runs; with none there is one line that makes one. A long part shows its first rows, and a line brings
+  the rest.
+- **What sessions here know** is the last line of the page: the decisions, the state, the files in the topic's folder
+  and what holds from the topics above. The sessions read and keep all that; you need it only to look something up, so
+  it is closed until you click it, or until a hit in Find anything or a receipt leads you to a decision. A decision
+  opens to your words it rests on and the way to the message; one made since you last looked at the page says New.
 - **A new session** is started from the box under the page, or with `+` on the topic, which leads there. It starts with
   the model, effort and permission mode the box shows. Each topic keeps what you last picked in its box, until you pick
   Default there. What was never picked in a topic is as in the nearest topic above that has it, up to the workspace: a
