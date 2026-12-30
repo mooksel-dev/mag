@@ -156,8 +156,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   for a session only when you named it in your message, or press Create on a proposal that has it. Which model you want
   for which work, you say in your `CLAUDE.md`: that goes before what mag tells the agent.
 - **Under your message** stands what was recorded from it, in the words it was written with, and what became of it
-  since, with Change and Undo. Nothing asks you to confirm. A small ring beside a message says that no session has
-  looked at it for a decision yet.
+  since, with Change and Undo. Nothing asks you to confirm. A message that no session has looked at for a
+  decision yet stands on the topic's page, not here.
 - **The chat reads like a talk.** A turn that is over is one line and the answer: how long it took, which sessions it
   wrote to, what it changed, how many steps; a click opens them. What it changed outside your computer (a push, a deploy, a
   record in a service) stands under that line in words, as far as the commands tell. Of the turns nobody asked for, only

@@ -177,6 +177,17 @@ test("ends: what the person asked for is theirs to read, also while an agent of 
   assert.deepEqual(handled, []);
 });
 
+test("ends: a question of the person's halfway through given work is answered to them, though the work is still owed", () => {
+  const { memory, handled, set, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  say("a", "Fix the webhook", "agent", "giver");
+  set("a", { background: [{ id: "1", type: "subagent", label: "Looks" }] });
+  memory.told("a", said("Halfway."));
+  assert.deepEqual(handled, ["a"]);
+  say("a", "And the other one?");
+  memory.told("a", said("The other one is fine."));
+  assert.deepEqual(handled, ["a"]);
+});
+
 test("ends: one at work gets them with its next step, also what the person asked for there later; their own session tells nobody", async () => {
   const { memory, told, handled, set, say } = setUp([GIVER, session("a", { by: "giver" }), session("mine")]);
   set("giver", { status: "working" });
