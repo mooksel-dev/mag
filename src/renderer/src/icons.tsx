@@ -12,6 +12,7 @@ import {
   Ellipsis,
   FileText,
   Folder,
+  FolderOpen,
   History,
   Hourglass,
   List,
@@ -46,6 +47,7 @@ const icon
 
 /** A topic: it is a folder on the disk too. */
 export const TopicIcon = icon(Folder, 14);
+export const OpenTopicIcon = icon(FolderOpen, 14);
 export const FileIcon = icon(FileText, 14);
 /** A schedule, a run of one, a timer: what goes by the clock. */
 export const ClockIcon = icon(Clock, 14);

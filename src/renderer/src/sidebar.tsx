@@ -26,7 +26,7 @@ import {
 } from "../../shared/tree.ts";
 import type { Schedule, Session, Topic, Workspace } from "../../shared/types.ts";
 import { freshTopics } from "./fresh.ts";
-import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, PlusIcon, SearchIcon, UnfoldAllIcon, SessionDot } from "./icons.tsx";
+import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, OpenTopicIcon, PlusIcon, SearchIcon, SessionDot, TopicIcon, UnfoldAllIcon } from "./icons.tsx";
 import { topicOf, type Place } from "./place.ts";
 import { ClaudePick } from "./claude-pick.tsx";
 import { ThemePick } from "./theme-pick.tsx";
@@ -287,7 +287,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
           onKeyDown={moveFocus}
           {...dropBy((e, what) => spotUnder(e.currentTarget, e.target as Element, e.clientY, what))}
         >
-          <SessionRows {...row} rows={tree.rows} rest={tree.rest} depth={0} topic="" />
+          <SessionRows {...row} rows={tree.rows} rest={tree.rest} depth={-1} topic="" />
           <div className="tree-root">
             {tree.nodes.map(node => (
               <Node key={node.topic.path} {...row} node={node} />
@@ -603,6 +603,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
             props.onFold(path, node.open);
           }}
         >
+          {node.open ? <OpenTopicIcon /> : <TopicIcon />}
           {node.foldable ? <ChevronIcon /> : null}
         </span>
         <span className="name">
