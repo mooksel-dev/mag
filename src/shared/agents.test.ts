@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentMs, agentSaid, agentStates, agentTime, agentsIn, workingWords, type AgentCall, type AgentNow } from "./agents.ts";
+import { agentMs, agentSaid, agentStates, agentsWords, agentTime, agentsIn, workingWords, type AgentCall, type AgentNow } from "./agents.ts";
 import type { AgentRun, ChatItem } from "./transcript.ts";
 
 const call = (id: string, agent: AgentRun, done = agent.background || agent.end !== undefined): AgentCall => ({
@@ -77,4 +77,9 @@ test("how long an agent worked", () => {
   assert.ok(Number.isNaN(agentMs(working, "cut", CLOCK)));
   assert.deepEqual([42_000, 840_000, 4_680_000, 3_600_000, Number.NaN].map(agentTime), ["42s", "14 min", "1 h 18 min", "1 h", ""]);
   assert.deepEqual([1, 7].map(workingWords), ["1 agent working", "7 agents working"]);
+});
+
+test("how the agents that are over ended, in a line", () => {
+  assert.equal(agentsWords(["finished", "failed", "finished", "cut", "unknown"]), "2 finished · 1 failed · 1 did not finish");
+  assert.equal(agentsWords(["unknown", "unknown"]), "2 earlier");
 });

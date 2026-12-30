@@ -1,7 +1,6 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { titlesTo } from "../../shared/tree.ts";
-import { agentStates, agentsIn } from "../../shared/agents.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
 import { comesBack, waitsOf } from "../../shared/status.ts";
@@ -15,7 +14,7 @@ import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
 import { rowsOf, callThatAsked } from "../../shared/turns.ts";
 import type { Ask, AskAnswer, Chat, Picked, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { AimLine, TalkContext, type Talk } from "./acts.tsx";
-import { AgentsContext, AgentsLine, useAgentsNow, type AgentRef } from "./agents.tsx";
+import { AgentsContext, AgentsLine, type SessionAgents } from "./agents.tsx";
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
 import { useAway } from "./around.ts";
@@ -152,6 +151,7 @@ type ChatViewProps = {
   readonly by: Session | null;
   readonly chat: Chat;
   readonly tree: Topic;
+  readonly agents: SessionAgents;
   readonly asks: readonly Ask[];
   /** The message the session was started with, until the transcript has it. */
   readonly first: string | null;
@@ -161,7 +161,6 @@ type ChatViewProps = {
   onFile(path: string, how?: FileHow): void;
   onSession(id: string): void;
   /** Shows the conversation of an agent the session sent. */
-  onAgent(agent: AgentRef): void;
   onStop(): void;
 };
 
@@ -278,20 +277,9 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const isFree = ((session.status === "your-turn" && !session.dialog) || closed) && !compacted;
   const away = useAway(session);
   const live = session.status === "working" || session.status === "needs-you";
-  // The session's agents: how each stands now, for its row; and those at work, for the line at the end.
-  const agentsNow = useAgentsNow(id, items, session.status);
-  const agents = React.useMemo(() => {
-    const calls = agentsIn(items);
-    const states = agentStates(items, agentsNow, { runs: !closed, working: live || session.status === "starting" });
-    const atWork = calls.filter(call => states.get(call.id) === "working");
-    return {
-      around: { session: id, states, now: agentsNow ?? {}, onAgent: props.onAgent },
-      known: new Set(calls.map(call => call.agent.id).filter(Boolean)),
-      atWork,
-      // Those the session waits for stand at the end of the chat already, as its last steps: unless there are more than fit there.
-      line: atWork.some(call => call.agent.background) || atWork.length > LATEST_STEPS ? atWork : [],
-    };
-  }, [id, items, agentsNow, closed, live, session.status, props.onAgent]);
+  const { agents } = props;
+  // Those the session waits for stand at the end of the chat already, as its last steps: unless there are more than fit there.
+  const agentsLine = agents.atWork.some(call => call.agent.background) || agents.atWork.length > LATEST_STEPS ? agents.atWork : [];
   const at = { opened: `${id}|${away.until}`, over: session.status === "your-turn", last: lastSaid(items) };
   const { scroller, stick, onScroll, below, toEnd, follow } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, openNeeds(session).map(n => n.id).join());
 
@@ -495,7 +483,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               )
             : null}
           <AgentsContext.Provider value={agents.around}>
-            <AgentsLine session={id} calls={agents.line} />
+            <AgentsLine session={id} calls={agentsLine} />
           </AgentsContext.Provider>
           {session.status === "your-turn" && !working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
           {Object.values(chat.questions ?? {})

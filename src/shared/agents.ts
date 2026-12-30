@@ -137,3 +137,11 @@ export const agentSaid = (call: AgentCall, state: AgentState, now: AgentNow | un
 
 /** "3 agents working", "1 agent working". */
 export const workingWords = (count: number): string => `${count} agent${count === 1 ? "" : "s"} working`;
+
+const OVER: readonly (readonly [AgentState, string])[] = [["finished", "finished"], ["failed", "failed"], ["stopped", "stopped"], ["cut", "did not finish"]];
+
+/** "14 finished · 1 failed": how the agents that are over ended, in a line. One not looked at yet is only counted. */
+export const agentsWords = (states: readonly AgentState[]): string => {
+  const said = OVER.map(([state, word]) => ({ word, count: states.filter(s => s === state).length })).filter(o => o.count > 0);
+  return said.map(o => `${o.count} ${o.word}`).join(" · ") || `${states.length} earlier`;
+};

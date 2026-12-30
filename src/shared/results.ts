@@ -84,6 +84,20 @@ export const sessionsOf = (topic: string, sessions: readonly Session[], schedule
   return { open: own.filter(isLive), closed: own.filter(s => !isLive(s)) };
 };
 
+const FIRST: readonly Mark[] = ["needs", "failed", "unread", "working", "waits", "done"];
+
+/**
+ * What a session handed out to other sessions: those started from it, by the person or by its agent, and those it gave
+ * work to that are not done. The ones that wait for the person come first, then what is new, what works, and the rest.
+ */
+export const sessionsFrom = (session: Session, sessions: readonly Session[]): Own => {
+  const given = new Set(session.waits?.map(w => w.id));
+  const from = sessions
+    .filter(s => s.id !== session.id && (s.parent === session.id || s.by === session.id || given.has(s.id)))
+    .sort((a, b) => FIRST.indexOf(markOf(a)) - FIRST.indexOf(markOf(b)) || b.lastActiveAt.localeCompare(a.lastActiveAt));
+  return { open: from.filter(isLive), closed: from.filter(s => !isLive(s)) };
+};
+
 /** Why a session waits for the person, where a line can say it: what it proposed, a dialog, a lost message; "" for one that waits in its own chat only. */
 export const waitsWith = (session: Session): string =>
   [

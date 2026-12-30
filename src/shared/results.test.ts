@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchOf, waitsIn, waitsWith, resultsOf, sessionsOf, sessionsByPart, type Results } from "./results.ts";
+import { branchOf, waitsIn, waitsWith, resultsOf, sessionsOf, sessionsByPart, sessionsFrom, type Results } from "./results.ts";
 import type { Need, Schedule, Session, Topic } from "./types.ts";
 
 const NOW = new Date("2026-12-26T18:00:00");
@@ -122,4 +122,20 @@ test("A topic under the page says how it stands with all that is under it", () =
   assert.deepEqual(branch.marks, [{ mark: "needs", count: 1 }, { mark: "unread", count: 1 }, { mark: "working", count: 1 }]);
   assert.equal(branch.live.length, 4);
   assert.deepEqual(branchOf(topic("empty"), sessions, []), { live: [], marks: [] });
+});
+
+test("What a session handed out: started from it, by the person or its agent, or given work, those that need the person first", () => {
+  const lead = session("lead", "shop", at(26, 9), { by: "boss", waits: [{ id: "mail", name: "The mail" }] });
+  const sessions = [
+    session("boss", "shop", at(26, 9)),
+    lead,
+    session("done", "shop", at(26, 12), { parent: "lead" }),
+    session("works", "shop", at(26, 8), { parent: "lead", status: "working" }),
+    session("asks", "talk", at(25, 9), { by: "lead", status: "needs-you" }),
+    session("mail", "shop/mail", at(26, 9), { unread: true }),
+    session("closed", "shop", at(24, 9), { parent: "lead", hidden: true }),
+    session("under", "shop", at(26, 9), { parent: "done" }),
+  ];
+  const { open, closed } = sessionsFrom(lead, sessions);
+  assert.deepEqual([ids(open), ids(closed)], [["asks", "mail", "works", "done"], ["closed"]]);
 });
