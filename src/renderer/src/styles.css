@@ -159,7 +159,6 @@ body.resizing { cursor: col-resize; user-select: none }
 .msg-user small { display: block; color: var(--faint); font-size: 12px }
 .msg-user { position: relative } .msg-user.other { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted) }
 .msg-user.unsent { background: none; box-shadow: inset 0 0 0 1px var(--line-2) } .msg-user.unsent .link { margin-left: 10px; font-size: 12px }
-.msg-user .unsorted { position: absolute; left: -16px; bottom: 9px; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--faint); opacity: .7 }
 .msg-user button.quoted { text-align: left; white-space: pre-wrap } .msg-user button.quoted:hover { color: var(--text) }
 .msg-ai { position: relative }
 .msg-acts { position: absolute; z-index: 2; display: flex; opacity: 0; pointer-events: none; color: var(--faint) }

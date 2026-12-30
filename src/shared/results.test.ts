@@ -44,8 +44,10 @@ test("One at work has come to nothing yet, and one that waits for the person is 
     session("second", "shop", at(26, 9), { status: "working" }),
     session("proposes", "shop", at(26, 9), { needs: [need] }),
     session("broke", "shop", at(26, 9), { failed: true }),
+    // It answered, nobody read that, and an agent it sent is still at work.
+    session("answered", "shop", at(26, 7), { unread: true, background: [{ id: "a", type: "subagent", label: "the fix" }] }),
   ];
-  assert.deepEqual(words(resultsOf("shop", sessions, [], 9, NOW)), { now: ["second", "first"], days: [], rest: 0 });
+  assert.deepEqual(words(resultsOf("shop", sessions, [], 9, NOW)), { now: ["second", "first", "answered"], days: [], rest: 0 });
 });
 
 test("A schedule gives its latest run to the pages above, and none to its own, which has the schedule", () => {

@@ -152,6 +152,8 @@ test("ends: work an agent gave wakes the idle session once for all that end toge
   memory.told("a", said("The webhook is fixed.\nTwo tests added."));
   set("b", { background: [{ id: "1", type: "subagent", label: "Looks" }] });
   memory.told("b", said("Waiting for a look."));
+  // Halfway too there is nothing for the person to read by itself: the giver tells of it in the end.
+  assert.deepEqual(handled, ["a", "b"]);
   set("b", { background: [] });
   memory.told("b", said("The report is written."));
   assert.equal(told.length, 0);
@@ -162,9 +164,17 @@ test("ends: work an agent gave wakes the idle session once for all that end toge
   assert.match(text, /- "Session a" \(session a, in "Pay"\) finished its turn:\n {2}The webhook is fixed\.\n {2}Two tests added\./);
   assert.doesNotMatch(text, /Waiting for a look/);
   assert.deepEqual(endsIn(text), [{ name: "Session a", session: "a", failed: false, still: "" }, { name: "Session b", session: "b", failed: false, still: "" }]);
-  assert.deepEqual(handled, ["a", "b"]);
+  assert.deepEqual(handled, ["a", "b", "b"]);
   await wait(GATHER * 3);
   assert.equal(told.length, 1);
+});
+
+test("ends: what the person asked for is theirs to read, also while an agent of that session is still at work", () => {
+  const { memory, handled, set, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  say("a", "And the other one?");
+  set("a", { background: [{ id: "1", type: "subagent", label: "Looks" }] });
+  memory.told("a", said("It is fixed, and an agent looks at the rest."));
+  assert.deepEqual(handled, []);
 });
 
 test("ends: one at work gets them with its next step, also what the person asked for there later; their own session tells nobody", async () => {

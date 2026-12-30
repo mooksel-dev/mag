@@ -90,14 +90,14 @@ test("nothing is brought up while a session plans, and all of it once the plan i
   assert.match(after, /"cents"/);
 });
 
-test("sorted messages are quiet, and an unsorted one stays on the page", () => {
+test("an unsorted message stays on the page, and the chat says nothing of it", () => {
   const { memory, talks } = setUp([session("a")]);
   talks.a = [user("u1", "Look at the logs", 1), user("u2", "Take Postgres", 2)];
   memory.refresh("a");
   const [logs] = memory.journal.of("a").messages;
   assert.equal(memory.settle([logs?.id ?? ""]), "Noted.");
   assert.deepEqual(memory.page("pay")?.waiting.map(w => [w.text, w.item]), [["Take Postgres", "u2"]]);
-  assert.deepEqual(Object.keys(memory.chat("a")?.notes ?? {}), ["u2"]);
+  assert.deepEqual(memory.chat("a")?.notes, {});
 });
 
 test("a chat is read again when the place it is summed up at moves, though nothing new was said", () => {

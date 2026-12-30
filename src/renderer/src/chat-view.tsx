@@ -302,10 +302,10 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     if (closed) setSent(id, []);
   }, [id, closed]);
 
-  const marks = React.useMemo((): Marks | undefined => {
-    const last = live ? items.reduce((found, item) => (item.kind === "user" ? item.id : found), "") : "";
-    return chat.notes ? { notes: chat.notes, questions: chat.questions ?? {}, topic: session.topic, tree: props.tree, current: last } : undefined;
-  }, [chat.notes, chat.questions, items, session.topic, session.status, props.tree]);
+  const marks = React.useMemo(
+    (): Marks | undefined => (chat.notes ? { notes: chat.notes, questions: chat.questions ?? {}, topic: session.topic, tree: props.tree } : undefined),
+    [chat.notes, chat.questions, session.topic, props.tree],
+  );
 
   /** To a message: all rows up to it are drawn first. */
   const goTo = (to: string): number => {

@@ -207,6 +207,13 @@ export const createEnds = (deps: EndsDeps) => {
     look,
     waits,
 
+    /** Its turn is over and agents it sent are still at it: whoever gave the work tells of it in the end. */
+    paused(id: string) {
+      const session = sessionOf(id);
+      const found = session && receiverOf(session, turnFor(id));
+      if (found?.wake && listens(found.to)) deps.onHandled(id);
+    },
+
     /** The harness took a message: when it was mag's about ended work, that work is told now. */
     taken(id: string, prompt: string) {
       if (!isWake(prompt)) return;

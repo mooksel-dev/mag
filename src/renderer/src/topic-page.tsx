@@ -4,7 +4,7 @@ import { inWords } from "../../shared/pictures.ts";
 import { pastLead, type Entry } from "../../shared/decisions.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
 import { branchOf, isStuck, waitsIn, waitsWith, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
-import { firstLine, markOf, saidLine, waitWords } from "../../shared/status.ts";
+import { firstLine, isWorking, markOf, saidLine, waitWords } from "../../shared/status.ts";
 import { clock, dayLabel, since, timeOf } from "../../shared/time.ts";
 import { parseBacklog, plainText, type BacklogItem } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
@@ -533,8 +533,6 @@ const Marks: React.FC<{ readonly sessions: readonly Session[] }> = (props) => {
   );
 };
 
-const MARK_WORDS: Readonly<Record<string, string>> = { failed: "stopped", working: "working" };
-
 type AskedRowProps = {
   readonly question: Disagreement;
   readonly sessions: readonly Session[];
@@ -576,7 +574,13 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
   const waits = waitsWith(session);
   const going = waitsIn(session);
-  const said = mark === "needs" ? waits : [...going.map(wait => waitWords(wait, false)), saidLine(session.lastMessage, 200)].filter(Boolean).join(" · ");
+  const answer = saidLine(session.lastMessage, 200);
+  const goesOn = going.map(wait => waitWords(wait, false));
+  // Of an answer that was not read the ring says already that an agent is still at work.
+  const isAnswerFirst = mark === "unread" && isWorking(session);
+  const said = mark === "needs" ? waits : (isAnswerFirst ? [answer, ...goesOn] : [...goesOn, answer]).filter(Boolean).join(" · ");
+  // Its own turn: with that over the row says what it waits for, and when it answered.
+  const isAtTurn = mark === "working" && session.status !== "your-turn";
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
@@ -588,7 +592,7 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
         {name}
         {said ? <span className="said">{said}</span> : null}
       </span>
-      <span className="m">{mark === "needs" ? "waits for you" : MARK_WORDS[mark] ?? timeOf(saidAt(session))}</span>
+      <span className="m">{mark === "needs" ? "waits for you" : mark === "failed" ? "stopped" : isAtTurn ? "working" : timeOf(saidAt(session))}</span>
     </button>
   );
 };
