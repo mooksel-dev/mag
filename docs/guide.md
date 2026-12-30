@@ -80,9 +80,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
   you have not read. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
   for is done. That is work it gave to another session, a command it left running, or a timer it set; the mark under
-  the pointer, its row on the topic's page and the end of its chat say which, in the same words. A clock is only for
-  what goes by the clock: a schedule and its runs. A check is done. A session
-  without a mark is not active. "N need you" and ⌘J go through the ones that need you.
+  the pointer and the end of its chat say which, in the same words, and its row on the topic's page in fewer. A clock
+  is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has going. A check
+  is done. A session without a mark is not active. "N need you" and ⌘J go through the ones that need you.
 - **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
   puts in its own form comes as a card in the chat, and the session waits for it with a yellow dot. A question at the
   end of an answer is a part of that answer: the session has a blue dot until you have read it, and you answer in the

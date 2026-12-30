@@ -115,6 +115,8 @@ export const comesBack = (background: readonly BackgroundTask[]): boolean => bac
 export type Wait = {
   /** "Waits for 2 sessions it gave work to:": the names come after it. */
   readonly lead: string;
+  /** The same in a word or two, where a row has room for little more than the names: "Waits for". */
+  readonly brief: string;
   /** What it waits for, by name; `session`: the session the name is of. */
   readonly names: readonly { readonly text: string; readonly session?: string }[];
   /** What becomes of the session after that. */
@@ -122,6 +124,9 @@ export type Wait = {
 };
 
 const some = (count: number, one: string, many: string): string => (count === 1 ? one : `${count} ${many}`);
+
+/** The first of several to end brings the session back, while the others go on. */
+const after = (count: number, ends: string): string => `When ${count === 1 ? "that" : "one"} ${ends}, it goes on by itself.`;
 
 /**
  * What a session waits for once its turn is over, and not from the person: the sessions it gave work to, work of its
@@ -134,23 +139,30 @@ export const waitsOf = (background: readonly BackgroundTask[], sessions: Session
   const all: readonly Wait[] = [
     {
       lead: `Waits for ${some(sessions.length, "a session", "sessions")} it gave work to:`,
+      brief: "Waits for",
       names: sessions.map(s => ({ text: s.name, session: s.id })),
-      then: `When ${sessions.length === 1 ? "that is" : "they are"} done, it goes on by itself.`,
+      then: after(sessions.length, "is done"),
     },
-    { lead: "Waits for work it started:", names: named(ending), then: "When that is done, it goes on by itself." },
+    { lead: "Waits for work it started:", brief: "Waits for", names: named(ending), then: after(ending.length, "is done") },
     {
-      lead: `Left ${some(commands.length, "a command", "commands")} running:`,
+      lead: `Still runs ${some(commands.length, "a command", "commands")} it started:`,
+      brief: "Still runs",
       names: named(commands),
-      then: `When ${commands.length === 1 ? "that" : "one"} ends, it goes on by itself.`,
+      then: after(commands.length, "ends"),
     },
-    ...background.filter(isTimer).map(t => ({ lead: `Has a timer${t.next ? ` for ${clock(t.next)}` : ""}:`, names: named([t]), then: "Then it goes on by itself." })),
+    ...background.filter(isTimer).map((t) => {
+      const when = t.next ? ` for ${clock(t.next)}` : "";
+      return { lead: `Has a timer${when}:`, brief: `Timer${when}:`, names: named([t]), then: "Then it goes on by itself." };
+    }),
   ];
   return all.filter(wait => wait.names.length > 0);
 };
 
-/** A wait as a row or a tooltip says it. `whole`: with what becomes of the session after it. */
-export const waitWords = (wait: Wait, whole = true): string =>
-  `${wait.lead} ${wait.names.map(n => `“${n.text}”`).join(", ")}${whole ? `. ${wait.then}` : ""}`;
+/** A wait in words: whole, with what becomes of the session after it, or in the few words a row has room for. */
+export const waitWords = (wait: Wait, whole = true): string => {
+  const names = wait.names.map(n => `“${n.text}”`).join(", ");
+  return whole ? `${wait.lead} ${names}. ${wait.then}` : `${wait.brief} ${names}`;
+};
 
 /** Whether the session's turn came to its end for now: not while it only waits for its own agents, which bring it back. */
 export const isOver = (event: HookEvent, background: readonly BackgroundTask[]): boolean =>

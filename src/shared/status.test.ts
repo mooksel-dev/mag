@@ -144,9 +144,9 @@ test("what a session waits for is said by its kind, and that it goes on by itsel
   const said = (...args: Parameters<typeof waitsOf>) => waitsOf(...args).map(wait => waitWords(wait));
   assert.deepEqual(said([], [{ id: "a", name: "The price list" }]), ["Waits for a session it gave work to: “The price list”. When that is done, it goes on by itself."]);
   assert.deepEqual(said([], [{ id: "a", name: "The price list" }, { id: "b", name: "Refunds" }]), [
-    "Waits for 2 sessions it gave work to: “The price list”, “Refunds”. When they are done, it goes on by itself.",
+    "Waits for 2 sessions it gave work to: “The price list”, “Refunds”. When one is done, it goes on by itself.",
   ]);
-  assert.deepEqual(said([{ id: "1", type: "shell", label: "check the shop every 6 hours" }]), ["Left a command running: “check the shop every 6 hours”. When that ends, it goes on by itself."]);
+  assert.deepEqual(said([{ id: "1", type: "shell", label: "check the shop every 6 hours" }]), ["Still runs a command it started: “check the shop every 6 hours”. When that ends, it goes on by itself."]);
   const next = "2026-12-22T13:17:00.000Z";
   assert.deepEqual(
     said([
@@ -158,14 +158,16 @@ test("what a session waits for is said by its kind, and that it goes on by itsel
     ]),
     [
       "Waits for work it started: “the fix”. When that is done, it goes on by itself.",
-      "Left 2 commands running: “dev server”, “the log”. When one ends, it goes on by itself.",
+      "Still runs 2 commands it started: “dev server”, “the log”. When one ends, it goes on by itself.",
       `Has a timer for ${clock(next)}: “check the oven”. Then it goes on by itself.`,
       "Has a timer: “look again”. Then it goes on by itself.",
     ],
   );
   assert.deepEqual(waitsOf([{ id: "1", type: "shell", label: "dev server" }])[0]?.names, [{ text: "dev server" }]);
   assert.deepEqual(waitsOf([], [{ id: "a", name: "Refunds" }])[0]?.names, [{ text: "Refunds", session: "a" }]);
-  assert.deepEqual(waitsOf([{ id: "1", type: "shell", label: "dev server" }]).map(wait => waitWords(wait, false)), ["Left a command running: “dev server”"]);
+  const brief = (...args: Parameters<typeof waitsOf>) => waitsOf(...args).map(wait => waitWords(wait, false));
+  assert.deepEqual(brief([{ id: "1", type: "shell", label: "dev server" }, { id: "c", type: "timer", label: "check the oven", next }]), ["Still runs “dev server”", `Timer for ${clock(next)}: “check the oven”`]);
+  assert.deepEqual(brief([{ id: "2", type: "subagent", label: "the fix" }], [{ id: "a", name: "Refunds" }]), ["Waits for “Refunds”", "Waits for “the fix”"]);
   assert.deepEqual(waitsOf([]), []);
 });
 

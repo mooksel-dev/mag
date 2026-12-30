@@ -67,9 +67,14 @@ export const waitsWith = (session: Session): string =>
     ...openNeeds(session).map(needWords),
   ].join(" · ");
 
-/** What a session waits for that is not the person. What it left going counts once its turn is over: until then it is at work itself. */
-export const waitsIn = (session: Session): readonly Wait[] =>
-  waitsOf(session.status === "your-turn" ? (session.background ?? []) : [], session.waits);
+/**
+ * What a session waits for that is not the person; nothing while it is at work itself, nor once the person closed it,
+ * as nothing brings that one back. What it left going is told at the end of a turn, and gone with its process.
+ */
+export const waitsIn = (session: Session): readonly Wait[] => {
+  if (session.hidden || session.status === "working" || session.status === "starting") return [];
+  return waitsOf(session.status === "your-turn" ? (session.background ?? []) : [], session.waits);
+};
 
 /** How a topic under this one stands, with all that is under it. */
 export type Branch = {
