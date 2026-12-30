@@ -53,7 +53,7 @@ export const StartedRow: React.FC<StartedRowProps> = ({ row, by, onSession }) =>
           void api().invoke("session:usage", session.id).then(setChat).catch(() => undefined);
         }}
       />
-      <span className="said" title={why || undefined}>{why}</span>
+      {why ? <span className="said">{why}</span> : null}
     </div>
   );
 };
