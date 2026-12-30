@@ -1,8 +1,7 @@
 import { needWords, openNeeds } from "./needs.ts";
-import { isGoing, runsOf } from "./schedule.ts";
 import { markOf, waitsOf, type Mark, type Wait } from "./status.ts";
 import { dayLabel } from "./time.ts";
-import { countMarks, isLive, isWithin, withoutRuns } from "./tree.ts";
+import { countMarks, currentIn, isLive, isWithin, workIn } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 // What came of the work in a topic and in the topics under it: the tree beside the page says which sessions there are,
@@ -19,19 +18,6 @@ export type Results = {
 
 /** When the session said what it said last. */
 export const saidAt = (session: Session): string => session.saidAt ?? session.lastActiveAt;
-
-/** The sessions the person comes back to: a run of a schedule is one once they wrote in it. */
-const workIn = (sessions: readonly Session[], schedules: readonly Schedule[]): readonly Session[] => {
-  const plain = new Set(withoutRuns(sessions, schedules));
-  return sessions.filter(s => plain.has(s) || s.talked === true);
-};
-
-/** Those, and of the other runs what the tree lists too: the latest of each schedule, and each that works or waits for the person. */
-const currentIn = (sessions: readonly Session[], schedules: readonly Schedule[]): readonly Session[] => {
-  const work = new Set(workIn(sessions, schedules));
-  const latest = new Set(schedules.flatMap(s => runsOf(s, sessions).filter(isLive).slice(0, 1)));
-  return sessions.filter(s => work.has(s) || latest.has(s) || isGoing(s) || markOf(s) === "needs");
-};
 
 /** `shown`: how many results at most. */
 export const resultsOf = (sessions: readonly Session[], shown: number, at = new Date()): Results => {
