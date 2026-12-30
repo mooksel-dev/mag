@@ -1,7 +1,7 @@
 import React from "react";
 import { EMPTY_INFO, modelLabel, modelNamed, plainModel, tokensLabel } from "../../shared/session-info.ts";
 import { CACHED_LONG } from "../../shared/transcript.ts";
-import { dollarsLabel, isWarm, PRICES_MONTH, switchPrice } from "../../shared/switch-cost.ts";
+import { dollarsLabel, isWarm, PRICES_MONTH, readingPrice } from "../../shared/switch-cost.ts";
 import { EFFORTS, type Catalog, type Chat, type ModelChoice, type Repick, type Session } from "../../shared/types.ts";
 import { Pick, Popover } from "./popover.tsx";
 
@@ -47,7 +47,7 @@ type ModelAndEffortProps = {
   readonly modelNote?: React.ReactNode;
   readonly effortNote?: string;
   /** What a model costs to go on with, in a word. */
-  priceOf?(choice: ModelChoice): string | undefined;
+  priceOf?(choice: ModelChoice, isCurrent: boolean): string | undefined;
   onModel(choice: ModelChoice): void;
   onEffort(value: string): void;
   onOpen?(): void;
@@ -74,7 +74,7 @@ export const ModelAndEffort: React.FC<ModelAndEffortProps> = (props) => {
                 on={!unpicked?.model.on && m === current}
                 label={m.label}
                 note={m.description}
-                aside={m === current ? undefined : props.priceOf?.(m)}
+                aside={props.priceOf?.(m, m === current)}
                 onPick={() => {
                   close();
                   props.onModel(m);
@@ -113,9 +113,10 @@ type Read = Pick<Chat, "tokens" | "cached">;
 // Claude Code would ask about it first, in its terminal. A pick here is the answer, so it has to be read here.
 const switchNote = (chat: Read): string => {
   if (chat.tokens === 0) return "";
-  if (!isWarm(chat, Date.now())) return "Free to switch now: the next answer reads the whole chat again anyway. ";
+  const prices = `(${tokensLabel(chat.tokens)}), here at the API prices of ${PRICES_MONTH}`;
+  if (!isWarm(chat, Date.now())) return `Free to switch now: with any model the next answer reads the whole chat again ${prices}. `;
   const free = chat.cached?.minutes === CACHED_LONG ? "an hour" : "five minutes";
-  return `Another model reads the whole chat again (${tokensLabel(chat.tokens)}), here at the API prices of ${PRICES_MONTH}. Free after ${free} without an answer. `;
+  return `Another model reads the whole chat again ${prices}. Free after ${free} without an answer. `;
 };
 
 type SessionModelProps = {
@@ -147,8 +148,9 @@ export const SessionModel: React.FC<SessionModelProps> = ({ session, catalog, ch
           <p>{`${chat ? switchNote(chat) : ""}${session.status === "closed" ? "For this session only." : "A pick also becomes Claude Code's default for new sessions."}`}</p>
         </>
       )}
-      priceOf={(choice) => {
-        const price = chat && isWarm(chat, Date.now()) ? switchPrice(chat, choice.model) : undefined;
+      priceOf={(choice, isCurrent) => {
+        if (!chat || chat.tokens === 0 || (isCurrent && isWarm(chat, Date.now()))) return undefined;
+        const price = readingPrice(chat, choice.model);
         return price === undefined ? undefined : dollarsLabel(price);
       }}
       onModel={choice => props.onPick({ model: choice })}

@@ -6,7 +6,7 @@ import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
 import { isGoing, mayGive, runsOf } from "../shared/schedule.ts";
 import { fieldsOf, readDrafts } from "../shared/server-draft.ts";
 import { isSameModel, modeLabel, modelLabel, modelNamed, tokensLabel } from "../shared/session-info.ts";
-import { dollarsLabel, isWarm, PRICES_MONTH, switchPrice } from "../shared/switch-cost.ts";
+import { dollarsLabel, isWarm, PRICES_MONTH, readingPrice } from "../shared/switch-cost.ts";
 import { foundText, spokenIn } from "../shared/tail.ts";
 import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
 import { isOpen, needWords } from "../shared/needs.ts";
@@ -591,7 +591,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   const costOf = (session: Session, model: string): string => {
     const chat = deps.chatOf(session.id);
     if (!isWarm(chat, Date.now())) return "";
-    const price = switchPrice(chat, model);
+    const price = readingPrice(chat, model);
     return ` Its next answer reads the whole conversation anew: ${tokensLabel(chat.tokens)} tokens${price === undefined ? "" : `, about ${dollarsLabel(price)} at the API prices of ${PRICES_MONTH}`}.`;
   };
   /** Gives the session another model or effort, and says what comes of it; "" when neither is asked for. */

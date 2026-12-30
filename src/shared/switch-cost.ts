@@ -46,8 +46,8 @@ type Read = Pick<Chat, "tokens" | "cached">;
 /** Whether the provider still has what the session's model read. Without that a switch costs nothing on top. */
 export const isWarm = ({ tokens, cached }: Read, now: number): boolean => tokens > 0 && cached !== undefined && now - Date.parse(cached.at) < cached.minutes * 60_000;
 
-/** What a switch to this model costs while the chat is warm, in dollars; undefined when the model's price is not known. */
-export const switchPrice = ({ tokens, cached }: Read, model: string): number | undefined => {
+/** What this model takes to read the whole chat, which a switch to it costs while the chat is warm; in dollars, undefined when its price is not known. */
+export const readingPrice = ({ tokens, cached }: Read, model: string): number | undefined => {
   const price = priceOf(model, tokens);
   return price === undefined ? undefined : (tokens / 1_000_000) * price * (cached?.minutes === CACHED_LONG ? TIMES_LONG : TIMES_SHORT);
 };

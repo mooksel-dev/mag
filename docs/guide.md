@@ -197,8 +197,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   does not run is not started for it: your next message goes in with it. Another model reads the whole chat again, while
   the one that has it pays little for it: beside each model stands what that costs now, by Anthropic's API prices (on a
   subscription it counts towards your limits instead). After an hour without an answer (five minutes with some API keys)
-  nobody has the chat any more, and the list says that a switch is free. Another effort has nothing read again. The list
-  also says whether new sessions get that model too. You can ask an agent for it as well: "put the checks on Sonnet".
+  nobody has the chat any more: a switch is free, and beside each model stands what the next answer pays to read it.
+  Another effort has nothing read again. The list also says whether new sessions get that model too. You can ask an
+  agent for it as well: "put the checks on Sonnet".
 - **The ring under the box** says how much of its room the chat has used. The room ends where Claude Code sums the chat
   up by itself, at about 367k tokens for the current models, unless you set another window there (`/autocompact`); when
   that is turned off, it ends where the model's window does. A click shows the numbers, what fills the chat, and Compact.
