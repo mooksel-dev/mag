@@ -312,6 +312,10 @@ const harnessNote = (value: string, origin: string): string | null => {
   return origin === "peer" || start.startsWith("Another Claude session sent a message") ? "A message from another session." : null;
 };
 
+/** The harness, resumed, on what its last process ran and did not finish: of a command it does not say which. */
+export const isLostNote = (item: ChatItem): item is Extract<ChatItem, { readonly kind: "note" }> =>
+  item.kind === "note" && item.task === true && /\bfinish before the previous session ended\b/.test(item.text);
+
 /** Whether the prompt is the harness's word about something the session runs behind its turn: it ended, or it has news. */
 export const isTaskNotice = (prompt: string): boolean => prompt.trimStart().startsWith(NOTICE);
 

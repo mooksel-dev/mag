@@ -1,4 +1,4 @@
-import { endsIn } from "./ends.ts";
+import { isWake } from "./ends.ts";
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { inWords } from "./pictures.ts";
 import { AGENT_WROTE } from "./tail.ts";
@@ -36,8 +36,8 @@ export const outcomes = (items: readonly ChatItem[]): readonly Outcome[] => {
 export type Said = { readonly id: string; readonly text: string; readonly mine: boolean; readonly at: string };
 
 export const saidOf = (item: ChatItem): readonly Said[] =>
-  // What mag asks about work that ended, and "nothing needed" to it, is nothing anybody said.
-  (item.kind === "user" && !endsIn(item.text)) || (item.kind === "assistant" && !isNothingNeeded(item.text))
+  // What mag begins a turn with (work ended, it is to go on), and "nothing needed" to it, is nothing anybody said.
+  (item.kind === "user" && !isWake(item.text)) || (item.kind === "assistant" && !isNothingNeeded(item.text))
     ? [
         item.kind === "user"
           ? { id: item.id, text: inWords(item.text).replace(AGENT_WROTE, "").trim(), mine: !item.sent && !AGENT_WROTE.test(item.text), at: item.at }

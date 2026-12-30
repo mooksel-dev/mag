@@ -5,7 +5,7 @@ import { putIn } from "../../shared/pictures.ts";
 import { goOnLine, isGoOn } from "../../shared/process-end.ts";
 import { dayLabel, shortClock } from "../../shared/time.ts";
 import type { ChatCommand, ChatItem } from "../../shared/transcript.ts";
-import { holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
+import { hasNews, holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
 import type { Chat, Disagreement, MessageNote, Topic } from "../../shared/types.ts";
 import type { Away } from "./around.ts";
 import { Acts, TalkContext } from "./acts.tsx";
@@ -337,10 +337,11 @@ export const Conversation: React.FC<ConversationProps> = (props) => {
     return { day: newDay ? dayLabel(at) : "", past: from !== undefined && last !== "" && last < from };
   });
   const { from: left, until } = props.away ?? { from: "", until: "" };
+  const hasNew = React.useMemo(() => hasNews(props.items, left, until), [props.items, left, until]);
   const isNew = (row: Row): boolean => left !== "" && rowAt(row) > left && rowAt(row) <= until && !isOwn(row);
   const leaving = props.leaving;
   const leaves = leaving === undefined ? -1 : shown.findIndex(row => holds(row, leaving));
-  const firstNew = shown.findIndex(isNew);
+  const firstNew = hasNew ? shown.findIndex(isNew) : -1;
   const begins = dated.map(d => d.past).lastIndexOf(true) + 1;
   const origin = props.origin ? <div className="fromline">{props.origin}</div> : null;
   return (

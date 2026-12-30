@@ -451,6 +451,6 @@ test("a session whose own process broke off goes on when the person says so", as
   mag.goOn.haveItGoOn(id);
   await until("it goes on", () => now(mag, id).lastMessage.startsWith("Answer to: mag:"));
   assert.match(mag.said.at(-1)?.[1] ?? "", /You were cut off.*Before this turn you had running:\n- subagent "Count the paper"/s);
-  assert.deepEqual(words(mag, id), ["count", "CRASH in the middle", "(Its process ended in the middle of this, and it was asked to go on)"]);
+  assert.deepEqual(words(mag, id), ["count", "CRASH in the middle", "(Its process ended in the middle of this, and it was asked to go on. Stopped with it: “Count the paper”)"]);
   mag.quit();
 });
