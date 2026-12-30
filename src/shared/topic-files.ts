@@ -1,24 +1,21 @@
-// What a topic's page reads from its files. They are plain markdown a person or a session wrote, so anything that does
-// not read as a list is kept as text and never lost: the whole file is one click away.
-
-export type BacklogItem = { readonly group: string; readonly text: string };
+// What a topic's page reads from its files. They are plain markdown a person or a session wrote.
 
 const BULLET = /^[-*+]\s+(?:\[( |x|X)\]\s+)?(.*)$/;
 const HEADING = /^#{1,6}\s+(.*?)\s*#*$/;
+const WAITS_ON_YOU = /waiting on (you|me)|needs you|чекає на (вас|тебе|мене)/i;
 
-/** The open items of backlog.md, each with the heading it stands under; ticked ones are done and left out. */
-export const parseBacklog = (text: string): readonly BacklogItem[] => {
-  const items: BacklogItem[] = [];
-  let group = "";
-  for (const raw of text.split("\n")) {
-    const heading = HEADING.exec(raw.trim());
-    if (heading) {
-      // The file's own title is no group.
-      group = raw.startsWith("# ") ? "" : heading[1] ?? "";
-      continue;
-    }
-    const bullet = BULLET.exec(raw);
-    if (bullet && bullet[1]?.toLowerCase() !== "x" && bullet[2]?.trim()) items.push({ group, text: bullet[2].trim() });
+/**
+ * What backlog.md keeps for the person alone: the open items under a heading such as "Waiting on you". The rest of the
+ * file is for the sessions.
+ */
+export const onlyYouIn = (backlog: string): readonly string[] => {
+  const items: string[] = [];
+  let isTheirs = false;
+  for (const line of backlog.split("\n")) {
+    const heading = HEADING.exec(line.trim());
+    if (heading) isTheirs = WAITS_ON_YOU.test(heading[1] ?? "");
+    const [, box = "", text = ""] = BULLET.exec(line) ?? [];
+    if (isTheirs && box.toLowerCase() !== "x" && text.trim()) items.push(plainText(text));
   }
   return items;
 };

@@ -40,7 +40,7 @@ test("a decision, a task and a report are found by their words", async () => {
   writeFileSync(backlog, "- [ ] Order the envelopes\n- [ ] Order the paper\n");
   writeFileSync(join(dir, "prices.md"), "# Prices\n\nPaper went up.\n");
   const found = await find.written("paper");
-  assert.deepEqual(found.map(f => (f.kind === "decision" ? f.entry : f.kind === "note" ? `${f.name}: ${f.text}` : "")), ["ab12", "Open tasks: Order the paper", "prices.md: Paper went up."]);
+  assert.deepEqual(found.map(f => (f.kind === "decision" ? f.entry : f.kind === "note" ? `${f.name}: ${f.text}` : "")), ["ab12", "backlog.md: Order the paper", "prices.md: Paper went up."]);
   assert.deepEqual(await find.written("?"), []);
 });
 

@@ -296,6 +296,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `main.tsx`, `app.tsx` | the entry; the window's state, its keys, and which place is shown |
 | `sidebar.tsx`, `palette.tsx`, `crumbs.tsx` | the tree, ⌘K, the way down to a place |
 | `topic-view.tsx`, `topic-page.tsx` | a topic: its page and the box that starts a session |
+| `knowledge.tsx`, `page-parts.tsx` | what the topic remembers for its sessions, in one line of the page; sections, folds and rows |
 | `session-view.tsx`, `chat-view.tsx` | a session as chat or terminal; the chat |
 | `conversation.tsx` | reading the chat (`useChat`) and drawing its rows |
 | `composer.tsx`, `drafts.ts`, `at-files.ts` | the message box with its menus for `/` and `@`; what is typed and not sent; the files asked for |

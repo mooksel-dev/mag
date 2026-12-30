@@ -125,7 +125,7 @@ export const createFind = (deps: FindDeps) => {
       const paths = topicPaths(root, t.path);
       return [
         { topic: t.path, name: "State", path: paths.state },
-        { topic: t.path, name: "Open tasks", path: paths.backlog },
+        { topic: t.path, name: "backlog.md", path: paths.backlog },
         { topic: t.path, name: "About", path: paths.context },
         ...filesOf(root, t.path).filter(f => /\.(md|markdown|txt)$/i.test(f.name)).map(({ topic, name, path }) => ({ topic, name, path })),
       ];

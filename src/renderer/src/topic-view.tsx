@@ -6,7 +6,7 @@ import type { Schedule, Session, StartOptions, Topic, Workspace } from "../../sh
 import { Composer } from "./composer.tsx";
 import { useCatalog } from "./catalog.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { focusComposer, setDraft } from "./drafts.ts";
+import { addToDraft, focusComposer } from "./drafts.ts";
 import { FolderLine } from "./folder-line.tsx";
 import { DotsIcon, TopicIcon } from "./icons.tsx";
 import { StartBar } from "./run-bar.tsx";
@@ -81,9 +81,8 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
                   onSession={props.onSession}
                   onSchedule={props.onSchedule}
                   onNewSchedule={props.onNewSchedule}
-                  onDoc={props.onDoc}
                   onWrite={(text) => {
-                    setDraft(draftKey, text);
+                    addToDraft(draftKey, text);
                     focusComposer();
                   }}
                 />

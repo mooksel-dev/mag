@@ -158,6 +158,8 @@ export type FileKey = "decisions" | "state";
 /** A file somebody put into a topic's folder: a report, a note. */
 export type TopicFile = { readonly topic: string; readonly path: string; /** From the topic's folder. */ readonly name: string; readonly at: string };
 
+export type OnlyYou = { readonly topic: string; readonly text: string };
+
 export type TopicPage = {
   readonly stamp: string;
   readonly dir: string;
@@ -167,8 +169,8 @@ export type TopicPage = {
   readonly stateFile: string;
   /** When the state was last written; "" without one. */
   readonly stateAt: string;
-  readonly backlog: string;
-  readonly backlogFile: string;
+  /** What only the person can do, outside mag, as sessions wrote it down here and in the topics under this one. */
+  readonly onlyYou: readonly OnlyYou[];
   readonly decisions: readonly Entry[];
   /** The lists they stand in, those that are there: the project's, then mag's own. */
   readonly decisionsFiles: readonly string[];
@@ -185,8 +187,6 @@ export type TopicPage = {
   readonly elsewhere: Elsewhere | null;
   /** What else stands in its folder, the latest first. */
   readonly files: readonly TopicFile[];
-  /** How many tasks are open in each topic right under this one, with the topics under that. */
-  readonly tasksBelow: Readonly<Record<string, number>>;
   readonly cwd: string;
 };
 
