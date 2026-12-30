@@ -287,7 +287,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
           onKeyDown={moveFocus}
           {...dropBy((e, what) => spotUnder(e.currentTarget, e.target as Element, e.clientY, what))}
         >
-          <SessionRows {...row} rows={tree.rows} rest={tree.rest} depth={0} topic="" />
+          <SessionRows {...row} rows={tree.rows} rest={tree.rest} depth={-1} topic="" />
           <div className="tree-root">
             {tree.nodes.map(node => (
               <Node key={node.topic.path} {...row} node={node} />

@@ -9,7 +9,7 @@ code { font-family: var(--f-mono); font-size: 12px }
 .ic { flex: none; display: block }
 /* what opens in its place: one chevron, that turns */
 .chev, .tw { width: 14px; height: 14px; flex: none; display: grid; place-items: center; color: var(--faint) }
-:is(.chev, .tw) .ic { transition: transform var(--t) } .open > .chev .ic, .tw.open .ic { transform: rotate(90deg) }
+:is(.chev, .tw) .ic { transition: transform var(--t) } .open > .chev .ic { transform: rotate(90deg) }
 .link { color: var(--sky); cursor: pointer; font-weight: 500 }
 a.link { text-decoration: none }
 .link:hover { text-decoration: underline }
@@ -98,7 +98,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .row.session.new .name { color: var(--muted); font-style: italic }
 .row.topic { height: 24px; padding-left: calc(4px + var(--d) * var(--in)); background: var(--desk) }
 .row.topic.stick { position: sticky; top: calc(var(--d) * 24px); z-index: calc(9 - var(--d)) }
-.row.topic:hover, .row.topic.menu-on { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
+.row.topic:is(.has-sel, :hover, .menu-on) { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
 .row.topic.sel { background: linear-gradient(var(--sel), var(--sel)), var(--desk) }
 .row.topic.drop { background: linear-gradient(color-mix(in srgb, var(--sky) 14%, transparent), color-mix(in srgb, var(--sky) 14%, transparent)), var(--desk); box-shadow: inset 0 0 0 1.5px var(--sky) }
 /* The line where a topic goes between two others: in the gap over a row, or under all that a topic holds. */
@@ -120,10 +120,10 @@ body.resizing { cursor: col-resize; user-select: none }
 .row.topic .pre ~ .leaf { flex-shrink: 0; max-width: calc(100% - 2.4em) }
 /* A topic's folder, and in its place under the pointer the chevron that folds it. */
 .row.topic .tw { color: var(--muted) } .row.topic.empty .tw { color: var(--faint) }
-.row.topic .tw .ic { grid-area: 1 / 1; transform: none }
+.row.topic .tw .ic { grid-area: 1 / 1 }
 .row.topic .tw .ic + .ic, .row.topic:hover .tw.can .ic:first-child { visibility: hidden }
 .row.topic:hover .tw.can .ic + .ic { visibility: visible } .row.topic .tw.open .ic + .ic { transform: rotate(90deg) }
-.tw.can { border-radius: 4px } .tw.can:hover { background: var(--press); color: var(--text) }
+.tw.can { border-radius: 4px } .row.topic .tw.can:hover { background: var(--press); color: var(--text) }
 .marks { display: inline-flex; align-items: center; gap: 4px; flex: none }
 .marks b { font: 600 11.5px/14px var(--f-body); color: var(--sun-text); margin-left: -1px }
 .kids { position: relative }
