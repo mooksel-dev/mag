@@ -68,7 +68,9 @@ How mag looks and what each part does. The memory of a topic and how its session
 
 ## The window
 
-- **The tree** on the left holds topics (branches) and their sessions (leaves). Active shows the sessions you
+- **The tree** on the left holds topics (branches) and their sessions (leaves). A topic has a folder and a bold name;
+  the folder is open or shut as the topic is, and under the pointer it turns into the arrow that folds it. A session has
+  one of the marks below, or none. A topic with no active session in it is dimmer. Active shows the sessions you
   work with and their topics: they run, wait for something or for you, or are done until you close them. A session
   stands under the one that started it, a run of a schedule under its topic with a clock. A topic you
   just made is there too, until it gets a session. All adds every other topic and session, dimmer, with the time since

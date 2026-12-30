@@ -26,7 +26,7 @@ import {
 } from "../../shared/tree.ts";
 import type { Schedule, Session, Topic, Workspace } from "../../shared/types.ts";
 import { freshTopics } from "./fresh.ts";
-import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, PlusIcon, SearchIcon, UnfoldAllIcon } from "./icons.tsx";
+import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, OpenTopicIcon, PlusIcon, SearchIcon, TopicIcon, UnfoldAllIcon } from "./icons.tsx";
 import { topicOf, type Place } from "./place.ts";
 import { ClaudePick } from "./claude-pick.tsx";
 import { ThemePick } from "./theme-pick.tsx";
@@ -603,6 +603,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
             props.onFold(path, node.open);
           }}
         >
+          {node.open ? <OpenTopicIcon /> : <TopicIcon />}
           {node.foldable ? <ChevronIcon /> : null}
         </span>
         <span className="name">
