@@ -1,8 +1,9 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { agentMs, agentSaid, agentTime, agentsIn, workingWords, type AgentCall, type AgentNow, type AgentState } from "../../shared/agents.ts";
+import { agentMs, agentSaid, agentStates, agentTime, agentsIn, workingWords, type AgentCall, type AgentNow, type AgentState } from "../../shared/agents.ts";
 import type { Mark } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
+import type { Session } from "../../shared/types.ts";
 import { ChevronIcon, Dot } from "./icons.tsx";
 
 // An agent a session sent, in the chat: a row of its own, which says how the agent stands for as long as it lives, and
@@ -50,6 +51,32 @@ export const useAgentsNow = (session: string, items: readonly ChatItem[], status
   }, [session, open, status]);
   if (!open) return NOTHING;
   return kept?.session === session ? kept.now : null;
+};
+
+/** The agents a session sent, and how each stands now. */
+export type SessionAgents = {
+  /** What their rows read. */
+  readonly around: AgentsAround;
+  /** All of them, the first one sent first. */
+  readonly calls: readonly AgentCall[];
+  readonly atWork: readonly AgentCall[];
+  /** Their ids at the harness, as far as it told them. */
+  readonly known: ReadonlySet<string>;
+};
+
+export const useSessionAgents = (session: Session, items: readonly ChatItem[], onAgent: (agent: AgentRef) => void): SessionAgents => {
+  const { id, status } = session;
+  const now = useAgentsNow(id, items, status);
+  return React.useMemo(() => {
+    const calls = agentsIn(items);
+    const states = agentStates(items, now, { runs: status !== "closed", working: ["working", "needs-you", "starting"].includes(status) });
+    return {
+      around: { session: id, states, now: now ?? {}, onAgent },
+      calls,
+      atWork: calls.filter(call => states.get(call.id) === "working"),
+      known: new Set(calls.map(call => call.agent.id).filter(Boolean)),
+    };
+  }, [id, items, now, status, onAgent]);
 };
 
 const TICK_MS = 5000;
