@@ -262,6 +262,23 @@ test("another model while it runs: the harness takes it without a question that 
   await until("the harness switched back", () => now(mag, id).info?.model === "opus");
 });
 
+test("a model that has not answered yet is asked for again when the session starts anew, and no more once it has", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { model: "opus" });
+  await answered(mag, id, "hello");
+  const modelOfStart = async (text: string): Promise<string> => {
+    mag.sessions.rest(id);
+    mag.sessions.send(id, text, "owner");
+    await answered(mag, id, text);
+    return (await givenTo(mag, text)).split(" ")[0] ?? "";
+  };
+  assert.equal(await modelOfStart("Claude Code knows it"), "-");
+  mag.sessions.pick(id, { model: SONNET });
+  await until("the harness switched", () => now(mag, id).info?.model === "sonnet");
+  assert.equal(await modelOfStart("after the switch"), "sonnet");
+  assert.equal(await modelOfStart("after its answer"), "-");
+});
+
 test("a switch the person types in the terminal is asked about there, where they see it", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "hello", { model: "opus" });
