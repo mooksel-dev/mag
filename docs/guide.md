@@ -18,8 +18,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   does the work itself or gives parts of it to other sessions, and then what they come to goes back to it. One that
   thinks another is needed proposes it, with a button. Small errands go to agents inside the session. mag never stops a
   session by itself, with one exception: when a schedule starts a run, its earlier runs make room (see
-  [Schedules](#schedules)). A session whose process is gone (you quit mag) goes on with your next message
-  (`claude --resume`).
+  [Schedules](#schedules)). When you quit mag in the middle of work, that work goes on by itself once
+  you open mag again; a session that was done goes on with your next message (`claude --resume`).
 - **A session can have children.** `+` on a session starts one beside it: clean (it gets the topic's context and the
   path of its parent's transcript) or a fork that begins with the parent's whole conversation (`--fork-session`). A
   fork is told where it begins: what stands above that point was said, done and asked by its parent, and the parent's
@@ -204,7 +204,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   up by itself, at about 367k tokens for the current models, unless you set another window there (`/autocompact`); when
   that is turned off, it ends where the model's window does. A click shows the numbers, what fills the chat, and Compact.
 - **When something breaks** the chat says what, and what to do: `claude` was not found or did not start, the session was
-  closed or cut off in the middle of its work, its hooks do not reach mag.
+  cut off in the middle of its work, its hooks do not reach mag.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the
   session draws it with mag's `draw` tool and it stands in the conversation, in the colours of your theme. In its
   corner: open it large, save it as a PNG, an SVG or a page. A ```` ```mermaid ```` block, in an answer or a file, is
@@ -252,6 +252,10 @@ get the window back as it was. What you typed and did not send stays in its box,
 on the Dock icon is how many sessions wait for you.
 
 ⌘Q quits mag and ends its sessions. When something is still going, or a schedule is on, mag first says what would stop.
+The sessions that were going go on by themselves when you open mag again, one after the other: each looks at what is
+done already and goes on from there, and one that had asked you something asks again. A small line in the chat says that
+mag had it go on. The same after mag crashed; only when it crashes again within five minutes of that, the sessions wait
+for your word, so that one of them cannot bring mag down again and again.
 
 ## Schedules
 

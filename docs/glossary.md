@@ -106,7 +106,7 @@ to the one in bold.
 
 ## What becomes of a session
 
-Four words that are easy to mix up. "Closed" means two things in the code; the docs use it only for the first.
+Words that are easy to mix up. "Closed" means two things in the code; the docs use it only for the first.
 
 - **closed:** You chose Close, or said so in a session. Its process ends and it leaves Active; it is listed only under
   All. Its conversation, its journal and its row are kept. Open again, or a message to it, brings it back. In the code:
@@ -116,6 +116,10 @@ Four words that are easy to mix up. "Closed" means two things in the code; the d
 - **without a process:** The status `closed`: nothing runs, and the next message resumes the conversation
   (`claude --resume`). Every session is so after mag quits, also one that is still in Active. In the code:
   `SessionStatus` `"closed"`; `rest` ends a process and changes nothing else.
+- **cut off:** Its process ended while it was going: mag was closed, or the process broke off. In the code:
+  `Session.ended`, `CutOff`; `src/shared/process-end.ts`.
+- **going on by itself:** mag has a session it cut off go on after it was closed, without you. In the code:
+  `goOnByItself`, `toGoOn`, `createGoOn` in `src/main/go-on.ts`; `goOnText`, `isGoOn` for what the session is told.
 - **deleted:** Out of mag for good. Its transcripts and its journal go to the Trash, and its id stays in
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with

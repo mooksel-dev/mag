@@ -3,9 +3,9 @@ import { chmodSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
-import { lastLines, whyEnded, type Ended } from "../shared/process-end.ts";
-import { EMPTY_INFO, footerInfo, infoFromHook, isMode, runsWith, stripAnsi } from "../shared/session-info.ts";
-import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, isTimer, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
+import { lastLines, whyEnded, type CutOff, type Ended } from "../shared/process-end.ts";
+import { EMPTY_INFO, footerInfo, infoFromHook, isMode, isSameModel, runsWith, stripAnsi } from "../shared/session-info.ts";
+import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
 import type { Author } from "../shared/journal.ts";
@@ -44,6 +44,8 @@ type SessionsDeps = {
   writtenAt?(resumeId: string, cwd: string): number;
   /** No other mag has the workspace open: what the file says is at work was cut off. */
   readonly alone?: boolean;
+  /** When the workspace was last closed, in ms. */
+  readonly closedAt?: number;
   /** Something the person has to know that is about no session of its own. */
   onNotice?(text: string): void;
   /** How long the harness may take to say that it took a message; for tests. */
@@ -291,25 +293,58 @@ export const launchArgs = (
   ...(options.mode ? ["--permission-mode", MODE_FLAGS[options.mode]] : []),
 ];
 
-/** What a session loses when mag goes: its turn, its own agents, a timer. A server it left running is no work of its own. */
-const isCutOff = (s: SessionRecord): boolean =>
-  AT_WORK.has(s.status) || (s.status !== "closed" && (comesBack(s.background ?? []) || (s.background ?? []).some(isTimer)));
+/** What a session loses when mag goes: its turn, or what it left running once that was over; null when it did nothing. */
+const cutOffOf = ({ status, background = [], hidden, ended }: SessionRecord): CutOff | null => {
+  if (hidden || status === "closed") return null;
+  // It was about to go on after the last time, and Claude had not been told yet.
+  if (ended?.was) return ended.was;
+  return AT_WORK.has(status) || background.length > 0 ? { status, background } : null;
+};
 
 /** As it is once mag is gone. */
-const withoutMag = (s: SessionRecord, at: string): SessionRecord => ({
-  ...s,
-  status: "closed",
-  background: [],
-  ...(isCutOff(s) && !s.hidden && { ended: { why: "mag" as const, said: "", at } }),
-});
+const withoutMag = (s: SessionRecord, at: string): SessionRecord => {
+  const was = cutOffOf(s);
+  return { ...s, status: "closed", background: [], ...(was && { ended: { why: "mag", said: "", at, was } }) };
+};
+
+/** A crash this soon after mag had a session go on may be of that session's making: it is not tried again. */
+const SOON_MS = 5 * 60_000;
+/** Between the note that the workspace was closed and the end of its sessions. */
+const CLOSING_MS = 1000;
+
+/** It goes on when the person says so, now and after every later start of mag. */
+const leftToPerson = (s: SessionRecord): SessionRecord => ({ ...s, status: "closed", ...(s.ended && { ended: { ...s.ended, leftToPerson: true } }) });
+
+/** A session as it is when mag starts: "starting" when mag has it go on by itself (goOnByItself). */
+const afterMag = (s: SessionRecord, closedAt: number): SessionRecord => {
+  const hadItGoOn = s.magHadItGoOnAt ?? "";
+  // One mag did not quit but crashed: its row still says what it did. One that waited to go on had not begun yet.
+  const hasCrashed = s.status !== "closed" && (!s.ended || hadItGoOn > s.ended.at);
+  const next = hasCrashed ? withoutMag(s, s.lastActiveAt) : { ...s, status: "closed" as const, background: [] };
+  if (next.ended?.why !== "mag" || next.ended.leftToPerson || next.hidden) return next;
+  const isTooSoon = hasCrashed && hadItGoOn !== "" && Date.parse(s.lastActiveAt) - Date.parse(hadItGoOn) < SOON_MS;
+  // One without `was` is of an older mag, and may have been left like that long ago.
+  const isOfLastTime = next.ended.was !== undefined || Date.parse(next.ended.at) >= closedAt - CLOSING_MS;
+  return isTooSoon || !isOfLastTime ? leftToPerson(next) : { ...next, status: "starting" };
+};
 
 /** Up to 0.1.1 a topic had one chat of its own, named as the topic. It is a session like any other now. */
 const asSession = ({ chat, ...record }: SessionRecord & { readonly chat?: true }): SessionRecord =>
   chat ? { ...record, name: "Topic chat" } : record;
 
-/** Nothing runs in this mag when it starts: every session is closed until it is opened again. */
-const atStart = (rows: readonly SessionRecord[], alone: boolean): readonly SessionRecord[] =>
-  rows.map(asSession).map(s => ({ ...(alone ? withoutMag(s, s.lastActiveAt) : { ...s, status: "closed" as const, background: [] }), hidden: startsHidden(s) }));
+/** Nothing runs in this mag when it starts: every session is closed until it is opened again, or goes on by itself. */
+const atStart = (rows: readonly SessionRecord[], alone: boolean, closedAt: number): readonly SessionRecord[] =>
+  rows
+    .map(asSession)
+    .map(s => ({ ...s, hidden: startsHidden(s) }))
+    .map(s => (alone ? afterMag(s, closedAt) : { ...s, status: "closed", background: [] }));
+
+/** The model a session has to be resumed with, after an event: one it was switched to, until a step or an answer names it. */
+const modelToKeep = (next: string | undefined, event: HookEvent): string | undefined => {
+  if (event.to_model) return event.to_model;
+  const isAnswer = event.hook_event_name === "PostToolUse" || event.hook_event_name === "Stop";
+  return next && isAnswer && event.model && isSameModel(event.model, next) ? undefined : next;
+};
 
 /** A session's name from a text: its first line, cut short; "" for no text. */
 export const nameFrom = (text: string): string => {
@@ -324,7 +359,7 @@ const isOther = (record: SessionRecord, event: HookEvent): boolean =>
   OPENS.has(event.hook_event_name) && !isSentAgents(event) && Boolean(event.session_id) && event.session_id !== record.resumeId;
 
 const publicView = (record: SessionRecord): Session => {
-  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, nextModel: _nextModel, lost: _lost, ...session } = record;
+  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, nextModel: _nextModel, lost: _lost, magHadItGoOnAt: _magHadItGoOnAt, ...session } = record;
   return session;
 };
 
@@ -342,7 +377,7 @@ export type Sessions = ReturnType<typeof createSessions>;
 
 export const createSessions = (deps: SessionsDeps) => {
   const inFile = readList<SessionRecord>(deps.root);
-  let list: readonly SessionRecord[] = atStart(inFile.rows, deps.alone ?? false);
+  let list: readonly SessionRecord[] = atStart(inFile.rows, deps.alone ?? false, deps.closedAt ?? 0);
   if (inFile.broken) deps.onNotice?.(`The list of sessions could not be read, so mag begins a new one. What was there is kept in ${inFile.broken}`);
   let deleted = inFile.deleted;
   /** The file's rows as this mag last read or wrote them, to tell what another mag changed. */
@@ -481,8 +516,9 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   /**
-   * What a session had that the harness does not bring back by itself. Resuming, it restores the model and the
-   * permission mode, but not the effort, nor what was picked meanwhile; and nothing at all in a new conversation.
+   * What a session had that the harness does not bring back by itself. Resuming, it restores the permission mode and the
+   * model of the last answer, but not the effort, nor a model nothing was answered with yet; and nothing at all in a new
+   * conversation.
    */
   const asItWas = (record: SessionRecord, how: Launch["kind"]): StartOptions => {
     const had: StartOptions = { ...record.picked, ...runsWith(record.info) };
@@ -520,6 +556,7 @@ export const createSessions = (deps: SessionsDeps) => {
       status: "starting",
       hidden: false,
       lastActiveAt: now(),
+      ended: undefined,
       ...(how.kind === "new" && {
         resumeId: fresh,
         earlier: [...(r.earlier ?? []), r.resumeId],
@@ -546,7 +583,7 @@ export const createSessions = (deps: SessionsDeps) => {
         clearInterval(timer);
         booting.delete(id);
         opening.delete(id);
-        update(id, r => ({ ...r, deaf: true, status: "your-turn" }));
+        update(id, r => ({ ...r, deaf: true, status: "your-turn", ended: undefined }));
         return flush(id);
       }
       const waits = ASKS_KEYS.test(stripAnsi(tail)) || Date.now() - began > START_MAX_MS;
@@ -612,7 +649,7 @@ export const createSessions = (deps: SessionsDeps) => {
       if (!before) return;
       const isCut = AT_WORK.has(did) || comesBack(before.background ?? []);
       const why = whyEnded(code, wasReady);
-      const ended: Ended = { why, said: why === "start" ? lastLines(left) : "", at: now() };
+      const ended: Ended = { why, said: why === "start" ? lastLines(left) : "", at: now(), ...(why === "work" && { was: { status: did, background: before.background ?? [] } }) };
       update(record.id, r => ({ ...r, status: "closed", background: [], ...(isCut && { ended }) }));
       if (AT_WORK.has(did)) deps.onDied?.(record.id, did);
     });
@@ -828,7 +865,11 @@ export const createSessions = (deps: SessionsDeps) => {
     type(id, pty, { text, own: by === "owner" });
   };
 
+  /** mag has it go on, and has not come to it yet. */
+  const waitsToGoOn = (id: string): boolean => !ptys.has(id) && list.some(r => r.id === id && r.status === "starting" && r.ended?.why === "mag");
+
   const interrupt = (id: string): Promise<boolean> => {
+    if (waitsToGoOn(id)) update(id, leftToPerson);
     const pty = ptys.get(id);
     if (!pty) return Promise.resolve(false);
     return new Promise((done) => {
@@ -920,6 +961,7 @@ export const createSessions = (deps: SessionsDeps) => {
         ...((options.model || options.effort || options.mode) && {
           picked: { ...(options.model && { model: options.model }), ...(options.effort && { effort: options.effort }), ...(options.mode && { mode: options.mode }) },
         }),
+        ...(options.model && { nextModel: options.model }),
         // A fork's transcript starts with its parent's title.
         ...(options.fork || from.name ? {} : { untitled: true }),
         ...(parent && { parent: parent.id, fork: options.fork === true }),
@@ -939,8 +981,27 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /** Makes sure the session's process runs (to show its terminal): resumes it if it is gone. */
     open(id: string): Session {
-      if (!ptys.has(id)) goOn(id);
+      // One that goes on by itself starts in a moment, with what it is told.
+      if (!ptys.has(id) && !waitsToGoOn(id)) goOn(id);
       return asShown(publicView(find(id)));
+    },
+
+    /** The sessions mag cut off as it was closed and has not had go on yet, the latest active first. */
+    toGoOn(): readonly Session[] {
+      return list.filter(r => waitsToGoOn(r.id)).map(publicView).sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
+    },
+
+    /**
+     * Has a session mag cut off go on with these messages. With none its process only starts, and the harness sets the
+     * session's timers again.
+     */
+    goOnByItself(id: string, messages: readonly { readonly text: string; readonly by: Author; readonly from?: string }[]) {
+      update(id, r => ({ ...r, magHadItGoOnAt: now(), background: (r.ended?.was?.background ?? []).filter(t => t.repeats) }));
+      const { ended } = find(id);
+      if (messages.length === 0) goOn(id);
+      for (const { text, by, from } of messages) send(id, text, by, from);
+      // Until Claude was told: mag may be closed again before that.
+      update(id, r => ({ ...r, ended }));
     },
 
     running(id: string): boolean {
@@ -1004,7 +1065,7 @@ export const createSessions = (deps: SessionsDeps) => {
       update(id, r => ({
         ...r,
         info: { ...(r.info ?? EMPTY_INFO), ...(model && { model: model.model }), ...(effort && { effort }) },
-        ...(model && !runs && { nextModel: model.value }),
+        ...(model && { nextModel: model.value }),
       }));
       if (model && runs) send(id, `/model ${model.value}`, by);
       if (effort && runs) send(id, `/effort ${effort}`, by);
@@ -1211,10 +1272,10 @@ export const createSessions = (deps: SessionsDeps) => {
         ...follow(r, event),
         ...(talked(r) && { talked: true }),
         deaf: undefined,
+        ended: event.hook_event_name === "SessionStart" && opens ? r.ended : undefined,
         background,
         info: infoFromHook(r.info ?? EMPTY_INFO, event, switchedFrom.get(id)),
-        // It runs with it now.
-        ...(event.hook_event_name === "SessionStart" && { nextModel: undefined }),
+        nextModel: modelToKeep(r.nextModel, event),
         status: asking ? "needs-you" : nextStatus(r.status, event, opens),
         unread: unreadAfter(r.unread ?? false, event, background, woken.has(id)),
         failed: failedAfter(r.failed ?? false, event),

@@ -1,5 +1,6 @@
 import { endsIn, isNothingNeeded, isWake, type EndNote } from "./ends.ts";
 import { outsideOf } from "./outside-steps.ts";
+import { isGoOn } from "./process-end.ts";
 import { modelLabel } from "./session-info.ts";
 import type { ChatCommand, ChatItem, ChatTool } from "./transcript.ts";
 
@@ -106,7 +107,7 @@ const turnsIn = (items: readonly ChatItem[]): readonly (readonly ChatItem[])[] =
 
 const isUnasked = (turn: readonly ChatItem[]): boolean => {
   const first = turn[0];
-  return first?.kind === "note" ? first.task === true : first?.kind === "user" && isWake(first.text);
+  return first?.kind === "note" ? first.task === true : first?.kind === "user" && isWake(first.text) && !isGoOn(first.text);
 };
 
 const timeOf = (item: ChatItem | undefined): string => (item?.kind === "tool" ? item.startedAt : item && "at" in item ? item.at ?? "" : "");
@@ -127,8 +128,9 @@ const isShown = (item: ChatItem, i: number, answer: number): boolean => {
 /** A turn that is over. */
 const finishedRows = (turn: readonly ChatItem[]): readonly Row[] => {
   const unasked = isUnasked(turn);
+  const first = turn[0];
   // mag, or something that ended, asked whether the person has to know; they have not.
-  const items = unasked ? turn.filter(i => i.kind !== "assistant" || !isNothingNeeded(i.text)) : turn;
+  const items = unasked || (first?.kind === "user" && isGoOn(first.text)) ? turn.filter(i => i.kind !== "assistant" || !isNothingNeeded(i.text)) : turn;
   const answer = items.reduce((last, item, i) => (item.kind === "tool" && !KEEPING.has(item.name) ? i : last), -1);
   const isSilent = unasked && items.length < turn.length && !items.some(i => i.kind === "assistant");
   const rows: Row[] = [];

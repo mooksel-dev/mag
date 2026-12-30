@@ -611,6 +611,19 @@ export const createMemory = (deps: MemoryDeps) => {
       return contextText(topicContext(root, topic));
     },
 
+    /**
+     * What was sent to the session since it began its last turn and the harness never took, whoever wrote it; and whether
+     * that turn began at all, or one of these was to begin it.
+     */
+    untaken(id: string): { readonly messages: readonly Message[]; readonly hasBegun: boolean } {
+      refresh(id);
+      const session = sessionOf(id);
+      const since = Date.parse(session?.began ?? session?.createdAt ?? "");
+      const messages = journal.of(id).messages.filter(m => m.by !== "mag" && !m.uuid && !m.dropped && !isCommand(m.text) && Date.parse(m.at) >= since - EARLY_MS);
+      const hasBegun = talk(id).some(i => Date.parse((i.kind === "tool" ? i.startedAt : "at" in i ? i.at : "") ?? "") >= since);
+      return { messages, hasBegun };
+    },
+
     /** The last thing the session's agent said to someone. */
     lastSaid(id: string): string {
       return [...spokenIn(talk(id))].reverse().find(s => s.who === "you")?.text ?? "";

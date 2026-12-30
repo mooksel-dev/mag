@@ -465,11 +465,11 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               </small>
             </div>
           ))}
-          {session.ended
+          {session.ended && session.status === "closed"
             ? (
                 <EndedCard
                   ended={session.ended}
-                  action={endedWords(session.ended).goOn && unsent.length === 0
+                  action={endedWords(session.ended).goesOn && unsent.length === 0
                     ? {
                         label: "Have it go on",
                         run() {

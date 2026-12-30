@@ -177,14 +177,19 @@ const turn = async (text) => {
     line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "Your apiKeyHelper script is failing · This usually means you need to re-authenticate with your provider · Run /status to see the script's error output" }] } });
     return fire("StopFailure", { error: "authentication_failed" });
   }
-  // What it does, when a test says so: calls of tools, and its last words. "\\n" there is a new line.
+  // It asks whether it may, and goes no further until it is told: by nobody, once mag is gone.
+  if (/PERMIT|What you had asked the person was not answered/.test(text)) {
+    const answer = await fire("PermissionRequest", { tool_name: "Write", tool_input: { file_path: "order.txt" } });
+    if (!answer.includes("allow")) return;
+  }
+  // What it does, when a test says so: calls of tools, its last words, and what it leaves running. "\\n" there is a new line.
   const does = existsSync(join(home, "script")) ? JSON.parse(readFileSync(join(home, "script"), "utf8")).find(s => text.includes(s.on)) : undefined;
   for (const [name, input] of does?.calls ?? []) await callTool(name, input);
   if (does?.wait) await sleep(does.wait);
   open = null;
   const answer = does?.say ?? `Answer to: ${text}`;
   line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: answer }], usage: { input_tokens: 10 } } });
-  await fire("Stop", { last_assistant_message: answer, ...(model && { model }) });
+  await fire("Stop", { last_assistant_message: answer, ...(model && { model }), ...does?.leaves });
   if (!/OFFER|MUTE/.test(text)) return;
   await sleep(100);
   dialog = { kind: text.includes("OFFER") ? "offer" : "mute", at: 0 };

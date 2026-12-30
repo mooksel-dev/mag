@@ -1,4 +1,5 @@
 import { stripAnsi } from "./session-info.ts";
+import type { BackgroundTask, SessionStatus } from "./types.ts";
 
 // How a session's process ended when nobody ended it: what the person reads of it, and what the list marks. A process
 // that ends while the session does nothing is no news: the next message starts it again.
@@ -16,7 +17,14 @@ export type Ended = {
   /** Of a start that failed, the last lines it left in its terminal, when they are plain words. */
   readonly said: string;
   readonly at: string;
+  /** Of a session mag cut off: what it did then, to have it go on from there. A mag before 0.5 did not write it down. */
+  readonly was?: CutOff;
+  /** mag does not have it go on by itself: the person says when. */
+  readonly leftToPerson?: true;
 };
+
+/** What a session did when it lost its process, and what it left running. */
+export type CutOff = { readonly status: SessionStatus; readonly background: readonly BackgroundTask[] };
 
 /** The shell's own code for a command it cannot find. */
 const NOT_FOUND = 127;
@@ -26,24 +34,72 @@ export const whyEnded = (code: number, wasReady: boolean): EndedWhy => (wasReady
 type EndedWords = {
   readonly title: string;
   readonly hint: string;
-  /** A message that has it go on from where it was; "" when what was sent is enough. */
-  readonly goOn: string;
+  /** Whether a message of mag has it go on; what was sent to one that did not start is sent again instead. */
+  readonly goesOn: boolean;
 };
-
-const GO_ON = "You were cut off in the middle of your work. Look at what is done already and go on from there.";
 
 const WORDS: Readonly<Record<EndedWhy, EndedWords>> = {
   missing: {
     title: "Claude Code was not found on this computer",
     hint: "mag runs the claude your terminal finds. Install it from code.claude.com/docs, and once “claude” works in a terminal, send the message again. If it is still not found then, quit mag and open it again.",
-    goOn: "",
+    goesOn: false,
   },
-  start: { title: "Claude Code did not start", hint: "Your message is not lost: send it again once this is fixed.", goOn: "" },
-  work: { title: "It was cut off in the middle of its work", hint: "The conversation is whole. It goes on from there when you ask it to.", goOn: GO_ON },
-  mag: { title: "mag was closed in the middle of its work", hint: "The conversation is whole. It goes on from there when you ask it to.", goOn: GO_ON },
+  start: { title: "Claude Code did not start", hint: "Your message is not lost: send it again once this is fixed.", goesOn: false },
+  work: { title: "It was cut off in the middle of its work", hint: "The conversation is whole. It goes on from there when you ask it to.", goesOn: true },
+  mag: { title: "mag was closed in the middle of its work", hint: "The conversation is whole. It goes on from there when you ask it to.", goesOn: true },
 };
 
 export const endedWords = (ended: Ended): EndedWords => WORDS[ended.why];
+
+const NOBODY = "Nobody typed this message.";
+const LEADS = {
+  mag: `mag: it was closed while this session was going, and is open again. ${NOBODY}`,
+  work: `mag: the process of this session ended in the middle of its work. ${NOBODY}`,
+} as const;
+const IN_A_TURN = "You were cut off in the middle of your work. Look at what is done already and go on from there.";
+const ASKED = "What you had asked the person was not answered: ask it again if it still matters.";
+const AGENTS_KEEP = "What an agent did is kept: a message to it by its id (SendMessage) has it go on.";
+const NOTHING_LEFT = "When nothing is left to do, the whole answer is: Nothing needed.";
+
+/** Claude Code sets a timer that repeats again by itself, and one that goes off once only while its time has not come. */
+const isLost = (task: BackgroundTask): boolean => !task.repeats;
+
+const taskLine = (task: BackgroundTask): string => `- ${task.type} "${task.label}"${task.next ? `, due ${task.next}` : ""}`;
+
+/**
+ * The message that has a session go on after its process ended; "" when the start of its process is enough. `gaveWork`:
+ * other sessions work for it, and go on by themselves too.
+ */
+export const goOnText = ({ why, was = { status: "working", background: [] } }: Ended, { gaveWork }: { readonly gaveWork: boolean }): string => {
+  const inTurn = was.status !== "your-turn" && was.status !== "closed";
+  const lost = was.background.filter(isLost);
+  if (!inTurn && lost.length === 0) return "";
+  return [
+    why === "mag" ? LEADS.mag : LEADS.work,
+    "",
+    ...(inTurn ? [IN_A_TURN, ...(was.status === "needs-you" ? [ASKED] : []), `Agents and commands you had in the background ended too. ${AGENTS_KEEP}`] : []),
+    ...(lost.length > 0
+      ? [
+          `${inTurn ? "Before this turn you had running" : "Your turn was over. This ended before it was done"}:`,
+          ...lost.map(taskLine),
+          `${inTurn ? "" : `${AGENTS_KEEP} `}Start again what is still needed, and go on with what it was for. A timer may be set again already: look first (CronList).`,
+        ]
+      : []),
+    ...(gaveWork ? ["The sessions you gave work to go on by themselves too, and mag tells you when they are done: do not write to them because of this."] : []),
+    NOTHING_LEFT,
+  ].join("\n");
+};
+
+/** Whether mag wrote it to have a session go on. */
+export const isGoOn = (text: string): boolean => Object.values(LEADS).some(lead => text.startsWith(lead));
+
+/** The same for the person, in a line. */
+export const goOnLine = (text: string): string =>
+  text.startsWith(LEADS.work)
+    ? "Its process ended in the middle of this, and it was asked to go on"
+    : text.includes(IN_A_TURN)
+      ? "mag was closed in the middle of this, and had it go on"
+      : "mag was closed, and told it what stopped with that";
 
 const SAID_LINES = 6;
 const SAID_MAX = 600;

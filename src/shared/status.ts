@@ -20,7 +20,10 @@ const TURN_ENDS: ReadonlySet<string> = new Set(["Stop", "StopFailure", "Interrup
 export const GOES_ON: ReadonlySet<string> = new Set(["PostToolUse", "Stop", "StopFailure", "Interrupt"]);
 
 /** A SessionStart with these begins a process. After /clear and a compaction the same one goes on, with all it runs. */
-const NEW_PROCESS: ReadonlySet<string> = new Set(["startup", "resume", "fork"]);
+const NEW_PROCESS: ReadonlySet<string> = new Set(["startup", "fork"]);
+/** Of what a process ran, the harness sets only the timers again when it resumes the conversation. */
+const runsAfterStart = (current: readonly BackgroundTask[], source: string): readonly BackgroundTask[] =>
+  NEW_PROCESS.has(source) ? [] : source === "resume" ? current.filter(isTimer) : current;
 
 /** /clear and /resume end a conversation, not the session: its process opens another one at once. */
 const goesOn = (event: HookEvent): boolean => event.reason === "clear" || event.reason === "resume";
@@ -81,7 +84,7 @@ export const backgroundAfter = (
   current: readonly BackgroundTask[],
   event: HookEvent,
 ): readonly BackgroundTask[] => {
-  if (event.hook_event_name === "SessionStart") return NEW_PROCESS.has(event.source ?? "startup") ? [] : current;
+  if (event.hook_event_name === "SessionStart") return runsAfterStart(current, event.source ?? "startup");
   if (event.hook_event_name === "SessionEnd") return goesOn(event) ? current : [];
   // The harness says that one of them ended. A turn that is stopped after this lists nothing.
   const ended = event.hook_event_name === "UserPromptSubmit" ? endedTask(event.prompt ?? "") : "";
@@ -97,6 +100,7 @@ export const backgroundAfter = (
     type: TIMER,
     label: firstLine(t.prompt || "Timer", LABEL_MAX),
     ...(t.next_fire_at && { next: new Date(t.next_fire_at).toISOString() }),
+    ...(t.recurring && { repeats: true as const }),
   }));
   return [...tasks, ...timers];
 };

@@ -43,8 +43,11 @@
 - The Connectors page runs `claude mcp list`, `claude plugin list --json` and the like in the workspace folder, with
   the same `claude` and environment. A sign-in (`claude mcp login`) runs in a pseudo-terminal, as it wants one. Which plugins connect a
   service is read from Claude Code's cache of its catalog; without it the page shows all of them.
-- A session's process lives as long as mag; quitting mag ends it, and your next message brings it back. Closing the
-  window only hides it: the main process holds the sessions and the schedules.
+- A session's process lives as long as mag. Closing the window only hides it: the main process holds the sessions and
+  the schedules. Quitting mag ends it; [what was going goes on](#when-mag-was-closed) when mag is open again, and any
+  other session with your next message.
+- Resumed, Claude Code takes the model of the last answer. A model that was picked and has not answered yet is kept in
+  the session's row (`nextModel`) and passed with `--model` until it has.
 - What a step changed outside this computer is read off its command or the tool's name (`src/shared/outside-steps.ts`),
   so mag can miss one.
 - One mag runs for its data folder. Starting it again opens the window of the one that runs, so no schedule runs twice.
@@ -162,7 +165,7 @@ A session's status and mark come from the hook events of its own turn (`src/shar
 
 | Claude Code says (the session's own) | The status after it | What else it settles |
 |---|---|---|
-| `SessionStart` (`startup`, `resume`, `fork`) | `your-turn`; `working` when it starts with a message | nothing runs behind it any more |
+| `SessionStart` (`startup`, `resume`, `fork`) | `your-turn`; `working` when it starts with a message | nothing runs behind it any more, except, after `resume`, the timers that repeat |
 | `SessionStart` (`clear`, `compact`) | as it was | |
 | `UserPromptSubmit` | `working` | a task notification takes its task off what runs behind the session |
 | `PostToolUse` | `working` | a turn that broke off is past |
@@ -204,6 +207,30 @@ runs are recorded again, with a hook on every event that appends its input to a 
 
 Each event and the status before and after it is written to `heard.log` beside `errors.log` (`src/main/heard.ts`),
 without anything that was written or run: when a session was shown wrongly, that file says what mag had been told.
+
+## When mag was closed
+
+What a session did when mag was closed stands in its row: at quitting mag writes it down (`ended.was`), after a crash
+the row still says it. The next mag to open the workspace has those sessions go on (`src/main/go-on.ts`), if no other
+mag has it open, once it knows your terminal's environment, one every second and a half, the latest first. Until its
+turn a session is shown as starting.
+
+| When mag was closed, the session | What happens |
+|---|---|
+| was in a turn | it is told so and that it should look at what is done and go on; one that had asked you something, to ask again |
+| was done, and an agent, a command or a timer that goes off once was left | it is told what stopped, and starts again what is still needed |
+| was done, and only timers that repeat were left | its process starts, and Claude Code sets them again; nothing is said |
+| had been sent a message Claude had not taken | the message goes in after that; alone, when it was to begin the turn |
+| was done, or you had closed it | nothing |
+
+Claude Code begins no turn when it only resumes a conversation, so the session has to be told something. The message is
+mag's (`goOnText` in `src/shared/process-end.ts`), stands in the chat as one small line, and may be answered with
+"Nothing needed", which is not shown. A session that gave work to others is told nothing of a break: they go on as
+well, and it hears of their end as always. It hears that one stopped when its process does not start.
+
+Three are left to you, with Have it go on in the chat: a session that was going on by itself for less than five minutes
+when mag crashed, one you stopped while it waited for its turn, and one that a mag up to 0.4 cut off some time before
+it was last closed.
 
 ## The modules
 
@@ -255,7 +282,8 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `key-helper.ts` | why an `apiKeyHelper` fails: run once more, shown without the key |
 | `claude-settings.ts`, `compacts-at.ts` | the settings files Claude Code reads for a session; where it sums a chat up by itself |
 | `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
-| `one-mag.ts` | whether another mag has the workspace open |
+| `one-mag.ts` | whether another mag has the workspace open, and when it was last closed |
+| `go-on.ts` | having the sessions go on that mag cut off as it was closed |
 | `stand-in/claude.mjs` | the stand-in for `claude` that the tests and `pnpm smoke` run |
 
 ### `src/shared`

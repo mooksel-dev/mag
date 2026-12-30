@@ -5,7 +5,7 @@ import electronUpdater from "electron-updater";
 import { rankFiles } from "../shared/at-files.ts";
 import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
 import { isPage, PAGE_SCHEME } from "../shared/page.ts";
-import { endedWords } from "../shared/process-end.ts";
+import { goOnText } from "../shared/process-end.ts";
 import { needWords, startsWith } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
@@ -25,6 +25,7 @@ import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
 import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder } from "./leaves.ts";
+import { createGoOn } from "./go-on.ts";
 import { createHeard } from "./heard.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
 import { compactsAt } from "./compacts-at.ts";
@@ -121,6 +122,7 @@ type State = {
   readonly connectors: ConnectorsHub;
   readonly schedules: Schedules;
   readonly clock: NodeJS.Timeout;
+  readonly goOn: ReturnType<typeof createGoOn>;
   readonly watchers: readonly FSWatcher[];
   /** Takes back the note that this mag has the workspace open. */
   left(): void;
@@ -192,6 +194,7 @@ const startRun = (sessions: Sessions, schedule: Schedule, hand = false): Session
 
 const closeWorkspace = () => {
   if (current) clearInterval(current.clock);
+  current?.goOn.dispose();
   current?.memory.dispose();
   current?.left();
   current?.sessions.dispose();
@@ -218,6 +221,7 @@ const openWorkspace = (root: string): Workspace => {
     harnessTitle,
     writtenAt: conversationAt,
     alone: opened.alone,
+    closedAt: opened.closedAt,
     onNotice: notice,
     compactions(id) {
       const at = sessions.where(id);
@@ -333,8 +337,10 @@ const openWorkspace = (root: string): Workspace => {
     reread = setTimeout(() => current?.sessions === sessions && sessions.reread(), LIST_DEBOUNCE_MS);
   });
   const clock = setInterval(schedules.tick, SCHEDULES_TICK_MS);
-  current = { root, sessions, memory, find, connectors, schedules, clock, watchers: [watcher, list], left: opened.gone };
+  const goOn = createGoOn({ sessions, memory });
+  current = { root, sessions, memory, find, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
+  void environment.then(() => current?.goOn === goOn && goOn.start());
   savePrefs({ root });
   app.dock?.setBadge(badgeOf(withJournal(sessions.shown())));
   return workspaceOf(root);
@@ -755,10 +761,12 @@ const registerIpc = () => {
     await environment;
     const { sessions } = need();
     const ended = sessions.list().find(s => s.id === id)?.ended;
-    if (ended) sessions.send(id, endedWords(ended).goOn, "mag");
+    if (ended) sessions.send(id, goOnText(ended, { gaveWork: sessions.list().some(s => s.by === id) }), "mag");
   });
   handle("session:interrupt", async (id) => {
     const { sessions, memory } = need();
+    // It says nothing itself: its process has not started yet.
+    if (sessions.toGoOn().some(s => s.id === id)) memory.stopped(id, "It was interrupted.", "working");
     return (await sessions.interrupt(id)) ? memory.giveBack(id) : "";
   });
   handle("session:copy-id", id => clipboard.writeText(need().sessions.where(id).resumeId));
@@ -946,7 +954,7 @@ const UPDATES = createUpdates(
 /** Goes on with the version that was downloaded; what would stop with mag is asked first, as before quitting. */
 const askToRestart = async () => {
   if (UPDATES.state().kind !== "ready") return;
-  const cutOff = current ? cutOffByQuit(current.sessions.shown(), []) : "";
+  const cutOff = current ? cutOffByQuit(current.sessions.shown(), [], "mag is back") : "";
   if (cutOff) {
     const question = { type: "question" as const, message: "Restart mag to update it?", detail: `${cutOff} The update also goes in by itself when you quit mag.`, buttons: ["Later", "Restart"], defaultId: 0, cancelId: 0 };
     const { response } = await (window ? dialog.showMessageBox(window, question) : dialog.showMessageBox(question));

@@ -1,3 +1,5 @@
+import { isGoOn } from "./process-end.ts";
+
 // What mag tells a session of the work under it that ended: the message it types for that, and how the chat shows it.
 
 /** A turn of a session of work that came to its end, on its way to the session that has to know. */
@@ -74,8 +76,8 @@ export const alongText = (lines: readonly EndLine[], room = ENDS_MAX): string =>
 
 export type EndNote = { readonly name: string; readonly session: string; readonly failed: boolean; readonly still: string };
 
-/** The message with which mag itself begins a turn. The answer to it may be that nothing is needed. */
-export const isWake = (text: string): boolean => text.includes(ENDS_MARK);
+/** A message with which mag itself begins a turn. The answer to it may be that nothing is needed. */
+export const isWake = (text: string): boolean => text.includes(ENDS_MARK) || isGoOn(text);
 
 /** The sessions such a message is about; null when it is another message. */
 export const endsIn = (text: string): readonly EndNote[] | null =>

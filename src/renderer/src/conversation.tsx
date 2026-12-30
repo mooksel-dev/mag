@@ -2,6 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { endsIn, type EndNote } from "../../shared/ends.ts";
 import { putIn } from "../../shared/pictures.ts";
+import { goOnLine, isGoOn } from "../../shared/process-end.ts";
 import { dayLabel, shortClock } from "../../shared/time.ts";
 import type { ChatCommand, ChatItem } from "../../shared/transcript.ts";
 import { holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
@@ -205,6 +206,11 @@ const RowView: React.FC<RowViewProps> = (props) => {
   if (item.kind === "user") {
     const ends = endsIn(item.text);
     if (ends) return <Ends ends={ends} onSession={props.onSession} />;
+    if (isGoOn(item.text)) return (
+      <Trace id={item.id} title={shortClock(item.at)} line={goOnLine(item.text)}>
+        <Prose text={item.text} onFile={props.onFile} />
+      </Trace>
+    );
     const note = notes[item.id];
     const { text, pictures, files } = putIn(item.text);
     const said = authorOf(text, note);

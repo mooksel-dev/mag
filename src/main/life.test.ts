@@ -454,8 +454,9 @@ test("mag is closed or crashes in the middle of the work: the session is not don
   const other = await open(mag.root, false);
   assert.deepEqual([now(other, id).status, now(other, id).ended], ["closed", undefined]);
   other.quit();
+  // It goes on by itself in a moment (go-on.test.ts): nothing broke that the person has to look at.
   const again = await open(mag.root);
-  assert.deepEqual([now(again, id).ended?.why, markOf(now(again, id))], ["mag", "failed"]);
+  assert.deepEqual([now(again, id).ended?.why, markOf(now(again, id))], ["mag", "working"]);
   again.quit();
   mag.quit();
   assert.equal(now(mag, id).ended?.why, "mag");
