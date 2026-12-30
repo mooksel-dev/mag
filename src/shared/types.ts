@@ -6,7 +6,7 @@ import type { Ended } from "./process-end.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { AgentChat, AgentsNow } from "./agents.ts";
 import type { Spot } from "./tree.ts";
-import type { ChatItem, Kept } from "./transcript.ts";
+import type { Cached, ChatItem } from "./transcript.ts";
 
 // What the main process and the window share: the workspace's tree, sessions and the IPC surface.
 
@@ -233,7 +233,7 @@ export type Need = {
 };
 
 /** What the person said to one of them: the word of its button; "" leaves it. `picked`: the session starts with these instead. */
-export type NeedAnswer = { readonly need: string; readonly words: string; readonly picked?: Pick<StartOptions, "model" | "effort"> };
+export type NeedAnswer = { readonly need: string; readonly words: string; readonly picked?: Picked };
 
 /** The model (by its full name, where that is known) and effort an agent gave a session it started, and why, in its words. */
 export type AgentPick = { readonly model: string; readonly effort: string; readonly why: string };
@@ -295,6 +295,9 @@ export type Session = {
   /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
   readonly compacting?: string;
 };
+
+/** What --effort takes, the least first. */
+export const EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
 
 /** The harness's permission modes, as its hooks name them. */
 /** Every permission mode of the harness that mag knows, in the order its own menu has them. */
@@ -426,7 +429,7 @@ export type Chat = {
   /** Tokens the last request sent: the context in use. */
   readonly tokens: number;
   readonly model: string;
-  readonly kept?: Kept;
+  readonly cached?: Cached;
   /** How many tokens the chat has when the harness sums it up by itself; 0 when it does not, or that is not known. */
   readonly compactsAt?: number;
   /** What there is to say of a message, by its item. */
@@ -811,7 +814,7 @@ export type ApiChannels = {
   /** Another model or effort for the session: shown at once, without starting it for that. */
   "session:pick"(id: string, pick: Repick): void;
   /** What a switch of its model has to read again. */
-  "session:read"(id: string): Pick<Chat, "tokens" | "kept">;
+  "session:usage"(id: string): Pick<Chat, "tokens" | "cached">;
   "schedule:list"(): readonly Schedule[];
   /** Writes the schedule's file, a new one without an id; returns its id. `on` turns it on or off, as it was when left out. */
   "schedule:save"(topic: string, draft: ScheduleDraft, id?: string, on?: boolean): string;

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { alwaysOf } from "./ask-always.ts";
 import assert from "node:assert/strict";
-import { EMPTY_INFO, footerInfo, infoFromHook, isModel, modelLabel, tokensLabel, whyItRunsSo } from "./session-info.ts";
+import { EMPTY_INFO, footerInfo, infoFromHook, isSameModel, modelLabel, modelNamed, tokensLabel, whyItRunsSo } from "./session-info.ts";
 
 test("info from a hook: what it says, the rest kept", () => {
   const info = infoFromHook(EMPTY_INFO, {
@@ -56,7 +56,16 @@ test("the \"don't ask again\" button says what it allows", () => {
 test("why a session runs so is said for as long as it runs with what the agent picked", () => {
   const agentPick = { model: "opus", effort: "high", why: "the rules are not written down" };
   const why = (model: string, effort: string) => whyItRunsSo({ agentPick, info: { ...EMPTY_INFO, model, effort } });
-  assert.deepEqual([why("", ""), why("claude-opus-5-6[1m]", ""), why("claude-opus-5-6", "high")], Array(3).fill(agentPick.why));
+  assert.deepEqual([why("claude-opus-5-6[1m]", "high"), why("claude-opus-5-6", "high")], [agentPick.why, agentPick.why]);
   assert.deepEqual([why("claude-sonnet-5-6", "high"), why("claude-opus-5-6", "low"), whyItRunsSo({})], ["", "", ""]);
-  assert.deepEqual([isModel("claude-haiku-4-5-20251001", "claude-haiku-4-5"), isModel("claude-opus-5-6", "opus"), isModel("claude-opus-5-6", "claude-opus-5")], [true, true, false]);
+  assert.deepEqual([isSameModel("claude-haiku-4-5-20251001", "claude-haiku-4-5"), isSameModel("claude-opus-5-6", "opus"), isSameModel("claude-opus-5-6", "claude-opus-5")], [true, true, false]);
+});
+
+test("a model is found by its alias, by its full name, and without the window or build it says; the exact one first", () => {
+  const models = ["opus[1m]=claude-opus-5-6[1m]", "opus=claude-opus-5-6", "haiku=claude-haiku-4-5-20251001"].map((m) => {
+    const [value = "", model = ""] = m.split("=");
+    return { value, model, label: value, description: "", efforts: [] };
+  });
+  const found = (asked: string) => modelNamed(models, asked)?.value;
+  assert.deepEqual(["opus", "claude-opus-5-6", "claude-opus-5-6[1m]", "claude-haiku-4-5", "fable"].map(found), ["opus", "opus", "opus[1m]", "haiku", undefined]);
 });

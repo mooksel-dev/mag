@@ -305,7 +305,7 @@ schedule or a connector, and reloading connectors. A few things stay yours:
 - opening and closing sessions: the agent quotes the words with which you asked for it, and mag looks them up; without
   them you get a proposal with a button, and nothing is deleted;
 - answering what another session asks you;
-- giving a session Fable, the costliest model: mag looks for its name in your words;
+- giving a session or a schedule Fable, the costliest model: mag looks for its name in your words;
 - giving a session or a schedule more rights than the agent's own session has, or writing to one that asks nothing when
   its own does; what it starts without naming a mode gets its own mode;
 - secrets, and plugins from the open directory: those go in on the Connectors page.

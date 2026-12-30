@@ -385,13 +385,14 @@ export const compactionsIn = (items: readonly ChatItem[]): number =>
   items.filter(i => (i.kind === "command" && COMPACT_COMMAND.test(i.text)) || isCompacted(i)).length;
 
 /** When a request went, and for how many minutes the provider keeps what the model read then. */
-export type Kept = { readonly at: string; readonly minutes: number };
+export type Cached = { readonly at: string; readonly minutes: number };
 
 /** The context in use after the last request, and the model that answered it; 0 tokens right after a compaction. */
-type Usage = { readonly tokens: number; readonly model: string; readonly kept?: Kept };
+type Usage = { readonly tokens: number; readonly model: string; readonly cached?: Cached };
 
-const KEPT_LONG = 60;
-const KEPT_SHORT = 5;
+/** For how many minutes a provider keeps it: which of the two was asked for stands in the transcript. */
+export const CACHED_LONG = 60;
+const CACHED_SHORT = 5;
 
 /** Sources of a message that no person typed in a terminal. */
 const SENT: ReadonlySet<string> = new Set(["sdk", "system"]);
@@ -637,11 +638,11 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
     if (used && line.message?.model && line.message.model !== "<synthetic>") {
       const added = used.cache_creation;
       // A request that added nothing does not say for how long: as it was. Never said: an hour, so that no switch is called free that is not.
-      const minutes = added?.ephemeral_1h_input_tokens ? KEPT_LONG : added?.ephemeral_5m_input_tokens ? KEPT_SHORT : usage.kept?.minutes ?? KEPT_LONG;
+      const minutes = added?.ephemeral_1h_input_tokens ? CACHED_LONG : added?.ephemeral_5m_input_tokens ? CACHED_SHORT : usage.cached?.minutes ?? CACHED_LONG;
       usage = {
         tokens: (used.input_tokens ?? 0) + (used.cache_creation_input_tokens ?? 0) + (used.cache_read_input_tokens ?? 0),
         model: line.message.model,
-        ...(at && { kept: { at, minutes } }),
+        ...(at && { cached: { at, minutes } }),
       };
     }
     content.forEach((block, i) => {

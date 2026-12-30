@@ -204,7 +204,6 @@ const without = (options: Picked, key: keyof Picked): Picked => {
 /** The model, effort and permission mode of a session that is not started yet: each shown as it will be. */
 export const StartBar: React.FC<StartBarProps> = (props) => {
   const { options, base } = props;
-  const nameOf = (value: string): string => nameOfModel(props.catalog, value);
   const has: Picked = { ...base?.picks, ...options };
   const unpicked = (key: keyof Picked, has: string | undefined): Unpicked => ({
     on: options[key] === undefined,
@@ -225,7 +224,7 @@ export const StartBar: React.FC<StartBarProps> = (props) => {
         onModel={model => props.onChange({ ...options, model: model.value })}
         onEffort={effort => props.onChange({ ...options, effort })}
         unpicked={{
-          model: unpicked("model", base?.picks.model && nameOf(base.picks.model)),
+          model: unpicked("model", base?.picks.model && nameOfModel(props.catalog, base.picks.model)),
           effort: unpicked("effort", base?.picks.effort),
         }}
       />

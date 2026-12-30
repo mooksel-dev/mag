@@ -5,12 +5,12 @@ import { endedWords } from "../shared/process-end.ts";
 import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
 import { isGoing, mayGive, runsOf } from "../shared/schedule.ts";
 import { fieldsOf, readDrafts } from "../shared/server-draft.ts";
-import { isModel, modeLabel, modelLabel, tokensLabel } from "../shared/session-info.ts";
-import { dollarsLabel, isWarm, PRICES_OF, switchPrice } from "../shared/switch-cost.ts";
+import { isSameModel, modeLabel, modelLabel, modelNamed, tokensLabel } from "../shared/session-info.ts";
+import { dollarsLabel, isWarm, PRICES_MONTH, switchPrice } from "../shared/switch-cost.ts";
 import { foundText, spokenIn } from "../shared/tail.ts";
 import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
 import { isOpen, needWords } from "../shared/needs.ts";
-import { PERMISSION_MODES, type Ask, type Chat, type ModelChoice, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
+import { EFFORTS, PERMISSION_MODES, type Ask, type Chat, type ModelChoice, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
 import type { ConnectorsHub } from "./connectors.ts";
 import type { Args, Tool, ToolServer } from "./mcp.ts";
@@ -471,10 +471,10 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     if (!before && !(maybe(args, "title") && maybe(args, "recipe") && args.when !== undefined)) throw new Error("A new schedule needs a title, a recipe and when");
     const given = modeIn(args);
     const mode = given ? allowed(given) : before ? before.mode : own();
-    const asked = await modelIn(args, me.id);
-    if (asked?.value !== before?.model && isUnaskedFable(asked, args)) throw new Error(ONLY_THEIRS);
-    const model = asked?.value ?? before?.model;
-    const effort = maybe(args, "effort") ?? before?.effort;
+    const model = maybe(args, "model") ?? before?.model;
+    // What it has already may come back with another change.
+    if (model !== before?.model && isUnaskedFable(await modelIn(args, me.id), args)) throw new Error(FABLE_IS_THEIRS);
+    const effort = effortIn(args) ?? before?.effort;
     const draft: ScheduleDraft = {
       title: maybe(args, "title") ?? before?.title ?? "",
       when: args.when === undefined ? before?.when ?? "" : str(args, "when"),
@@ -562,7 +562,6 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     sessions.setNeeds(me.id, needs => [...needs.filter(n => n.id !== id), { ...what, id, at: new Date().toISOString() }]);
     return `${why}Proposed to the person as ${id}, not done: they see "${needWords({ ...what, id, at: "" })}" with a button at the end of this chat. mag tells you what they chose. Do not ask it again in your answer.`.trim();
   };
-  const EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
   const effortIn = (args: Args): string | undefined => {
     const effort = maybe(args, "effort");
     if (effort && !EFFORTS.includes(effort)) throw new Error(`"effort" is one of ${EFFORTS.join(", ")}`);
@@ -573,39 +572,41 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     const value = maybe(args, "model");
     if (!value) return undefined;
     const models = await deps.modelsOf(session);
-    const known = models.find(m => m.value === value) ?? models.find(m => isModel(m.model, value));
-    // An older version is not in the list and can still be had, by its full id.
-    if (!known && models.length > 0 && !value.includes("-")) throw new Error(`Claude Code has no model "${value}" here. It has ${models.map(m => m.value).join(", ")}`);
+    const known = modelNamed(models, value);
+    // An older version is not in the list and can still be had.
+    const isFullId = value.includes("-");
+    if (!known && !isFullId && models.length > 0) throw new Error(`Claude Code has no model "${value}" here. It has ${models.map(m => m.value).join(", ")}`);
     return { value, model: known?.model ?? value };
   };
-  const ONLY_THEIRS = "Only the person gives Fable: `quote` has to hold words of a message in which they name it";
+  const FABLE_IS_THEIRS = "Only the person gives Fable: `quote` has to hold words of a message in which they name it";
   /** Fable, and the words the agent quotes are of no message in which the person names it, also as it sounds. */
   const isUnaskedFable = (model: { readonly model: string } | undefined, args: Args): boolean => {
-    if (!model || !/\bfable\b/.test(model.model)) return false;
+    // "best" stays an alias while Claude Code does not say which models it has.
+    if (!model || !/\bfable\b|^best$/.test(model.model)) return false;
     const quote = maybe(args, "quote");
     return !quote || !/\bfable\b|фейбл/i.test(deps.memory.personSaid(me.id, quote)?.text ?? "");
   };
 
-  /** What the switch the session was just given makes it read again. */
+  /** What a switch to this model makes the session read again; "" when that costs nothing on top. */
   const costOf = (session: Session, model: string): string => {
     const chat = deps.chatOf(session.id);
     if (!isWarm(chat, Date.now())) return "";
-    const price = switchPrice(chat, model, Date.now());
-    return ` Its next answer reads the whole conversation anew: ${tokensLabel(chat.tokens)} tokens${price === undefined ? "" : `, about ${dollarsLabel(price)} at the API prices of ${PRICES_OF}`}.`;
+    const price = switchPrice(chat, model);
+    return ` Its next answer reads the whole conversation anew: ${tokensLabel(chat.tokens)} tokens${price === undefined ? "" : `, about ${dollarsLabel(price)} at the API prices of ${PRICES_MONTH}`}.`;
   };
   /** Gives the session another model or effort, and says what comes of it; "" when neither is asked for. */
   const repick = async (session: Session, args: Args): Promise<string> => {
     const effort = effortIn(args);
     const model = await modelIn(args, session.id);
     if (!model && !effort) return "";
-    if (isUnaskedFable(model, args)) throw new Error(ONLY_THEIRS);
-    const other = model && !isModel(session.info?.model ?? "", model.model) ? model : undefined;
+    if (isUnaskedFable(model, args)) throw new Error(FABLE_IS_THEIRS);
+    const other = model && !isSameModel(session.info?.model ?? "", model.model) ? model : undefined;
     if (!other && !effort) return `It runs with ${modelLabel(model?.model ?? "")} already.`;
     const cost = other ? costOf(session, other.model) : "";
     sessions.pick(session.id, { ...(other && { model: other }), ...(effort && { effort }) }, "mag");
-    const has = [model && modelLabel(model.model), effort && `effort ${effort}`].filter(Boolean).join(", ");
+    const picked = [model && modelLabel(model.model), effort && `effort ${effort}`].filter(Boolean).join(", ");
     const more = session.status === "closed" ? "" : " Claude Code takes it for new sessions too, where nothing else is picked.";
-    return `It goes on with ${has}.${cost}${more}`;
+    return `It goes on with ${picked}.${cost}${more}`;
   };
   const KINDS = { decided: "force", rejected: "dropped", leaning: "leaning" } as const;
 
@@ -706,12 +707,11 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const effort = effortIn(args);
       const why = maybe(args, "why");
       const asked = await modelIn(args, me.id);
-      const model = asked?.value;
-      // A fork has the parent's conversation, which another model would read anew.
-      if (fork && (model || effort)) throw new Error("A fork goes on with the model and effort of this session: leave `model`, `effort` and `why` out");
-      if (!fork && !(model && effort && why)) throw new Error("Pick the `model` and the `effort` this work needs, and say `why` in a few words");
       const agentPick = asked && effort && why ? { model: asked.model, effort, why } : undefined;
-      const options = { ...(mode && { mode }), ...(model && { model }), ...(effort && { effort }), ...(isUnderOne && { parent: under.id, fork }) };
+      // A fork has the parent's conversation, which another model would read anew.
+      if (fork && (asked || effort)) throw new Error("A fork goes on with the model and effort of this session: leave `model`, `effort` and `why` out");
+      if (!fork && !agentPick) throw new Error("Pick the `model` and the `effort` this work needs, and say `why` in a few words");
+      const options = { ...(mode && { mode }), ...(asked && { model: asked.value }), ...(effort && { effort }), ...(isUnderOne && { parent: under.id, fork }) };
       const unsaid = notSaid(args) || (isUnaskedFable(asked, args) ? "The person did not name Fable there. " : "");
       if (unsaid) return propose({ kind: "start", text: name, about: str(args, "about"), start: { topic, message, options, ...(agentPick && { agentPick }) } }, unsaid);
       if (sessions.list().filter(s => s.by && isGoing(s)).length >= AGENT_STARTED_MAX) {
@@ -740,12 +740,13 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       return isBack ? "Interrupted before it began to answer: it does not have its last message in the conversation any more." : "Interrupted.";
     },
     async update_session(args) {
-      const session = (args.model === undefined && args.effort === undefined ? sessionAt : another)(str(args, "session"));
+      const session = sessionAt(str(args, "session"));
       const topic = args.topic === undefined ? undefined : topicAt(str(args, "topic"));
       const given = modeIn(args);
       const mode = given && allowed(given);
       if (args.active === false) notWorking(another(session.id));
-      const runs = await repick(session, args);
+      if (args.model !== undefined || args.effort !== undefined) another(session.id);
+      const switched = await repick(session, args);
       if (maybe(args, "name")) sessions.rename(session.id, str(args, "name"));
       if (topic !== undefined) sessions.move(session.id, topic);
       const turns = args.active !== undefined && (args.active === true) === (session.hidden === true);
@@ -755,10 +756,9 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         else sessions.bringBack(session.id);
       }
       const proposed = unsaid ? propose({ kind: args.active === false ? "close" : "open", text: session.name, target: session.id }, unsaid) : "";
-      const done = [proposed, runs].filter(Boolean).join("\n") || "Done.";
-      if (!mode) return done;
-      const got = await sessions.mode(session.id, mode);
-      return got === mode ? done : [proposed, runs, `Its permission mode is "${got || "unknown"}": it can be switched only while the session runs and asks nothing.`].filter(Boolean).join("\n");
+      const got = mode && (await sessions.mode(session.id, mode));
+      const hasOther = got === mode ? "" : `Its permission mode is "${got || "unknown"}": it can be switched only while the session runs and asks nothing.`;
+      return [proposed, switched, hasOther].filter(Boolean).join("\n") || "Done.";
     },
     async delete_session(args) {
       const session = notWorking(another(str(args, "session")));

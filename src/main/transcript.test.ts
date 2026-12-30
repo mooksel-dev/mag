@@ -53,3 +53,12 @@ test("a title line that is still being written is no title yet", () => {
   writeFileSync(file, `${user("u1", "Hello")}\n{"type":"ai-title","aiTitle":"Cart total"}\n`);
   assert.equal(harnessTitle("one", cwd), "Cart total");
 });
+
+test("a chat has the size of its last request, and for how long the provider keeps that", () => {
+  const { cwd, file } = setUp();
+  const usage = { input_tokens: 10, cache_read_input_tokens: 500, cache_creation_input_tokens: 40, cache_creation: { ephemeral_5m_input_tokens: 40 } };
+  const answer = { type: "assistant", uuid: "2", timestamp: "2026-12-24T10:00:05Z", message: { id: "m", model: "claude-opus-5-6", content: [{ type: "text", text: "Done." }], usage } };
+  writeFileSync(file, `${user("1", "hello")}\n${JSON.stringify(answer)}\n`);
+  const { tokens, cached } = createTranscripts().read("one", cwd);
+  assert.deepEqual([tokens, cached], [550, { at: "2026-12-24T10:00:05Z", minutes: 5 }]);
+});

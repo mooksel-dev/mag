@@ -50,15 +50,18 @@ const questionOf = (tool: ChatTool): string => /\bas (q[0-9a-f]{6})\b/.exec(tool
 export const callThatAsked = (items: readonly ChatItem[], question: string): string =>
   items.find(i => i.kind === "tool" && i.name === WHICH_TOOL && questionOf(i) === question)?.id ?? "";
 
+const isDone = (t: ChatTool, name: string): boolean => t.name === name && t.done && !t.failed;
+
 const START_TOOL = "mcp__mag__start_session";
-const isStart = (tool: ChatTool): boolean => tool.name === START_TOOL && tool.done && !tool.failed;
+const isStart = (tool: ChatTool): boolean => isDone(tool, START_TOOL);
 const startedIn = (tool: ChatTool): string => /\bStarted ([\w-]{8,})\b/.exec(tool.result)?.[1] ?? "";
-const proposalIn = (tool: ChatTool): string => /\bas (p[0-9a-f]{6})\b/.exec(tool.result)?.[1] ?? "";
+/** The proposal a call put to the person; "" for anything else. */
+const proposalOf = (item: ChatItem): string => (item.kind === "tool" && isStart(item) ? /\bas (p[0-9a-f]{6})\b/.exec(item.result)?.[1] ?? "" : "");
 
 /** Without the calls that put a proposal which was put again later: one session is one row. */
 const withoutOldProposals = (items: readonly ChatItem[]): readonly ChatItem[] => {
-  const last = new Map(items.flatMap(i => (i.kind === "tool" && isStart(i) ? [[proposalIn(i), i.id]] : [])));
-  return items.filter(i => i.kind !== "tool" || !isStart(i) || !proposalIn(i) || last.get(proposalIn(i)) === i.id);
+  const last = new Map(items.map(i => [proposalOf(i), i]));
+  return items.filter(i => proposalOf(i) === "" || last.get(proposalOf(i)) === i);
 };
 
 const isDrawn = (item: ChatTool): boolean => item.drawing !== undefined && item.done && !item.failed;
@@ -77,7 +80,8 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
       const question = questionOf(item);
       if (question) rows.push({ kind: "which", id: item.id, question, at: item.startedAt });
     } else if (isStart(item)) {
-      const [session, proposal] = [startedIn(item), proposalIn(item)];
+      const session = startedIn(item);
+      const proposal = proposalOf(item);
       if (session || proposal) rows.push({ kind: "started", id: item.id, name: item.summary, session, proposal, at: item.startedAt });
     } else if (isDrawn(item)) rows.push({ kind: "drawing", id: item.id, tool: item });
     else if (last?.kind === "tools") rows[rows.length - 1] = { ...last, tools: [...last.tools, item] };
@@ -240,8 +244,6 @@ export const workTime = (ms: number): string => {
 };
 
 const times = (n: number, one: string, many: string): readonly Did[] => (n === 0 ? [] : [{ text: n === 1 ? one : many.replace("#", String(n)) }]);
-
-const isDone = (t: ChatTool, name: string): boolean => t.name === name && t.done && !t.failed;
 
 /** The session a call of mag's tools was about. */
 const sessionIn = (tool: ChatTool): string => /"session":\s*"([\w-]+)"/.exec(tool.input)?.[1] ?? "";

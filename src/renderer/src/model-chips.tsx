@@ -1,13 +1,11 @@
 import React from "react";
-import { EMPTY_INFO, modelLabel, plainModel, tokensLabel } from "../../shared/session-info.ts";
-import { dollarsLabel, isWarm, PRICES_OF, switchPrice } from "../../shared/switch-cost.ts";
-import type { Catalog, Chat, ModelChoice, Repick, Session } from "../../shared/types.ts";
+import { EMPTY_INFO, modelLabel, modelNamed, plainModel, tokensLabel } from "../../shared/session-info.ts";
+import { CACHED_LONG } from "../../shared/transcript.ts";
+import { dollarsLabel, isWarm, PRICES_MONTH, switchPrice } from "../../shared/switch-cost.ts";
+import { EFFORTS, type Catalog, type Chat, type ModelChoice, type Repick, type Session } from "../../shared/types.ts";
 import { Pick, Popover } from "./popover.tsx";
 
-// The model and the effort, each a chip with its list: under the box, beside a session that an agent started, and on
-// the card that proposes one.
-
-const ALL_EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
+// The model and the effort, each a chip with its list.
 
 const PROBLEMS: Readonly<Record<NonNullable<Catalog["problem"]>, string>> = {
   missing: "Claude Code was not found on this computer: “claude” has to work in your terminal.",
@@ -34,11 +32,7 @@ export const Default: React.FC<{ readonly to: Unpicked | undefined; close(): voi
 
 const choices = (catalog: Catalog): readonly ModelChoice[] => catalog.models.filter(m => m.value !== "default");
 
-/** The choice for a model as /model takes it, or as a session says the one it runs with in full. */
-const choiceOf = (catalog: Catalog, model: string | undefined): ModelChoice | undefined => {
-  const models = choices(catalog);
-  return model ? models.find(m => m.value === model || m.model === model) ?? models.find(m => plainModel(m.model) === plainModel(model)) : undefined;
-};
+const choiceOf = (catalog: Catalog, model: string | undefined): ModelChoice | undefined => (model ? modelNamed(choices(catalog), model) : undefined);
 
 /** "Opus 5.6", also for a model that is known by its alias. */
 export const nameOfModel = (catalog: Catalog, model: string): string => modelLabel(plainModel(choiceOf(catalog, model)?.model ?? model));
@@ -65,7 +59,7 @@ export const ModelAndEffort: React.FC<ModelAndEffortProps> = (props) => {
   const { catalog, unpicked } = props;
   const models = choices(catalog);
   const current = choiceOf(catalog, props.model);
-  const efforts = current?.efforts.length ? current.efforts : ALL_EFFORTS;
+  const efforts = current?.efforts.length ? current.efforts : EFFORTS;
   return (
     <>
       <Popover className="chip" title="Model" caret face={props.model ? nameOfModel(catalog, props.model) : props.noModel} onOpen={props.onOpen}>
@@ -90,7 +84,7 @@ export const ModelAndEffort: React.FC<ModelAndEffortProps> = (props) => {
           </>
         )}
       </Popover>
-      <Popover className="chip" title="Effort" caret face={props.effort || "Default effort"}>
+      <Popover className="chip" title="Effort" caret face={props.effort || "Default effort"} onOpen={props.onOpen}>
         {close => (
           <>
             <h6>Effort</h6>
@@ -114,11 +108,21 @@ export const ModelAndEffort: React.FC<ModelAndEffortProps> = (props) => {
   );
 };
 
+type Read = Pick<Chat, "tokens" | "cached">;
+
+// Claude Code would ask about it first, in its terminal. A pick here is the answer, so it has to be read here.
+const switchNote = (chat: Read): string => {
+  if (chat.tokens === 0) return "";
+  if (!isWarm(chat, Date.now())) return "Free to switch now: the next answer reads the whole chat again anyway. ";
+  const free = chat.cached?.minutes === CACHED_LONG ? "an hour" : "five minutes";
+  return `Another model reads the whole chat again (${tokensLabel(chat.tokens)}), here at the API prices of ${PRICES_MONTH}. Free after ${free} without an answer. `;
+};
+
 type SessionModelProps = {
   readonly session: Session;
   readonly catalog: Catalog;
   /** What another model would have to read again; null while it is not known. */
-  readonly chat: Pick<Chat, "tokens" | "kept"> | null;
+  readonly chat: Read | null;
   /** The model the transcript last shows, while the hooks have not said. */
   readonly model?: string;
   /** Why it has them, where that does not stand beside the chips. */
@@ -131,31 +135,20 @@ type SessionModelProps = {
 export const SessionModel: React.FC<SessionModelProps> = ({ session, catalog, chat, ...props }) => {
   const info = session.info ?? EMPTY_INFO;
   const model = info.model || props.model;
-  const note = () => {
-    const warm = chat !== null && isWarm(chat, Date.now());
-    // Claude Code would ask about it first, in its terminal. A pick here is the answer, so it has to be read here.
-    const cost = chat === null || chat.tokens === 0
-      ? ""
-      : warm
-        ? `Another model reads the whole chat again (${tokensLabel(chat.tokens)}), here at the API prices of ${PRICES_OF}. Free after ${chat.kept?.minutes === 60 ? "an hour" : "five minutes"} without an answer. `
-        : "Free to switch now: the next answer reads the whole chat again anyway. ";
-    return (
-      <>
-        {props.why ? <p>{`Picked by the agent that started it: ${props.why}`}</p> : null}
-        <p>{`${cost}${session.status === "closed" ? "For this session only." : "A pick also becomes Claude Code's default for new sessions."}`}</p>
-      </>
-    );
-  };
   return (
     <ModelAndEffort
       catalog={catalog}
       model={model}
       noModel="Model"
       effort={info.effort}
-      modelNote={note()}
+      modelNote={(
+        <>
+          {props.why ? <p>{`Picked by the agent that started it: ${props.why}`}</p> : null}
+          <p>{`${chat ? switchNote(chat) : ""}${session.status === "closed" ? "For this session only." : "A pick also becomes Claude Code's default for new sessions."}`}</p>
+        </>
+      )}
       priceOf={(choice) => {
-        const now = Date.now();
-        const price = chat && isWarm(chat, now) ? switchPrice(chat, choice.model, now) : undefined;
+        const price = chat && isWarm(chat, Date.now()) ? switchPrice(chat, choice.model) : undefined;
         return price === undefined ? undefined : dollarsLabel(price);
       }}
       onModel={choice => props.onPick({ model: choice })}

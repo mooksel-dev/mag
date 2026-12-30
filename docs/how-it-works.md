@@ -129,9 +129,10 @@ From Enter in the window to the answer in the chat. The names are files under `s
    runs, for what no watch saw. `createTranscripts` (`main/transcript.ts`) reads
    only what was added to the file, and `transcriptReader` (`shared/transcript.ts`) turns its lines into `ChatItem`s.
    `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent), and where
-   Claude Code will sum the chat up (`main/compacts-at.ts`). The call carries a stamp and returns `null` when nothing changed. `rowsOf` (`shared/turns.ts`) folds the items into the
-   rows the chat draws, and `Markdown` (`renderer/src/ui/markdown-view.tsx`) draws the answer. A block of code is
-   coloured after the page has shown (`renderer/src/ui/highlight.ts`).
+   Claude Code will sum the chat up (`main/compacts-at.ts`). The call carries a stamp and returns `null` when nothing
+   changed. `rowsOf` (`shared/turns.ts`) folds the items into the rows the chat draws, and `Markdown`
+   (`renderer/src/ui/markdown-view.tsx`) draws the answer. A block of code is coloured after the page has shown
+   (`renderer/src/ui/highlight.ts`).
 8. **An agent the session sent is read from what Claude Code keeps of it.** The call that sent it carries what the
    transcript says (`AgentRun` in `shared/transcript.ts`): the agent's id, and how it ended once a line says so. While
    no line does, `useAgentsNow` (`renderer/src/agents.tsx`) asks `"session:agents"`: `createAgents` (`main/agents.ts`)

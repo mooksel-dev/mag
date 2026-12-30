@@ -48,7 +48,7 @@ type PopoverProps = {
   readonly align?: "left" | "right";
   /** Room for lines of text instead of a list to pick from. */
   readonly wide?: boolean;
-  /** How far above the button's foot the panel stands; left out: above a chip. */
+  /** How far the panel stands from the far edge of the button; left out: as beside a chip. */
   readonly rise?: number;
   onOpen?(): void;
   children(close: () => void): React.ReactNode;

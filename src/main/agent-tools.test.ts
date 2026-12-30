@@ -37,7 +37,7 @@ const MODELS: readonly ModelChoice[] = [
 type Answer = { readonly result?: { readonly content: readonly { readonly text: string }[]; readonly isError: boolean } };
 
 /** The tools of session "me" in this mode, over a workspace on disk and sessions that only write down what is asked. */
-const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}) => {
+const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}, models = MODELS) => {
   const root = mkdtempSync(join(tmpdir(), "mag-tools-"));
   ensureWorkspace(root);
   createTopic(root, "", "Pay");
@@ -133,7 +133,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
       return { stamp: "", items: [], tokens: 0, model: "", ...chat };
     },
     async modelsOf() {
-      return MODELS;
+      return models;
     },
     async deleteSession(id: string) {
       log.push(["delete", id]);
@@ -254,28 +254,37 @@ test("the agent picks the model and the effort of what it starts and says why; a
 });
 
 test("Fable is the person's to give: named in what they wrote, or pressed by them", async () => {
-  const { log, call, said, needs } = setUp("default", [session("en", { info: { ...EMPTY_INFO, model: "claude-opus-5-6" } })]);
+  const { log, call, said, needs, schedules } = setUp("default", [session("en", { info: { ...EMPTY_INFO, model: "claude-opus-5-6" } })]);
   said("Open a session for refunds");
   for (const model of ["fable", "best", "claude-fable-5-2"]) {
     assert.match((await call("start_session", { ...PIECE, model, quote: "Open a session for refunds" })).text, /did not name Fable there\. Proposed to the person as p[0-9a-f]{6}, not done/);
-    assert.match((await call("update_session", { session: "en", model, quote: "Open a session for refunds" })).text, /Only the person gives Fable/);
+    assert.match((await call("update_session", { session: "en", model, name: "Other", quote: "Open a session for refunds" })).text, /Only the person gives Fable/);
   }
   assert.deepEqual([log, needs().map(n => [n.start?.options.model, n.start?.agentPick?.model, n.start?.agentPick?.why])], [[], [["claude-fable-5-2", "claude-fable-5-2", WHY]]]);
   // A schedule would start its sessions with it.
   const nightly = { title: "Nightly", when: "0 3 * * *", recipe: "Go" };
   assert.match((await call("save_schedule", { ...nightly, model: "fable" })).text, /Only the person gives Fable/);
+  assert.match((await call("save_schedule", { ...nightly, effort: "huge" })).text, /"effort" is one of low/);
   said("Plan the whole move to the new shop with Fable, in a session of its own");
   await call("start_session", { ...PIECE, model: "fable", quote: "in a session of its own" });
   said("А для польської версії візьми фейбл");
   await call("update_session", { session: "en", model: "fable", quote: "візьми фейбл" });
   assert.deepEqual(log.map(l => (l as readonly unknown[])[0]), ["start", "pick"]);
   assert.match((await call("save_schedule", { ...nightly, model: "fable", quote: "візьми фейбл" })).text, /model fable/);
+  // What it has already is no new Fable.
+  const id = schedules.list()[0]?.id;
+  assert.match((await call("save_schedule", { id, when: "0 4 * * *", model: "fable" })).text, /^Saved\./);
+  // While Claude Code does not say which models it has, an alias may be Fable too.
+  const blind = setUp("default", [], {}, []);
+  blind.said("Open a session for refunds");
+  await blind.call("start_session", { ...PIECE, model: "best", quote: "Open a session for refunds" });
+  assert.deepEqual([blind.log, blind.needs().length], [[], 1]);
 });
 
 test("another model or effort for a session that is there: mag types it, and the agent hears what it costs", async () => {
   const info = { ...EMPTY_INFO, model: "claude-opus-5-6", effort: "high" };
-  const kept = { at: new Date().toISOString(), minutes: 60 };
-  const { log, call } = setUp("default", [session("en", { info }), session("off", { info, status: "closed" })], { tokens: 260_000, kept });
+  const cached = { at: new Date().toISOString(), minutes: 60 };
+  const { log, call } = setUp("default", [session("en", { info }), session("off", { info, status: "closed" })], { tokens: 260_000, cached });
   assert.match((await call("list_sessions")).text, /- en · .* · Opus 5\.6 high/);
   const sonnet = { value: "sonnet", model: "claude-sonnet-5-6" };
   assert.match(
@@ -287,8 +296,8 @@ test("another model or effort for a session that is there: mag types it, and the
   // The model it has already is no switch.
   assert.equal((await call("update_session", { session: "en", model: "opus" })).text, "It runs with Opus 5.6 already.");
   assert.deepEqual(log, [["pick", "en", { model: sonnet, effort: "low" }, "mag"], ["pick", "off", { effort: "low" }, "mag"]]);
-  assert.match((await call("send_message", { session: "en", message: "/model fable" })).text, /update_session gives a session/);
-  const old = setUp("default", [session("en", { info })], { tokens: 260_000, kept: { ...kept, at: "2026-12-22T08:00:00Z" } });
+  for (const message of ["/model fable", "/effort low"]) assert.match((await call("send_message", { session: "en", message })).text, /update_session gives a session/);
+  const old = setUp("default", [session("en", { info })], { tokens: 260_000, cached: { ...cached, at: "2026-12-22T08:00:00Z" } });
   assert.doesNotMatch((await old.call("update_session", { session: "en", model: "sonnet" })).text, /anew/);
 });
 

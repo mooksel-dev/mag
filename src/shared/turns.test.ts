@@ -99,6 +99,8 @@ test("a session it started is a row of its own, during the turn and after it; a 
   assert.deepEqual(shapes([user("ask", 0), tool("a", 1), start("s", "Tales", started), tool("c", 1)], true), ["ask", "tools:a", "started:s", "tools:c"]);
   assert.deepEqual(rows(start("s", "Tales", started), start("p", "Shop", proposed("p0a1b2c"))), [["s", "Tales", id, ""], ["p", "Shop", "", "p0a1b2c"]]);
   assert.deepEqual(rows(start("p1", "Shop", proposed("p0a1b2c")), start("p2", "Shop", proposed("p0a1b2c"))), [["p2", "Shop", "", "p0a1b2c"]]);
+  const another = `Started 99${id.slice(2)} in letters. You are told here when its turn ends.`;
+  assert.deepEqual(rows(start("s1", "Tales", started), start("s2", "Stock", another)).map(r => r[0]), ["s1", "s2"]);
   // Two of one name are two sessions; a proposal of before had no id to find its session by.
   assert.deepEqual(rows(start("p1", "Shop", proposed("p0a1b2c")), start("p2", "Shop", proposed("p3d4e5f"))).map(r => r[3]), ["p0a1b2c", "p3d4e5f"]);
   assert.deepEqual(rows(start("p1", "Shop", proposed("")), start("s", "Shop", started)), [["s", "Shop", id, ""]]);

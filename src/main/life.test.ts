@@ -38,6 +38,7 @@ type Mag = Awaited<ReturnType<typeof open>>;
 const TAKEN_MS = 1500;
 const open = async (root: string, alone = true) => {
   const said: string[] = [];
+  const saidBy: string[] = [];
   const notices: string[] = [];
   /** The sessions that had been silent for too long when the list was last told of. */
   const silent = new Set<string>();
@@ -84,8 +85,9 @@ const open = async (root: string, alone = true) => {
     onChange(list) {
       for (const s of list) if (ref.sessions?.quietSince(s.id)) silent.add(s.id);
     },
-    onSay(_, text) {
+    onSay(_, text, by) {
       said.push(text);
+      saidBy.push(`${by}: ${text}`);
     },
     takenBack(id, at) {
       return takenBackAt(chatOf(sessions, id), at)?.text ?? "";
@@ -99,7 +101,7 @@ const open = async (root: string, alone = true) => {
     sessions.dispose();
     hooks.close();
   };
-  return { root, sessions, said, notices, silent, quit };
+  return { root, sessions, said, saidBy, notices, silent, quit };
 };
 
 const OPENED: Mag[] = [];
@@ -254,6 +256,10 @@ test("another model while it runs: the harness takes it without a question that 
   mag.sessions.send(id, "and more", "owner");
   await answered(mag, id, "and more");
   assert.equal(starts(mag).length, 1);
+  // An agent asked for it: what is the person's own word is kept for good, and this is not.
+  mag.sessions.pick(id, { model: { value: "opus", model: "claude-opus-5-6" }, effort: "low" }, "mag");
+  assert.deepEqual(mag.saidBy.slice(-2), ["mag: /model opus", "mag: /effort low"]);
+  await until("the harness switched back", () => now(mag, id).info?.model === "opus");
 });
 
 test("a switch the person types in the terminal is asked about there, where they see it", async () => {

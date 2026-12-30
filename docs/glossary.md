@@ -93,8 +93,9 @@ to the one in bold.
 - **need:** A session that a session proposes to start, close or open again: only your word does it, so it stands at
   the end of the chat with two buttons and marks the session until you press one. The docs say "what a session
   proposes". A question is no need: it is in the answer, or an ask. In the code: `Need`, `Session.needs`,
-  `need:answer`. A `sessions.json` of before 2026-12-28 also has needs of the kinds `ask` and `seen` (questions) and
-  `Need.past`: they mark nothing; the chat of the session shows their words until you write there.
+  `need:answer`; `Session.proposal` is the id of the need a session was created from. A `sessions.json` of before
+  2026-12-28 also has needs of the kinds `ask` and `seen` (questions) and `Need.past`: they mark nothing; the chat of
+  the session shows their words until you write there.
 - **hook:** A call Claude Code makes to mag at an event of a session: it started, a tool ran, the turn ended. Status and
   context both come this way. In the code: `HookEvent`; `hookSettings` and `startHookServer` in
   `src/main/hook-server.ts`.

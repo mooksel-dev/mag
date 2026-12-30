@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Folder } from "../shared/types.ts";
+import { jsonIn } from "./claude-settings.ts";
 import { configDir, projectFolder } from "./transcript.ts";
 
 // What the folder a session runs in gives it: the harness takes its instructions, its skills, its hooks and servers
@@ -28,15 +29,6 @@ const entries = (dir: string): readonly string[] => {
     return readdirSync(dir);
   } catch {
     return [];
-  }
-};
-
-const json = (file: string): Readonly<Record<string, unknown>> => {
-  try {
-    const value: unknown = JSON.parse(readFileSync(file, "utf8"));
-    return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
   }
 };
 
@@ -85,9 +77,9 @@ export const folderFacts = (root: string, folder: string): Folder => {
     skills: project.reduce((sum, dir) => sum + entries(join(dir, ".claude", "skills")).filter(name => existsSync(join(dir, ".claude", "skills", name, "SKILL.md"))).length, 0),
     agents: project.reduce((sum, dir) => sum + notesIn(join(dir, ".claude", "agents")), 0),
     commands: project.reduce((sum, dir) => sum + notesIn(join(dir, ".claude", "commands")), 0),
-    servers: project.reduce((sum, dir) => sum + keysOf(json(join(dir, ".mcp.json")).mcpServers), 0),
+    servers: project.reduce((sum, dir) => sum + keysOf(jsonIn(join(dir, ".mcp.json")).mcpServers), 0),
     // Settings are read from the folder the session starts in, not from those above it.
-    hooks: ["settings.json", "settings.local.json"].some(name => keysOf(json(join(path, ".claude", name)).hooks) > 0),
+    hooks: ["settings.json", "settings.local.json"].some(name => keysOf(jsonIn(join(path, ".claude", name)).hooks) > 0),
     notes: exists ? entries(join(configDir(), "projects", projectFolder(repo ? mainCheckout(repo) : path), "memory")).filter(name => name.toLowerCase().endsWith(".md") && name !== MEMORY_INDEX).length : 0,
   };
 };

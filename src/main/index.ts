@@ -6,7 +6,7 @@ import { rankFiles } from "../shared/at-files.ts";
 import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
 import { isPage, PAGE_SCHEME } from "../shared/page.ts";
 import { endedWords } from "../shared/process-end.ts";
-import { needWords } from "../shared/needs.ts";
+import { needWords, startsWith } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
@@ -508,10 +508,9 @@ const answerNeeds = async (session: string, answers: readonly NeedAnswer[]) => {
       continue;
     }
     if (asked.kind === "start" && asked.start) {
-      const { topic, message, agentPick } = asked.start;
-      const options = { ...asked.start.options, ...picked };
-      const isAsProposed = options.model === asked.start.options.model && options.effort === asked.start.options.effort;
-      const started = sessions.start(topic, message, options, { name: asked.text, by: session, proposal: asked.id, ...(agentPick && isAsProposed && { agentPick }) });
+      const { topic, message } = asked.start;
+      const { options, agentPick } = startsWith(asked.start, picked);
+      const started = sessions.start(topic, message, options, { name: asked.text, by: session, proposal: asked.id, ...(agentPick && { agentPick }) });
       memory.tellAlong(session, `The person had the session "${asked.text}" started: it is ${started.id}. mag tells you here when its turn ends.`);
     }
     if (asked.kind === "close" && asked.target) sessions.putAway(asked.target);
@@ -812,9 +811,9 @@ const registerIpc = () => {
   });
   handle("session:mode", (id, mode) => need().sessions.mode(id, mode));
   handle("session:pick", (id, pick) => need().sessions.pick(id, pick));
-  handle("session:read", (id) => {
-    const { tokens, kept } = chatOf(id);
-    return { tokens, ...(kept && { kept }) };
+  handle("session:usage", (id) => {
+    const { tokens, cached } = chatOf(id);
+    return { tokens, ...(cached && { cached }) };
   });
   handle("schedule:list", () => need().schedules.list());
   handle("schedule:save", (topic, draft, id, on) => {

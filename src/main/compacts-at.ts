@@ -6,7 +6,7 @@ import { settingsFor, withSettings, type Env } from "./claude-settings.ts";
 // Code's documentation has it (model-config: "Context window and auto-compaction"): a window in the environment, else
 // in the settings, else the one it takes for the model.
 
-/** It begins this much before the window is full: 400K gives about 367K, 1M about 967K. */
+/** It begins this much before the window is full. */
 const ROOM_FOR_SUMMARY = 33_000;
 const WINDOW_MIN = 100_000;
 /** The window for models that have 1M tokens of their own. */
@@ -17,7 +17,9 @@ const isOn = (value: string | undefined): boolean => value !== undefined && /^(?
 
 /** "400000", "400k", "1M" in tokens; 0 for what is no number. */
 const tokensIn = (value: string | undefined): number => {
-  const [, number = "", unit = ""] = /^(\d+(?:\.\d+)?)([km]?)$/i.exec(value?.trim() ?? "") ?? [];
+  const match = /^(\d+(?:\.\d+)?)([km]?)$/i.exec(value?.trim() ?? "");
+  if (!match) return 0;
+  const [, number, unit = ""] = match;
   return Number(number) * ({ k: 1000, m: 1_000_000 }[unit.toLowerCase()] ?? 1);
 };
 

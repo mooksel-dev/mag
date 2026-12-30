@@ -1,7 +1,7 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { askedBefore, needWords, openNeeds } from "../../shared/needs.ts";
-import type { Need, NeedAnswer, Session } from "../../shared/types.ts";
+import type { Need, Picked, Session } from "../../shared/types.ts";
 import { useCatalog } from "./catalog.ts";
 import { ModelAndEffort } from "./model-chips.tsx";
 import { reasonOf } from "./reason.ts";
@@ -23,7 +23,7 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
   const [told, setTold] = React.useState("");
   const [failure, setFailure] = React.useState("");
   /** What the person picked instead of what is proposed, by the moment it was: put again, it is another proposal. */
-  const [picks, setPicks] = React.useState<Readonly<Record<string, NonNullable<NeedAnswer["picked"]>>>>({});
+  const [picks, setPicks] = React.useState<Readonly<Record<string, Picked>>>({});
   const catalog = useCatalog("session", session.id);
   if (needs.length === 0) return null;
 
@@ -40,7 +40,7 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
       {needs.map((need) => {
         const [yes, no] = DOES[need.kind] ?? ["", ""];
         const picked = { ...need.start?.options, ...picks[need.at] };
-        const pick = (more: NonNullable<NeedAnswer["picked"]>) => setPicks({ ...picks, [need.at]: { ...picks[need.at], ...more } });
+        const pick = (more: Picked) => setPicks({ ...picks, [need.at]: { ...picks[need.at], ...more } });
         return (
           <div key={need.id} className="need">
             <div className="x">

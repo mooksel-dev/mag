@@ -23,9 +23,9 @@ export const StartedRow: React.FC<StartedRowProps> = ({ row, by, onSession }) =>
   const { sessions } = React.useContext(Around);
   const session = sessions.find(s => (row.session ? s.id === row.session : s.by === by && s.proposal === row.proposal));
   // Claude Code is asked for its models once somebody wants the list: a chat may have started work in many folders.
-  const [isAsked, setAsked] = React.useState(false);
-  const catalog = useCatalog("session", session && isAsked ? session.id : null);
-  const [chat, setChat] = React.useState<Pick<Chat, "tokens" | "kept"> | null>(null);
+  const [asked, setAsked] = React.useState(false);
+  const catalog = useCatalog("session", session && asked ? session.id : null);
+  const [chat, setChat] = React.useState<Pick<Chat, "tokens" | "cached"> | null>(null);
   // What is only proposed stands at the end of the chat, with its buttons.
   if (!session && !row.session) return null;
   if (!session) {
@@ -50,7 +50,7 @@ export const StartedRow: React.FC<StartedRowProps> = ({ row, by, onSession }) =>
         onPick={pick => void api().invoke("session:pick", session.id, pick)}
         onOpen={() => {
           setAsked(true);
-          void api().invoke("session:read", session.id).then(setChat).catch(() => undefined);
+          void api().invoke("session:usage", session.id).then(setChat).catch(() => undefined);
         }}
       />
       <span className="said" title={why || undefined}>{why}</span>
