@@ -260,8 +260,8 @@ on the Dock icon is how many sessions wait for you.
 ⌘Q quits mag and ends its sessions. When something is still going, or a schedule is on, mag first says what would stop.
 The sessions that were going go on by themselves when you open mag again, one after the other: each looks at what is
 done already and goes on from there, and one that had asked you something asks again. A small line in the chat says that
-mag had it go on. The same after mag crashed; only when it crashes again within five minutes of that, the sessions wait
-for your word, so that one of them cannot bring mag down again and again.
+mag had it go on, or names what had stopped. The same after mag crashed; only when it crashes again within five minutes
+of that, the sessions wait for your word, so that one of them cannot bring mag down again and again.
 
 ## Schedules
 

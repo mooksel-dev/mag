@@ -168,7 +168,6 @@ const words = (mag: Mag, id: string): readonly string[] => {
   return createTranscripts().read(at.resumeId, at.cwd).items.flatMap(i => (i.kind === "user" ? [isGoOn(i.text) ? `(${goOnLine(i.text)})` : i.text] : []));
 };
 const CUT = "(mag was closed in the middle of this, and had it go on)";
-const TOLD = "(mag was closed, and told it what stopped with that)";
 const script = (mag: Mag, does: readonly object[]) => writeFileSync(join(mag.root, "script"), JSON.stringify(does));
 const rows = (mag: Mag): readonly StoredSession[] => JSON.parse(readFileSync(sessionsFile(mag.root), "utf8"));
 const change = (mag: Mag, id: string, patch: (row: StoredSession) => object) =>
@@ -267,7 +266,7 @@ test("its turn was over: it is told what stopped with mag, and one with only a r
   assert.match(told, /Your turn was over\. .*\n- subagent "Count the paper"\n- shell "mind the till"\n/);
   assert.doesNotMatch(told, /cut off|Look at the shop/);
   assert.match(next.said.find(([id]) => id === rings)?.[1] ?? "", /- timer "Ring the bell", due /);
-  assert.deepEqual(words(next, counts), ["count", TOLD]);
+  assert.deepEqual(words(next, counts), ["count", "(mag was closed, and this stopped with it: “Count the paper”, “mind the till”)"]);
   // It had nothing to say to the person.
   assert.deepEqual([now(next, counts).unread, now(next, counts).lastMessage], [false, "Answer to: count"]);
   // The harness sets that timer again as it starts; mag still knows of it, also after the next time.
