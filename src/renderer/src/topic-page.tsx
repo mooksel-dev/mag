@@ -10,7 +10,7 @@ import type { Disagreement, Schedule, Session, Topic, TopicPage, Workspace } fro
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
 import { FileActsContext } from "./file-acts.ts";
-import { ClockIcon, Dot, PersonIcon, TopicIcon } from "./icons.tsx";
+import { ClockIcon, Dot, PersonIcon, SessionDot, TopicIcon } from "./icons.tsx";
 import { Knowledge } from "./knowledge.tsx";
 import { Folded, FoldedSection, Link, Rows, Section } from "./page-parts.tsx";
 import { useReadAgain } from "./read-again.ts";
@@ -257,8 +257,6 @@ const Marks: React.FC<{ readonly sessions: readonly Session[] }> = (props) => {
   );
 };
 
-const MARK_WORDS: Readonly<Record<string, string>> = { failed: "stopped", working: "working" };
-
 type AskedRowProps = {
   readonly question: Disagreement;
   readonly sessions: readonly Session[];
@@ -305,9 +303,9 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
   const waits = waitsWith(session);
   const going = waitsIn(session);
-  // What it said before the turn it is in is no news of that turn.
+  // What it said before the turn it is in is no news of that turn; with its own turn over it has answered, also while an agent of it works.
   const isInTurn = session.status === "working" || session.status === "starting";
-  const answer = isInTurn ? "" : saidLine(session.lastMessage, 400);
+  const answer = isInTurn ? "" : saidLine(session.lastMessage, 200);
   const waitsFor = going.map(wait => waitWords(wait, false)).join(" · ");
   const isNews = mark === "needs" || mark === "unread";
   const said = isNews ? "" : [waitsFor, answer].filter(Boolean).join(" · ");
@@ -317,13 +315,13 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
       title={[name, waits && `Waits for you: ${waits}`, ...going.map(wait => waitWords(wait)), session.lastMessage].filter(Boolean).join("\n\n")}
       onClick={props.onOpen}
     >
-      <Dot mark={mark} />
+      <SessionDot session={session} />
       <span className="x">
         {name}
         {said ? <span className="said">{said}</span> : null}
         {isNews ? [mark === "needs" ? waits : answer, waitsFor].filter(Boolean).map(line => <span key={line} className="came">{line}</span>) : null}
       </span>
-      <span className="m">{mark === "needs" ? "waits for you" : MARK_WORDS[mark] ?? props.when}</span>
+      <span className="m">{mark === "needs" ? "waits for you" : mark === "failed" ? "stopped" : isInTurn ? "working" : props.when}</span>
     </button>
   );
 };

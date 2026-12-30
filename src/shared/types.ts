@@ -403,8 +403,6 @@ export type Elsewhere = {
 export type MessageNote = {
   readonly message: string;
   readonly by: Author;
-  /** Someone looked at it for decisions. */
-  readonly sorted: boolean;
   readonly receipts: readonly Receipt[];
   /** What the topic says of itself, rewritten in the turn of this message. */
   readonly briefs: readonly BriefNote[];

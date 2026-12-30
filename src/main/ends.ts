@@ -66,12 +66,15 @@ export const createEnds = (deps: EndsDeps) => {
   /** The message that what the session does now is for. */
   const taskOf = (id: string): Message | undefined => owed(id) ?? lastWord(id);
 
-  /** The message that the turn which just ended was for: not one that still waits to be taken up. */
-  const turnFor = (id: string): Message | undefined => {
+  /** The last task it was given: not one that still waits to be taken up. */
+  const lastTaken = (id: string): Message | undefined => {
     const { messages } = journal.of(id);
     const hasTaken = messages.some(m => m.uuid !== undefined);
-    return owed(id) ?? [...messages].reverse().find(m => (!hasTaken || m.uuid !== undefined) && isTask(m, id));
+    return [...messages].reverse().find(m => (!hasTaken || m.uuid !== undefined) && isTask(m, id));
   };
+
+  /** The message that the turn which just ended was for. */
+  const turnFor = (id: string): Message | undefined => owed(id) ?? lastTaken(id);
 
   /** The one that gave the work. It also hears, without being woken, of what the person asks for in that session later. */
   const receiverOf = (session: Session, word: Message | undefined): { readonly to: Session; readonly wake: boolean } | null => {
@@ -206,6 +209,16 @@ export const createEnds = (deps: EndsDeps) => {
   return {
     look,
     waits,
+
+    /**
+     * Its turn is over and agents it sent are still at it: whoever gave the work tells of it in the end. What the person
+     * asked meanwhile is theirs to read, also while that work is still owed.
+     */
+    paused(id: string) {
+      const session = sessionOf(id);
+      const found = session && receiverOf(session, lastTaken(id));
+      if (found?.wake && listens(found.to)) deps.onHandled(id);
+    },
 
     /** The harness took a message: when it was mag's about ended work, that work is told now. */
     taken(id: string, prompt: string) {

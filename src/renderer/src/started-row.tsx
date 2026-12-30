@@ -1,12 +1,11 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { whyItRunsSo } from "../../shared/session-info.ts";
-import { markOf } from "../../shared/status.ts";
 import type { Row } from "../../shared/turns.ts";
 import type { Chat } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { useCatalog } from "./catalog.ts";
-import { Dot } from "./icons.tsx";
+import { SessionDot } from "./icons.tsx";
 import { SessionModel } from "./model-chips.tsx";
 
 // A session the agent started, in its chat: a line of its own that opens it, with the model and effort it has now and
@@ -39,7 +38,7 @@ export const StartedRow: React.FC<StartedRowProps> = ({ row, by, onSession }) =>
   const why = whyItRunsSo(session);
   return (
     <div className="step started" data-item={row.id}>
-      <Dot mark={markOf(session)} />
+      <SessionDot session={session} />
       <button className="what words" title="Open the session" onClick={() => onSession?.(session.id)}>
         {session.name}
       </button>

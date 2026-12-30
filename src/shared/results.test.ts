@@ -63,12 +63,14 @@ test("A topic's page begins with what waits for the person, what is new and what
     session("read", "shop", at(26, 12)),
     session("early", "shop", at(25, 9), { unread: true }),
     session("late", "shop/checkout", at(26, 7), { unread: true }),
+    // It answered, nobody read that, and an agent it sent is still at work: once on the page, with what is new.
+    session("answered", "shop", at(26, 6), { unread: true, background: [{ id: "a", type: "subagent", label: "the fix" }] }),
     session("closed", "shop", at(26, 13), { unread: true, hidden: true }),
     session("talk", "talk", at(26, 13), { unread: true }),
   ];
   const { needYou, unread, goingOn, rest } = sessionsByPart("shop", sessions, []);
-  assert.deepEqual([needYou, unread, goingOn, rest].map(ids), [["broke", "proposes"], ["late", "early"], ["second", "first", "serves"], ["read", "closed"]]);
-  assert.deepEqual(ids(sessionsByPart("", sessions, []).unread), ["talk", "late", "early"]);
+  assert.deepEqual([needYou, unread, goingOn, rest].map(ids), [["broke", "proposes"], ["late", "answered", "early"], ["second", "first", "serves"], ["read", "closed"]]);
+  assert.deepEqual(ids(sessionsByPart("", sessions, []).unread), ["talk", "late", "answered", "early"]);
 });
 
 const ask = (text: string, hour: number): Need => ({ id: text, kind: "ask", text, options: [], at: at(26, hour) });
