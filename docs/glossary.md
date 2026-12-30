@@ -69,7 +69,8 @@ to the one in bold.
 - **the person:** You: whoever sits at the window. In the code: `"owner"` in `Author`; "the person" in comments and
   prompts.
 - **child:** A session started from another one. It starts clean; a fork starts with a copy of the parent's
-  conversation. Either runs with the model, effort and permission mode its parent has then. In the code:
+  conversation. Started by the person, or a fork, it runs with the model, effort and permission mode its parent has
+  then; one an agent starts, with the model and effort that agent picked (`Session.agentPick`). In the code:
   `Session.parent`, `Session.fork`, `Launch`; `passesOn` in `src/main/sessions.ts`.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
@@ -92,8 +93,9 @@ to the one in bold.
 - **need:** A session that a session proposes to start, close or open again: only your word does it, so it stands at
   the end of the chat with two buttons and marks the session until you press one. The docs say "what a session
   proposes". A question is no need: it is in the answer, or an ask. In the code: `Need`, `Session.needs`,
-  `need:answer`. A `sessions.json` of before 2026-12-28 also has needs of the kinds `ask` and `seen` (questions) and
-  `Need.past`: they mark nothing; the chat of the session shows their words until you write there.
+  `need:answer`; `Session.proposal` is the id of the need a session was created from. A `sessions.json` of before
+  2026-12-28 also has needs of the kinds `ask` and `seen` (questions) and `Need.past`: they mark nothing; the chat of
+  the session shows their words until you write there.
 - **hook:** A call Claude Code makes to mag at an event of a session: it started, a tool ran, the turn ended. Status and
   context both come this way. In the code: `HookEvent`; `hookSettings` and `startHookServer` in
   `src/main/hook-server.ts`.

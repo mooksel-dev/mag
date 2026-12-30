@@ -1,15 +1,16 @@
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { Connection, Connectors } from "../shared/connectors.ts";
 import { endedWords } from "../shared/process-end.ts";
 import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
 import { isGoing, mayGive, runsOf } from "../shared/schedule.ts";
 import { fieldsOf, readDrafts } from "../shared/server-draft.ts";
-import { modeLabel } from "../shared/session-info.ts";
+import { isSameModel, modeLabel, modelLabel, modelNamed, tokensLabel } from "../shared/session-info.ts";
+import { dollarsLabel, isWarm, PRICES_MONTH, readingPrice } from "../shared/switch-cost.ts";
 import { foundText, spokenIn } from "../shared/tail.ts";
 import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
 import { isOpen, needWords } from "../shared/needs.ts";
-import { PERMISSION_MODES, type Ask, type Chat, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
+import { EFFORTS, PERMISSION_MODES, type Ask, type Chat, type ModelChoice, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
 import type { ConnectorsHub } from "./connectors.ts";
 import type { Args, Tool, ToolServer } from "./mcp.ts";
@@ -21,10 +22,11 @@ import { createTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic } from 
 // What a session's agent can do in mag: the same as the person in its window, through the same functions. The harness
 // asks the person before a tool that changes something, as before any other tool, by the session's permission mode.
 //
-// Four things stay with the person. An agent does not answer what another session asks. It gives no session and no
+// Five things stay with the person. An agent does not answer what another session asks. It gives no session and no
 // schedule more rights than its own session has. A secret, or a plugin anyone could have published, goes in through the
-// Connectors page, where the person sees it. And sessions are opened and closed by their word: the agent quotes it, mag
-// looks for it in what they wrote, and without it the person gets a proposal to press or to leave.
+// Connectors page, where the person sees it. Sessions are opened and closed by their word: the agent quotes it, mag
+// looks for it in what they wrote, and without it the person gets a proposal to press or to leave. And so is the
+// costliest model given: the agent picks a model and an effort for what it starts, but Fable only by their word.
 
 export type AgentToolsDeps = {
   readonly root: string;
@@ -41,6 +43,8 @@ export type AgentToolsDeps = {
   reloadConnectors(): number;
   /** What is wrong with a drawing before the person sees it. */
   lookAtDrawing(code: string): Promise<readonly string[]>;
+  /** The models the harness has where the session runs; none when it does not say. */
+  modelsOf(id: string): Promise<readonly ModelChoice[]>;
 };
 
 const INSTRUCTIONS = [
@@ -67,10 +71,12 @@ const TOPIC = text("A topic's path from list_topics, e.g. \"payments/refunds\"; 
 const SESSION = text("A session id from list_sessions");
 const MODE = { type: "string", enum: PERMISSION_MODES, description: "Permission mode; not more than this session has itself. Left out: the one this session has" };
 const MODEL = text("A model as /model takes it, e.g. \"opus\"; left out: the default one");
-const EFFORT = text("low, medium, high, xhigh or max; left out: the default");
-// A session started from this one runs as this one does. Another model or effort is the person's to ask for.
-const ITS_MODEL = text("A model as /model takes it, e.g. \"opus\", when the person asked for another one. Left out: the one this session runs with");
-const ITS_EFFORT = text("low, medium, high, xhigh or max, when the person asked for another one. Left out: the one this session has");
+const EFFORT = text(`One of ${EFFORTS.join(", ")}; left out: the default`);
+const ITS_MODEL = text("The model this work needs, as /model takes it: \"opus\" for most work, \"sonnet\" for a small piece that is described to the end, \"haiku\" for looking things up, \"fable\" only when the person asked for it. What their instructions say about models goes before this. Not the one this session has by habit. Not with `fork`");
+const ITS_EFFORT = text("The effort this work needs: low or medium when it is clear what to do, high when it has to be thought through, xhigh or max only for the hardest. Not with `fork`");
+const ITS_WHY = text("Why this model and effort, a few words in the language of the person, about the work (\"code from a ready description\"): they see it beside them. Not with `fork`");
+const OTHER_MODEL = text("Another model, as /model takes it, when the person asked for it; for \"fable\" with the words in which they name it in `quote`");
+const OTHER_EFFORT = text(`Another effort (one of ${EFFORTS.join(", ")}), when the person asked for it`);
 
 const DRAW = [
   "Shows the person a picture in the chat, at this place in the conversation. `code` is one <svg>, or a piece of HTML with inline CSS and JS for what moves or can be tried. It has no network: no links, libraries, fonts or images from outside.",
@@ -81,7 +87,7 @@ const DRAW = [
 ].join("\n");
 
 const START = [
-  "A new session with its first message, for a piece of work the person will come back to; what only its result matters of goes to the Agent tool instead. In this topic it stands under this session, or under the one in `under`; in another topic by itself. It starts with the model, effort and permission mode this session has. It works on its own. When its turn ends, mag tells you here, with its last words: do not wait for it, ask after it or set a timer.",
+  "A new session with its first message, for a piece of work the person will come back to; what only its result matters of goes to the Agent tool instead. In this topic it stands under this session, or under the one in `under`; in another topic by itself. You pick its model and effort by what the work needs and say why; the person sees that and can change it. A fork runs with this session's. It works on its own. When its turn ends, mag tells you here, with its last words: do not wait for it, ask after it or set a timer.",
   "Only the person opens sessions. With their words in `quote` it starts now; without them, or when they wrote no such thing, mag puts a proposal before them, which they create or leave.",
 ].join("\n");
 
@@ -245,13 +251,14 @@ const TOOLS: readonly Tool[] = [
       mode: MODE,
       model: ITS_MODEL,
       effort: ITS_EFFORT,
+      why: ITS_WHY,
     },
     required: ["name", "about", "message"],
   },
   {
     name: "send_message",
     title: "Message a session",
-    description: "Sends a message to another session, as if typed there; it is told that this session wrote it. When it has answered, mag tells you here. The session that gave you your work needs no message from you at the end: mag tells it. A slash command goes as it is.",
+    description: "Sends a message to another session, as if typed there; it is told that this session wrote it. When it has answered, mag tells you here. The session that gave you your work needs no message from you at the end: mag tells it. A slash command goes as it is; the model and the effort are update_session's.",
     input: { session: SESSION, message: text("The message") },
     required: ["session", "message"],
   },
@@ -260,14 +267,16 @@ const TOOLS: readonly Tool[] = [
     name: "update_session",
     title: "Change a session",
     free: true,
-    description: "Renames a session, moves it to another topic, switches its permission mode, closes it or opens it again. Only the person closes and opens: with their words in `quote` it is done now, without them mag asks them.",
+    description: "Renames a session, moves it to another topic, switches its permission mode, model or effort, closes it or opens it again. Only the person closes and opens: with their words in `quote` it is done now, without them mag asks them. Another model reads the whole conversation anew, which costs, unless the session said nothing for an hour; another effort does not.",
     input: {
       session: SESSION,
       name: text("A new name"),
       topic: text("The topic to move it to"),
       mode: MODE,
+      model: OTHER_MODEL,
+      effort: OTHER_EFFORT,
       active: flag("false closes it (its conversation is kept), true opens it again"),
-      quote: text("With `active`: the words of the person that ask for it, letter for letter"),
+      quote: text("With `active`, or for Fable: the words of the person that ask for it, letter for letter"),
     },
     required: ["session"],
   },
@@ -293,6 +302,7 @@ const TOOLS: readonly Tool[] = [
       mode: { ...MODE, description: "Permission mode of its runs; not more than this session has itself. Left out: a new one gets the one this session has. In any but auto and bypassPermissions a run stops at the first permission and waits for the person" },
       model: MODEL,
       effort: EFFORT,
+      quote: text("For \"fable\": the words of the person in which they name it, letter for letter"),
       on: flag("Turn it on or off. Left out: a new one is turned on, another stays as it is"),
     },
   },
@@ -434,7 +444,8 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   };
 
   const line = (s: Session): string => {
-    const notes = [s.id === me.id ? "this session" : "", s.schedule ? `run of ${s.schedule}` : "", s.parent ? `child of ${s.parent}` : ""].filter(Boolean);
+    const runs = [s.info?.model && modelLabel(s.info.model), s.info?.effort].filter(Boolean).join(" ");
+    const notes = [runs, s.id === me.id ? "this session" : "", s.schedule ? `run of ${s.schedule}` : "", s.parent ? `child of ${s.parent}` : ""].filter(Boolean);
     return `- ${s.id} · ${s.topic || "(workspace)"} · "${s.name}" · ${standing(s, deps.asks())} · ${s.lastActiveAt}${notes.length > 0 ? ` · ${notes.join(", ")}` : ""}${s.lastMessage ? `\n  ${s.lastMessage}` : ""}`;
   };
 
@@ -453,7 +464,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     ].join("\n");
   };
 
-  const saveSchedule = (args: Args): string => {
+  const saveSchedule = async (args: Args): Promise<string> => {
     const id = maybe(args, "id");
     const before = id ? schedules.find(id) : null;
     const topic = before?.topic ?? topicOr(args, "topic", me.topic);
@@ -461,7 +472,9 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     const given = modeIn(args);
     const mode = given ? allowed(given) : before ? before.mode : own();
     const model = maybe(args, "model") ?? before?.model;
-    const effort = maybe(args, "effort") ?? before?.effort;
+    // What it has already may come back with another change.
+    if (model !== before?.model && isUnaskedFable(await modelIn(args, me.id), args)) throw new Error(FABLE_IS_THEIRS);
+    const effort = effortIn(args) ?? before?.effort;
     const draft: ScheduleDraft = {
       title: maybe(args, "title") ?? before?.title ?? "",
       when: args.when === undefined ? before?.when ?? "" : str(args, "when"),
@@ -544,9 +557,56 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   };
   /** Puts it before the person, for a press of a button; the same again changes the one that waits. */
   const propose = (what: Pick<Need, "kind" | "text" | "about" | "start" | "target">, why: string): string => {
-    const id = `p${createHash("sha1").update(`${what.kind}|${what.target ?? what.text}`).digest("hex").slice(0, 6)}`;
+    const asked = sessionAt(me.id).needs?.find(n => n.kind === what.kind && (n.target ?? n.text) === (what.target ?? what.text));
+    const id = asked?.id ?? `p${randomBytes(3).toString("hex")}`;
     sessions.setNeeds(me.id, needs => [...needs.filter(n => n.id !== id), { ...what, id, at: new Date().toISOString() }]);
-    return `${why}Proposed to the person, not done: they see "${needWords({ ...what, id, at: "" })}" with a button at the end of this chat. mag tells you what they chose. Do not ask it again in your answer.`.trim();
+    return `${why}Proposed to the person as ${id}, not done: they see "${needWords({ ...what, id, at: "" })}" with a button at the end of this chat. mag tells you what they chose. Do not ask it again in your answer.`.trim();
+  };
+  const effortIn = (args: Args): string | undefined => {
+    const effort = maybe(args, "effort");
+    if (effort && !EFFORTS.includes(effort)) throw new Error(`"effort" is one of ${EFFORTS.join(", ")}`);
+    return effort;
+  };
+  /** The model that is asked for, with its full name; one that Claude Code does not have is refused, when it says which it has. */
+  const modelIn = async (args: Args, session: string): Promise<{ readonly value: string; readonly model: string } | undefined> => {
+    const value = maybe(args, "model");
+    if (!value) return undefined;
+    const models = await deps.modelsOf(session);
+    const known = modelNamed(models, value);
+    // An older version is not in the list and can still be had.
+    const isFullId = value.includes("-");
+    if (!known && !isFullId && models.length > 0) throw new Error(`Claude Code has no model "${value}" here. It has ${models.map(m => m.value).join(", ")}`);
+    return { value, model: known?.model ?? value };
+  };
+  const FABLE_IS_THEIRS = "Only the person gives Fable: `quote` has to hold words of a message in which they name it";
+  /** Fable, and the words the agent quotes are of no message in which the person names it, also as it sounds. */
+  const isUnaskedFable = (model: { readonly model: string } | undefined, args: Args): boolean => {
+    // "best" stays an alias while Claude Code does not say which models it has.
+    if (!model || !/\bfable\b|^best$/.test(model.model)) return false;
+    const quote = maybe(args, "quote");
+    return !quote || !/\bfable\b|фейбл/i.test(deps.memory.personSaid(me.id, quote)?.text ?? "");
+  };
+
+  /** What a switch to this model makes the session read again; "" when that costs nothing on top. */
+  const costOf = (session: Session, model: string): string => {
+    const chat = deps.chatOf(session.id);
+    if (!isWarm(chat, Date.now())) return "";
+    const price = readingPrice(chat, model);
+    return ` Its next answer reads the whole conversation anew: ${tokensLabel(chat.tokens)} tokens${price === undefined ? "" : `, about ${dollarsLabel(price)} at the API prices of ${PRICES_MONTH}`}.`;
+  };
+  /** Gives the session another model or effort, and says what comes of it; "" when neither is asked for. */
+  const repick = async (session: Session, args: Args): Promise<string> => {
+    const effort = effortIn(args);
+    const model = await modelIn(args, session.id);
+    if (!model && !effort) return "";
+    if (isUnaskedFable(model, args)) throw new Error(FABLE_IS_THEIRS);
+    const other = model && !isSameModel(session.info?.model ?? "", model.model) ? model : undefined;
+    if (!other && !effort) return `It runs with ${modelLabel(model?.model ?? "")} already.`;
+    const cost = other ? costOf(session, other.model) : "";
+    sessions.pick(session.id, { ...(other && { model: other }), ...(effort && { effort }) }, "mag");
+    const picked = [model && modelLabel(model.model), effort && `effort ${effort}`].filter(Boolean).join(", ");
+    const more = session.status === "closed" ? "" : " Claude Code takes it for new sessions too, where nothing else is picked.";
+    return `It goes on with ${picked}.${cost}${more}`;
   };
   const KINDS = { decided: "force", rejected: "dropped", leaning: "leaning" } as const;
 
@@ -631,7 +691,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       if (words) return foundText(spokenIn(deps.chatOf(session.id).items), words, typeof args.last === "number" ? last : FOUND_MESSAGES);
       return `${line(session)}\n\n${chatText(deps.chatOf(session.id), last) || "Nothing is said yet."}`;
     },
-    start_session(args) {
+    async start_session(args) {
       const name = maybe(args, "name") ?? "";
       const message = str(args, "message");
       if (!name || !message.trim()) throw new Error("A session starts with a name and a message");
@@ -644,16 +704,20 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const topic = isUnderOne ? under.topic : topicAt(str(args, "topic"));
       // Never none: the settings of Claude Code may give more than this session has.
       const mode = allowed(modeIn(args) ?? own());
-      // Named only when another one is asked for: left out, it starts with what this session has then (sessions.start).
-      const model = maybe(args, "model");
-      const effort = maybe(args, "effort");
-      const options = { ...(mode && { mode }), ...(model && { model }), ...(effort && { effort }), ...(isUnderOne && { parent: under.id, fork }) };
-      const unsaid = notSaid(args);
-      if (unsaid) return propose({ kind: "start", text: name, about: str(args, "about"), start: { topic, message, options } }, unsaid);
+      const effort = effortIn(args);
+      const why = maybe(args, "why");
+      const asked = await modelIn(args, me.id);
+      const agentPick = asked && effort && why ? { model: asked.model, effort, why } : undefined;
+      // A fork has the parent's conversation, which another model would read anew.
+      if (fork && (asked || effort)) throw new Error("A fork goes on with the model and effort of this session: leave `model`, `effort` and `why` out");
+      if (!fork && !agentPick) throw new Error("Pick the `model` and the `effort` this work needs, and say `why` in a few words");
+      const options = { ...(mode && { mode }), ...(asked && { model: asked.value }), ...(effort && { effort }), ...(isUnderOne && { parent: under.id, fork }) };
+      const unsaid = notSaid(args) || (isUnaskedFable(asked, args) ? "The person did not name Fable there. " : "");
+      if (unsaid) return propose({ kind: "start", text: name, about: str(args, "about"), start: { topic, message, options, ...(agentPick && { agentPick }) } }, unsaid);
       if (sessions.list().filter(s => s.by && isGoing(s)).length >= AGENT_STARTED_MAX) {
         throw new Error(`${AGENT_STARTED_MAX} sessions that agents started are working already: wait for one of them`);
       }
-      const started = sessions.start(topic, message, options, { name, by: me.id });
+      const started = sessions.start(topic, message, options, { name, by: me.id, ...(agentPick && { agentPick }) });
       // They said it in words instead of pressing the button.
       sessions.setNeeds(me.id, needs => needs.filter(n => n.kind !== "start" || n.text !== name));
       return [`Started ${started.id} in ${topic || "the workspace"}. You are told here when its turn ends.`, deps.memory.behind(topic)].filter(Boolean).join("\n");
@@ -662,6 +726,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const target = another(str(args, "session"));
       const message = str(args, "message").trim();
       if (!message) throw new Error("The message is empty");
+      if (/^\/(?:model|effort)\b/.test(message)) throw new Error("update_session gives a session another model or effort");
       if (target.hidden) throw new Error(`"${target.name}" is closed, and only the person opens it again: update_session with \`active\` and their words does it, or asks them`);
       if (target.info?.mode === "bypassPermissions" && own() !== "bypassPermissions") {
         throw new Error(`"${target.name}" does anything without asking, and this session may not: the person writes to it themselves`);
@@ -680,6 +745,8 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const given = modeIn(args);
       const mode = given && allowed(given);
       if (args.active === false) notWorking(another(session.id));
+      if (args.model !== undefined || args.effort !== undefined) another(session.id);
+      const switched = await repick(session, args);
       if (maybe(args, "name")) sessions.rename(session.id, str(args, "name"));
       if (topic !== undefined) sessions.move(session.id, topic);
       const turns = args.active !== undefined && (args.active === true) === (session.hidden === true);
@@ -689,9 +756,9 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         else sessions.bringBack(session.id);
       }
       const proposed = unsaid ? propose({ kind: args.active === false ? "close" : "open", text: session.name, target: session.id }, unsaid) : "";
-      if (!mode) return proposed || "Done.";
-      const got = await sessions.mode(session.id, mode);
-      return got === mode ? proposed || "Done." : `Its permission mode is "${got || "unknown"}": it can be switched only while the session runs and asks nothing.`;
+      const got = mode && (await sessions.mode(session.id, mode));
+      const hasOther = got === mode ? "" : `Its permission mode is "${got || "unknown"}": it can be switched only while the session runs and asks nothing.`;
+      return [proposed, switched, hasOther].filter(Boolean).join("\n") || "Done.";
     },
     async delete_session(args) {
       const session = notWorking(another(str(args, "session")));

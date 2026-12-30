@@ -38,6 +38,7 @@ type Mag = Awaited<ReturnType<typeof open>>;
 const TAKEN_MS = 1500;
 const open = async (root: string, alone = true) => {
   const said: string[] = [];
+  const saidBy: string[] = [];
   const notices: string[] = [];
   /** The sessions that had been silent for too long when the list was last told of. */
   const silent = new Set<string>();
@@ -84,8 +85,9 @@ const open = async (root: string, alone = true) => {
     onChange(list) {
       for (const s of list) if (ref.sessions?.quietSince(s.id)) silent.add(s.id);
     },
-    onSay(_, text) {
+    onSay(_, text, by) {
       said.push(text);
+      saidBy.push(`${by}: ${text}`);
     },
     takenBack(id, at) {
       return takenBackAt(chatOf(sessions, id), at)?.text ?? "";
@@ -99,7 +101,7 @@ const open = async (root: string, alone = true) => {
     sessions.dispose();
     hooks.close();
   };
-  return { root, sessions, said, notices, silent, quit };
+  return { root, sessions, said, saidBy, notices, silent, quit };
 };
 
 const OPENED: Mag[] = [];
@@ -254,6 +256,10 @@ test("another model while it runs: the harness takes it without a question that 
   mag.sessions.send(id, "and more", "owner");
   await answered(mag, id, "and more");
   assert.equal(starts(mag).length, 1);
+  // An agent asked for it: what is the person's own word is kept for good, and this is not.
+  mag.sessions.pick(id, { model: { value: "opus", model: "claude-opus-5-6" }, effort: "low" }, "mag");
+  assert.deepEqual(mag.saidBy.slice(-2), ["mag: /model opus", "mag: /effort low"]);
+  await until("the harness switched back", () => now(mag, id).info?.model === "opus");
 });
 
 test("a switch the person types in the terminal is asked about there, where they see it", async () => {
@@ -294,6 +300,13 @@ test("a session started from another one runs as that one does now: a child, a f
   // An agent's session is started from the session of that agent, wherever it stands: under another one, or in another topic.
   mag.sessions.start("", "its own", { parent: child.id, mode: "default" }, { name: "Its own", by: id });
   assert.equal(await givenTo(mag, "its own"), "sonnet low manual");
+  // What the agent picked for it goes first, and is kept with the reason.
+  const agentPick = { model: "opus", effort: "high", why: "the rules are not written down" };
+  const picked = mag.sessions.start("", "picked", { mode: "default", model: "opus", effort: "high" }, { name: "Picked", by: id, proposal: "p0a1b2c", agentPick });
+  // It is shown with that before its hooks say anything.
+  assert.deepEqual([picked.info?.model, picked.info?.effort], ["opus", "high"]);
+  assert.equal(await givenTo(mag, "picked"), "opus high manual");
+  assert.deepEqual([now(mag, picked.id).agentPick, now(mag, picked.id).proposal], [agentPick, "p0a1b2c"]);
   // And a child of the child has what the child has.
   mag.sessions.start("", "a grandchild", { parent: child.id });
   assert.equal(await givenTo(mag, "a grandchild"), "opus high auto");

@@ -225,6 +225,7 @@ export const App: React.FC = () => {
     nameOf(id: string) {
       return sessions.find(s => s.id === id)?.name ?? "";
     },
+    sessions,
   }), [viewed, sessions]);
 
   // What the person is looking at is read.

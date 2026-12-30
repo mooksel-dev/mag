@@ -244,6 +244,11 @@ body.resizing { cursor: col-resize; user-select: none }
 .step.agent { text-align: left } .step.agent:disabled { cursor: default }
 .step.agent .what { flex: 0 1 auto; max-width: 62% }
 .step .said { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12.5px } .step .said.bad { color: var(--coral) }
+/* a session the agent started: its name opens it, the chips give it another model or effort; under them, why it has these */
+.step.started { flex-wrap: wrap; height: auto; min-height: 26px; margin-block: 6px; padding-block: 2px }
+.step.started .said { flex: 1 0 100%; padding-left: 20px; margin-top: -4px; white-space: normal }
+.step.started .what { flex: 0 1 auto; max-width: calc(100% - 210px); font-weight: 500 } .step.started button.what:hover { text-decoration: underline }
+.step.started .chip { height: 22px; padding: 0 6px }
 .steps.agents-now { margin: 4px 0 }
 .note.agents-now { cursor: default; color: var(--muted) } .note.agents-now > .chev { margin-left: 2px }
 .step .dur { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; padding-left: 8px } .step .dur.asks { color: var(--sun-text) }
@@ -323,6 +328,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .need { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0 } .need + .need { border-top: 1px solid var(--line) }
 .need .x { flex: 1; min-width: 0; font-size: 14px; line-height: 21px; overflow-wrap: anywhere } .need .x > span { font-weight: 500 }
 .need small { display: block; color: var(--muted); font-size: 13px; line-height: 19px } .need .link { font-size: 13px } .need .bad { color: var(--coral) }
+.need .picks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; margin: 2px 0 2px -8px } .need .picks > small { margin-left: 6px }
 .need pre { margin: 6px 0 2px; padding: 8px 10px; max-height: 220px; overflow-y: auto; background: var(--inset); border-radius: var(--r-ctl); font: 12.5px/1.5 var(--f-body); white-space: pre-wrap }
 .need > .btn { flex: none; margin-top: -3px }
 .needs-card > .bad { display: block; margin: 0 0 6px; color: var(--coral); font-size: 13px }

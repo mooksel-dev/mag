@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askedBefore, isOpen, openNeeds, ownWords } from "./needs.ts";
+import { askedBefore, isOpen, openNeeds, ownWords, startsWith } from "./needs.ts";
 import type { Need, Session } from "./types.ts";
 
 test("what a message quotes is not the person's own word", () => {
@@ -17,6 +17,15 @@ test("while a session works, what it proposed before can still be answered; what
   assert.deepEqual(ids({ ...session, status: "needs-you" }), ["before"]);
   assert.deepEqual(ids({ ...session, status: "your-turn" }), ["before", "now"]);
   assert.deepEqual(ids({ ...session, began: undefined }), []);
+});
+
+test("a proposed session starts with what the agent picked, or with what the person picked instead, and then without the agent's reason", () => {
+  const agentPick = { model: "claude-opus-5-6", effort: "high", why: "the rules are not written down" };
+  const start = { topic: "pay", message: "Look into refunds", options: { model: "opus", effort: "high", mode: "auto" as const }, agentPick };
+  assert.deepEqual(startsWith(start), { options: start.options, agentPick });
+  assert.deepEqual(startsWith(start, { model: "sonnet" }), { options: { ...start.options, model: "sonnet" } });
+  assert.deepEqual(startsWith(start, { effort: "low" }), { options: { ...start.options, effort: "low" } });
+  assert.deepEqual(startsWith(start, { model: "opus" }).agentPick, agentPick);
 });
 
 test("a question kept by a mag of before is read, and waits for nobody", () => {

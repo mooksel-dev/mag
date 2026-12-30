@@ -11,7 +11,7 @@ import { isNothingNeeded, isWake } from "../shared/ends.ts";
 import type { Author } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
 import { movedPath } from "../shared/tree.ts";
-import type { HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
+import type { AgentPick, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
 import { hasDialog } from "../shared/screen-ask.ts";
 import { goBackIn } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
@@ -264,6 +264,8 @@ export type StartedBy = {
   /** A run the person asked for, not the clock. */
   readonly hand?: boolean;
   readonly by?: string;
+  readonly proposal?: string;
+  readonly agentPick?: AgentPick;
 };
 
 /** How a session's process starts: new, on with its own conversation, or with a copy of its parent's. */
@@ -913,7 +915,8 @@ export const createSessions = (deps: SessionsDeps) => {
         // A folder picked for this one session; a copy of a conversation stays where the conversation is kept.
         cwd: named.cwd && !options.fork && existsSync(named.cwd) ? named.cwd : parent ? folderOf(parent) : deps.cwdOf(topic),
         hidden: false,
-        info: EMPTY_INFO,
+        // What it is started with, until its hooks say what it has.
+        info: { ...EMPTY_INFO, model: from.agentPick?.model ?? options.model ?? "", effort: options.effort ?? "" },
         ...((options.model || options.effort || options.mode) && {
           picked: { ...(options.model && { model: options.model }), ...(options.effort && { effort: options.effort }), ...(options.mode && { mode: options.mode }) },
         }),
@@ -923,6 +926,8 @@ export const createSessions = (deps: SessionsDeps) => {
         ...(from.schedule && { schedule: from.schedule }),
         ...(from.hand && { hand: true as const }),
         ...(from.by && { by: from.by }),
+        ...(from.proposal && { proposal: from.proposal }),
+        ...(from.agentPick && { agentPick: from.agentPick }),
       };
       list = [...list, record];
       deps.onSay?.(publicView(record), prompt, from.schedule ? "schedule" : from.by ? "agent" : "owner", from.by);
@@ -989,9 +994,10 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /**
      * Another model or effort for the session. It is shown at once; a harness that runs takes it as a command, also in
-     * the middle of a turn, and one that does not is not started for it: the next message starts it so.
+     * the middle of a turn, and one that does not is not started for it: the next message starts it so. `by`: "mag" when
+     * an agent asked for it, for what "owner" sends is kept as the person's own words.
      */
-    pick(id: string, { model, effort }: Repick) {
+    pick(id: string, { model, effort }: Repick, by: "owner" | "mag" = "owner") {
       const runs = ptys.has(id);
       // What the footer said until now is not so any more.
       if (runs && !booting.has(id)) tails.delete(id);
@@ -1000,8 +1006,8 @@ export const createSessions = (deps: SessionsDeps) => {
         info: { ...(r.info ?? EMPTY_INFO), ...(model && { model: model.model }), ...(effort && { effort }) },
         ...(model && !runs && { nextModel: model.value }),
       }));
-      if (model && runs) send(id, `/model ${model.value}`, "owner");
-      if (effort && runs) send(id, `/effort ${effort}`, "owner");
+      if (model && runs) send(id, `/model ${model.value}`, by);
+      if (effort && runs) send(id, `/effort ${effort}`, by);
     },
 
     /**

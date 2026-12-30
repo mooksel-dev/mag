@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, type HookEvent, type PermissionMode, type Picked, type SessionInfo } from "./types.ts";
+import { EFFORTS, PERMISSION_MODES, type HookEvent, type ModelChoice, type PermissionMode, type Picked, type Session, type SessionInfo } from "./types.ts";
 
 // What a session runs with: its model, effort, permission mode and context window. The hooks say all of it with each
 // event; a mode or effort switched between events (Shift+Tab, /effort) shows first in the terminal's footer, so the
@@ -10,13 +10,10 @@ const MODES: ReadonlySet<string> = new Set(PERMISSION_MODES);
 
 export const isMode = (value: unknown): value is PermissionMode => typeof value === "string" && MODES.has(value);
 
-/** What --effort takes. */
-const EFFORTS: ReadonlySet<string> = new Set(["low", "medium", "high", "xhigh", "max"]);
-
 /** What a session runs with, as far as it said so: what its next start, and a session started from it, can be given. */
 export const runsWith = ({ model, effort, mode }: SessionInfo = EMPTY_INFO): Picked => ({
   ...(model && { model }),
-  ...(EFFORTS.has(effort) && { effort }),
+  ...(EFFORTS.includes(effort) && { effort }),
   ...(mode && { mode }),
 });
 
@@ -40,7 +37,7 @@ const MODE_MARKERS: readonly (readonly [string, PermissionMode])[] = [
   ["bypass permissions on", "bypassPermissions"],
 ];
 
-const EFFORT_MARKER = /\b(low|medium|high|xhigh|max)\s*·\s*\/effort/g;
+const EFFORT_MARKER = new RegExp(`\\b(${EFFORTS.join("|")})\\s*·\\s*/effort`, "g");
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]|\x1b[=>]/g;
@@ -73,6 +70,20 @@ const MODE_LABELS: Readonly<Record<PermissionMode, string>> = {
 };
 
 export const modeLabel = (mode: PermissionMode): string => MODE_LABELS[mode];
+
+/** A model's id without what says only which build or window of it. */
+export const plainModel = (model: string): string => model.replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
+
+/** Whether a model the harness names in full is the one that was asked for, by an alias ("opus") or an id. */
+export const isSameModel = (model: string, asked: string): boolean => plainModel(model) === plainModel(asked) || model.startsWith(`claude-${asked}-`);
+
+/** The one of these models that is meant: by its alias or its full name, also without the build or window it says. */
+export const modelNamed = (models: readonly ModelChoice[], asked: string): ModelChoice | undefined =>
+  models.find(m => m.value === asked || m.model === asked) ?? models.find(m => isSameModel(m.model, asked));
+
+/** Why the session has its model and effort, in the words of the agent that picked them; "" once it runs with others. */
+export const whyItRunsSo = ({ agentPick, info = EMPTY_INFO }: Pick<Session, "agentPick" | "info">): string =>
+  agentPick && isSameModel(info.model, agentPick.model) && info.effort === agentPick.effort ? agentPick.why : "";
 
 /** "93k", "1M": tokens, short. */
 export const tokensLabel = (tokens: number): string =>

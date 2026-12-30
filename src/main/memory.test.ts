@@ -31,7 +31,7 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
   createTopic(root, "pay", "Refunds");
   const talks: Record<string, readonly ChatItem[]> = {};
   /** `quiet`: since when what is said in a session that runs has to be in its conversation. */
-  const live = { sessions: list, quiet: "" };
+  const live = { sessions: list, quiet: "", compactsAt: 0 };
   const clock = { now: new Date(at(0)) };
   const memory = createMemory({
     root,
@@ -48,6 +48,9 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
     } as never,
     readChat(id): Chat {
       return { stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" };
+    },
+    compactsAt() {
+      return live.compactsAt;
     },
     standing(s) {
       return s.status;
@@ -95,6 +98,14 @@ test("sorted messages are quiet, and an unsorted one stays on the page", () => {
   assert.equal(memory.settle([logs?.id ?? ""]), "Noted.");
   assert.deepEqual(memory.page("pay")?.waiting.map(w => [w.text, w.item]), [["Take Postgres", "u2"]]);
   assert.deepEqual(Object.keys(memory.chat("a")?.notes ?? {}), ["u2"]);
+});
+
+test("a chat is read again when the place it is summed up at moves, though nothing new was said", () => {
+  const { memory, live } = setUp([session("a")]);
+  const stamp = memory.chat("a")?.stamp;
+  assert.equal(memory.chat("a", stamp), null);
+  live.compactsAt = 367_000;
+  assert.equal(memory.chat("a", stamp)?.compactsAt, 367_000);
 });
 
 test("the receipt keeps what was written then, and says what became of it", () => {

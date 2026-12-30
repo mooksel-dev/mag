@@ -1,7 +1,7 @@
 import { endsIn, isNothingNeeded, isWake, type EndNote } from "./ends.ts";
 import { outsideOf } from "./outside-steps.ts";
 import { modelLabel } from "./session-info.ts";
-import { isProposed, type ChatCommand, type ChatItem, type ChatTool } from "./transcript.ts";
+import type { ChatCommand, ChatItem, ChatTool } from "./transcript.ts";
 
 // The rows a conversation is drawn as. A turn that is over is one line of what was done and the answer; the turn that
 // goes on is shown as it comes. Of the turns nobody asked for, only the last one in a row stands whole.
@@ -14,6 +14,8 @@ export type Row =
   | { readonly kind: "drawing"; readonly id: string; readonly tool: ChatTool }
   /** The session put two statements before the person; `question` is mag's id of it. */
   | { readonly kind: "which"; readonly id: string; readonly question: string; readonly at: string }
+  /** A session it started, by its id; or proposed, and then `proposal` is mag's id of that: the person may have created it. */
+  | { readonly kind: "started"; readonly id: string; readonly name: string; readonly session: string; readonly proposal: string; readonly at: string }
   /** What was done on the way to an answer, folded to a line. */
   | { readonly kind: "work"; readonly id: string; readonly at: string; readonly ms: number; readonly rows: readonly Row[]; readonly tools: readonly ChatTool[] }
   /** A turn nobody asked for, with a later one after it: what began it, and the first words of its answer. */
@@ -48,6 +50,20 @@ const questionOf = (tool: ChatTool): string => /\bas (q[0-9a-f]{6})\b/.exec(tool
 export const callThatAsked = (items: readonly ChatItem[], question: string): string =>
   items.find(i => i.kind === "tool" && i.name === WHICH_TOOL && questionOf(i) === question)?.id ?? "";
 
+const isDone = (t: ChatTool, name: string): boolean => t.name === name && t.done && !t.failed;
+
+const START_TOOL = "mcp__mag__start_session";
+const isStart = (tool: ChatTool): boolean => isDone(tool, START_TOOL);
+const startedIn = (tool: ChatTool): string => /\bStarted ([\w-]{8,})\b/.exec(tool.result)?.[1] ?? "";
+/** The proposal a call put to the person; "" for anything else. */
+const proposalOf = (item: ChatItem): string => (item.kind === "tool" && isStart(item) ? /\bas (p[0-9a-f]{6})\b/.exec(item.result)?.[1] ?? "" : "");
+
+/** Without the calls that put a proposal which was put again later: one session is one row. */
+const withoutOldProposals = (items: readonly ChatItem[]): readonly ChatItem[] => {
+  const last = new Map(items.map(i => [proposalOf(i), i]));
+  return items.filter(i => proposalOf(i) === "" || last.get(proposalOf(i)) === i);
+};
+
 const isDrawn = (item: ChatTool): boolean => item.drawing !== undefined && item.done && !item.failed;
 
 /** The items as they came: tool calls in a row are one row of steps, a drawing that came out stands by itself. */
@@ -63,6 +79,10 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
     if (item.name === WHICH_TOOL && item.done && !item.failed) {
       const question = questionOf(item);
       if (question) rows.push({ kind: "which", id: item.id, question, at: item.startedAt });
+    } else if (isStart(item)) {
+      const session = startedIn(item);
+      const proposal = proposalOf(item);
+      if (session || proposal) rows.push({ kind: "started", id: item.id, name: item.summary, session, proposal, at: item.startedAt });
     } else if (isDrawn(item)) rows.push({ kind: "drawing", id: item.id, tool: item });
     else if (last?.kind === "tools") rows[rows.length - 1] = { ...last, tools: [...last.tools, item] };
     else rows.push({ kind: "tools", id: item.id, tools: [item] });
@@ -101,7 +121,7 @@ const isShown = (item: ChatItem, i: number, answer: number): boolean => {
   if (item.kind === "user" || item.kind === "command" || item.kind === "left") return true;
   if (item.kind === "note") return item.stopped === true || item.failed === true;
   if (item.kind === "assistant") return i > answer || item.text.length >= LONG_SAID;
-  return isDrawn(item) || TALK.has(item.name) || item.name === WHICH_TOOL;
+  return isDrawn(item) || isStart(item) || TALK.has(item.name) || item.name === WHICH_TOOL;
 };
 
 /** A turn that is over. */
@@ -184,7 +204,7 @@ const withSettings = (rows: readonly Row[]): readonly Row[] => {
 };
 
 /** The rows of a conversation. `live`: its last turn still goes on. */
-export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(items, live));
+export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(withoutOldProposals(items), live));
 
 const turnRows = (items: readonly ChatItem[], live: boolean): readonly Row[] => {
   const turns = turnsIn(items);
@@ -212,7 +232,7 @@ export const holds = (row: Row, id: string): boolean =>
   rowId(row) === id || (row.kind === "settings" && row.items.some(i => i.id === id)) || ((row.kind === "work" || row.kind === "aside") && row.rows.some(r => holds(r, id)));
 
 /** Something a finished turn did, in words; `session`: the one it is about. */
-export type Did = { readonly text: string; readonly session?: string; readonly name?: string };
+export type Did = { readonly text: string; readonly session?: string };
 
 const MINUTE = 60_000;
 /** "40 sec", "2 min", "1 h 5 min"; "" for a moment. */
@@ -225,19 +245,14 @@ export const workTime = (ms: number): string => {
 
 const times = (n: number, one: string, many: string): readonly Did[] => (n === 0 ? [] : [{ text: n === 1 ? one : many.replace("#", String(n)) }]);
 
-const isDone = (t: ChatTool, name: string): boolean => t.name === name && t.done && !t.failed;
+/** The session a call of mag's tools was about. */
+const sessionIn = (tool: ChatTool): string => /"session":\s*"([\w-]+)"/.exec(tool.input)?.[1] ?? "";
 
-/** The session a call of mag's tools was about: from what it was given, or what it answered. */
-const sessionIn = (tool: ChatTool): string => /"session":\s*"([\w-]+)"/.exec(tool.input)?.[1] ?? /\bStarted ([\w-]{8,})\b/.exec(tool.result)?.[1] ?? "";
-
-/** What of the work is worth a word: the sessions it started and spoke to, what it wrote down, what it changed. */
+/** What of the work is worth a word: the sessions it spoke to, what it wrote down, what it changed. */
 export const didOf = (tools: readonly ChatTool[]): readonly Did[] => {
   const about = (name: string): readonly string[] => [...new Set(tools.filter(t => isDone(t, name)).map(sessionIn).filter(Boolean))];
   const files = new Set(tools.filter(t => ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(t.name) && t.done && !t.failed).map(t => t.path));
   return [
-    ...tools
-      .filter(t => isDone(t, "mcp__mag__start_session"))
-      .map((t): Did => (isProposed(t.name, t.done, t.result) ? { text: "proposed", name: t.summary } : { text: "started", name: t.summary, ...(sessionIn(t) && { session: sessionIn(t) }) })),
     ...about("mcp__mag__send_message").map((session): Did => ({ text: "wrote to", session })),
     ...about("mcp__mag__read_session").map((session): Did => ({ text: "read", session })),
     ...times(tools.filter(t => t.name === "Agent" || t.name === "Task").length, "sent an agent", "sent # agents"),
@@ -250,7 +265,7 @@ export const didOf = (tools: readonly ChatTool[]): readonly Did[] => {
 
 /** The same, with the sessions nobody can name any more counted: "read 2 sessions". */
 export const knownDids = (dids: readonly Did[], nameOf: (session: string) => string | undefined): readonly Did[] => {
-  const isNameless = (did: Did): boolean => did.session !== undefined && !did.name && !nameOf(did.session);
+  const isNameless = (did: Did): boolean => did.session !== undefined && !nameOf(did.session);
   return dids.flatMap((did, i): readonly Did[] => {
     if (!isNameless(did)) return [did];
     const alike = dids.filter(d => isNameless(d) && d.text === did.text);

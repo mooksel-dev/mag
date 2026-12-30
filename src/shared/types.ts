@@ -6,7 +6,7 @@ import type { Ended } from "./process-end.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { AgentChat, AgentsNow } from "./agents.ts";
 import type { Spot } from "./tree.ts";
-import type { ChatItem } from "./transcript.ts";
+import type { Cached, ChatItem } from "./transcript.ts";
 
 // What the main process and the window share: the workspace's tree, sessions and the IPC surface.
 
@@ -225,15 +225,18 @@ export type Need = {
   readonly at: string;
   /** Of a session to start: what it is for, and how it starts. */
   readonly about?: string;
-  readonly start?: { readonly topic: string; readonly message: string; readonly options: StartOptions };
+  readonly start?: { readonly topic: string; readonly message: string; readonly options: StartOptions; readonly agentPick?: AgentPick };
   /** The session to close or open. */
   readonly target?: string;
   /** Of a question of before: it was written past, or settled elsewhere. */
   readonly past?: { readonly settledIn?: string };
 };
 
-/** What the person said to one of them: the word of its button; "" leaves it. */
-export type NeedAnswer = { readonly need: string; readonly words: string };
+/** What the person said to one of them: the word of its button; "" leaves it. `picked`: the session starts with these instead. */
+export type NeedAnswer = { readonly need: string; readonly words: string; readonly picked?: Picked };
+
+/** The model (by its full name, where that is known) and effort an agent gave a session it started, and why, in its words. */
+export type AgentPick = { readonly model: string; readonly effort: string; readonly why: string };
 
 export type Session = {
   /** The harness's own session id: mag passes it with --session-id and resumes with --resume. */
@@ -279,6 +282,9 @@ export type Session = {
   readonly talked?: boolean;
   /** The session whose agent started it, through mag's tools. */
   readonly by?: string;
+  /** The proposal of that agent the person created it from. */
+  readonly proposal?: string;
+  readonly agentPick?: AgentPick;
   readonly background?: readonly BackgroundTask[];
   /** What it waits for the person with. */
   readonly needs?: readonly Need[];
@@ -289,6 +295,9 @@ export type Session = {
   /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
   readonly compacting?: string;
 };
+
+/** What --effort takes, the least first. */
+export const EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
 
 /** The harness's permission modes, as its hooks name them. */
 /** Every permission mode of the harness that mag knows, in the order its own menu has them. */
@@ -420,6 +429,9 @@ export type Chat = {
   /** Tokens the last request sent: the context in use. */
   readonly tokens: number;
   readonly model: string;
+  readonly cached?: Cached;
+  /** How many tokens the chat has when the harness sums it up by itself; 0 when it does not, or that is not known. */
+  readonly compactsAt?: number;
   /** What there is to say of a message, by its item. */
   readonly notes?: Readonly<Record<string, MessageNote>>;
   /** Messages the person sent that the harness never got. */
@@ -475,7 +487,7 @@ export type StoredSession = Session & {
 /** What can be picked for a session on its command line. */
 export type Picked = Pick<StartOptions, "model" | "effort" | "mode">;
 
-/** What the person picks for a session that is there already. */
+/** What is picked for a session that is there already. */
 export type Repick = { readonly model?: Pick<ModelChoice, "value" | "model">; readonly effort?: string };
 
 /** The hook events mag listens to, as the harness names them. */
@@ -801,6 +813,8 @@ export type ApiChannels = {
   "session:mode"(id: string, mode: PermissionMode): PermissionMode | "";
   /** Another model or effort for the session: shown at once, without starting it for that. */
   "session:pick"(id: string, pick: Repick): void;
+  /** What a switch of its model has to read again. */
+  "session:usage"(id: string): Pick<Chat, "tokens" | "cached">;
   "schedule:list"(): readonly Schedule[];
   /** Writes the schedule's file, a new one without an id; returns its id. `on` turns it on or off, as it was when left out. */
   "schedule:save"(topic: string, draft: ScheduleDraft, id?: string, on?: boolean): string;

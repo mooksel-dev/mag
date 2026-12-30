@@ -9,6 +9,7 @@ type AroundValue = {
   readonly viewed: string | null;
   /** A session's name; "" for one mag does not have. */
   nameOf(id: string): string;
+  readonly sessions: readonly Session[];
 };
 
 export const Around = React.createContext<AroundValue>({
@@ -16,6 +17,7 @@ export const Around = React.createContext<AroundValue>({
   nameOf() {
     return "";
   },
+  sessions: [],
 });
 
 /** The time the person was away from a session: from when they left it until they came back. */

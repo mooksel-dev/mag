@@ -5,7 +5,7 @@ import { putIn } from "../../shared/pictures.ts";
 import { dayLabel, shortClock } from "../../shared/time.ts";
 import type { ChatCommand, ChatItem } from "../../shared/transcript.ts";
 import { holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
-import type { Catalog, Chat, Disagreement, MessageNote, Topic } from "../../shared/types.ts";
+import type { Chat, Disagreement, MessageNote, Topic } from "../../shared/types.ts";
 import type { Away } from "./around.ts";
 import { Acts, TalkContext } from "./acts.tsx";
 import { Clamp } from "./clamp.tsx";
@@ -16,6 +16,7 @@ import { Prose } from "./prose.tsx";
 import { useReadAgain } from "./read-again.ts";
 import { Receipts } from "./receipts.tsx";
 import { HelperWhy, isHelperError } from "./helper-why.tsx";
+import { StartedRow } from "./started-row.tsx";
 import { Steps } from "./steps.tsx";
 import { Trace } from "./trace.tsx";
 import { WhichCard } from "./which-card.tsx";
@@ -29,7 +30,6 @@ export const PAGE = 200;
 const LISTED_INSIDE = 16;
 
 const EMPTY_CHAT: Chat = { stamp: "", items: [], tokens: 0, model: "" };
-const EMPTY_CATALOG: Catalog = { models: [], commands: [] };
 
 type Kept = { readonly id: string; readonly chat: Chat };
 
@@ -66,21 +66,6 @@ export const useChat = (id: string, live: boolean, status: string): Chat => {
     return () => clearTimeout(timer);
   }, [status]);
   return kept.id === id ? kept.chat : EMPTY_CHAT;
-};
-
-/** The models and commands for a session, or for a new one in a topic. */
-export const useCatalog = (of: "session" | "topic", key: string): Catalog => {
-  const [catalog, setCatalog] = React.useState<Catalog>(EMPTY_CATALOG);
-  React.useEffect(() => {
-    let alive = true;
-    setCatalog(EMPTY_CATALOG);
-    api()
-      .invoke(of === "session" ? "session:catalog" : "topic:catalog", key)
-      .then(next => alive && setCatalog(next))
-      .catch(() => undefined);
-    return () => void (alive = false);
-  }, [of, key]);
-  return catalog;
 };
 
 /** What there is to say of the messages beyond their text. */
@@ -201,6 +186,7 @@ const RowView: React.FC<RowViewProps> = (props) => {
     );
   }
   if (row.kind === "drawing") return <Drawing session={props.session} tool={row.tool} />;
+  if (row.kind === "started") return <StartedRow row={row} by={props.session} onSession={props.onSession} />;
   if (row.kind === "which") {
     const question = props.marks?.questions[row.question];
     return question

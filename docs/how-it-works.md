@@ -67,7 +67,12 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
   `permissions.allow` in `--settings` for the tools of mag that run without asking.
 - **`/model` and `/effort`** typed into a session that runs. While its cache is warm Claude Code asks in its terminal
   whether to switch the model; for a switch mag typed, the `PreModelSwitch` hook answers that it may, as the picker has
-  said what it costs.
+  said what it costs (`shared/switch-cost.ts`): the tokens of the last request and how long the provider keeps them, both
+  from the transcript, by a list of prices that is looked at again with every release.
+- **Settings, read only** (`main/claude-settings.ts`): `apiKeyHelper`, and what decides where a chat is compacted
+  (`autoCompactEnabled`, `autoCompactWindow`, `modelSettings`), beside `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
+  `DISABLE_AUTO_COMPACT` of the environment. No hook tells that place, so `main/compacts-at.ts` works it out as Claude
+  Code's documentation describes it.
 - **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment.
 - **The transcript** in `~/.claude/projects/<folder>/<id>.jsonl`, or under `CLAUDE_CONFIG_DIR` when that is set. mag
   only reads it; what it does not know it leaves out (`src/shared/transcript.ts`).
@@ -123,10 +128,11 @@ From Enter in the window to the answer in the chat. The names are files under `s
    the chats the window reads. It also asks when the session's status changes, and every few seconds while the session
    runs, for what no watch saw. `createTranscripts` (`main/transcript.ts`) reads
    only what was added to the file, and `transcriptReader` (`shared/transcript.ts`) turns its lines into `ChatItem`s.
-   `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent). The
-   call carries a stamp and returns `null` when nothing changed. `rowsOf` (`shared/turns.ts`) folds the items into the
-   rows the chat draws, and `Markdown` (`renderer/src/ui/markdown-view.tsx`) draws the answer. A block of code is
-   coloured after the page has shown (`renderer/src/ui/highlight.ts`).
+   `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent), and where
+   Claude Code will sum the chat up (`main/compacts-at.ts`). The call carries a stamp and returns `null` when nothing
+   changed. `rowsOf` (`shared/turns.ts`) folds the items into the rows the chat draws, and `Markdown`
+   (`renderer/src/ui/markdown-view.tsx`) draws the answer. A block of code is coloured after the page has shown
+   (`renderer/src/ui/highlight.ts`).
 8. **An agent the session sent is read from what Claude Code keeps of it.** The call that sent it carries what the
    transcript says (`AgentRun` in `shared/transcript.ts`): the agent's id, and how it ended once a line says so. While
    no line does, `useAgentsNow` (`renderer/src/agents.tsx`) asks `"session:agents"`: `createAgents` (`main/agents.ts`)
@@ -247,6 +253,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `login-env.ts`, `login-shell.ts` | the environment of your own terminal; starting a program of yours with it |
 | `find-claude.ts` | whether there is a `claude` |
 | `key-helper.ts` | why an `apiKeyHelper` fails: run once more, shown without the key |
+| `claude-settings.ts`, `compacts-at.ts` | the settings files Claude Code reads for a session; where it sums a chat up by itself |
 | `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
 | `one-mag.ts` | whether another mag has the workspace open |
 | `stand-in/claude.mjs` | the stand-in for `claude` that the tests and `pnpm smoke` run |
@@ -273,6 +280,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for ⌘F |
 | `folder.ts` | how the window names a working folder and says what it gives a session |
 | `session-info.ts`, `start-picks.ts` | model, effort, mode and context of a session; what a topic's next session starts with |
+| `switch-cost.ts`, `context-used.ts` | what another model costs a chat now; how much of its room a chat has used |
 | `go-back.ts`, `reply.ts` | where a conversation can go back to, and reading the menu of `/rewind`; a reply's quote |
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures and files in a message; a drawing's page |
 | `page.ts` | an HTML file shown as a page: its address, what it may load, where its links lead |
@@ -293,6 +301,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `composer.tsx`, `drafts.ts`, `at-files.ts` | the message box with its menus for `/` and `@`; what is typed and not sent; the files asked for |
 | `acts.tsx` | what one can do with a message: reply, edit, go back to it, copy |
 | `run-bar.tsx`, `start-options.ts` | model, effort, permission mode and context under the box |
+| `catalog.ts`, `model-chips.tsx`, `started-row.tsx` | the models and commands there are; the lists of models and efforts; a session the agent started, as a line in its chat |
 | `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |
 | `needs-card.tsx`, `which-card.tsx` | a session a session proposes to start or close; two statements to pick from |
 | `receipts.tsx`, `work.tsx`, `steps.tsx`, `trace.tsx`, `ended.tsx` | what stands under and between messages |

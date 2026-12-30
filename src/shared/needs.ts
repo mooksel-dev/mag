@@ -1,4 +1,4 @@
-import type { Need, Session } from "./types.ts";
+import type { AgentPick, Need, Picked, Session, StartOptions } from "./types.ts";
 
 // What a session waits for the person with after its turn, and only mag can show: a session it would start, close or
 // open again, which the person's word does. What the agent asks is no such thing: it stands in its answer, or in the
@@ -19,6 +19,16 @@ export const needWords = (need: Need): string => {
     default:
       return need.text;
   }
+};
+
+/**
+ * What a proposed session starts with: the agent's pick, or what the person picked on the card instead. Then it is no
+ * pick of the agent's any more, and has no reason to show.
+ */
+export const startsWith = ({ options, agentPick }: NonNullable<Need["start"]>, picked: Picked = {}): { readonly options: StartOptions; readonly agentPick?: AgentPick } => {
+  const next = { ...options, ...picked };
+  const isAsProposed = next.model === options.model && next.effort === options.effort;
+  return { options: next, ...(agentPick && isAsProposed && { agentPick }) };
 };
 
 /** It still waits: a proposal that nobody wrote past. */

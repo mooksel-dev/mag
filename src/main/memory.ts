@@ -34,6 +34,8 @@ type MemoryDeps = {
   readonly sessions: Pick<Sessions, "list" | "where" | "quietSince">;
   /** A conversation by the harness's id. */
   readChat(resumeId: string, cwd: string): Chat;
+  /** How many tokens the session's chat has when the harness sums it up; 0 when it does not, or that is not known. */
+  compactsAt?(id: string): number;
   /** How a session stands, in words. */
   standing(session: Session): string;
   now?(): Date;
@@ -439,7 +441,8 @@ export const createMemory = (deps: MemoryDeps) => {
     const asked = questions.flatMap(q => q.sides.flatMap(s => (s.file ? [s.file] : [])));
     const files = [...new Set([...changes.map(c => c.file), ...rules, ...asked])].map(decisions.stampOf);
     const told = briefs.map(b => writtenAt(b.file));
-    const next = [said.stamp, journal.stamp(id), closed ? "closed" : "", unsent.map(m => m.id).join(), ...files, ...told].join("|");
+    const compactsAt = deps.compactsAt?.(id) ?? 0;
+    const next = [said.stamp, journal.stamp(id), closed ? "closed" : "", String(compactsAt), unsent.map(m => m.id).join(), ...files, ...told].join("|");
     if (stamp === next) return null;
     const notes = messages.flatMap((m): readonly (readonly [string, MessageNote])[] => {
       const receipts = changes.filter(c => c.message === m.id).map(receiptOf);
@@ -450,6 +453,7 @@ export const createMemory = (deps: MemoryDeps) => {
     return {
       ...said,
       stamp: next,
+      compactsAt,
       notes: Object.fromEntries(notes),
       questions: Object.fromEntries(questions.map(q => [q.id, disagreementOf(q)])),
       unsent: unsent.map(({ id: own, text, at }) => ({ id: own, text, at })),

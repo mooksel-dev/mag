@@ -25,13 +25,13 @@ export const Work: React.FC<WorkProps> = (props) => {
   const steps = `${row.tools.length} step${row.tools.length === 1 ? "" : "s"}`;
   const dids = knownDids(didOf(row.tools), nameOf);
   const word = (did: Did): React.ReactNode => {
-    const name = (did.session && nameOf(did.session)) || did.name;
+    const name = did.session && nameOf(did.session);
     if (!name) return did.text;
     return (
       <>
         {did.text}
         {" "}
-        {did.session && props.onSession && nameOf(did.session)
+        {props.onSession
           ? (
               <button
                 className="link"

@@ -6,7 +6,7 @@ import { markOf } from "../../shared/status.ts";
 import { clock, dayLabel, timeOf } from "../../shared/time.ts";
 import type { Schedule, ScheduleDraft, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { DAY_NAMES, draftOf, HOUR_STEPS, nextTimes, parseWhen, textOf, WEEK, whenLabel, whenProblem, type WhenDraft } from "../../shared/when.ts";
-import { useCatalog } from "./conversation.tsx";
+import { useCatalog } from "./catalog.ts";
 import { Crumbs } from "./crumbs.tsx";
 import { ClockIcon, Dot, DotsIcon } from "./icons.tsx";
 import { StartBar } from "./run-bar.tsx";

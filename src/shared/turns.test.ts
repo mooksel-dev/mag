@@ -75,8 +75,6 @@ test("the line names what matters: sessions, files, notes", () => {
   const id = "88a2de3c-4813-4cbb-9f0e-1c2d3e4f5a6b";
   assert.deepEqual(
     didOf([
-      tool("Tales", 0, "mcp__mag__start_session", { result: `Started ${id} in letters. You are told here when its turn ends.` }),
-      tool("Shop", 0, "mcp__mag__start_session", { result: "Proposed to the person, not done: they see \"Shop\" with a button" }),
       tool("r", 0, "mcp__mag__read_session", { input: JSON.stringify({ session: id }, null, 2) }),
       tool("e1", 0, "Edit", { path: "/a" }),
       tool("e2", 0, "Edit", { path: "/a" }),
@@ -85,9 +83,29 @@ test("the line names what matters: sessions, files, notes", () => {
       tool("w", 0, "WebSearch"),
       tool("s", 0, "mcp__mag__write_state"),
     ]),
-    [{ text: "started", name: "Tales", session: id }, { text: "proposed", name: "Shop" }, { text: "read", session: id }, { text: "changed 2 files" }, { text: "searched the web" }, { text: "wrote the state" }],
+    [{ text: "read", session: id }, { text: "changed 2 files" }, { text: "searched the web" }, { text: "wrote the state" }],
   );
   assert.deepEqual([400, 42_000, 125_000, 3_900_000].map(workTime), ["", "42 sec", "2 min", "1 h 5 min"]);
+});
+
+test("a session it started is a row of its own, during the turn and after it; a proposal that is put again is one row", () => {
+  const id = "88a2de3c-4813-4cbb-9f0e-1c2d3e4f5a6b";
+  const start = (call: string, name: string, result: string, more: Partial<ChatTool> = {}) => tool(call, 1, "mcp__mag__start_session", { summary: name, result, ...more });
+  const proposed = (proposal: string) => `Proposed to the person${proposal && ` as ${proposal}`}, not done: they see "it" with a button`;
+  const started = `Started ${id} in letters. You are told here when its turn ends.`;
+  const rows = (...calls: readonly ChatTool[]) =>
+    rowsOf([user("ask", 0), tool("a", 1), tool("b", 1), ...calls, said("answer", 2)]).flatMap(r => (r.kind === "started" ? [[r.id, r.name, r.session, r.proposal]] : []));
+  assert.deepEqual(shapes([user("ask", 0), tool("a", 1), tool("b", 1), start("s", "Tales", started), said("answer", 2)]), ["ask", "work(tools:a)", "started:s", "answer"]);
+  assert.deepEqual(shapes([user("ask", 0), tool("a", 1), start("s", "Tales", started), tool("c", 1)], true), ["ask", "tools:a", "started:s", "tools:c"]);
+  assert.deepEqual(rows(start("s", "Tales", started), start("p", "Shop", proposed("p0a1b2c"))), [["s", "Tales", id, ""], ["p", "Shop", "", "p0a1b2c"]]);
+  assert.deepEqual(rows(start("p1", "Shop", proposed("p0a1b2c")), start("p2", "Shop", proposed("p0a1b2c"))), [["p2", "Shop", "", "p0a1b2c"]]);
+  const another = `Started 99${id.slice(2)} in letters. You are told here when its turn ends.`;
+  assert.deepEqual(rows(start("s1", "Tales", started), start("s2", "Stock", another)).map(r => r[0]), ["s1", "s2"]);
+  // Two of one name are two sessions; a proposal of before had no id to find its session by.
+  assert.deepEqual(rows(start("p1", "Shop", proposed("p0a1b2c")), start("p2", "Shop", proposed("p3d4e5f"))).map(r => r[3]), ["p0a1b2c", "p3d4e5f"]);
+  assert.deepEqual(rows(start("p1", "Shop", proposed("")), start("s", "Shop", started)), [["s", "Shop", id, ""]]);
+  // One that was refused, or is on its way, is a step as any other.
+  assert.deepEqual(rows(start("x", "Shop", "Pick the model", { failed: true }), start("y", "Shop", "", { done: false })), []);
 });
 
 test("what a step changed outside this computer", () => {
@@ -135,12 +153,11 @@ test("why Claude could not answer is seen, not folded away with the work", () =>
 });
 
 test("sessions nobody can name are counted", () => {
-  const dids = [{ text: "read", session: "x" }, { text: "wrote to", session: "known" }, { text: "read", session: "y" }, { text: "read", session: "known" }, { text: "started", session: "z", name: "Tales" }, { text: "wrote to", session: "x" }];
+  const dids = [{ text: "read", session: "x" }, { text: "wrote to", session: "known" }, { text: "read", session: "y" }, { text: "read", session: "known" }, { text: "wrote to", session: "x" }];
   assert.deepEqual(knownDids(dids, id => (id === "known" ? "Stock" : "")).map(d => [d.text, d.session ?? ""]), [
     ["read 2 sessions", ""],
     ["wrote to", "known"],
     ["read", "known"],
-    ["started", "z"],
     ["wrote to a session", ""],
   ]);
 });
