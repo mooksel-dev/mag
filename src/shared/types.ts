@@ -198,6 +198,7 @@ export type BackgroundTask = {
   readonly label: string;
   /** When a timer goes off next. */
   readonly next?: string;
+  readonly repeats?: true;
 };
 
 /**
@@ -476,10 +477,12 @@ export type StoredSession = Session & {
   readonly untitled?: boolean;
   /** What the person picked for it when it was started, for a start that has to be made again. */
   readonly picked?: Picked;
-  /** The model the person picked for it while it had no process, as --model takes it: its next start goes on with it. */
+  /** The model it was switched to and has not answered with, as --model takes it: the harness resumes with that of the last answer. */
   readonly nextModel?: string;
   /** The conversation it had to begin anew with, because the harness no longer had the one before. */
   readonly lost?: string;
+  /** When it was last had go on after it was cut off, by mag or by the person's button. */
+  readonly magHadItGoOnAt?: string;
 };
 
 /** What can be picked for a session on its command line. */
@@ -516,7 +519,7 @@ export type HookEvent = {
   readonly tool_input?: Record<string, unknown>;
   readonly permission_suggestions?: readonly unknown[];
   /** The timers set in the session (its cron jobs), told at the end of a turn. */
-  readonly session_crons?: readonly { readonly id?: string; readonly prompt?: string; readonly next_fire_at?: number }[];
+  readonly session_crons?: readonly { readonly id?: string; readonly prompt?: string; readonly next_fire_at?: number; readonly recurring?: boolean }[];
   readonly background_tasks?: readonly {
     readonly id?: string;
     readonly type?: string;

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { journalDir } from "./workspace.ts";
 
@@ -24,16 +24,30 @@ const othersOn = (root: string, pid: number): readonly string[] => {
 /** Whether another mag has the workspace open now. */
 export const isOpenElsewhere = (root: string, pid: number = process.pid): boolean => othersOn(root, pid).length > 0;
 
-/** Notes that this mag has the workspace open; says whether it is the only one. `gone` takes the note back. */
-export const openedBy = (root: string, pid: number = process.pid): { readonly alone: boolean; gone(): void } => {
+type Opened = {
+  readonly alone: boolean;
+  /** When a mag last had it open: it closed it then, or crashed soon after. 0 when none had. */
+  readonly lastOpenAtMs: number;
+  stillOpen(): void;
+  /** Takes the note back. */
+  gone(): void;
+};
+
+/** Notes that this mag has the workspace open; says whether it is the only one. */
+export const openedBy = (root: string, pid: number = process.pid): Opened => {
   const file = noteOf(root);
   mkdirSync(journalDir(root), { recursive: true });
+  const lastOpenAtMs = Math.floor(statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0);
   const others = (): readonly string[] => othersOn(root, pid);
   const write = (lines: readonly string[]) => writeFileSync(file, lines.map(line => `${line}\n`).join(""));
   const now = others();
   write([...now, `${pid} ${beganAt(pid)}`]);
   return {
     alone: now.length === 0,
+    lastOpenAtMs,
+    stillOpen() {
+      if (existsSync(file)) utimesSync(file, new Date(), new Date());
+    },
     gone() {
       return write(others());
     },

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { alwaysOf } from "./ask-always.ts";
 import assert from "node:assert/strict";
-import { EMPTY_INFO, footerInfo, infoFromHook, isSameModel, modelLabel, modelNamed, tokensLabel, whyItRunsSo } from "./session-info.ts";
+import { EMPTY_INFO, footerInfo, infoFromHook, isSameModel, modelLabel, modelNamed, modelToKeep, tokensLabel, whyItRunsSo } from "./session-info.ts";
 
 test("info from a hook: what it says, the rest kept", () => {
   const info = infoFromHook(EMPTY_INFO, {
@@ -25,6 +25,15 @@ test("a switch of the model counts at once: the step that was under way still na
   assert.equal(now.model, "claude-sonnet-5-6");
   assert.equal(infoFromHook(now, { hook_event_name: "PostToolUse", session_id: "h", model: "claude-opus-5-6" }, "claude-opus-5-6").model, "claude-sonnet-5-6");
   assert.equal(infoFromHook(now, { hook_event_name: "PostToolUse", session_id: "h", model: "claude-opus-5-6" }).model, "claude-opus-5-6");
+});
+
+test("a model it was switched to is kept until it answered, not until the step that was under way did", () => {
+  const event = { session_id: "h" };
+  const kept = modelToKeep(undefined, { ...event, hook_event_name: "PostModelSwitch", from_model: "claude-opus-5-6", to_model: "claude-sonnet-5-6" });
+  assert.equal(kept, "claude-sonnet-5-6");
+  assert.equal(modelToKeep(kept, { ...event, hook_event_name: "PostToolUse", model: "claude-opus-5-6" }), kept);
+  assert.equal(modelToKeep(kept, { ...event, hook_event_name: "SessionStart", model: "claude-sonnet-5-6" }), kept);
+  assert.equal(modelToKeep(kept, { ...event, hook_event_name: "Stop", model: "claude-sonnet-5-6" }), undefined);
 });
 
 test("the footer: the mode and effort drawn last", () => {

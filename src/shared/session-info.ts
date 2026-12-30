@@ -100,3 +100,9 @@ export const modelLabel = (model: string): string => {
   const family = match[1] ?? "";
   return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${match[2]}.${match[3]}`;
 };
+
+export const modelToKeep = (next: string | undefined, event: HookEvent): string | undefined => {
+  if (event.to_model) return event.to_model;
+  const isAnswer = event.hook_event_name === "PostToolUse" || event.hook_event_name === "Stop";
+  return next && isAnswer && event.model && isSameModel(event.model, next) ? undefined : next;
+};

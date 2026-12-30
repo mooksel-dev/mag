@@ -1,25 +1,19 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { endedWords } from "../shared/process-end.ts";
 import { markOf } from "../shared/status.ts";
 import { openNeeds } from "../shared/needs.ts";
 import type { Need, Session } from "../shared/types.ts";
+import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
 
 // The life of a session with a harness that fails: a stand-in for claude (stand-in/claude.mjs) in a real terminal, with
 // mag's real hooks. Whatever happens at whatever moment, four things have to hold: there are words that say what
 // happened, the message is not lost, the next message works once the cause is gone, and one action makes one start.
 
-const HOME = mkdtempSync(join(tmpdir(), "mag-life-"));
-const CONFIG = join(HOME, "claude");
-const BIN = join(HOME, "bin");
-mkdirSync(BIN);
-const STAND = "mag-stand-in";
-writeFileSync(join(BIN, STAND), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, "stand-in", "claude.mjs")}' "$@"\n`);
-chmodSync(join(BIN, STAND), 0o755);
-Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${BIN}:${process.env.PATH}`, SHELL: "/bin/sh", CLAUDE_CONFIG_DIR: CONFIG, http_proxy: "http://127.0.0.1:9" });
+const { home: HOME, bin: BIN, program: STAND, config: CONFIG } = useStandIn("mag-life-");
+process.env.http_proxy = "http://127.0.0.1:9";
 
 const { hookSettings, startHookServer, toolsConfig } = await import("./hook-server.ts");
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
@@ -120,14 +114,6 @@ after(() => {
 });
 
 const behave = (mag: Mag, mode: string) => writeFileSync(join(mag.root, "mode"), mode);
-const starts = (mag: Mag): readonly { readonly args: readonly string[]; readonly prompt: string; readonly cwd: string }[] =>
-  existsSync(join(mag.root, "starts")) ? readFileSync(join(mag.root, "starts"), "utf8").trim().split("\n").map(l => JSON.parse(l)) : [];
-const now = (mag: Mag, id: string): Session => mag.sessions.list().find(s => s.id === id) as Session;
-const until = async (what: string, ready: () => boolean) => {
-  for (let i = 0; i < 300 && !ready(); i++) await new Promise(done => setTimeout(done, 50));
-  assert.ok(ready(), what);
-};
-const settled = (mag: Mag, id: string, status: Session["status"] = "your-turn") => until(`${status}, not ${now(mag, id).status}`, () => now(mag, id).status === status);
 const answered = (mag: Mag, id: string, text: string) => until(`an answer to ${text}`, () => now(mag, id).lastMessage === `Answer to: ${text}`);
 
 test("there is no claude: it is said, and the message goes in once there is one", async () => {
@@ -260,6 +246,23 @@ test("another model while it runs: the harness takes it without a question that 
   mag.sessions.pick(id, { model: { value: "opus", model: "claude-opus-5-6" }, effort: "low" }, "mag");
   assert.deepEqual(mag.saidBy.slice(-2), ["mag: /model opus", "mag: /effort low"]);
   await until("the harness switched back", () => now(mag, id).info?.model === "opus");
+});
+
+test("a model that has not answered yet is asked for again when the session starts anew, and no more once it has", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { model: "opus" });
+  await answered(mag, id, "hello");
+  const modelOfStart = async (text: string): Promise<string> => {
+    mag.sessions.rest(id);
+    mag.sessions.send(id, text, "owner");
+    await answered(mag, id, text);
+    return (await givenTo(mag, text)).split(" ")[0] ?? "";
+  };
+  assert.equal(await modelOfStart("Claude Code knows it"), "-");
+  mag.sessions.pick(id, { model: SONNET });
+  await until("the harness switched", () => now(mag, id).info?.model === "sonnet");
+  assert.equal(await modelOfStart("after the switch"), "sonnet");
+  assert.equal(await modelOfStart("after its answer"), "-");
 });
 
 test("a switch the person types in the terminal is asked about there, where they see it", async () => {
@@ -454,8 +457,9 @@ test("mag is closed or crashes in the middle of the work: the session is not don
   const other = await open(mag.root, false);
   assert.deepEqual([now(other, id).status, now(other, id).ended], ["closed", undefined]);
   other.quit();
+  // It goes on by itself in a moment (go-on.test.ts): nothing broke that the person has to look at.
   const again = await open(mag.root);
-  assert.deepEqual([now(again, id).ended?.why, markOf(now(again, id))], ["mag", "failed"]);
+  assert.deepEqual([now(again, id).ended?.why, markOf(now(again, id))], ["mag", "working"]);
   again.quit();
   mag.quit();
   assert.equal(now(mag, id).ended?.why, "mag");

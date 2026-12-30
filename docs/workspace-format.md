@@ -106,7 +106,7 @@ order:
 - **`.mag/journal`**: each session's file, with every topic and file in it called as it is now; the pictures, the
   copies of schedules' runs, and what you last knew of each list of decisions.
 - **`.mag/sessions.json`**: its rows are added to the list, each under the topic it has now. A session keeps the folder
-  it ran in, which is where Claude Code keeps its conversation, so it goes on with your next message.
+  it ran in, which is where Claude Code keeps its conversation, so it goes on with your next message, or by itself when it was cut off.
 - **Which schedules were on** on this computer.
 
 Then the old `.mag` goes to the Trash (where there is none, it stays beside as `.mag.joined`): the folder is no

@@ -75,6 +75,23 @@ test("what was missed while mag was closed is made up once", () => {
   assert.equal(again.find(ID).next, at(27, 9).toISOString());
 });
 
+test("missed while mag was closed in the middle of a run: it comes after that run, which goes on", () => {
+  const { world, open } = setUp();
+  const first = open();
+  first.save("pay", DIGEST, undefined, true);
+  first.turn(ID, true);
+  world.now = at(23, 14);
+  world.going = true;
+  const again = open();
+  again.tick();
+  assert.deepEqual([world.runs, again.find(ID).note], [[], ""]);
+  world.now = at(23, 15);
+  world.going = false;
+  again.tick();
+  again.tick();
+  assert.deepEqual(world.runs, ["Morning digest 23 15"]);
+});
+
 test("a run still going skips the next time, and says so; one that could not start does not come twice", () => {
   const { world, open } = setUp();
   const schedules = open();

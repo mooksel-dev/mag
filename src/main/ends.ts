@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { alongText, END_ROOM, ENDS_AT_ONCE, isNothingNeeded, isWake, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
+import { alongText, END_ROOM, ENDS_AT_ONCE, isWake, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
+import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import type { Message } from "../shared/journal.ts";
 import { comesBack } from "../shared/status.ts";
 import type { ChatItem } from "../shared/transcript.ts";

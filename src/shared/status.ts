@@ -1,4 +1,4 @@
-import { isNothingNeeded } from "./ends.ts";
+import { isNothingNeeded } from "./nothing-needed.ts";
 import { isOpen } from "./needs.ts";
 import { clock } from "./time.ts";
 import { endedTask, isTaskNotice } from "./transcript.ts";
@@ -81,7 +81,11 @@ export const backgroundAfter = (
   current: readonly BackgroundTask[],
   event: HookEvent,
 ): readonly BackgroundTask[] => {
-  if (event.hook_event_name === "SessionStart") return NEW_PROCESS.has(event.source ?? "startup") ? [] : current;
+  if (event.hook_event_name === "SessionStart") {
+    if (!NEW_PROCESS.has(event.source ?? "startup")) return current;
+    // Resuming, the harness sets the timers that repeat again.
+    return event.source === "resume" ? current.filter(t => t.repeats) : [];
+  }
   if (event.hook_event_name === "SessionEnd") return goesOn(event) ? current : [];
   // The harness says that one of them ended. A turn that is stopped after this lists nothing.
   const ended = event.hook_event_name === "UserPromptSubmit" ? endedTask(event.prompt ?? "") : "";
@@ -97,6 +101,7 @@ export const backgroundAfter = (
     type: TIMER,
     label: firstLine(t.prompt || "Timer", LABEL_MAX),
     ...(t.next_fire_at && { next: new Date(t.next_fire_at).toISOString() }),
+    ...(t.recurring && { repeats: true as const }),
   }));
   return [...tasks, ...timers];
 };

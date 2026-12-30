@@ -1,3 +1,6 @@
+import { NOTHING_NEEDED } from "./nothing-needed.ts";
+import { isGoOn } from "./process-end.ts";
+
 // What mag tells a session of the work under it that ended: the message it types for that, and how the chat shows it.
 
 /** A turn of a session of work that came to its end, on its way to the session that has to know. */
@@ -26,10 +29,6 @@ export type EndLine = { readonly name: string; readonly place: string; readonly 
 
 export const ENDS_MARK = "mag: work under this session came to an end. Nobody typed this message.";
 const ALONG_MARK = "mag: work under this session that came to an end since it was last told.";
-
-/** What the agent answers when the person needs to hear nothing. The chat does not show it. */
-export const NOTHING_NEEDED = "Nothing needed.";
-export const isNothingNeeded = (text: string): boolean => /^[\s*_"“«]*nothing needed[\s*_"”».!]*$/i.test(text);
 
 /** Work that was given comes back whole: who gave it goes on from what it says, and a cut report reads like a whole one. */
 export const WOKEN_MAX = 8000;
@@ -74,8 +73,8 @@ export const alongText = (lines: readonly EndLine[], room = ENDS_MAX): string =>
 
 export type EndNote = { readonly name: string; readonly session: string; readonly failed: boolean; readonly still: string };
 
-/** The message with which mag itself begins a turn. The answer to it may be that nothing is needed. */
-export const isWake = (text: string): boolean => text.includes(ENDS_MARK);
+/** A message with which mag itself begins a turn. The answer to it may be that nothing is needed. */
+export const isWake = (text: string): boolean => text.includes(ENDS_MARK) || isGoOn(text);
 
 /** The sessions such a message is about; null when it is another message. */
 export const endsIn = (text: string): readonly EndNote[] | null =>

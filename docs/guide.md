@@ -18,8 +18,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   does the work itself or gives parts of it to other sessions, and then what they come to goes back to it. One that
   thinks another is needed proposes it, with a button. Small errands go to agents inside the session. mag never stops a
   session by itself, with one exception: when a schedule starts a run, its earlier runs make room (see
-  [Schedules](#schedules)). A session whose process is gone (you quit mag) goes on with your next message
-  (`claude --resume`).
+  [Schedules](#schedules)). When you quit mag in the middle of work, that work goes on by itself once
+  you open mag again; a session that was done goes on with your next message (`claude --resume`).
 - **A session can have children.** `+` on a session starts one beside it: clean (it gets the topic's context and the
   path of its parent's transcript) or a fork that begins with the parent's whole conversation (`--fork-session`). A
   fork is told where it begins: what stands above that point was said, done and asked by its parent, and the parent's
@@ -186,9 +186,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   terminal's screen. A message sent while the session works says that it is in the queue until Claude Code takes it; one
   sent while it asks something goes in once you have answered. Claude Code also puts things up in its terminal by itself
   when a turn is over, such as an offer to set something up. mag looks at the screen before it types: the chat then
-  shows the question, or a button to the terminal, and your message waits. One that Claude Code never took, because mag
-  or the session quit first or because its terminal took the keys for something else, stays in the chat as "Did not
-  reach Claude", with Send and Drop. Esc or the Stop button stops the session; the button stands
+  shows the question, or a button to the terminal, and your message waits. One that Claude Code never took, because the
+  session quit first or because its terminal took the keys for something else, stays in the chat as "Did not reach
+  Claude", with Send and Drop. One that waited when you quit mag goes in once the session goes on. Esc or the Stop button stops the session; the button stands
   beside Send for as long as the session works. A message Claude had not begun to answer is then back in the box, to
   change and send again: Claude Code takes it out of the conversation.
 - **What you can do with a message** shows beside it under the pointer. Reply quotes it, or the words you marked in it,
@@ -210,7 +210,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   up by itself, at about 367k tokens for the current models, unless you set another window there (`/autocompact`); when
   that is turned off, it ends where the model's window does. A click shows the numbers, what fills the chat, and Compact.
 - **When something breaks** the chat says what, and what to do: `claude` was not found or did not start, the session was
-  closed or cut off in the middle of its work, its hooks do not reach mag.
+  cut off in the middle of its work, its hooks do not reach mag.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the
   session draws it with mag's `draw` tool and it stands in the conversation, in the colours of your theme. In its
   corner: open it large, save it as a PNG, an SVG or a page. A ```` ```mermaid ```` block, in an answer or a file, is
@@ -265,6 +265,10 @@ get the window back as it was. What you typed and did not send stays in its box,
 on the Dock icon is how many sessions wait for you.
 
 ⌘Q quits mag and ends its sessions. When something is still going, or a schedule is on, mag first says what would stop.
+The sessions that were going go on by themselves when you open mag again, one after the other: each looks at what is
+done already and goes on from there, and one that had asked you something asks again. A small line in the chat says that
+mag had it go on, or names what had stopped. The same after mag crashed; only when it crashes again within five minutes
+of that, the sessions wait for your word, so that one of them cannot bring mag down again and again.
 
 ## Schedules
 
@@ -284,7 +288,7 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   that broke off and one that still asks you something stay in the tree, without a process. One you wrote to, one that
   still works or waits for a permission, and one that waits for a timer or for work it gave out stay as they are.
 - **While mag runs,** with its window open or closed. A time missed while mag was quit or the computer slept is made up
-  once, unless the next one is within the hour. A time that comes while the last run still works, or waits for you, is
+  once, unless the next one is within the hour; when quitting cut a run off, that run goes on first. A time that comes while the last run still works, or waits for you, is
   skipped, and the page says so.
 - **On or off is kept on this computer,** not in the file: a workspace shared by two computers does not run everything
   twice, and a file that came with a pull starts nothing. When the file's permission mode changes, the schedule stops

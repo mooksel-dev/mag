@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -418,6 +418,14 @@ test("only one mag of a workspace catches up", () => {
   assert.equal(openedBy(root, process.pid).alone, false);
   second.gone();
   assert.equal(openedBy(root, process.pid).alone, true);
+  // How long it had it open is known also of one that crashes.
+  const note = join(root, ".mag", "journal", ".open");
+  const crashed = openedBy(root, process.pid);
+  utimesSync(note, new Date(1000), new Date(1000));
+  assert.equal(openedBy(root, process.pid).lastOpenAtMs, 1000);
+  utimesSync(note, new Date(1000), new Date(1000));
+  crashed.stillOpen();
+  assert.ok(openedBy(root, process.pid).lastOpenAtMs > 1000);
   // A mag that crashed left its note, and another program has its number now.
   writeFileSync(join(root, ".mag", "journal", ".open"), `${process.ppid} Thu Jan  1 00:00:00 1970\n`);
   assert.equal(openedBy(root, process.pid).alone, true);

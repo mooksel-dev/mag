@@ -13,6 +13,7 @@ import { spokenIn } from "../shared/tail.ts";
 import { isWake } from "../shared/ends.ts";
 import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
+import { itemAt } from "../shared/turns.ts";
 import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, UNSORTED_MAX, unsortedLines, type Context, type ContextName, type Unsorted } from "./context.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
@@ -416,12 +417,19 @@ export const createMemory = (deps: MemoryDeps) => {
       .map(disagreementOf)
       .filter(q => q.state === "open");
 
+  const isUntaken = (m: Message): boolean => !m.uuid && !m.dropped && !isCommand(m.text);
+
+  const lastBegan = (id: string): number => {
+    const session = sessionOf(id);
+    return Date.parse(session?.began ?? session?.createdAt ?? "");
+  };
+
   /**
    * What the person said that the harness never got: all of it once the process is gone, and while it runs, what was
    * typed there and did not become a message.
    */
   const unsentIn = (id: string): readonly Message[] => {
-    const isMissing = (m: Message): boolean => m.by === "owner" && !m.uuid && !m.dropped && !isCommand(m.text);
+    const isMissing = (m: Message): boolean => m.by === "owner" && isUntaken(m);
     if (sessionOf(id)?.status === "closed") return journal.of(id).messages.filter(isMissing);
     const since = sessions.quietSince(id);
     const typed = (): readonly Message[] => journal.of(id).messages.filter(m => isMissing(m) && Date.parse(m.at) >= Date.parse(since) - EARLY_MS);
@@ -607,6 +615,17 @@ export const createMemory = (deps: MemoryDeps) => {
     /** The same as one text, for the person or an agent to read. */
     startsWith(topic: string): string {
       return contextText(topicContext(root, topic));
+    },
+
+    /** What was sent to the session since it began its last turn and the harness never took: not mag's own. */
+    untaken(id: string): readonly Message[] {
+      refresh(id);
+      return journal.of(id).messages.filter(m => m.by !== "mag" && isUntaken(m) && Date.parse(m.at) >= lastBegan(id) - EARLY_MS);
+    },
+
+    /** Whether the conversation has anything of the session's last turn. */
+    hasBegun(id: string): boolean {
+      return talk(id).some(i => Date.parse(itemAt(i)) >= lastBegan(id));
     },
 
     /** The last thing the session's agent said to someone. */
