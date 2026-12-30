@@ -1,5 +1,6 @@
 import { isNothingNeeded } from "./ends.ts";
 import { isOpen } from "./needs.ts";
+import { clock } from "./time.ts";
 import { endedTask, isTaskNotice } from "./transcript.ts";
 import type { BackgroundTask, HookEvent, Session, SessionStatus } from "./types.ts";
 
@@ -110,19 +111,46 @@ const OPEN_ENDED: ReadonlySet<string> = new Set(["shell", "monitor", TIMER]);
 /** Whether something of the session's own will bring it back by itself: an agent it started, say. */
 export const comesBack = (background: readonly BackgroundTask[]): boolean => background.some(t => !OPEN_ENDED.has(t.type));
 
-/**
- * What a session left going behind its turn, in words: "waits for “the fix”, still runs “dev server” and has a timer
- * “check the oven”"; "" for nothing. What it waits for ends and brings it back; what it runs may run for good.
- */
-export const leftGoing = (tasks: readonly BackgroundTask[]): string => {
-  const said = (words: string, list: readonly BackgroundTask[]): string => (list.length > 0 ? `${words} ${list.map(t => `“${t.label}”`).join(", ")}` : "");
-  const parts = [
-    said("waits for", tasks.filter(t => !OPEN_ENDED.has(t.type))),
-    said("still runs", tasks.filter(t => OPEN_ENDED.has(t.type) && !isTimer(t))),
-    said("has a timer", tasks.filter(isTimer)),
-  ].filter(Boolean);
-  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
+/** One thing a session waits for once its turn is over, in words. */
+export type Wait = {
+  /** "Waits for 2 sessions it gave work to:": the names come after it. */
+  readonly lead: string;
+  /** What it waits for, by name; `session`: the session the name is of. */
+  readonly names: readonly { readonly text: string; readonly session?: string }[];
+  /** What becomes of the session after that. */
+  readonly then: string;
 };
+
+const some = (count: number, one: string, many: string): string => (count === 1 ? one : `${count} ${many}`);
+
+/**
+ * What a session waits for once its turn is over, and not from the person: the sessions it gave work to, work of its
+ * own that ends, the commands it left running, its timers. The end of each brings it back by itself.
+ */
+export const waitsOf = (background: readonly BackgroundTask[], sessions: Session["waits"] = []): readonly Wait[] => {
+  const ending = background.filter(t => !OPEN_ENDED.has(t.type));
+  const commands = background.filter(t => OPEN_ENDED.has(t.type) && !isTimer(t));
+  const named = (tasks: readonly BackgroundTask[]) => tasks.map(t => ({ text: t.label }));
+  const all: readonly Wait[] = [
+    {
+      lead: `Waits for ${some(sessions.length, "a session", "sessions")} it gave work to:`,
+      names: sessions.map(s => ({ text: s.name, session: s.id })),
+      then: `When ${sessions.length === 1 ? "that is" : "they are"} done, it goes on by itself.`,
+    },
+    { lead: "Waits for work it started:", names: named(ending), then: "When that is done, it goes on by itself." },
+    {
+      lead: `Left ${some(commands.length, "a command", "commands")} running:`,
+      names: named(commands),
+      then: `When ${commands.length === 1 ? "that" : "one"} ends, it goes on by itself.`,
+    },
+    ...background.filter(isTimer).map(t => ({ lead: `Has a timer${t.next ? ` for ${clock(t.next)}` : ""}:`, names: named([t]), then: "Then it goes on by itself." })),
+  ];
+  return all.filter(wait => wait.names.length > 0);
+};
+
+/** A wait as a row or a tooltip says it. `whole`: with what becomes of the session after it. */
+export const waitWords = (wait: Wait, whole = true): string =>
+  `${wait.lead} ${wait.names.map(n => `“${n.text}”`).join(", ")}${whole ? `. ${wait.then}` : ""}`;
 
 /** Whether the session's turn came to its end for now: not while it only waits for its own agents, which bring it back. */
 export const isOver = (event: HookEvent, background: readonly BackgroundTask[]): boolean =>
@@ -154,7 +182,7 @@ export const failedAfter = (current: boolean, event: HookEvent): boolean => {
 };
 
 /** The one mark a session carries in every list. Every active session has one; "quiet" is a closed session. */
-export type Mark = "needs" | "working" | "failed" | "unread" | "timer" | "done" | "quiet";
+export type Mark = "needs" | "working" | "failed" | "unread" | "waits" | "done" | "quiet";
 
 /** `viewed`: the person is looking at it right now, so nothing in it is unread. */
 export const markOf = (session: Session, viewed = false): Mark => {
@@ -168,7 +196,7 @@ export const markOf = (session: Session, viewed = false): Mark => {
   const background = session.background ?? [];
   // An agent it sent works for it and brings it back. A command it left running is not the session at work.
   if (comesBack(background)) return "working";
-  return background.length > 0 || session.waits?.length ? "timer" : "done";
+  return background.length > 0 || session.waits?.length ? "waits" : "done";
 };
 
 /** The first line of a text, for a row. */

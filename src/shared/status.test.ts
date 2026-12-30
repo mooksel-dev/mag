@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_NEEDED } from "./ends.ts";
-import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, leftGoing, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "./status.ts";
+import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitsOf, waitWords } from "./status.ts";
+import { clock } from "./time.ts";
 import type { Session } from "./types.ts";
 
 const event = (hook_event_name: string, extra: Record<string, string> = {}) => ({ hook_event_name, session_id: "s", ...extra });
@@ -131,16 +132,41 @@ test("a session with a timer waits for it; its answer is still unread, and what 
   const background = backgroundAfter([], crons);
   assert.deepEqual(background, [{ id: "c", type: "timer", label: "check the oven", next: "2026-12-22T13:17:00.000Z" }]);
   assert.equal(unreadAfter(false, crons, background), true);
-  assert.equal(markOf(session({ background })), "timer");
+  assert.equal(markOf(session({ background })), "waits");
   assert.equal(markOf(session({ unread: true, background })), "unread");
   // A command it left running is not the session at work; an agent it sent is, and brings it back.
-  assert.equal(markOf(session({ background: [...background, { id: "1", type: "shell", label: "dev server" }] })), "timer");
-  assert.equal(markOf(session({ background: [{ id: "1", type: "shell", label: "check the shop every 6 hours" }] })), "timer");
-  assert.equal(leftGoing([{ id: "1", type: "shell", label: "dev server" }, ...background]), "still runs “dev server” and has a timer “check the oven”");
-  assert.equal(leftGoing([{ id: "2", type: "subagent", label: "the fix" }, { id: "1", type: "shell", label: "dev server" }, ...background]), "waits for “the fix”, still runs “dev server” and has a timer “check the oven”");
-  assert.equal(leftGoing([{ id: "2", type: "subagent", label: "the fix" }]), "waits for “the fix”");
-  assert.equal(leftGoing([]), "");
+  assert.equal(markOf(session({ background: [...background, { id: "1", type: "shell", label: "dev server" }] })), "waits");
+  assert.equal(markOf(session({ background: [{ id: "1", type: "shell", label: "check the shop every 6 hours" }] })), "waits");
   assert.equal(markOf(session({ background: [...background, { id: "2", type: "subagent", label: "the fix" }] })), "working");
+});
+
+test("what a session waits for is said by its kind, and that it goes on by itself after it", () => {
+  const said = (...args: Parameters<typeof waitsOf>) => waitsOf(...args).map(wait => waitWords(wait));
+  assert.deepEqual(said([], [{ id: "a", name: "The price list" }]), ["Waits for a session it gave work to: “The price list”. When that is done, it goes on by itself."]);
+  assert.deepEqual(said([], [{ id: "a", name: "The price list" }, { id: "b", name: "Refunds" }]), [
+    "Waits for 2 sessions it gave work to: “The price list”, “Refunds”. When they are done, it goes on by itself.",
+  ]);
+  assert.deepEqual(said([{ id: "1", type: "shell", label: "check the shop every 6 hours" }]), ["Left a command running: “check the shop every 6 hours”. When that ends, it goes on by itself."]);
+  const next = "2026-12-22T13:17:00.000Z";
+  assert.deepEqual(
+    said([
+      { id: "c", type: "timer", label: "check the oven", next },
+      { id: "1", type: "shell", label: "dev server" },
+      { id: "3", type: "monitor", label: "the log" },
+      { id: "2", type: "subagent", label: "the fix" },
+      { id: "d", type: "timer", label: "look again" },
+    ]),
+    [
+      "Waits for work it started: “the fix”. When that is done, it goes on by itself.",
+      "Left 2 commands running: “dev server”, “the log”. When one ends, it goes on by itself.",
+      `Has a timer for ${clock(next)}: “check the oven”. Then it goes on by itself.`,
+      "Has a timer: “look again”. Then it goes on by itself.",
+    ],
+  );
+  assert.deepEqual(waitsOf([{ id: "1", type: "shell", label: "dev server" }])[0]?.names, [{ text: "dev server" }]);
+  assert.deepEqual(waitsOf([], [{ id: "a", name: "Refunds" }])[0]?.names, [{ text: "Refunds", session: "a" }]);
+  assert.deepEqual(waitsOf([{ id: "1", type: "shell", label: "dev server" }]).map(wait => waitWords(wait, false)), ["Left a command running: “dev server”"]);
+  assert.deepEqual(waitsOf([]), []);
 });
 
 test("what runs behind a session stays until the next Stop says otherwise", () => {
@@ -166,7 +192,7 @@ test("one mark per session: what needs you, then work, then what is new, then wo
   assert.equal(markOf(session({ status: "needs-you", unread: true })), "needs");
   assert.equal(markOf(session({ status: "working" })), "working");
   assert.equal(markOf(session({ unread: true, background })), "unread");
-  assert.equal(markOf(session({ unread: true, background }), true), "timer");
+  assert.equal(markOf(session({ unread: true, background }), true), "waits");
   assert.equal(markOf(session({ asksWhich: true })), "needs");
   assert.equal(markOf(session({ status: "closed" })), "done");
   const need = { id: "p", kind: "start", text: "Refunds", at: "" } as const;

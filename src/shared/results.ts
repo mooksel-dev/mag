@@ -1,6 +1,6 @@
 import { needWords, openNeeds } from "./needs.ts";
 import { runsOf } from "./schedule.ts";
-import { leftGoing, markOf } from "./status.ts";
+import { markOf, waitsOf, type Wait } from "./status.ts";
 import { dayLabel } from "./time.ts";
 import { countMarks, flatten, isLive, isWithin, withoutRuns } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
@@ -67,11 +67,9 @@ export const waitsWith = (session: Session): string =>
     ...openNeeds(session).map(needWords),
   ].join(" · ");
 
-/** What a session whose turn is over left going, as a row says it after what the session said: "Still runs “dev server”"; "" while it works, and for nothing. */
-export const goesOnWith = (session: Session): string => {
-  const words = session.status === "your-turn" ? leftGoing(session.background ?? []) : "";
-  return words ? `${words.charAt(0).toUpperCase()}${words.slice(1)}` : "";
-};
+/** What a session waits for that is not the person. What it left going counts once its turn is over: until then it is at work itself. */
+export const waitsIn = (session: Session): readonly Wait[] =>
+  waitsOf(session.status === "your-turn" ? (session.background ?? []) : [], session.waits);
 
 /** How a topic under this one stands, with all that is under it. */
 export type Branch = {

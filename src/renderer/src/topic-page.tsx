@@ -3,8 +3,8 @@ import { api } from "../../preload/api.ts";
 import { inWords } from "../../shared/pictures.ts";
 import { pastLead, type Entry } from "../../shared/decisions.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
-import { branchOf, goesOnWith, isStuck, waitsWith, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
-import { firstLine, markOf, saidLine } from "../../shared/status.ts";
+import { branchOf, isStuck, waitsIn, waitsWith, resultsOf, saidAt, sessionsOf } from "../../shared/results.ts";
+import { firstLine, markOf, saidLine, waitWords } from "../../shared/status.ts";
 import { clock, dayLabel, since, timeOf } from "../../shared/time.ts";
 import { parseBacklog, plainText, type BacklogItem } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
@@ -533,7 +533,7 @@ const Marks: React.FC<{ readonly sessions: readonly Session[] }> = (props) => {
   );
 };
 
-const MARK_WORDS: Readonly<Record<string, string>> = { failed: "stopped", working: "working" };
+const MARK_WORDS: Readonly<Record<string, string>> = { failed: "stopped", working: "working", waits: "waits" };
 
 type AskedRowProps = {
   readonly question: Disagreement;
@@ -575,12 +575,12 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
   const mark = markOf(session);
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
   const waits = waitsWith(session);
-  const going = goesOnWith(session);
-  const said = mark === "needs" ? waits : [going, saidLine(session.lastMessage, 200)].filter(Boolean).join(" · ");
+  const going = waitsIn(session);
+  const said = mark === "needs" ? waits : [...going.map(wait => waitWords(wait, false)), saidLine(session.lastMessage, 200)].filter(Boolean).join(" · ");
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
-      title={[name, waits && `Waits for you: ${waits}`, going, session.lastMessage].filter(Boolean).join("\n\n")}
+      title={[name, waits && `Waits for you: ${waits}`, ...going.map(wait => waitWords(wait)), session.lastMessage].filter(Boolean).join("\n\n")}
       onClick={props.onOpen}
     >
       <Dot mark={mark} />

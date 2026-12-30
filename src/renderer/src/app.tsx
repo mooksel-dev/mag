@@ -2,7 +2,7 @@ import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
-import { leftGoing, markOf } from "../../shared/status.ts";
+import { markOf, waitsOf, waitWords } from "../../shared/status.ts";
 import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
@@ -356,16 +356,16 @@ export const App: React.FC = () => {
     focusComposer();
   };
 
-  /** What ending the session would stop; "" when nothing goes on in it. */
+  /** What ending the session would stop, in a sentence; "" when nothing goes on in it. */
   const goesOn = (target: Session): string => {
-    const behind = target.background ?? [];
-    if (behind.length > 0 && target.status !== "working") return leftGoing(behind);
-    return target.status === "working" || target.status === "needs-you" ? "is working" : "";
+    const behind = target.status === "working" ? [] : waitsOf(target.background ?? []);
+    if (behind.length > 0) return behind.map(wait => `${waitWords(wait, false)}.`).join(" ");
+    return target.status === "working" || target.status === "needs-you" ? "It is working." : "";
   };
 
   const putAway = async (target: Session) => {
     const what = goesOn(target);
-    if (what && !window.confirm(`“${target.name}” ${what}.\n\nClosing it stops that. The conversation is kept.`)) return;
+    if (what && !window.confirm(`Close “${target.name}”?\n\n${what} That stops. The conversation is kept.`)) return;
     TERMINALS.dispose(target.id);
     await api().invoke("session:put-away", target.id);
     if (place.kind === "session" && place.id === target.id) go({ kind: "topic", path: target.topic });
@@ -382,7 +382,7 @@ export const App: React.FC = () => {
 
   const remove = async (target: Session) => {
     const what = goesOn(target);
-    const stops = what ? `It ${what}: that stops.\n\n` : "";
+    const stops = what ? `${what} That stops.\n\n` : "";
     const ok = window.confirm(`Delete “${target.name}”?\n\n${stops}Its conversation goes to the Trash, and Claude Code cannot resume it either.`);
     if (!ok) return;
     TERMINALS.dispose(target.id);

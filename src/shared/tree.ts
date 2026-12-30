@@ -264,7 +264,7 @@ export const countMarks = (sessions: readonly Session[]): Readonly<Record<Mark, 
     working: count("working"),
     failed: count("failed"),
     unread: count("unread"),
-    timer: count("timer"),
+    waits: count("waits"),
     done: count("done"),
     quiet: count("quiet"),
   };

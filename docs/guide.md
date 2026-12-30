@@ -78,9 +78,10 @@ How mag looks and what each part does. The memory of a topic and how its session
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes
   to start or close, which of two decisions holds), or it did not get a message of yours. A green ring
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
-  you have not read. A clock means its turn is over and something of its own is still to come: a timer, work it gave
-  to another session, or a command it left running, which its row on the topic's page and the end of its chat name. A
-  check is done. A session
+  you have not read. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
+  for is done. That is work it gave to another session, a command it left running, or a timer it set; the mark under
+  the pointer, its row on the topic's page and the end of its chat say which, in the same words. A clock is only for
+  what goes by the clock: a schedule and its runs. A check is done. A session
   without a mark is not active. "N need you" and ⌘J go through the ones that need you.
 - **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
   puts in its own form comes as a card in the chat, and the session waits for it with a yellow dot. A question at the

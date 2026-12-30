@@ -2,8 +2,8 @@ import React from "react";
 import { useHeld, useStored } from "./sidebar-state.ts";
 import { runTitle } from "../../shared/schedule.ts";
 import { needWords, openNeeds } from "../../shared/needs.ts";
-import { goesOnWith } from "../../shared/results.ts";
-import { markOf } from "../../shared/status.ts";
+import { waitsIn } from "../../shared/results.ts";
+import { markOf, waitWords } from "../../shared/status.ts";
 import { ago, clock, shortClock } from "../../shared/time.ts";
 import {
   buildTree,
@@ -448,8 +448,7 @@ const aboutSession = (root: Topic, session: Session): string =>
     wayTo(root, session.topic),
     session.name,
     ...openNeeds(session).map(n => `Waits for you: ${needWords(n)}`),
-    session.waits?.length ? `Goes on by itself after ${session.waits.map(w => `“${w.name}”`).join(", ")}` : "",
-    goesOnWith(session),
+    ...waitsIn(session).map(wait => waitWords(wait)),
     session.lastMessage,
   ]
     .filter(Boolean)
@@ -483,7 +482,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
         menu(e.clientX, e.clientY);
       }}
     >
-      <Dot mark={mark} />
+      <Dot mark={mark} title={mark === "waits" ? waitsIn(session).map(wait => waitWords(wait)).join("\n") : undefined} />
       {props.naming === session.id
         ? (
             <NameField name={session.name} onDone={name => props.onNamed(session.id, name)} />

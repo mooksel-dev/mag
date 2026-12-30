@@ -3,8 +3,8 @@ import { api } from "../../preload/api.ts";
 import { titlesTo } from "../../shared/tree.ts";
 import { agentStates, agentsIn } from "../../shared/agents.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
-import { clock, took } from "../../shared/time.ts";
-import { comesBack, isTimer } from "../../shared/status.ts";
+import { took } from "../../shared/time.ts";
+import { comesBack, waitsOf } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { endedWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
@@ -196,40 +196,36 @@ const WorkingFor: React.FC<{ readonly since: string; readonly compacting?: boole
 };
 
 /**
- * What will bring the session back by itself, and what it left running: its turn is over, but it is not all done.
+ * What the session waits for, and that it goes on by itself after it: its turn is over, but it is not all done.
  * `agents`: the agents the chat has rows of, which say how they stand now and not as at the end of the turn. `atWork`:
  * some of them work, and the line of those says so, also for the agents they sent themselves.
  */
 const GoesOn: React.FC<{ readonly session: Session; readonly agents: ReadonlySet<string>; readonly atWork: boolean; onSession(id: string): void }> = (props) => {
   const background = (props.session.background ?? []).filter(t => !props.agents.has(t.id) && !(props.atWork && t.type === "subagent"));
-  const waits = props.session.waits ?? [];
-  const runs = background.filter(t => !isTimer(t));
-  const timers = background.filter(isTimer);
-  if (background.length + waits.length === 0) return null;
+  const waits = waitsOf(background, props.session.waits);
+  if (waits.length === 0) return null;
   return (
     <div className="note goes-on">
-      <Dot mark={comesBack(runs) ? "working" : "timer"} />
+      <Dot mark={comesBack(background) ? "working" : "waits"} />
       <span>
-        {waits.length > 0
-          ? (
-              <>
-                Goes on by itself after
-                {" "}
-                {waits.map((w, i) => (
-                  <React.Fragment key={w.id}>
-                    {i > 0 ? ", " : ""}
-                    <button className="link" onClick={() => props.onSession(w.id)}>
-                      {w.name}
-                    </button>
-                  </React.Fragment>
-                ))}
-                .
-                {" "}
-              </>
-            )
-          : null}
-        {runs.length > 0 ? `${comesBack(runs) ? "Goes on by itself after" : "Still runs"} ${runs.map(t => t.label).join(", ")}. ` : ""}
-        {timers.map(t => `${t.next ? `At ${clock(t.next)}` : "Later"}: ${t.label}`).join(". ")}
+        {waits.map((wait, at) => (
+          <React.Fragment key={at}>
+            {`${wait.lead} `}
+            {wait.names.map((name, i) => (
+              <React.Fragment key={i}>
+                {i > 0 ? ", " : ""}
+                {name.session
+                  ? (
+                      <button className="link" onClick={() => props.onSession(name.session ?? "")}>
+                        {name.text}
+                      </button>
+                    )
+                  : `“${name.text}”`}
+              </React.Fragment>
+            ))}
+            {`. ${wait.then} `}
+          </React.Fragment>
+        ))}
       </span>
     </div>
   );
