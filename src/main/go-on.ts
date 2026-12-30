@@ -33,7 +33,7 @@ export const createGoOn = ({ sessions, memory, gapMs = GAP_MS }: GoOnDeps) => {
     try {
       now(session.id);
     } catch (error) {
-      // One that cannot must not hold up the others.
+      // eslint-disable-next-line no-console -- it must not hold up the others, and its card tells the person
       console.error(`"${session.name}" does not go on by itself`, error);
       sessions.callOff(session.id);
     }
