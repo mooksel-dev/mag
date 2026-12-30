@@ -234,7 +234,7 @@ const ScheduleLine: React.FC<ScheduleLineProps> = (props) => {
       <ClockIcon />
       <span className="x">
         {[props.place, schedule.title].filter(Boolean).join(" › ")}
-        <span className="said">{[schedule.on ? whenLabel(schedule.when) : "Off", said].filter(Boolean).join(" · ")}</span>
+        <span className="said">{[schedule.on ? whenLabel(schedule.when) : "", said].filter(Boolean).join(" · ")}</span>
       </span>
       <Marks sessions={runs.filter(isLive)} />
       <span className="m">{nextLabel(schedule)}</span>
