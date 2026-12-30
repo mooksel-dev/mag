@@ -19,7 +19,8 @@ import { AgentsContext, AgentsLine, useAgentsNow, type AgentRef } from "./agents
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
 import { useAway } from "./around.ts";
-import { Conversation, PAGE, useCatalog, useChat, type Marks } from "./conversation.tsx";
+import { useCatalog } from "./catalog.ts";
+import { Conversation, PAGE, useChat, type Marks } from "./conversation.tsx";
 import { DeafNote, EndedCard } from "./ended.tsx";
 import { ElsewhereLine, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";

@@ -2,7 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { askedBefore, needWords, openNeeds } from "../../shared/needs.ts";
 import type { Need, NeedAnswer, Session } from "../../shared/types.ts";
-import { useCatalog } from "./conversation.tsx";
+import { useCatalog } from "./catalog.ts";
 import { ModelAndEffort } from "./model-chips.tsx";
 import { reasonOf } from "./reason.ts";
 
@@ -48,7 +48,7 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
               {need.about ? <small>{need.about}</small> : null}
               {picked.model
                 ? (
-                    <div className="runs">
+                    <div className="picks">
                       <ModelAndEffort catalog={catalog} model={picked.model} noModel="" effort={picked.effort ?? ""} onModel={m => pick({ model: m.value })} onEffort={effort => pick({ effort })} />
                       {picks[need.id] ? null : <small>{need.start?.why}</small>}
                     </div>

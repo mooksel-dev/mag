@@ -299,7 +299,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `composer.tsx`, `drafts.ts`, `at-files.ts` | the message box with its menus for `/` and `@`; what is typed and not sent; the files asked for |
 | `acts.tsx` | what one can do with a message: reply, edit, go back to it, copy |
 | `run-bar.tsx`, `start-options.ts` | model, effort, permission mode and context under the box |
-| `model-chips.tsx`, `started-row.tsx` | the lists of models and efforts; a session the agent started, as a line in its chat |
+| `catalog.ts`, `model-chips.tsx`, `started-row.tsx` | the models and commands there are; the lists of models and efforts; a session the agent started, as a line in its chat |
 | `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |
 | `needs-card.tsx`, `which-card.tsx` | a session a session proposes to start or close; two statements to pick from |
 | `receipts.tsx`, `work.tsx`, `steps.tsx`, `trace.tsx`, `ended.tsx` | what stands under and between messages |

@@ -4,7 +4,7 @@ import { folderLabel, lastOf } from "../../shared/folder.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
 import type { Schedule, Session, StartOptions, Topic, Workspace } from "../../shared/types.ts";
 import { Composer } from "./composer.tsx";
-import { useCatalog } from "./conversation.tsx";
+import { useCatalog } from "./catalog.ts";
 import { Crumbs } from "./crumbs.tsx";
 import { focusComposer, setDraft } from "./drafts.ts";
 import { FolderLine } from "./folder-line.tsx";

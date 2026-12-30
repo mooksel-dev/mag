@@ -49,6 +49,7 @@ type ModelAndEffortProps = {
   /** What the chip says while there is no model to name. */
   readonly noModel: string;
   readonly effort: string;
+  /** Above the models: the list is long, and what stands under it is not seen. */
   readonly modelNote?: React.ReactNode;
   readonly effortNote?: string;
   /** What a model costs to go on with, in a word. */
@@ -71,6 +72,7 @@ export const ModelAndEffort: React.FC<ModelAndEffortProps> = (props) => {
         {close => (
           <>
             <h6>Model</h6>
+            {catalog.problem || models.length === 0 ? <p>{catalog.problem ? PROBLEMS[catalog.problem] : "Asking Claude Code for its models…"}</p> : props.modelNote}
             <Default to={unpicked?.model} close={close} />
             {models.map(m => (
               <Pick
@@ -85,7 +87,6 @@ export const ModelAndEffort: React.FC<ModelAndEffortProps> = (props) => {
                 }}
               />
             ))}
-            {catalog.problem || models.length === 0 ? <p>{catalog.problem ? PROBLEMS[catalog.problem] : "Asking Claude Code for its models…"}</p> : props.modelNote}
           </>
         )}
       </Popover>
@@ -135,7 +136,7 @@ export const SessionModel: React.FC<SessionModelProps> = ({ session, catalog, ch
     const cost = chat === null || chat.tokens === 0
       ? ""
       : warm
-        ? `Another model reads the whole chat again (${tokensLabel(chat.tokens)}); what that costs is by the API prices of ${PRICES_OF}. After ${chat.kept?.minutes === 60 ? "an hour" : "five minutes"} without an answer a switch is free.`
+        ? `Another model reads the whole chat again (${tokensLabel(chat.tokens)}), here at the API prices of ${PRICES_OF}. Free after ${chat.kept?.minutes === 60 ? "an hour" : "five minutes"} without an answer.`
         : "Free to switch now: the next answer reads the whole chat again anyway.";
     return (
       <>

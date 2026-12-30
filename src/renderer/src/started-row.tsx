@@ -5,7 +5,7 @@ import { markOf } from "../../shared/status.ts";
 import type { Row } from "../../shared/turns.ts";
 import type { Chat } from "../../shared/types.ts";
 import { Around } from "./around.ts";
-import { useCatalog } from "./conversation.tsx";
+import { useCatalog } from "./catalog.ts";
 import { Dot } from "./icons.tsx";
 import { SessionModel } from "./model-chips.tsx";
 
