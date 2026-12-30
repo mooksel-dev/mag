@@ -198,7 +198,6 @@ export type BackgroundTask = {
   readonly label: string;
   /** When a timer goes off next. */
   readonly next?: string;
-  /** A timer that goes off again and again. */
   readonly repeats?: true;
 };
 
@@ -482,7 +481,7 @@ export type StoredSession = Session & {
   readonly nextModel?: string;
   /** The conversation it had to begin anew with, because the harness no longer had the one before. */
   readonly lost?: string;
-  /** When mag last had it go on by itself, after mag was closed. */
+  /** When it was last had go on after it was cut off, by mag or by the person's button. */
   readonly magHadItGoOnAt?: string;
 };
 

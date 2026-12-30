@@ -1,22 +1,16 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { goOnLine, isGoOn } from "../shared/process-end.ts";
+import { endedWords, goOnLine, isGoOn } from "../shared/process-end.ts";
 import { markOf } from "../shared/status.ts";
-import type { Session, StoredSession } from "../shared/types.ts";
+import type { StoredSession } from "../shared/types.ts";
+import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up.ts";
 
 // mag is closed, or falls over, while sessions are going, and is opened again: all that went on goes on by itself, each
 // session once. With the stand-in for claude in a real terminal, mag's real hooks and its memory.
 
-const HOME = mkdtempSync(join(tmpdir(), "mag-go-on-"));
-const BIN = join(HOME, "bin");
-mkdirSync(BIN);
-const STAND = "mag-stand-in";
-writeFileSync(join(BIN, STAND), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, "stand-in", "claude.mjs")}' "$@"\n`);
-chmodSync(join(BIN, STAND), 0o755);
-Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${BIN}:${process.env.PATH}`, SHELL: "/bin/sh", CLAUDE_CONFIG_DIR: join(HOME, "claude") });
+const { home: HOME, bin: BIN, program: STAND } = useStandIn("mag-go-on-");
 
 const { createAsks } = await import("./asks.ts");
 const { createGoOn } = await import("./go-on.ts");
@@ -33,8 +27,9 @@ type Mag = Awaited<ReturnType<typeof open>>;
 const RUNNING = new Set<Mag>();
 
 const open = async (root: string, alone = true) => {
-  const { lastOpenAt, gone } = openedBy(root);
+  const { lastOpenAtMs, gone } = openedBy(root);
   const said: (readonly [string, string])[] = [];
+  const errors: unknown[] = [];
   const asks = createAsks({
     waitMs: 60_000,
     onChange() {
@@ -69,7 +64,7 @@ const open = async (root: string, alone = true) => {
     settings: hookSettings(hooks.port),
     tools: toolsConfig(hooks.port),
     alone,
-    lastOpenAt,
+    lastOpenAtMs,
     cwdOf() {
       return root;
     },
@@ -86,7 +81,7 @@ const open = async (root: string, alone = true) => {
     onDied(id, status) {
       memory.died(id, status);
     },
-    onCalledOff(id) {
+    onStoppedWaiting(id) {
       memory.stopped(id, "It was interrupted.", "working");
     },
     onSay(session, text, by, from) {
@@ -106,7 +101,14 @@ const open = async (root: string, alone = true) => {
     },
     gatherMs: GATHER_MS,
   });
-  const goOn = createGoOn({ sessions, memory, gapMs: 20 });
+  const goOn = createGoOn({
+    sessions,
+    memory,
+    failed(error) {
+      errors.push(error);
+    },
+    gapMs: 20,
+  });
   const close = () => {
     goOn.dispose();
     memory.dispose();
@@ -122,6 +124,7 @@ const open = async (root: string, alone = true) => {
     asks,
     goOn,
     said,
+    errors,
     /** As the app does it, once it knows the environment. */
     begin() {
       memory.catchUp(alone);
@@ -156,15 +159,6 @@ after(() => {
   rmSync(HOME, { recursive: true, force: true });
 });
 
-const now = (mag: Mag, id: string): Session => mag.sessions.list().find(s => s.id === id) as Session;
-const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
-const until = async (what: string, ready: () => boolean) => {
-  for (let i = 0; i < 300 && !ready(); i++) await wait(50);
-  assert.ok(ready(), what);
-};
-const settled = (mag: Mag, id: string, status: Session["status"]) => until(`${status}, not ${now(mag, id).status}`, () => now(mag, id).status === status);
-const starts = (mag: Mag): readonly { readonly args: readonly string[]; readonly prompt: string }[] =>
-  existsSync(join(mag.root, "starts")) ? readFileSync(join(mag.root, "starts"), "utf8").trim().split("\n").map(l => JSON.parse(l)) : [];
 /** What the person and mag said in a session's conversation, a line each. */
 const words = (mag: Mag, id: string): readonly string[] => {
   const at = mag.sessions.where(id);
@@ -225,7 +219,6 @@ test("one that mag falls over right after it went on is left to the person; clos
   const first = await fresh();
   const { id } = first.sessions.start("", "LONG list");
   await until("it works", () => words(first, id).length === 1);
-  // It goes on with a turn that takes long.
   script(first, [{ on: "You were cut off", wait: 60_000 }]);
   const second = await again(first);
   await until("it goes on", () => words(second, id).length === 2);
@@ -235,7 +228,6 @@ test("one that mag falls over right after it went on is left to the person; clos
   const fourth = await again(third, "crash");
   await wait(300);
   assert.deepEqual([now(fourth, id).status, now(fourth, id).ended?.why, markOf(now(fourth, id))], ["closed", "mag", "failed"]);
-  // Also when mag is closed and opened after that.
   fourth.sessions.left(id);
   const fifth = await again(fourth);
   await wait(300);
@@ -271,7 +263,7 @@ test("its turn was over: it is told what stopped with mag, and one with only a r
   assert.deepEqual(words(next, counts), ["count", TOLD]);
   // It had nothing to say to the person.
   assert.deepEqual([now(next, counts).unread, now(next, counts).lastMessage], [false, "Answer to: count"]);
-  // Claude Code sets that timer again as it starts; mag still knows of it, also after the next time.
+  // The harness sets that timer again as it starts; mag still knows of it, also after the next time.
   await settled(next, watches, "your-turn");
   assert.deepEqual([words(next, watches), next.said.some(([id]) => id === watches), markOf(now(next, watches))], [["watch"], false, "waits"]);
   const last = await again(next);
@@ -280,7 +272,7 @@ test("its turn was over: it is told what stopped with mag, and one with only a r
   last.quit();
 });
 
-test("a message Claude had not taken goes in after that, alone when it was to begin the turn", async () => {
+test("a message the harness had not taken goes in after that, alone when it was to begin the turn", async () => {
   const first = await fresh();
   const { id } = first.sessions.start("", "PERMIT the order");
   await settled(first, id, "needs-you");
@@ -303,7 +295,7 @@ test("a message Claude had not taken goes in after that, alone when it was to be
   next.quit();
 });
 
-test("closed again before Claude was told, it is told the next time, and still what stopped the first time", async () => {
+test("closed again before the harness was told, it is told the next time, and still what stopped the first time", async () => {
   const first = await fresh();
   script(first, [{ on: "count", leaves: { background_tasks: [{ id: "a1", type: "subagent", description: "Count the paper" }], session_crons: [] } }]);
   const { id } = first.sessions.start("", "count");
@@ -341,7 +333,6 @@ test("left alone: one the person closed or stopped meanwhile, all of it while an
   next.begin();
   await wait(300);
   assert.equal(markOf(now(next, stopped)), "failed");
-  // Who gave it the work hears of that.
   assert.deepEqual(next.memory.journal.of(stopped).ends.map(e => [e.to, e.failed, e.text]), [[giver.id, true, "It was interrupted."]]);
   assert.equal(starts(next).filter(s => s.prompt.startsWith("mag: it was closed")).length, 0);
   // The person has the last word: a message has it go on.
@@ -384,9 +375,9 @@ test("one that cannot go on does not hold up the others; the person has it go on
   };
   next.begin();
   await until("the other goes on", () => now(next, work).lastMessage.startsWith("Answer to: mag:"));
-  assert.deepEqual([now(next, watches).status, markOf(now(next, watches))], ["closed", "failed"]);
+  assert.deepEqual([now(next, watches).status, now(next, watches).ended?.leftToPerson, next.errors.length], ["closed", "failed", 1]);
   next.memory.untaken = untaken;
-  next.goOn.now(watches);
+  next.goOn.haveItGoOn(watches);
   await settled(next, watches, "your-turn");
   assert.deepEqual([words(next, watches), markOf(now(next, watches), true)], [["watch"], "waits"]);
   next.quit();
@@ -406,5 +397,22 @@ test("its process does not start: it says so, and only then the one that gave th
   renameSync(join(BIN, "away"), join(BIN, STAND));
   await until("the giver is told", () => words(next, giver.id).length === 2 || next.said.some(([id]) => id === giver.id));
   assert.match(next.said.find(([id]) => id === giver.id)?.[1] ?? "", /"Letter" .* stopped before it was done/);
-  next.quit();
+  // Nothing of it is lost by that: the person can have it go on, and the next mag does.
+  const ended = now(next, child.id).ended;
+  assert.deepEqual([ended?.was?.status, ended && endedWords(ended).goesOn], ["working", true]);
+  const last = await again(next);
+  await until("it goes on", () => now(last, child.id).lastMessage.startsWith("Answer to: mag:"));
+  assert.deepEqual(words(last, child.id), ["LONG letter", CUT]);
+  last.quit();
+});
+
+test("a session whose own process broke off goes on when the person says so", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "CRASH in the middle");
+  await until("it broke off", () => now(mag, id).ended !== undefined);
+  assert.equal(now(mag, id).ended?.why, "work");
+  mag.goOn.haveItGoOn(id);
+  await until("it goes on", () => now(mag, id).lastMessage.startsWith("Answer to: mag:"));
+  assert.deepEqual(words(mag, id), ["CRASH in the middle", "(Its process ended in the middle of this, and it was asked to go on)"]);
+  mag.quit();
 });

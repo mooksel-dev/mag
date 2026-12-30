@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOTHING_NEEDED } from "./ends.ts";
+import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, isWorking, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitsOf, waitWords } from "./status.ts";
 import { clock } from "./time.ts";
 import type { Session } from "./types.ts";

@@ -1,4 +1,5 @@
-import { endsIn, isNothingNeeded } from "./ends.ts";
+import { endsIn } from "./ends.ts";
+import { isNothingNeeded } from "./nothing-needed.ts";
 import { inWords } from "./pictures.ts";
 import { AGENT_WROTE } from "./tail.ts";
 import type { ChatItem, ChatTool } from "./transcript.ts";

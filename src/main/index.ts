@@ -24,7 +24,7 @@ import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
 import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder } from "./leaves.ts";
-import { createGoOn } from "./go-on.ts";
+import { createGoOn, type GoOn } from "./go-on.ts";
 import { createHeard } from "./heard.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
 import { compactsAt } from "./compacts-at.ts";
@@ -121,7 +121,7 @@ type State = {
   readonly connectors: ConnectorsHub;
   readonly schedules: Schedules;
   readonly clock: NodeJS.Timeout;
-  readonly goOn: ReturnType<typeof createGoOn>;
+  readonly goOn: GoOn;
   readonly watchers: readonly FSWatcher[];
   /** Takes back the note that this mag has the workspace open. */
   left(): void;
@@ -220,7 +220,7 @@ const openWorkspace = (root: string): Workspace => {
     harnessTitle,
     writtenAt: conversationAt,
     alone: opened.alone,
-    lastOpenAt: opened.lastOpenAt,
+    lastOpenAtMs: opened.lastOpenAtMs,
     onNotice: notice,
     compactions(id) {
       const at = sessions.where(id);
@@ -243,7 +243,7 @@ const openWorkspace = (root: string): Workspace => {
     onPutAway(id, status) {
       return memory.stopped(id, "The person closed it before it was done.", status);
     },
-    onCalledOff(id) {
+    onStoppedWaiting(id) {
       return memory.stopped(id, "It was interrupted.", "working");
     },
     onRemove(id, status) {
@@ -342,7 +342,7 @@ const openWorkspace = (root: string): Workspace => {
     opened.stillOpen();
     schedules.tick();
   }, SCHEDULES_TICK_MS);
-  const goOn = createGoOn({ sessions, memory });
+  const goOn = createGoOn({ sessions, memory, failed: unexpected });
   current = { root, sessions, memory, find, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
   void environment.then(() => current?.goOn === goOn && goOn.start());
@@ -764,7 +764,7 @@ const registerIpc = () => {
   handle("session:left", id => current?.sessions.left(id));
   handle("session:go-on", async (id) => {
     await environment;
-    need().goOn.now(id);
+    need().goOn.haveItGoOn(id);
   });
   handle("session:interrupt", async (id) => {
     const { sessions, memory } = need();

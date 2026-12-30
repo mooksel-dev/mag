@@ -177,7 +177,6 @@ const turn = async (text) => {
     line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "Your apiKeyHelper script is failing · This usually means you need to re-authenticate with your provider · Run /status to see the script's error output" }] } });
     return fire("StopFailure", { error: "authentication_failed" });
   }
-  // It asks whether it may, and goes no further until it is told: by nobody, once mag is gone.
   if (/PERMIT|What you had asked the person was not answered/.test(text)) {
     const answer = await fire("PermissionRequest", { tool_name: "Write", tool_input: { file_path: "order.txt" } });
     if (!answer.includes("allow")) return;

@@ -231,9 +231,10 @@ mag's (`goOnText` in `src/shared/process-end.ts`), stands in the chat as one sma
 well, and it hears of their end as always. It hears that one stopped when that one does not go on. A run of a schedule
 goes on like any session, and a time of that schedule missed meanwhile waits until the run is over.
 
-Three are left to you, with Have it go on in the chat: a session that was going on by itself for less than five minutes
-when mag crashed, one you stopped while it waited for its turn, and one that a mag up to 0.4 cut off some time before
-it was last closed.
+Some are left to you, with Have it go on in the chat: a session that was going on by itself for less than five minutes
+when mag crashed, one you stopped while it waited for its turn, one that a mag up to 0.4 cut off some time before it was
+last closed, and one that could not be made to go on (`errors.log` says why). Which of these it was stands in its row,
+`ended.leftToPerson`. One whose process did not start has that button too, and goes on with the next start of mag.
 
 ## The modules
 
@@ -287,7 +288,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
 | `one-mag.ts` | whether another mag has the workspace open, and when it was last closed |
 | `go-on.ts` | having the sessions go on that mag cut off as it was closed |
-| `stand-in/claude.mjs` | the stand-in for `claude` that the tests and `pnpm smoke` run |
+| `stand-in/claude.mjs`, `stand-in/set-up.ts` | the stand-in for `claude` that the tests and `pnpm smoke` run; what the tests share to run it |
 
 ### `src/shared`
 
@@ -303,7 +304,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `journal.ts` | the journal's lines, and reading them |
 | `needs.ts` | what a session proposed and only the person's word does |
 | `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
-| `ends.ts`, `process-end.ts`, `news.ts` | words for work that ended, a process that ended, decisions that changed |
+| `ends.ts`, `process-end.ts`, `nothing-needed.ts`, `news.ts` | words for work that ended, a process that ended, an answer the person does not need, decisions that changed |
 | `schedule.ts`, `when.ts` | runs and permission modes of schedules; cron lines and moments |
 | `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |
 | `server-draft.ts` | a server of the person's own, read from its guide |

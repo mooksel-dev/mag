@@ -1,3 +1,4 @@
+import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { isGoOn } from "./process-end.ts";
 
 // What mag tells a session of the work under it that ended: the message it types for that, and how the chat shows it.
@@ -28,10 +29,6 @@ export type EndLine = { readonly name: string; readonly place: string; readonly 
 
 export const ENDS_MARK = "mag: work under this session came to an end. Nobody typed this message.";
 const ALONG_MARK = "mag: work under this session that came to an end since it was last told.";
-
-/** What the agent answers when the person needs to hear nothing. The chat does not show it. */
-export const NOTHING_NEEDED = "Nothing needed.";
-export const isNothingNeeded = (text: string): boolean => /^[\s*_"“«]*nothing needed[\s*_"”».!]*$/i.test(text);
 
 /** Work that was given comes back whole: who gave it goes on from what it says, and a cut report reads like a whole one. */
 export const WOKEN_MAX = 8000;

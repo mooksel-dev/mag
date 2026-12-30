@@ -10,39 +10,48 @@ import type { Sessions } from "./sessions.ts";
 const GAP_MS = 1500;
 
 type GoOnDeps = {
-  readonly sessions: Pick<Sessions, "list" | "toGoOn" | "haveItGoOn" | "callOff">;
-  readonly memory: Pick<MemoryHub, "untaken" | "waits" | "journal">;
+  readonly sessions: Pick<Sessions, "list" | "toGoOn" | "haveItGoOn" | "couldNotGoOn">;
+  readonly memory: Pick<MemoryHub, "untaken" | "hasBegun" | "waits" | "died" | "journal">;
+  /** An error of one session, which must not hold up the others. */
+  failed(error: unknown): void;
   readonly gapMs?: number;
 };
 
-export const createGoOn = ({ sessions, memory, gapMs = GAP_MS }: GoOnDeps) => {
+export type GoOn = ReturnType<typeof createGoOn>;
+
+export const createGoOn = (deps: GoOnDeps) => {
+  const { sessions, memory } = deps;
   let timer: NodeJS.Timeout | null = null;
 
-  const now = (id: string) => {
+  const haveItGoOn = (id: string) => {
     const session = sessions.list().find(s => s.id === id);
     if (!session?.ended) return;
-    const { messages, hasBegun } = memory.untaken(id);
-    const text = hasBegun || messages.length === 0 ? goOnText(session.ended, { gaveWork: memory.waits().has(id) }) : "";
+    const messages = memory.untaken(id);
+    const beginsWithThem = messages.length > 0 && !memory.hasBegun(id);
+    const text = beginsWithThem ? "" : goOnText(session.ended, { gaveWork: memory.waits().has(id) });
     for (const message of messages) memory.journal.drop(message.id);
     sessions.haveItGoOn(id, [...(text ? [{ text, by: "mag" as const }] : []), ...messages]);
   };
 
-  const next = () => {
-    const [session] = sessions.toGoOn();
-    if (!session) return;
+  const goThrough = ([id, ...rest]: readonly string[]) => {
+    if (id === undefined) return;
+    timer = setTimeout(goThrough, deps.gapMs ?? GAP_MS, rest);
+    // The person may have come first.
+    if (!sessions.toGoOn().some(s => s.id === id)) return;
     try {
-      now(session.id);
+      haveItGoOn(id);
     } catch (error) {
-      // eslint-disable-next-line no-console -- it must not hold up the others, and its card tells the person
-      console.error(`"${session.name}" does not go on by itself`, error);
-      sessions.callOff(session.id);
+      deps.failed(error);
+      sessions.couldNotGoOn(id);
+      memory.died(id, "working");
     }
-    timer = setTimeout(next, gapMs);
   };
 
   return {
-    start: next,
-    now,
+    haveItGoOn,
+    start() {
+      goThrough(sessions.toGoOn().map(s => s.id));
+    },
     dispose() {
       if (timer) clearTimeout(timer);
     },

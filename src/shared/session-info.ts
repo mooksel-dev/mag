@@ -101,7 +101,6 @@ export const modelLabel = (model: string): string => {
   return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${match[2]}.${match[3]}`;
 };
 
-/** The model a session has to be resumed with, after an event: one it was switched to, until a step or an answer names it. */
 export const modelToKeep = (next: string | undefined, event: HookEvent): string | undefined => {
   if (event.to_model) return event.to_model;
   const isAnswer = event.hook_event_name === "PostToolUse" || event.hook_event_name === "Stop";

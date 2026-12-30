@@ -1,4 +1,5 @@
-import { endsIn, isNothingNeeded } from "./ends.ts";
+import { endsIn } from "./ends.ts";
+import { isNothingNeeded } from "./nothing-needed.ts";
 import { stems } from "./find.ts";
 import { cardOf } from "./journal.ts";
 import type { ChatItem } from "./transcript.ts";

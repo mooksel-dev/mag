@@ -1,6 +1,6 @@
-import { endsIn, isNothingNeeded, isWake, type EndNote } from "./ends.ts";
+import { ENDS_MARK, endsIn, isWake, type EndNote } from "./ends.ts";
+import { isNothingNeeded } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
-import { isGoOn } from "./process-end.ts";
 import { modelLabel } from "./session-info.ts";
 import type { ChatCommand, ChatItem, ChatTool } from "./transcript.ts";
 
@@ -107,13 +107,13 @@ const turnsIn = (items: readonly ChatItem[]): readonly (readonly ChatItem[])[] =
 
 const isUnasked = (turn: readonly ChatItem[]): boolean => {
   const first = turn[0];
-  return first?.kind === "note" ? first.task === true : first?.kind === "user" && isWake(first.text) && !isGoOn(first.text);
+  return first?.kind === "note" ? first.task === true : first?.kind === "user" && first.text.includes(ENDS_MARK);
 };
 
-const timeOf = (item: ChatItem | undefined): string => (item?.kind === "tool" ? item.startedAt : item && "at" in item ? item.at ?? "" : "");
+export const itemAt = (item: ChatItem | undefined): string => (item?.kind === "tool" ? item.startedAt : item && "at" in item ? item.at ?? "" : "");
 
 const endOf = (item: ChatItem): number => {
-  const at = Date.parse(timeOf(item));
+  const at = Date.parse(itemAt(item));
   return Number.isNaN(at) ? 0 : at + (item.kind === "tool" ? item.tookMs : 0);
 };
 
@@ -128,25 +128,26 @@ const isShown = (item: ChatItem, i: number, answer: number): boolean => {
 /** A turn that is over. */
 const finishedRows = (turn: readonly ChatItem[]): readonly Row[] => {
   const unasked = isUnasked(turn);
-  const first = turn[0];
+  const began = turn[0];
   // mag, or something that ended, asked whether the person has to know; they have not.
-  const items = unasked || (first?.kind === "user" && isGoOn(first.text)) ? turn.filter(i => i.kind !== "assistant" || !isNothingNeeded(i.text)) : turn;
+  const mayNeedNothing = unasked || (began?.kind === "user" && isWake(began.text));
+  const items = mayNeedNothing ? turn.filter(i => i.kind !== "assistant" || !isNothingNeeded(i.text)) : turn;
   const answer = items.reduce((last, item, i) => (item.kind === "tool" && !KEEPING.has(item.name) ? i : last), -1);
   const isSilent = unasked && items.length < turn.length && !items.some(i => i.kind === "assistant");
   const rows: Row[] = [];
   let work: ChatItem[] = [];
-  let since = timeOf(turn[0]);
+  let since = itemAt(turn[0]);
   const flush = () => {
     const tools = work.filter(i => i.kind === "tool").filter(t => !SILENT.has(t.name));
     const said = work.some(i => i.kind !== "tool");
     const first = work[0];
     if (first && tools.length + (said ? 1 : 0) > 0) {
       const inside = plainRows(work);
-      const from = Date.parse(since || timeOf(first));
+      const from = Date.parse(since || itemAt(first));
       const to = Math.max(...work.map(endOf));
       if (tools.length === 1 && !said) rows.push(...inside);
       else if (tools.length === 0) rows.push(...inside);
-      else rows.push({ kind: "work", id: `work:${first.id}`, at: timeOf(first), ms: Math.max(0, to - from) || 0, rows: inside, tools });
+      else rows.push({ kind: "work", id: `work:${first.id}`, at: itemAt(first), ms: Math.max(0, to - from) || 0, rows: inside, tools });
     }
     work = [];
   };
@@ -158,7 +159,7 @@ const finishedRows = (turn: readonly ChatItem[]): readonly Row[] => {
     }
     if (!isShown(item, i, answer)) return void work.push(item);
     flush();
-    since = timeOf(item);
+    since = itemAt(item);
     rows.push(...plainRows([item]));
   });
   flush();
@@ -217,7 +218,7 @@ const turnRows = (items: readonly ChatItem[], live: boolean): readonly Row[] => 
     const said = saidIn(turn);
     // The person may have answered the last one: what they answered has to stand above their words.
     if (!isUnasked(turn) || !next || !isUnasked(next) || !said) return rows;
-    return [{ kind: "aside", id: `aside:${turn[0]?.id ?? i}`, at: timeOf(turn[0]), by: beganBy(turn), said, rows }];
+    return [{ kind: "aside", id: `aside:${turn[0]?.id ?? i}`, at: itemAt(turn[0]), by: beganBy(turn), said, rows }];
   });
 };
 
@@ -226,7 +227,7 @@ export const rowId = (row: Row): string => (row.kind === "item" ? row.item.id : 
 export const rowAt = (row: Row): string => {
   if (row.kind === "tools") return row.tools[0]?.startedAt ?? "";
   if (row.kind === "drawing") return row.tool.startedAt;
-  return row.kind === "item" ? timeOf(row.item) : row.at;
+  return row.kind === "item" ? itemAt(row.item) : row.at;
 };
 
 /** Whether the row has the message somewhere inside. */

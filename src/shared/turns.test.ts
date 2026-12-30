@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOTHING_NEEDED, wakeText } from "./ends.ts";
+import { wakeText } from "./ends.ts";
+import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
+import { goOnText } from "./process-end.ts";
 import type { ChatItem, ChatTool } from "./transcript.ts";
 import { callThatAsked, didOf, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
 
@@ -69,6 +71,12 @@ test("of the turns nobody asked for only the last in a row is whole, and \"nothi
   assert.deepEqual(shapes([ended("build", 2), tool("a", 3), tool("b", 3), said("n", 3, NOTHING_NEEDED)]), ["work(tools:a)"]);
   // In the middle of a turn it begins none.
   assert.deepEqual(shapes([user("ask", 0), tool("a", 1), ended("build", 2, { midTurn: true }), tool("b", 3), said("answer", 4)]), ["ask", "work(tools:a build tools:b)", "answer"]);
+});
+
+test("a turn mag had go on is a turn as any other, but that nothing was needed is not said", () => {
+  const goesOn = (minute: number) => user("on", minute, goOnText({ why: "mag", said: "", at: at(minute) }, { gaveWork: false }));
+  assert.deepEqual(shapes([user("ask", 0), tool("a", 1), goesOn(2), tool("b", 3), said("answer", 4), ended("build", 5), said("more", 6)]), ["ask", "tools:a", "on", "tools:b", "answer", "build", "more"]);
+  assert.deepEqual(shapes([user("ask", 0), goesOn(2), said("n", 3, NOTHING_NEEDED)]), ["ask", "on"]);
 });
 
 test("the line names what matters: sessions, files, notes", () => {

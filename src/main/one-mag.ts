@@ -26,9 +26,8 @@ export const isOpenElsewhere = (root: string, pid: number = process.pid): boolea
 
 type Opened = {
   readonly alone: boolean;
-  /** When a mag last had it open, in ms: it closed it then, or crashed soon after. 0 when none had. */
-  readonly lastOpenAt: number;
-  /** Notes that it still has it open. */
+  /** When a mag last had it open: it closed it then, or crashed soon after. 0 when none had. */
+  readonly lastOpenAtMs: number;
   stillOpen(): void;
   /** Takes the note back. */
   gone(): void;
@@ -38,14 +37,14 @@ type Opened = {
 export const openedBy = (root: string, pid: number = process.pid): Opened => {
   const file = noteOf(root);
   mkdirSync(journalDir(root), { recursive: true });
-  const lastOpenAt = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  const lastOpenAtMs = Math.floor(statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0);
   const others = (): readonly string[] => othersOn(root, pid);
   const write = (lines: readonly string[]) => writeFileSync(file, lines.map(line => `${line}\n`).join(""));
   const now = others();
   write([...now, `${pid} ${beganAt(pid)}`]);
   return {
     alone: now.length === 0,
-    lastOpenAt,
+    lastOpenAtMs,
     stillOpen() {
       if (existsSync(file)) utimesSync(file, new Date(), new Date());
     },

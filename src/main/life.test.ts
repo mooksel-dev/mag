@@ -1,25 +1,19 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { endedWords } from "../shared/process-end.ts";
 import { markOf } from "../shared/status.ts";
 import { openNeeds } from "../shared/needs.ts";
 import type { Need, Session } from "../shared/types.ts";
+import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
 
 // The life of a session with a harness that fails: a stand-in for claude (stand-in/claude.mjs) in a real terminal, with
 // mag's real hooks. Whatever happens at whatever moment, four things have to hold: there are words that say what
 // happened, the message is not lost, the next message works once the cause is gone, and one action makes one start.
 
-const HOME = mkdtempSync(join(tmpdir(), "mag-life-"));
-const CONFIG = join(HOME, "claude");
-const BIN = join(HOME, "bin");
-mkdirSync(BIN);
-const STAND = "mag-stand-in";
-writeFileSync(join(BIN, STAND), `#!/bin/sh\nexec '${process.execPath}' '${join(import.meta.dirname, "stand-in", "claude.mjs")}' "$@"\n`);
-chmodSync(join(BIN, STAND), 0o755);
-Object.assign(process.env, { MAG_CLAUDE: STAND, PATH: `${BIN}:${process.env.PATH}`, SHELL: "/bin/sh", CLAUDE_CONFIG_DIR: CONFIG, http_proxy: "http://127.0.0.1:9" });
+const { home: HOME, bin: BIN, program: STAND, config: CONFIG } = useStandIn("mag-life-");
+process.env.http_proxy = "http://127.0.0.1:9";
 
 const { hookSettings, startHookServer, toolsConfig } = await import("./hook-server.ts");
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
@@ -120,14 +114,6 @@ after(() => {
 });
 
 const behave = (mag: Mag, mode: string) => writeFileSync(join(mag.root, "mode"), mode);
-const starts = (mag: Mag): readonly { readonly args: readonly string[]; readonly prompt: string; readonly cwd: string }[] =>
-  existsSync(join(mag.root, "starts")) ? readFileSync(join(mag.root, "starts"), "utf8").trim().split("\n").map(l => JSON.parse(l)) : [];
-const now = (mag: Mag, id: string): Session => mag.sessions.list().find(s => s.id === id) as Session;
-const until = async (what: string, ready: () => boolean) => {
-  for (let i = 0; i < 300 && !ready(); i++) await new Promise(done => setTimeout(done, 50));
-  assert.ok(ready(), what);
-};
-const settled = (mag: Mag, id: string, status: Session["status"] = "your-turn") => until(`${status}, not ${now(mag, id).status}`, () => now(mag, id).status === status);
 const answered = (mag: Mag, id: string, text: string) => until(`an answer to ${text}`, () => now(mag, id).lastMessage === `Answer to: ${text}`);
 
 test("there is no claude: it is said, and the message goes in once there is one", async () => {
