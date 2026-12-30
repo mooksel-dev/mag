@@ -9,7 +9,7 @@ code { font-family: var(--f-mono); font-size: 12px }
 .ic { flex: none; display: block }
 /* what opens in its place: one chevron, that turns */
 .chev, .tw { width: 14px; height: 14px; flex: none; display: grid; place-items: center; color: var(--faint) }
-:is(.chev, .tw) .ic { transition: transform var(--t) } .open > .chev .ic, .tw.open .ic { transform: rotate(90deg) }
+:is(.chev, .tw) .ic { transition: transform var(--t) } .open > .chev .ic { transform: rotate(90deg) }
 .link { color: var(--sky); cursor: pointer; font-weight: 500 }
 a.link { text-decoration: none }
 .link:hover { text-decoration: underline }
@@ -70,7 +70,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .needline:hover { background: var(--hover) }
 .side-bar { display: flex; align-items: center; gap: 2px; padding: 6px 8px; flex: none }
 .treewrap { flex: 1; min-height: 0; position: relative; display: flex; isolation: isolate }
-.tree { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 8px 20px }
+.tree { --in: 16px; flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 8px 20px }
 .tree-root > .node + .node { padding-top: 4px }
 .update-line { flex: none; margin: 4px 10px 0; width: auto }
 .side-foot { padding: 4px 10px 12px; display: flex; align-items: center; flex: none }
@@ -89,40 +89,46 @@ body.resizing { cursor: col-resize; user-select: none }
 .rowbtn:hover { background: var(--press); color: var(--text) }
 .row:hover .rowbtn, .row.menu-on .rowbtn { display: grid }
 .row:hover .meta, .row.menu-on .meta { display: none }
-.row.session { padding-left: calc(23px + var(--d) * 12px + min(var(--c, 0), 4) * 14px) }
+/* What stands in a topic, sessions and subtopics, has its marks on one line and its names on another. */
+.row.session { padding-left: calc(4px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)) }
 .row.session:is(.quiet, .done, .waits) .name { color: var(--muted) }
 .row.session.old .name { color: var(--faint) }
 .row.session:is(.unread, .needs, .failed) .name { font-weight: 500 }
 .row.session.sel .name { color: var(--text) }
 .row.session.new .name { color: var(--muted); font-style: italic }
-.row.topic { height: 24px; padding-left: calc(4px + var(--d) * 12px); background: var(--desk) }
+.row.topic { height: 24px; padding-left: calc(4px + var(--d) * var(--in)); background: var(--desk) }
 .row.topic.stick { position: sticky; top: calc(var(--d) * 24px); z-index: calc(9 - var(--d)) }
-.row.topic:hover, .row.topic.menu-on { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
+.row.topic:is(.has-sel, :hover, .menu-on) { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
 .row.topic.sel { background: linear-gradient(var(--sel), var(--sel)), var(--desk) }
 .row.topic.drop { background: linear-gradient(color-mix(in srgb, var(--sky) 14%, transparent), color-mix(in srgb, var(--sky) 14%, transparent)), var(--desk); box-shadow: inset 0 0 0 1.5px var(--sky) }
 /* The line where a topic goes between two others: in the gap over a row, or under all that a topic holds. */
 .row.topic.before:not(.stick), .node.after { position: relative }
-.row.topic.before::before, .node.after::after { content: ''; position: absolute; left: calc(4px + var(--d) * 12px); right: 0; height: 2px; border-radius: 1px; background: var(--sky); pointer-events: none }
+.row.topic.before::before, .node.after::after { content: ''; position: absolute; left: calc(4px + var(--d) * var(--in)); right: 0; height: 2px; border-radius: 1px; background: var(--sky); pointer-events: none }
 .row.topic.before::before { top: -1px }
 .node.after::after { bottom: -1px; z-index: 10 }
 .tree-root > .node + .node > .row.topic.before::before { top: -3px }
 .tree-root > .node:first-child > .row.topic.before::before { top: 0 }
 .tree-root > .node.after::after { bottom: -3px }
-.row.topic .name { display: flex; font: 500 12px/18px var(--f-head); color: var(--muted) }
+.row.topic .name { display: flex; font: 600 13px/18px var(--f-head) }
 .row.topic.empty .name { font-weight: 500; color: var(--faint) }
-.row.topic:is(.sel, .has-sel, :hover) .leaf { color: var(--text) }
+.row.topic.empty:is(.sel, .has-sel, :hover) .leaf { color: var(--text) }
 .row.topic .pre { flex: 0 1000 auto; min-width: 1.1em; overflow: hidden; text-overflow: ellipsis; color: var(--faint); font-weight: 500 }
 .row.topic .pre span:hover { color: var(--text); text-decoration: underline }
 .row.topic .pre span.drop { color: var(--sky); text-decoration: underline }
 .row.topic .gt { flex: none; color: var(--faint); font-weight: 400; padding: 0 5px }
 .row.topic .leaf { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .row.topic .pre ~ .leaf { flex-shrink: 0; max-width: calc(100% - 2.4em) }
-.tw.can { border-radius: 4px } .tw.can:hover { background: var(--press); color: var(--text) }
+/* A topic's folder, and in its place under the pointer the chevron that folds it. */
+.row.topic .tw { color: var(--muted) } .row.topic.empty .tw { color: var(--faint) }
+.row.topic .tw .ic { grid-area: 1 / 1 }
+.row.topic .tw .ic + .ic, .row.topic:hover .tw.can .ic:first-child { visibility: hidden }
+.row.topic:hover .tw.can .ic + .ic { visibility: visible } .row.topic .tw.open .ic + .ic { transform: rotate(90deg) }
+.tw.can { border-radius: 4px } .row.topic .tw.can:hover { background: var(--press); color: var(--text) }
 .marks { display: inline-flex; align-items: center; gap: 4px; flex: none }
 .marks b { font: 600 11.5px/14px var(--f-body); color: var(--sun-text); margin-left: -1px }
 .kids { position: relative }
-.kids::before { content: ''; position: absolute; left: calc(10.5px + var(--d) * 12px); top: 0; bottom: 3px; width: 1px; background: var(--line); pointer-events: none }
-.row.more { height: 24px; padding-left: calc(43px + var(--d) * 12px); color: var(--faint); font-size: 12px; width: 100% }
+.kids::before { content: ''; position: absolute; left: calc(10.5px + var(--d) * var(--in)); top: 0; bottom: 3px; width: 1px; background: var(--line); pointer-events: none }
+.row.more { height: 24px; padding-left: calc(24px + (var(--d) + 1) * var(--in)); color: var(--faint); font-size: 12px; width: 100% }
 .row.more:hover { color: var(--text) }
 .row input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--inset); border: 0; border-radius: 5px; box-shadow: 0 0 0 1.5px var(--sky); outline: 0; padding: 1px 5px; margin-left: -5px }
 .hidden-line { width: 100%; margin: 8px 0 0; padding: 5px 8px; border-radius: var(--r-ctl); color: var(--faint); font-size: 12px; display: flex; gap: 6px; white-space: nowrap }
