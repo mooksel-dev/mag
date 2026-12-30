@@ -306,7 +306,10 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
   const going = waitsIn(session);
   // What it said before the turn it is in is no news of that turn.
   const isInTurn = session.status === "working" || session.status === "starting";
-  const said = mark === "needs" ? waits : [...going.map(wait => waitWords(wait, false)), isInTurn ? "" : saidLine(session.lastMessage, 200)].filter(Boolean).join(" · ");
+  const answer = isInTurn ? "" : saidLine(session.lastMessage, 200);
+  const waitsFor = going.map(wait => waitWords(wait, false));
+  // Of an unread one the answer is the news; of the others, what they wait for.
+  const said = mark === "needs" ? waits : (mark === "unread" ? [answer, ...waitsFor] : [...waitsFor, answer]).filter(Boolean).join(" · ");
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
