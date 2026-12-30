@@ -26,6 +26,9 @@ export type Ended = {
 
 export type CutOff = { readonly status: SessionStatus; readonly background: readonly BackgroundTask[] };
 
+/** Of one that a mag up to 0.4 cut off: more is not known. */
+export const MID_TURN: CutOff = { status: "working", background: [] };
+
 /**
  * - crashed-soon: mag crashed right after it had it go on, and that may be of its making
  * - older: a mag up to 0.4 left it, some time before the workspace was last closed
@@ -87,7 +90,7 @@ const taskLine = (task: BackgroundTask): string => `- ${task.type} "${task.label
 
 /** The message that has it go on; "" when the start of its process is enough. `gaveWork`: other sessions work for it. */
 export const goOnText = (ended: Ended, { gaveWork }: { readonly gaveWork: boolean }): string => {
-  const { why, was = { status: "working", background: [] } } = ended;
+  const { why, was = MID_TURN } = ended;
   const inTurn = was.status !== "your-turn" && was.status !== "closed";
   // The harness sets a timer that repeats again by itself, and one that goes off once only while its time has not come.
   const lost = was.background.filter(t => !t.repeats).map(taskLine);

@@ -10,7 +10,7 @@ import type { Sessions } from "./sessions.ts";
 const GAP_MS = 1500;
 
 type GoOnDeps = {
-  readonly sessions: Pick<Sessions, "list" | "toGoOn" | "haveItGoOn" | "couldNotGoOn">;
+  readonly sessions: Pick<Sessions, "list" | "running" | "toGoOn" | "haveItGoOn" | "couldNotGoOn">;
   readonly memory: Pick<MemoryHub, "untaken" | "hasBegun" | "waits" | "died" | "journal">;
   /** An error of one session, which must not hold up the others. */
   failed(error: unknown): void;
@@ -25,7 +25,8 @@ export const createGoOn = (deps: GoOnDeps) => {
 
   const haveItGoOn = (id: string) => {
     const session = sessions.list().find(s => s.id === id);
-    if (!session?.ended) return;
+    // It has a process already when the button is pressed twice.
+    if (!session?.ended || sessions.running(id)) return;
     const messages = memory.untaken(id);
     const beginsWithThem = messages.length > 0 && !memory.hasBegun(id);
     const text = beginsWithThem ? "" : goOnText(session.ended, { gaveWork: memory.waits().has(id) });

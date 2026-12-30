@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { endedWords, goOnLine, isGoOn } from "../shared/process-end.ts";
@@ -23,6 +23,7 @@ const { ensureWorkspace, sessionsFile } = await import("./workspace.ts");
 fixSpawnHelper();
 
 const GATHER_MS = 50;
+const noteOf = (root: string): string => join(root, ".mag", "journal", ".open");
 type Mag = Awaited<ReturnType<typeof open>>;
 const RUNNING = new Set<Mag>();
 
@@ -134,8 +135,10 @@ const open = async (root: string, alone = true) => {
     /** Its processes end, and nothing is written down of that. */
     crash() {
       const file = readFileSync(sessionsFile(root), "utf8");
+      const { mtime } = statSync(noteOf(root));
       close();
       writeFileSync(sessionsFile(root), file);
+      utimesSync(noteOf(root), mtime, mtime);
     },
   };
   RUNNING.add(mag);
@@ -228,8 +231,12 @@ test("one that mag falls over right after it went on is left to the person; clos
   const fourth = await again(third, "crash");
   await wait(300);
   assert.deepEqual([now(fourth, id).status, now(fourth, id).ended?.why, markOf(now(fourth, id))], ["closed", "mag", "failed"]);
-  fourth.sessions.left(id);
-  const fifth = await again(fourth);
+  // Used for an hour after that, and closed in good order.
+  fourth.quit();
+  const later = new Date(Date.now() + 3_600_000);
+  utimesSync(noteOf(first.root), later, later);
+  const fifth = await open(first.root);
+  fifth.begin();
   await wait(300);
   assert.deepEqual([now(fifth, id).status, starts(fifth).length], ["closed", 3]);
   // Long after it went on, a crash is not of its making, however long the session itself was quiet.
@@ -295,6 +302,25 @@ test("a message the harness had not taken goes in after that, alone when it was 
   next.quit();
 });
 
+test("a model picked while the session asked for something, which it had not taken yet, holds when it goes on", async () => {
+  const first = await fresh();
+  const { id } = first.sessions.start("", "PERMIT the order", { model: "opus" });
+  await settled(first, id, "needs-you");
+  first.sessions.pick(id, { model: { value: "sonnet", model: "claude-sonnet-5-6" } });
+  const next = await again(first);
+  await settled(next, id, "needs-you");
+  const lastModel = (): string | undefined => starts(next).at(-1)?.args.join(" ").match(/--resume.*--model (\S+)/)?.[1];
+  assert.equal(lastModel(), "sonnet");
+  // So does the one it was started with, cut off before it answered.
+  const fresher = next.sessions.start("", "LONG list", { model: "haiku" }).id;
+  await until("it works", () => words(next, fresher).length === 1);
+  next.sessions.rest(id);
+  const last = await again(next);
+  await until("it goes on", () => now(last, fresher).lastMessage.startsWith("Answer to: mag:"));
+  assert.equal(lastModel(), "haiku");
+  last.quit();
+});
+
 test("closed again before the harness was told, it is told the next time, and still what stopped the first time", async () => {
   const first = await fresh();
   script(first, [{ on: "count", leaves: { background_tasks: [{ id: "a1", type: "subagent", description: "Count the paper" }], session_crons: [] } }]);
@@ -344,18 +370,20 @@ test("left alone: one the person closed or stopped meanwhile, all of it while an
 
 test("as an older mag left it: what it cut off when it was last closed goes on, what stood there before that does not", async () => {
   const first = await fresh();
-  const [last, before] = ["LONG list", "LONG letter"].map(text => first.sessions.start("", text).id) as [string, string];
-  for (const id of [last, before]) await until("it works", () => words(first, id).length === 1);
+  const [last, before, latest] = ["LONG list", "LONG letter", "LONG order"].map(text => first.sessions.start("", text).id) as [string, string, string];
+  for (const id of [last, before, latest]) await until("it works", () => words(first, id).length === 1);
   first.quit();
   const older = (at: (ended: string) => string) => (r: StoredSession) => ({ ...r, ended: { why: "mag", said: "", at: at(r.ended?.at ?? "") } });
   change(first, last, older(at => at));
   change(first, before, older(() => "2026-12-01T10:00:00.000Z"));
+  change(first, latest, r => ({ ...older(at => at)(r), lastActiveAt: new Date().toISOString() }));
   // Closed again before it was its turn: it is not one of before that yet.
   (await open(first.root)).quit();
   const next = await open(first.root);
+  assert.deepEqual(next.sessions.toGoOn().map(s => s.id), [latest, last]);
   next.begin();
   await until("it goes on", () => now(next, last).lastMessage.startsWith("Answer to: mag:"));
-  assert.deepEqual([now(next, before).status, now(next, before).ended?.why, starts(next).length], ["closed", "mag", 3]);
+  assert.deepEqual([now(next, before).status, now(next, before).ended?.why, starts(next).length], ["closed", "mag", 3 + 2]);
   next.quit();
 });
 
@@ -378,8 +406,10 @@ test("one that cannot go on does not hold up the others; the person has it go on
   assert.deepEqual([now(next, watches).status, now(next, watches).ended?.leftToPerson, next.errors.length], ["closed", "failed", 1]);
   next.memory.untaken = untaken;
   next.goOn.haveItGoOn(watches);
+  next.goOn.haveItGoOn(watches);
   await settled(next, watches, "your-turn");
   assert.deepEqual([words(next, watches), markOf(now(next, watches), true)], [["watch"], "waits"]);
+  assert.equal(starts(next).filter(s => s.args.includes(now(next, watches).id)).length, 2);
   next.quit();
 });
 
@@ -408,11 +438,16 @@ test("its process does not start: it says so, and only then the one that gave th
 
 test("a session whose own process broke off goes on when the person says so", async () => {
   const mag = await fresh();
-  const { id } = mag.sessions.start("", "CRASH in the middle");
+  script(mag, [{ on: "count", leaves: { background_tasks: [{ id: "a1", type: "subagent", description: "Count the paper" }], session_crons: [] } }]);
+  const { id } = mag.sessions.start("", "count");
+  await until("its agent works", () => (now(mag, id).background ?? []).length > 0);
+  mag.sessions.send(id, "CRASH in the middle", "owner");
   await until("it broke off", () => now(mag, id).ended !== undefined);
   assert.equal(now(mag, id).ended?.why, "work");
   mag.goOn.haveItGoOn(id);
+  mag.goOn.haveItGoOn(id);
   await until("it goes on", () => now(mag, id).lastMessage.startsWith("Answer to: mag:"));
-  assert.deepEqual(words(mag, id), ["CRASH in the middle", "(Its process ended in the middle of this, and it was asked to go on)"]);
+  assert.match(mag.said.at(-1)?.[1] ?? "", /You were cut off.*Before this turn you had running:\n- subagent "Count the paper"/s);
+  assert.deepEqual(words(mag, id), ["count", "CRASH in the middle", "(Its process ended in the middle of this, and it was asked to go on)"]);
   mag.quit();
 });

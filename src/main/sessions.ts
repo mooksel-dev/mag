@@ -3,7 +3,7 @@ import { chmodSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
-import { isCutOffByMag, lastLines, whyEnded, type CutOff, type Ended, type LeftToPerson } from "../shared/process-end.ts";
+import { isCutOffByMag, lastLines, whyEnded, MID_TURN, type CutOff, type Ended, type LeftToPerson } from "../shared/process-end.ts";
 import { EMPTY_INFO, footerInfo, infoFromHook, isMode, modelToKeep, runsWith, stripAnsi } from "../shared/session-info.ts";
 import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
@@ -324,7 +324,7 @@ const atMagStart = (s: SessionRecord, lastOpenAtMs: number): SessionRecord => {
   if (!next.ended || !isCutOffByMag(next.ended) || next.ended.leftToPerson || next.hidden) return next;
   if (wasRunning && hadItGoOnAt !== undefined && lastOpenAtMs - Date.parse(hadItGoOnAt) < SOON_MS) return leaveToPerson(next, "crashed-soon");
   if (next.ended.was === undefined && Date.parse(next.ended.at) < lastOpenAtMs) return leaveToPerson(next, "older");
-  return { ...next, status: "starting" };
+  return { ...next, status: "starting", ended: { ...next.ended, was: next.ended.was ?? MID_TURN } };
 };
 
 /** Up to 0.1.1 a topic had one chat of its own, named as the topic. It is a session like any other now. */
@@ -916,6 +916,9 @@ export const createSessions = (deps: SessionsDeps) => {
     };
   };
 
+  // Written down at once: the next time mag starts it could not tell any more.
+  if (deps.alone) sync(list.filter(r => r.ended?.leftToPerson || waitsToGoOn(r.id)).map(r => r.id));
+
   return {
     list(): readonly Session[] {
       return list.map(publicView).map(withDialog);
@@ -1297,7 +1300,9 @@ export const createSessions = (deps: SessionsDeps) => {
       ptys.clear();
       keys.clear();
       if (ran.length === 0) return;
-      list = list.map(r => (ran.includes(r.id) ? withoutMag(r, now()) : r));
+      // A switch that still waited for its moment.
+      const modelFor = (id: string): string | undefined => queued.get(id)?.flatMap(m => /^\/model (\S+)/.exec(m.text)?.[1] ?? []).at(-1);
+      list = list.map(r => (ran.includes(r.id) ? { ...withoutMag(r, now()), nextModel: modelFor(r.id) ?? r.nextModel } : r));
       sync(ran);
     },
   };
