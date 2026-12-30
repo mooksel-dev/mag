@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { branchOf, waitsIn, waitsWith, resultsOf, sessionsOf, sessionsByPart, type Results } from "./results.ts";
+import { buildTree } from "./tree.ts";
 import type { Need, Schedule, Session, Topic } from "./types.ts";
 
 const NOW = new Date("2026-12-26T18:00:00");
@@ -50,6 +51,10 @@ test("Of a schedule's runs there is the latest, and each that works, waits for t
   assert.deepEqual(ids(parts(run(24, { talked: true }), run(25), run(26)).rest), ["run24"]);
   const support = branchOf(topic("support"), [run(25, { unread: true }), run(26, { unread: true })], [daily]);
   assert.deepEqual([support.live.length, support.marks], [1, [{ mark: "unread", count: 1 }]]);
+  // The folded branch in the tree says the same.
+  const runs = [run(24, { failed: true }), run(25, { unread: true }), run(26)];
+  const [branch] = buildTree({ root: topic("", [topic("support")]), sessions: runs, schedules: [daily], filter: "all", folded: { support: true }, expanded: new Set(), fresh: [], here: "", selectedTopic: null, keep: null }).nodes;
+  assert.deepEqual(ids(branch?.live ?? []), ids(branchOf(topic("support"), runs, [daily]).live));
 });
 
 test("A topic's page begins with what waits for the person, what is new and what goes on, there and in the topics under it", () => {

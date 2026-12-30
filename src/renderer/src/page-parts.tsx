@@ -27,21 +27,21 @@ type OpensFor = {
   readonly openFor?: object | null;
 };
 
+/** `wasOpen`: folded again, a part keeps what is in it as the person left it: made anew, it would lead them once more to what they were led to. */
 const useOpen = (openFor: object | null = null) => {
   const [open, setOpen] = React.useState(openFor !== null);
+  const wasOpen = React.useRef(open);
+  wasOpen.current ||= open;
   // Before it is drawn: what is in it scrolls to the thing in the next frame, and has to be on the screen by then.
   React.useLayoutEffect(() => {
     if (openFor) setOpen(true);
   }, [openFor]);
-  return [open, setOpen] as const;
+  return { open, setOpen, wasOpen: wasOpen.current };
 };
 
-/** A part that is there for the sessions more than for the person: a line, until it is asked for. */
+/** A part that is one line until it is asked for. */
 export const FoldedSection: React.FC<SectionProps & OpensFor> = (props) => {
-  const [open, setOpen] = useOpen(props.openFor);
-  // Folded again, it stays as the person left it: made anew, it would lead them once more to what they were led to.
-  const wasOpen = React.useRef(open);
-  wasOpen.current ||= open;
+  const { open, setOpen, wasOpen } = useOpen(props.openFor);
   return (
     <section className="folded">
       <h3>
@@ -55,7 +55,7 @@ export const FoldedSection: React.FC<SectionProps & OpensFor> = (props) => {
         <span className="sp" />
         {props.action}
       </h3>
-      {wasOpen.current ? <div hidden={!open}>{props.children}</div> : null}
+      {wasOpen ? <div hidden={!open}>{props.children}</div> : null}
     </section>
   );
 };
@@ -68,13 +68,13 @@ export const Link: React.FC<{ onClick(): void; readonly title?: string; readonly
 
 /** A list folded to one line until it is asked for. */
 export const Folded: React.FC<{ readonly title: string; readonly hint?: string; readonly children: React.ReactNode } & OpensFor> = (props) => {
-  const [open, setOpen] = useOpen(props.openFor);
+  const { open, setOpen, wasOpen } = useOpen(props.openFor);
   return (
     <>
       <button className={`fold ${open ? "open" : ""}`} title={props.hint} aria-expanded={open} onClick={() => setOpen(!open)}>
         {props.title}
       </button>
-      {open ? <div className="inside">{props.children}</div> : null}
+      {wasOpen ? <div className="inside" hidden={!open}>{props.children}</div> : null}
     </>
   );
 };
