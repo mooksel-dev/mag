@@ -186,7 +186,8 @@ const Entries: React.FC<EntriesProps> = (props) => {
   const box = React.useRef<HTMLDivElement>(null);
   const list = newestFirst(props.entries);
   const { goTo } = props;
-  React.useEffect(() => {
+  // Before it is drawn: the frame that scrolls has to find the whole list there.
+  React.useLayoutEffect(() => {
     if (!goTo || !list.some(e => e.id === goTo.id)) return;
     setAll(true);
     setOpen(goTo.id);
