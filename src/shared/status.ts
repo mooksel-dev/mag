@@ -169,14 +169,13 @@ export const isOver = (event: HookEvent, background: readonly BackgroundTask[]):
   (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure") && !comesBack(background);
 
 /**
- * Whether there is something new to read, after an event. Only the person's look takes that away (`seen` in
- * sessions.ts): a prompt may be an agent's, a schedule's or the harness's own. `woken`: mag began the turn, and may
- * have been answered that nothing is needed.
+ * Whether there is something new to read, after an event: what a turn ended with is an answer also while agents the
+ * session sent still work. Only the person's look takes that away (`seen` in sessions.ts): a prompt may be an agent's,
+ * a schedule's or the harness's own. `woken`: mag began the turn, and may have been answered that nothing is needed.
  */
-export const unreadAfter = (current: boolean, event: HookEvent, background: readonly BackgroundTask[], woken = false): boolean => {
+export const unreadAfter = (current: boolean, event: HookEvent, woken = false): boolean => {
   if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure") return current;
-  if (woken && isNothingNeeded(event.last_assistant_message ?? "")) return current;
-  return isOver(event, background);
+  return current || !(woken && isNothingNeeded(event.last_assistant_message ?? ""));
 };
 
 /**
@@ -210,6 +209,9 @@ export const markOf = (session: Session, viewed = false): Mark => {
   if (comesBack(background)) return "working";
   return background.length > 0 || session.waits?.length ? "waits" : "done";
 };
+
+/** Whether it works: its own turn goes on, or an agent it sent is at it, also when its mark says first that it was not read. */
+export const isWorking = (session: Session): boolean => markOf(session, true) === "working";
 
 /** The first line of a text, for a row. */
 export const firstLine = (text: string, max = 140): string => {

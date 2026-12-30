@@ -65,6 +65,12 @@ test("a folded branch lists nothing and still reports what is in it", () => {
   assert.deepEqual([tree.nodes[0].open, tree.nodes[0].kids.length, countMarks(tree.nodes[0].live).needs], [false, 0, 1]);
 });
 
+test("a session that answered while its agent works counts as not read and as at work", () => {
+  const [some] = SESSIONS;
+  const counted = countMarks([{ ...some, status: "your-turn", unread: true, background: [{ id: "a", type: "subagent", label: "the fix" }] }]);
+  assert.deepEqual([counted.unread, counted.working, counted.done], [1, 1, 0]);
+});
+
 test("the topic the person is in stays in Active, and has its own line", () => {
   const tree = buildTree(input({ sessions: SESSIONS, here: "life", selectedTopic: "life" }));
   assert.ok(tree.nodes.some(n => n.topic.path === "life"));

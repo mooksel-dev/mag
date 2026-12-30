@@ -30,7 +30,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import React from "react";
-import type { Mark } from "../../shared/status.ts";
+import { isWorking, markOf, type Mark } from "../../shared/status.ts";
+import type { Session } from "../../shared/types.ts";
 
 // Every icon is Lucide's, and each action has one. Four sizes and no others: 12 beside small text, 14 in a row, 16 in a
 // button of its own, 22 beside a title. The line keeps its width in pixels, so that they look drawn by one hand.
@@ -98,8 +99,15 @@ const MARK_TITLES: Readonly<Record<Mark, string>> = {
 };
 
 /** `title`: what this mark is of here, where a list has no room to say it. */
-export const Dot: React.FC<{ readonly mark: Mark; readonly title?: string }> = props => (
-  <span className={`dot ${props.mark}`} title={props.title || MARK_TITLES[props.mark] || undefined}>
+export const Dot: React.FC<{ readonly mark: Mark; readonly title?: string; readonly ringed?: boolean }> = props => (
+  <span className={`dot ${props.mark}${props.ringed ? " ringed" : ""}`} title={props.title || MARK_TITLES[props.mark] || undefined}>
     {props.mark === "waits" ? <WaitsIcon /> : props.mark === "done" ? <CheckIcon /> : null}
   </span>
 );
+
+/** The mark of a session in a list. An answer that was not read stands inside the ring of work while an agent of the session is still at it. */
+export const SessionDot: React.FC<{ readonly session: Session; readonly viewed?: boolean; readonly title?: string }> = (props) => {
+  const mark = markOf(props.session, props.viewed);
+  const ringed = mark === "unread" && isWorking(props.session);
+  return <Dot mark={mark} ringed={ringed} title={ringed ? "Not read yet, and an agent it sent still works" : props.title} />;
+};

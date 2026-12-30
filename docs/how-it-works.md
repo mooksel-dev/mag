@@ -167,7 +167,7 @@ A session's status and mark come from the hook events of its own turn (`src/shar
 | `UserPromptSubmit` | `working` | a task notification takes its task off what runs behind the session |
 | `PostToolUse` | `working` | a turn that broke off is past |
 | `PermissionRequest`; `Notification` of a permission, a dialog, an agent that needs input | `needs-you` | |
-| `Stop` | `your-turn` | what it said; what still runs and which timers are set; unread, unless only its own agents are awaited |
+| `Stop` | `your-turn` | what it said; what still runs and which timers are set; unread, also while agents it sent still work |
 | `StopFailure` in a turn | `your-turn` | the turn broke off |
 | `StopFailure` between turns | as it was | nothing: a request of the harness's own failed, no turn did |
 | `Interrupt` | `your-turn` | the message goes back to the box when its answer had not begun |

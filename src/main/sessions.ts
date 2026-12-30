@@ -1216,7 +1216,7 @@ export const createSessions = (deps: SessionsDeps) => {
         // It runs with it now.
         ...(event.hook_event_name === "SessionStart" && { nextModel: undefined }),
         status: asking ? "needs-you" : nextStatus(r.status, event, opens),
-        unread: unreadAfter(r.unread ?? false, event, background, woken.has(id)),
+        unread: unreadAfter(r.unread ?? false, event, woken.has(id)),
         failed: failedAfter(r.failed ?? false, event),
         // A reminder that the session waits is not work in it.
         lastActiveAt: event.hook_event_name === "Notification" ? r.lastActiveAt : now(),
