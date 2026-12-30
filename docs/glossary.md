@@ -119,7 +119,7 @@ Words that are easy to mix up. "Closed" means two things in the code; the docs u
 - **cut off:** Its process ended while it was going: mag was closed, or the process broke off. In the code:
   `Session.ended`, `CutOff`; `src/shared/process-end.ts`.
 - **going on by itself:** mag has a session it cut off go on after it was closed, without you. In the code:
-  `goOnByItself`, `toGoOn`, `createGoOn` in `src/main/go-on.ts`; `goOnText`, `isGoOn` for what the session is told.
+  `haveItGoOn`, `toGoOn`, `createGoOn` in `src/main/go-on.ts`; `goOnText`, `isGoOn` for what the session is told.
 - **deleted:** Out of mag for good. Its transcripts and its journal go to the Trash, and its id stays in
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with

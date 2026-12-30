@@ -68,7 +68,7 @@ const taskLine = (task: BackgroundTask): string => `- ${task.type} "${task.label
 
 /**
  * The message that has a session go on after its process ended; "" when the start of its process is enough. `gaveWork`:
- * other sessions work for it, and go on by themselves too.
+ * it waits for other sessions, which go on by themselves too when mag was closed.
  */
 export const goOnText = ({ why, was = { status: "working", background: [] } }: Ended, { gaveWork }: { readonly gaveWork: boolean }): string => {
   const inTurn = was.status !== "your-turn" && was.status !== "closed";
@@ -85,7 +85,7 @@ export const goOnText = ({ why, was = { status: "working", background: [] } }: E
           `${inTurn ? "" : `${AGENTS_KEEP} `}Start again what is still needed, and go on with what it was for. A timer may be set again already: look first (CronList).`,
         ]
       : []),
-    ...(gaveWork ? ["The sessions you gave work to go on by themselves too, and mag tells you when they are done: do not write to them because of this."] : []),
+    ...(gaveWork && why === "mag" ? ["The sessions you gave work to go on by themselves too, and mag tells you when they are done: do not write to them because of this."] : []),
     NOTHING_LEFT,
   ].join("\n");
 };

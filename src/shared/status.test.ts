@@ -225,3 +225,12 @@ test("a turn that broke off on an error says so, read or not, until the session 
   assert.equal(markOf(session({ failed: true }), true), "failed");
   assert.equal(markOf(session({ failed: true, status: "working" })), "working");
 });
+
+test("after a new process nothing runs behind a session; one that resumed has its repeating timers again", () => {
+  const next = Date.parse("2026-12-24T12:00:00.000Z");
+  const crons = [{ id: "every", prompt: "look at the shop", recurring: true, next_fire_at: next }, { id: "once", prompt: "ring the bell", recurring: false, next_fire_at: next }];
+  const running = backgroundAfter([], { ...stop("shell"), session_crons: crons });
+  assert.deepEqual(running.map(t => t.label).length, 3);
+  assert.deepEqual(backgroundAfter(running, event("SessionStart", { source: "startup" })), []);
+  assert.deepEqual(backgroundAfter(running, event("SessionStart", { source: "resume" })).map(t => t.label), ["look at the shop"]);
+});

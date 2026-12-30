@@ -5,7 +5,6 @@ import electronUpdater from "electron-updater";
 import { rankFiles } from "../shared/at-files.ts";
 import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
 import { isPage, PAGE_SCHEME } from "../shared/page.ts";
-import { goOnText } from "../shared/process-end.ts";
 import { needWords, startsWith } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
 import { isGoing, runName, runsOf } from "../shared/schedule.ts";
@@ -221,7 +220,7 @@ const openWorkspace = (root: string): Workspace => {
     harnessTitle,
     writtenAt: conversationAt,
     alone: opened.alone,
-    closedAt: opened.closedAt,
+    lastOpenAt: opened.lastOpenAt,
     onNotice: notice,
     compactions(id) {
       const at = sessions.where(id);
@@ -243,6 +242,9 @@ const openWorkspace = (root: string): Workspace => {
     },
     onPutAway(id, status) {
       return memory.stopped(id, "The person closed it before it was done.", status);
+    },
+    onCalledOff(id) {
+      return memory.stopped(id, "It was interrupted.", "working");
     },
     onRemove(id, status) {
       return memory.removed(id, status);
@@ -336,7 +338,10 @@ const openWorkspace = (root: string): Workspace => {
     if (reread) clearTimeout(reread);
     reread = setTimeout(() => current?.sessions === sessions && sessions.reread(), LIST_DEBOUNCE_MS);
   });
-  const clock = setInterval(schedules.tick, SCHEDULES_TICK_MS);
+  const clock = setInterval(() => {
+    opened.stillOpen();
+    schedules.tick();
+  }, SCHEDULES_TICK_MS);
   const goOn = createGoOn({ sessions, memory });
   current = { root, sessions, memory, find, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
@@ -759,14 +764,10 @@ const registerIpc = () => {
   handle("session:left", id => current?.sessions.left(id));
   handle("session:go-on", async (id) => {
     await environment;
-    const { sessions } = need();
-    const ended = sessions.list().find(s => s.id === id)?.ended;
-    if (ended) sessions.send(id, goOnText(ended, { gaveWork: sessions.list().some(s => s.by === id) }), "mag");
+    need().goOn.now(id);
   });
   handle("session:interrupt", async (id) => {
     const { sessions, memory } = need();
-    // It says nothing itself: its process has not started yet.
-    if (sessions.toGoOn().some(s => s.id === id)) memory.stopped(id, "It was interrupted.", "working");
     return (await sessions.interrupt(id)) ? memory.giveBack(id) : "";
   });
   handle("session:copy-id", id => clipboard.writeText(need().sessions.where(id).resumeId));

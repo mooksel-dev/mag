@@ -23,7 +23,7 @@ export const GOES_ON: ReadonlySet<string> = new Set(["PostToolUse", "Stop", "Sto
 const NEW_PROCESS: ReadonlySet<string> = new Set(["startup", "fork"]);
 /** Of what a process ran, the harness sets only the timers again when it resumes the conversation. */
 const runsAfterStart = (current: readonly BackgroundTask[], source: string): readonly BackgroundTask[] =>
-  NEW_PROCESS.has(source) ? [] : source === "resume" ? current.filter(isTimer) : current;
+  NEW_PROCESS.has(source) ? [] : source === "resume" ? current.filter(t => t.repeats) : current;
 
 /** /clear and /resume end a conversation, not the session: its process opens another one at once. */
 const goesOn = (event: HookEvent): boolean => event.reason === "clear" || event.reason === "resume";

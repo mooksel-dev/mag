@@ -61,6 +61,8 @@ export const createSchedules = (deps: SchedulesDeps) => {
     return {};
   };
 
+  const openedAt = deps.now();
+
   const entries = (): Entries => readState()[deps.root] ?? {};
 
   const setEntry = (id: string, entry: Entry | null) => {
@@ -123,6 +125,8 @@ export const createSchedules = (deps: SchedulesDeps) => {
     if (!due) return false;
     const seen: Entry = { allowed: entry.allowed, when: entry.when, done: due.at.toISOString() };
     if (due.run && deps.isGoing(schedule.id)) {
+      // Missed while mag was closed, and the run that was cut off then goes on: this one comes after it.
+      if (due.at < openedAt) return false;
       setEntry(schedule.id, { ...seen, note: `${due.at.toISOString()} skipped: the run before it was still going` });
       return true;
     }

@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
 import { lastLines, whyEnded, type CutOff, type Ended } from "../shared/process-end.ts";
-import { EMPTY_INFO, footerInfo, infoFromHook, isMode, isSameModel, runsWith, stripAnsi } from "../shared/session-info.ts";
+import { EMPTY_INFO, footerInfo, infoFromHook, isMode, modelToKeep, runsWith, stripAnsi } from "../shared/session-info.ts";
 import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
 import { isNothingNeeded, isWake } from "../shared/ends.ts";
@@ -44,8 +44,8 @@ type SessionsDeps = {
   writtenAt?(resumeId: string, cwd: string): number;
   /** No other mag has the workspace open: what the file says is at work was cut off. */
   readonly alone?: boolean;
-  /** When the workspace was last closed, in ms. */
-  readonly closedAt?: number;
+  /** When a mag last had the workspace open, in ms. */
+  readonly lastOpenAt?: number;
   /** Something the person has to know that is about no session of its own. */
   onNotice?(text: string): void;
   /** How long the harness may take to say that it took a message; for tests. */
@@ -64,6 +64,8 @@ type SessionsDeps = {
   promptsFrom?(id: string, message: string): readonly string[];
   /** The session's process ended by itself while it worked. */
   onDied?(id: string, status: Session["status"]): void;
+  /** A session that mag was about to have go on is left to the person: they, or an agent, stopped it, or it could not. */
+  onCalledOff?(id: string): void;
   /** The person put it away while it worked. */
   onPutAway?(id: string, status: Session["status"]): void;
   /** It is about to be deleted, with all that is written down of it. */
@@ -315,16 +317,16 @@ const CLOSING_MS = 1000;
 /** It goes on when the person says so, now and after every later start of mag. */
 const leftToPerson = (s: SessionRecord): SessionRecord => ({ ...s, status: "closed", ...(s.ended && { ended: { ...s.ended, leftToPerson: true } }) });
 
-/** A session as it is when mag starts: "starting" when mag has it go on by itself (goOnByItself). */
-const afterMag = (s: SessionRecord, closedAt: number): SessionRecord => {
+/** A session as it is when mag starts: "starting" when mag has it go on by itself (haveItGoOn). */
+const afterMag = (s: SessionRecord, lastOpenAt: number): SessionRecord => {
   const hadItGoOn = s.magHadItGoOnAt ?? "";
   // One mag did not quit but crashed: its row still says what it did. One that waited to go on had not begun yet.
   const hasCrashed = s.status !== "closed" && (!s.ended || hadItGoOn > s.ended.at);
   const next = hasCrashed ? withoutMag(s, s.lastActiveAt) : { ...s, status: "closed" as const, background: [] };
   if (next.ended?.why !== "mag" || next.ended.leftToPerson || next.hidden) return next;
-  const isTooSoon = hasCrashed && hadItGoOn !== "" && Date.parse(s.lastActiveAt) - Date.parse(hadItGoOn) < SOON_MS;
+  const isTooSoon = hasCrashed && hadItGoOn !== "" && lastOpenAt - Date.parse(hadItGoOn) < SOON_MS;
   // One without `was` is of an older mag, and may have been left like that long ago.
-  const isOfLastTime = next.ended.was !== undefined || Date.parse(next.ended.at) >= closedAt - CLOSING_MS;
+  const isOfLastTime = next.ended.was !== undefined || Date.parse(next.ended.at) >= lastOpenAt - CLOSING_MS;
   return isTooSoon || !isOfLastTime ? leftToPerson(next) : { ...next, status: "starting" };
 };
 
@@ -333,18 +335,11 @@ const asSession = ({ chat, ...record }: SessionRecord & { readonly chat?: true }
   chat ? { ...record, name: "Topic chat" } : record;
 
 /** Nothing runs in this mag when it starts: every session is closed until it is opened again, or goes on by itself. */
-const atStart = (rows: readonly SessionRecord[], alone: boolean, closedAt: number): readonly SessionRecord[] =>
+const atStart = (rows: readonly SessionRecord[], alone: boolean, lastOpenAt: number): readonly SessionRecord[] =>
   rows
     .map(asSession)
     .map(s => ({ ...s, hidden: startsHidden(s) }))
-    .map(s => (alone ? afterMag(s, closedAt) : { ...s, status: "closed", background: [] }));
-
-/** The model a session has to be resumed with, after an event: one it was switched to, until a step or an answer names it. */
-const modelToKeep = (next: string | undefined, event: HookEvent): string | undefined => {
-  if (event.to_model) return event.to_model;
-  const isAnswer = event.hook_event_name === "PostToolUse" || event.hook_event_name === "Stop";
-  return next && isAnswer && event.model && isSameModel(event.model, next) ? undefined : next;
-};
+    .map(s => (alone ? afterMag(s, lastOpenAt) : { ...s, status: "closed", background: [] }));
 
 /** A session's name from a text: its first line, cut short; "" for no text. */
 export const nameFrom = (text: string): string => {
@@ -377,7 +372,7 @@ export type Sessions = ReturnType<typeof createSessions>;
 
 export const createSessions = (deps: SessionsDeps) => {
   const inFile = readList<SessionRecord>(deps.root);
-  let list: readonly SessionRecord[] = atStart(inFile.rows, deps.alone ?? false, deps.closedAt ?? 0);
+  let list: readonly SessionRecord[] = atStart(inFile.rows, deps.alone ?? false, deps.lastOpenAt ?? 0);
   if (inFile.broken) deps.onNotice?.(`The list of sessions could not be read, so mag begins a new one. What was there is kept in ${inFile.broken}`);
   let deleted = inFile.deleted;
   /** The file's rows as this mag last read or wrote them, to tell what another mag changed. */
@@ -868,8 +863,14 @@ export const createSessions = (deps: SessionsDeps) => {
   /** mag has it go on, and has not come to it yet. */
   const waitsToGoOn = (id: string): boolean => !ptys.has(id) && list.some(r => r.id === id && r.status === "starting" && r.ended?.why === "mag");
 
+  const callOff = (id: string) => {
+    if (!waitsToGoOn(id)) return;
+    update(id, leftToPerson);
+    deps.onCalledOff?.(id);
+  };
+
   const interrupt = (id: string): Promise<boolean> => {
-    if (waitsToGoOn(id)) update(id, leftToPerson);
+    callOff(id);
     const pty = ptys.get(id);
     if (!pty) return Promise.resolve(false);
     return new Promise((done) => {
@@ -991,11 +992,14 @@ export const createSessions = (deps: SessionsDeps) => {
       return list.filter(r => waitsToGoOn(r.id)).map(publicView).sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
     },
 
+    /** Leaves one of those to the person. */
+    callOff,
+
     /**
-     * Has a session mag cut off go on with these messages. With none its process only starts, and the harness sets the
-     * session's timers again.
+     * Has a session that was cut off go on with these messages. With none its process only starts, and the harness sets
+     * the session's timers again.
      */
-    goOnByItself(id: string, messages: readonly { readonly text: string; readonly by: Author; readonly from?: string }[]) {
+    haveItGoOn(id: string, messages: readonly { readonly text: string; readonly by: Author; readonly from?: string }[]) {
       update(id, r => ({ ...r, magHadItGoOnAt: now(), background: (r.ended?.was?.background ?? []).filter(t => t.repeats) }));
       const { ended } = find(id);
       if (messages.length === 0) goOn(id);
@@ -1065,7 +1069,7 @@ export const createSessions = (deps: SessionsDeps) => {
       update(id, r => ({
         ...r,
         info: { ...(r.info ?? EMPTY_INFO), ...(model && { model: model.model }), ...(effort && { effort }) },
-        ...(model && { nextModel: model.value }),
+        ...(model && !runs && { nextModel: model.value }),
       }));
       if (model && runs) send(id, `/model ${model.value}`, by);
       if (effort && runs) send(id, `/effort ${effort}`, by);
@@ -1295,7 +1299,7 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     dispose() {
-      const ran = [...ptys.keys()];
+      const ran = [...ptys.keys(), ...list.map(r => r.id).filter(waitsToGoOn)];
       for (const pty of ptys.values()) pty.kill();
       ptys.clear();
       keys.clear();

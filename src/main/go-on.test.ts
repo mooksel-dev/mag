@@ -33,7 +33,7 @@ type Mag = Awaited<ReturnType<typeof open>>;
 const RUNNING = new Set<Mag>();
 
 const open = async (root: string, alone = true) => {
-  const { closedAt, gone } = openedBy(root);
+  const { lastOpenAt, gone } = openedBy(root);
   const said: (readonly [string, string])[] = [];
   const asks = createAsks({
     waitMs: 60_000,
@@ -69,7 +69,7 @@ const open = async (root: string, alone = true) => {
     settings: hookSettings(hooks.port),
     tools: toolsConfig(hooks.port),
     alone,
-    closedAt,
+    lastOpenAt,
     cwdOf() {
       return root;
     },
@@ -85,6 +85,9 @@ const open = async (root: string, alone = true) => {
     },
     onDied(id, status) {
       memory.died(id, status);
+    },
+    onCalledOff(id) {
+      memory.stopped(id, "It was interrupted.", "working");
     },
     onSay(session, text, by, from) {
       said.push([session.id, text]);
@@ -117,6 +120,7 @@ const open = async (root: string, alone = true) => {
     sessions,
     memory,
     asks,
+    goOn,
     said,
     /** As the app does it, once it knows the environment. */
     begin() {
@@ -236,12 +240,12 @@ test("one that mag falls over right after it went on is left to the person; clos
   const fifth = await again(fourth);
   await wait(300);
   assert.deepEqual([now(fifth, id).status, starts(fifth).length], ["closed", 3]);
-  // Long after it went on, a crash is not of its making.
+  // Long after it went on, a crash is not of its making, however long the session itself was quiet.
   fifth.quit();
-  change(fifth, id, r => ({ ...r, status: "working", ended: undefined, lastActiveAt: new Date(Date.parse(r.lastActiveAt) + 3_600_000).toISOString() }));
+  change(fifth, id, r => ({ ...r, status: "working", ended: undefined, magHadItGoOnAt: new Date(Date.now() - 3_600_000).toISOString(), lastActiveAt: new Date(Date.now() - 3_590_000).toISOString() }));
   const sixth = await open(first.root);
   sixth.begin();
-  await until("it goes on after an hour", () => words(sixth, id).length === 4);
+  await until("it goes on, an hour later", () => words(sixth, id).length === 4);
   sixth.quit();
 });
 
@@ -317,7 +321,10 @@ test("closed again before Claude was told, it is told the next time, and still w
 
 test("left alone: one the person closed or stopped meanwhile, all of it while another mag is there", async () => {
   const first = await fresh();
-  const [closed, stopped] = ["LONG list", "LONG letter"].map(text => first.sessions.start("", text).id) as [string, string];
+  const giver = first.sessions.start("", "Say hi");
+  await until("it answers", () => now(first, giver.id).lastMessage !== "");
+  const closed = first.sessions.start("", "LONG list").id;
+  const stopped = first.sessions.start("", "LONG letter", {}, { name: "Letter", by: giver.id }).id;
   for (const id of [closed, stopped]) await until("it works", () => words(first, id).length === 1);
   first.sessions.putAway(closed);
   first.quit();
@@ -333,7 +340,10 @@ test("left alone: one the person closed or stopped meanwhile, all of it while an
   assert.equal(await next.sessions.interrupt(stopped), false);
   next.begin();
   await wait(300);
-  assert.deepEqual([starts(next).length, markOf(now(next, stopped))], [2, "failed"]);
+  assert.equal(markOf(now(next, stopped)), "failed");
+  // Who gave it the work hears of that.
+  assert.deepEqual(next.memory.journal.of(stopped).ends.map(e => [e.to, e.failed, e.text]), [[giver.id, true, "It was interrupted."]]);
+  assert.equal(starts(next).filter(s => s.prompt.startsWith("mag: it was closed")).length, 0);
   // The person has the last word: a message has it go on.
   next.sessions.send(stopped, "Go on", "owner");
   await until("it answers", () => now(next, stopped).lastMessage === "Answer to: Go on");
@@ -349,10 +359,36 @@ test("as an older mag left it: what it cut off when it was last closed goes on, 
   const older = (at: (ended: string) => string) => (r: StoredSession) => ({ ...r, ended: { why: "mag", said: "", at: at(r.ended?.at ?? "") } });
   change(first, last, older(at => at));
   change(first, before, older(() => "2026-12-01T10:00:00.000Z"));
+  // Closed again before it was its turn: it is not one of before that yet.
+  (await open(first.root)).quit();
   const next = await open(first.root);
   next.begin();
   await until("it goes on", () => now(next, last).lastMessage.startsWith("Answer to: mag:"));
   assert.deepEqual([now(next, before).status, now(next, before).ended?.why, starts(next).length], ["closed", "mag", 3]);
+  next.quit();
+});
+
+test("one that cannot go on does not hold up the others; the person has it go on, also when it only had a timer", async () => {
+  const first = await fresh();
+  script(first, [{ on: "watch", leaves: { background_tasks: [], session_crons: [{ id: "t1", prompt: "Look at the shop", recurring: true, next_fire_at: Date.now() + 3_600_000 }] } }]);
+  const work = first.sessions.start("", "LONG list").id;
+  await until("it works", () => words(first, work).length === 1);
+  const watches = first.sessions.start("", "watch").id;
+  await until("it has a timer", () => (now(first, watches).background ?? []).length > 0);
+  first.quit();
+  const next = await open(first.root);
+  const { untaken } = next.memory;
+  next.memory.untaken = (id) => {
+    if (id === watches) throw new Error("Its journal cannot be read");
+    return untaken(id);
+  };
+  next.begin();
+  await until("the other goes on", () => now(next, work).lastMessage.startsWith("Answer to: mag:"));
+  assert.deepEqual([now(next, watches).status, markOf(now(next, watches))], ["closed", "failed"]);
+  next.memory.untaken = untaken;
+  next.goOn.now(watches);
+  await settled(next, watches, "your-turn");
+  assert.deepEqual([words(next, watches), markOf(now(next, watches), true)], [["watch"], "waits"]);
   next.quit();
 });
 
