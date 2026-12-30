@@ -61,7 +61,7 @@ export const createEnds = (deps: EndsDeps) => {
   /** Work an agent gave the session, which took it up, and whose end the agent was not told yet. */
   const owed = (id: string): Message | undefined => {
     const { messages, open } = journal.of(id);
-    return [...messages].reverse().find(m => open.has(m.id) && m.by === "agent" && !m.dropped && !isReport(m, sessionOf(id)));
+    return [...messages].reverse().find(m => open.has(m.uuid ?? "") && m.by === "agent" && !m.dropped && !isReport(m, sessionOf(id)));
   };
 
   /** The message that what the session does now is for. */

@@ -429,14 +429,14 @@ export const createMemory = (deps: MemoryDeps) => {
    * typed there and did not become a message.
    */
   const unsentIn = (id: string): readonly Message[] => {
-    const isMissing = (m: Message): boolean => m.by === "owner" && isUntaken(m);
-    if (sessionOf(id)?.status === "closed") return journal.of(id).messages.filter(isMissing);
-    const since = sessions.quietSince(id);
-    const typed = (): readonly Message[] => journal.of(id).messages.filter(m => isMissing(m) && Date.parse(m.at) >= Date.parse(since) - EARLY_MS);
-    if (!since || typed().length === 0) return [];
+    const isClosed = sessionOf(id)?.status === "closed";
+    const since = isClosed ? "" : sessions.quietSince(id);
+    const isDue = (m: Message): boolean => isClosed || Date.parse(m.at) >= Date.parse(since) - EARLY_MS;
+    const missing = (): readonly Message[] => journal.of(id).messages.filter(m => m.by === "owner" && isUntaken(m) && isDue(m));
+    if ((!isClosed && !since) || missing().length === 0) return [];
     // The transcript has the last word.
     refresh(id);
-    return typed();
+    return missing();
   };
 
   const chat = (id: string, stamp?: string): Chat | null => {
@@ -452,12 +452,15 @@ export const createMemory = (deps: MemoryDeps) => {
     const compactsAt = deps.compactsAt?.(id) ?? 0;
     const next = [said.stamp, journal.stamp(id), closed ? "closed" : "", String(compactsAt), unsent.map(m => m.id).join(), ...files, ...told].join("|");
     if (stamp === next) return null;
-    const notes = messages.flatMap((m): readonly (readonly [string, MessageNote])[] => {
+    const notes = new Map<string, MessageNote>();
+    for (const m of messages) {
       const receipts = changes.filter(c => c.message === m.id).map(receiptOf);
       const written = briefs.filter(b => b.message === m.id).map(noteOf);
-      const isPlain = receipts.length + written.length === 0 && m.by === "owner";
-      return m.uuid && !isPlain ? [[m.uuid, { message: m.id, by: m.by, receipts, briefs: written }]] : [];
-    });
+      // What was recorded from the parts of a message stands under the whole, which was written down after them.
+      const parts = notes.get(m.uuid ?? "");
+      const isPlain = !parts && receipts.length + written.length === 0 && m.by === "owner";
+      if (m.uuid && !isPlain) notes.set(m.uuid, { message: m.id, by: m.by, receipts: [...(parts?.receipts ?? []), ...receipts], briefs: [...(parts?.briefs ?? []), ...written] });
+    }
     return {
       ...said,
       stamp: next,
@@ -638,14 +641,15 @@ export const createMemory = (deps: MemoryDeps) => {
       const item = takenBackAt(talk(id), at);
       if (!item) return "";
       refresh(id);
-      const message = journal.of(id).messages.find(m => m.uuid === item.id);
+      const messages = journal.of(id).messages.filter(m => m.uuid === item.id);
       // Sent again it is a message of its own; left out, the person did not say it.
-      if (message) journal.drop(message.id);
-      back.set(id, { item: item.id, text: item.text, own: !item.sent && (message?.by ?? "owner") === "owner" });
+      for (const message of messages) journal.drop(message.id);
+      const isTheirs = messages.length === 0 || messages.some(m => m.by === "owner");
+      back.set(id, { item: item.id, text: item.text, own: !item.sent && isTheirs });
       return item.text;
     },
 
-    /** Takes the message that was stopped out of the chat, and gives its words for the box there; "" when they are not the person's. */
+    /** Takes the message that was stopped out of the chat, and gives its words for the box there; "" when none of them are the person's. */
     giveBack(id: string): string {
       const stopped = back.get(id);
       if (!stopped?.own) return "";

@@ -301,6 +301,20 @@ test("a message the harness had not taken goes in after that, alone when it was 
   next.quit();
 });
 
+test("messages the harness had taken as one do not go in again", async () => {
+  const first = await fresh();
+  const { id } = first.sessions.start("", "Say hi");
+  await until("it answers", () => now(first, id).lastMessage !== "");
+  for (const text of ["LONG list of papers", "and glue"]) first.memory.journal.said(id, { topic: "", by: "owner", text });
+  first.sessions.write(id, "LONG list of papersand glue\r");
+  await until("it works on both", () => words(first, id).length === 2 && now(first, id).status === "working");
+
+  const next = await again(first);
+  await until("it goes on", () => now(next, id).lastMessage.startsWith("Answer to: mag:"));
+  assert.deepEqual(words(next, id), ["Say hi", "LONG list of papersand glue", CUT]);
+  next.quit();
+});
+
 test("a model picked while the session asked for something, which it had not taken yet, holds when it goes on", async () => {
   const first = await fresh();
   const { id } = first.sessions.start("", "PERMIT the order", { model: "opus" });
