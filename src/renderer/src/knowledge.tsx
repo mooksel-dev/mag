@@ -332,7 +332,7 @@ type FromAboveProps = {
 /** What a topic above says that holds here too: its rules as they are, its decisions by their leads. */
 const FromAbove: React.FC<FromAboveProps> = (props) => {
   const { above } = props;
-  const force = above.decisions.filter(e => e.kind === "force" || e.kind === "leaning");
+  const force = above.decisions.filter(isInForce);
   const rules = plainText(above.rules.replace(/^#{1,6}\s+.*$/gm, "").trim().replace(/\s*\n\s*(?:[-*+]|\d+\.)\s+/g, " · ").replace(/\s+/g, " ")).replace(/^[-*+·]\s+/, "");
   return (
     <div className="above">

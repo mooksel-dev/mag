@@ -38,13 +38,18 @@ test("A session that was only closed or opened since keeps the day of its answer
   assert.deepEqual(days(resultsOf(sessions, 9, NOW)), ["Yesterday mail", "24 Dec pay"]);
 });
 
-test("Of a schedule's runs only the latest is new or broke off, but each one that waits for the person is told", () => {
+test("Of a schedule's runs there is the latest, and each that works, waits for the person or was written in", () => {
   const daily = schedule("support/schedules/inbox.md", "support");
   const run = (day: number, patch: Partial<Session> = {}) => session(`run${day}`, "support", at(day, 8), { schedule: daily.id, ...patch });
-  assert.deepEqual(ids(sessionsByPart("", [25, 26].map(day => run(day)), [daily]).rest), []);
-  assert.deepEqual(ids(sessionsByPart("support", [24, 25, 26].map(day => run(day, { unread: true })), [daily]).unread), ["run26"]);
-  assert.deepEqual(ids(sessionsByPart("support", [24, 25, 26].map(day => run(day, { status: "needs-you" })), [daily]).needYou), ["run26", "run25", "run24"]);
-  assert.deepEqual(ids(sessionsByPart("support", [25, 26].map(day => run(day, { failed: true })), [daily]).needYou), ["run26"]);
+  const parts = (...runs: readonly Session[]) => sessionsByPart("support", runs, [daily]);
+  assert.deepEqual(ids(parts(run(25, { unread: true }), run(26, { unread: true })).unread), ["run26"]);
+  assert.deepEqual(ids(parts(run(25, { unread: true, talked: true }), run(26, { unread: true })).unread), ["run26", "run25"]);
+  assert.deepEqual(ids(parts(run(25, { failed: true }), run(26, { failed: true })).needYou), ["run26"]);
+  assert.deepEqual(ids(parts(run(25, { status: "needs-you" }), run(26, { status: "needs-you" })).needYou), ["run26", "run25"]);
+  assert.deepEqual(ids(parts(run(25, { status: "working" }), run(26)).goingOn), ["run25"]);
+  assert.deepEqual(ids(parts(run(24, { talked: true }), run(25), run(26)).rest), ["run24"]);
+  const support = branchOf(topic("support"), [run(25, { unread: true }), run(26, { unread: true })], [daily]);
+  assert.deepEqual([support.live.length, support.marks], [1, [{ mark: "unread", count: 1 }]]);
 });
 
 test("A topic's page begins with what waits for the person, what is new and what goes on, there and in the topics under it", () => {
@@ -111,8 +116,8 @@ test("A topic under the page says how it stands with all that is under it", () =
     session("old", "shop", at(20, 9), { hidden: true }),
     session("talk", "talk", at(26, 9), { status: "working" }),
   ];
-  const branch = branchOf(shop, sessions);
+  const branch = branchOf(shop, sessions, []);
   assert.deepEqual(branch.marks, [{ mark: "needs", count: 1 }, { mark: "unread", count: 1 }, { mark: "working", count: 1 }]);
   assert.equal(branch.live.length, 4);
-  assert.deepEqual(branchOf(topic("empty"), sessions), { live: [], marks: [] });
+  assert.deepEqual(branchOf(topic("empty"), sessions, []), { live: [], marks: [] });
 });

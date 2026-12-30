@@ -44,8 +44,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
   const { topic, workspace } = props;
   const page = useTopicPage(topic.path, workspace);
   // Two workspaces may each have a topic at the same path.
-  const draftKeyOf = (path: string): string => `topic:${workspace.root}\n${path}`;
-  const draftKey = draftKeyOf(topic.path);
+  const draftKey = `topic:${workspace.root}\n${topic.path}`;
   return (
     <div className="chat on-topic">
       <header className="head">
@@ -82,9 +81,8 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
                   onSession={props.onSession}
                   onSchedule={props.onSchedule}
                   onNewSchedule={props.onNewSchedule}
-                  onWrite={(path, text) => {
-                    addToDraft(draftKeyOf(path), text);
-                    if (path !== topic.path) props.onTopic(path);
+                  onWrite={(text) => {
+                    addToDraft(draftKey, text);
                     focusComposer();
                   }}
                 />

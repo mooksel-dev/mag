@@ -38,6 +38,9 @@ const useOpen = (openFor: object | null = null) => {
 /** A part that is there for the sessions more than for the person: a line, until it is asked for. */
 export const FoldedSection: React.FC<SectionProps & OpensFor> = (props) => {
   const [open, setOpen] = useOpen(props.openFor);
+  // Folded again, it stays as the person left it: made anew, it would lead them once more to what they were led to.
+  const wasOpen = React.useRef(open);
+  wasOpen.current ||= open;
   return (
     <section className="folded">
       <h3>
@@ -51,7 +54,7 @@ export const FoldedSection: React.FC<SectionProps & OpensFor> = (props) => {
         <span className="sp" />
         {props.action}
       </h3>
-      {open ? props.children : null}
+      {wasOpen.current ? <div hidden={!open}>{props.children}</div> : null}
     </section>
   );
 };

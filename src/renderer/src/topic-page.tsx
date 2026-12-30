@@ -10,7 +10,7 @@ import type { Disagreement, Schedule, Session, Topic, TopicPage, Workspace } fro
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
 import { FileActsContext } from "./file-acts.ts";
-import { ClockIcon, Dot, TopicIcon } from "./icons.tsx";
+import { ClockIcon, Dot, PersonIcon, TopicIcon } from "./icons.tsx";
 import { Knowledge } from "./knowledge.tsx";
 import { Folded, Link, Rows, Section } from "./page-parts.tsx";
 import { useReadAgain } from "./read-again.ts";
@@ -20,8 +20,9 @@ import { useReadAgain } from "./read-again.ts";
 // remembers for its sessions is one line at the end.
 
 const POLL_MS = 2000;
-/** How many rows a part shows before a line folds the rest. */
-const ROWS_SHOWN = 5;
+/** How many rows a part shows before a line folds the rest: more of what the person has to see, less of what they know. */
+const NEWS_SHOWN = 5;
+const ROWS_SHOWN = 3;
 const TOPICS_SHOWN = 7;
 const RESULTS_SHOWN = 5;
 const RESULTS_MORE = 20;
@@ -65,7 +66,7 @@ const briefLine = (brief: string): string => {
 /** Nothing was said, written or begun in the topic yet. */
 const isBare = (page: TopicPage, topic: Topic, sessions: readonly Session[], schedules: readonly Schedule[]): boolean =>
   page.state === ""
-  && page.decisions.length + page.questions.length + page.files.length + topic.children.length === 0
+  && page.decisions.length + page.questions.length + page.files.length + page.onlyYou.length + topic.children.length === 0
   && page.elsewhere === null
   && !schedules.some(s => s.topic === topic.path)
   && !sessions.some(s => s.topic === topic.path);
@@ -82,8 +83,8 @@ type TopicSectionsProps = {
   onSession(id: string, message?: string): void;
   onSchedule(id: string): void;
   onNewSchedule(): void;
-  /** Puts words into the box a session is started from in a topic, and goes there. */
-  onWrite(topic: string, text: string): void;
+  /** Puts words into the box a session is started from. */
+  onWrite(text: string): void;
 };
 
 export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
@@ -91,6 +92,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const newFrom = useLastVisit(props.workspace.root, topic.path);
   const acts = React.useContext(FileActsContext);
   const brief = briefLine(page.brief);
+  const onlyYou = page.onlyYou.filter(item => item.topic === topic.path);
   const parts = sessionsByPart(topic.path, sessions, schedules);
   // One that asked which of two statements holds stands there with its question.
   const needYou = parts.needYou.filter(s => !page.questions.some(q => q.session === s.id));
@@ -125,21 +127,33 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
           )
         : null}
       <div className="parts">
-        {needYou.length + page.onlyYou.length + page.questions.length > 0
+        {needYou.length + page.questions.length > 0
           ? (
               <Section title="Needs you">
-                <Rows shown={ROWS_SHOWN}>
+                <Rows shown={NEWS_SHOWN}>
                   {[
                     ...page.questions.map(q => <AskedRow key={q.id} question={q} sessions={sessions} placeOf={placeOf} onOpen={props.onSession} />),
                     ...needYou.map(s => row(s)),
-                    ...page.onlyYou.map(item => (
-                      <OnlyYouRow
-                        key={`${item.topic}\n${item.text}`}
-                        text={[item.topic === topic.path ? "" : titleOf(props.workspace.tree, item.topic), item.text].filter(Boolean).join(" › ")}
-                        onClick={() => props.onWrite(item.topic, item.text)}
-                      />
-                    )),
                   ]}
+                </Rows>
+              </Section>
+            )
+          : null}
+        {onlyYou.length > 0
+          ? (
+              <Section title="Only you can do">
+                <Rows shown={NEWS_SHOWN}>
+                  {onlyYou.map(item => (
+                    <button
+                      key={item.text}
+                      className="prow only-you"
+                      title={`${item.text}\n\nPuts it in the message: say that it is done, or ask for help`}
+                      onClick={() => props.onWrite(item.text)}
+                    >
+                      <PersonIcon />
+                      <span className="x">{item.text}</span>
+                    </button>
+                  ))}
                 </Rows>
               </Section>
             )
@@ -147,7 +161,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
         {parts.unread.length > 0
           ? (
               <Section title="Unread">
-                <Rows shown={ROWS_SHOWN}>{parts.unread.map(s => row(s))}</Rows>
+                <Rows shown={NEWS_SHOWN}>{parts.unread.map(s => row(s))}</Rows>
               </Section>
             )
           : null}
@@ -158,22 +172,14 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               </Section>
             )
           : null}
-        {topic.path === "" ? <Latest sessions={parts.rest} row={row} /> : <Sessions {...props} above={above} row={row} />}
         <Topics {...props} />
+        {topic.path === "" ? <Latest sessions={parts.rest} row={row} /> : <Sessions {...props} above={above} row={row} />}
         {bare ? null : <Schedules {...props} />}
         <Knowledge page={page} topic={topic} newFrom={newFrom} goTo={props.goTo} onTopic={props.onTopic} onSession={props.onSession} />
       </div>
     </>
   );
 };
-
-/** Something outside mag that only the person can do, as a session wrote it down for them. */
-const OnlyYouRow: React.FC<{ readonly text: string; onClick(): void }> = props => (
-  <button className="prow needs only-you" title={`${props.text}\n\nPuts it in the message: say that it is done, or ask for help`} onClick={props.onClick}>
-    <Dot mark="needs" />
-    <span className="x">{props.text}</span>
-  </button>
-);
 
 /** Every schedule of the topic, its own first, then those of the topics under it; with none, the way to make one. */
 const Schedules: React.FC<TopicSectionsProps> = (props) => {
@@ -357,31 +363,41 @@ const STAND_WORDS: Readonly<Record<Branch["marks"][number]["mark"], string>> = {
 
 const standWords = ({ mark, count }: Branch["marks"][number]): string => (mark === "needs" && count === 1 ? "1 needs you" : `${count} ${STAND_WORDS[mark]}`);
 
-/** The topics right under this one, a line each: how the sessions in it stand, and how many there are. */
+/** The topics right under this one, a line each: how the sessions in it stand, what only the person can do there, and how many sessions there are. */
 const Topics: React.FC<TopicSectionsProps> = (props) => {
   const { topic } = props;
   if (topic.children.length === 0) return null;
+  const kids = topic.children.map((kid) => {
+    const { live, marks } = branchOf(kid, props.sessions, props.schedules);
+    return { kid, live, marks, onlyYou: props.page.onlyYou.filter(item => isWithin(kid.path, item.topic)).length };
+  });
+  const isQuiet = ({ marks, onlyYou }: (typeof kids)[number]): boolean => marks.length + onlyYou === 0;
   return (
     <Section title={topic.path === "" ? "Topics" : "Subtopics"}>
       <Rows shown={TOPICS_SHOWN}>
-        {topic.children.map((kid) => {
-          const { live, marks } = branchOf(kid, props.sessions);
-          return (
-            <button key={kid.path} className={`prow topic ${live.length > 0 ? "" : "dim"}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
-              <TopicIcon />
-              <span className="x">
-                {kid.title}
-                {marks.map(m => (
-                  <span key={m.mark} className="stand">
-                    <Dot mark={m.mark} />
-                    {standWords(m)}
-                  </span>
-                ))}
-              </span>
-              <span className="m">{live.length === 0 ? "" : live.length === 1 ? "1 session" : `${live.length} sessions`}</span>
-            </button>
-          );
-        })}
+        {[...kids.filter(k => !isQuiet(k)), ...kids.filter(isQuiet)].map(({ kid, live, marks, onlyYou }) => (
+          <button key={kid.path} className={`prow ${live.length > 0 ? "" : "dim"}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
+            <TopicIcon />
+            <span className="x">
+              {kid.title}
+              {marks.map(m => (
+                <span key={m.mark} className="stand">
+                  <Dot mark={m.mark} />
+                  {standWords(m)}
+                </span>
+              ))}
+              {onlyYou > 0
+                ? (
+                    <span className="stand">
+                      <PersonIcon />
+                      {`${onlyYou} only you can do`}
+                    </span>
+                  )
+                : null}
+            </span>
+            <span className="m">{live.length === 0 ? "" : live.length === 1 ? "1 session" : `${live.length} sessions`}</span>
+          </button>
+        ))}
       </Rows>
     </Section>
   );

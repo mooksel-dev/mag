@@ -1,5 +1,5 @@
 import { needWords, openNeeds } from "./needs.ts";
-import { runsOf } from "./schedule.ts";
+import { isGoing, runsOf } from "./schedule.ts";
 import { markOf, waitsOf, type Mark, type Wait } from "./status.ts";
 import { dayLabel } from "./time.ts";
 import { countMarks, isLive, isWithin, withoutRuns } from "./tree.ts";
@@ -20,11 +20,17 @@ export type Results = {
 /** When the session said what it said last. */
 export const saidAt = (session: Session): string => session.saidAt ?? session.lastActiveAt;
 
-/** The sessions without the runs of schedules, but for the latest of each: what the ones before it came to is past. */
-const withLatestRuns = (sessions: readonly Session[], schedules: readonly Schedule[]): readonly Session[] => {
-  const latest = new Set(schedules.flatMap(s => runsOf(s, sessions).slice(0, 1)));
+/** The sessions the person comes back to: a run of a schedule is one once they wrote in it. */
+const workIn = (sessions: readonly Session[], schedules: readonly Schedule[]): readonly Session[] => {
   const plain = new Set(withoutRuns(sessions, schedules));
-  return sessions.filter(s => plain.has(s) || latest.has(s));
+  return sessions.filter(s => plain.has(s) || s.talked === true);
+};
+
+/** Those, and of the other runs what the tree lists too: the latest of each schedule, and each that works or waits for the person. */
+const currentIn = (sessions: readonly Session[], schedules: readonly Schedule[]): readonly Session[] => {
+  const work = new Set(workIn(sessions, schedules));
+  const latest = new Set(schedules.flatMap(s => runsOf(s, sessions).filter(isLive).slice(0, 1)));
+  return sessions.filter(s => work.has(s) || latest.has(s) || isGoing(s) || markOf(s) === "needs");
 };
 
 /** `shown`: how many results at most. */
@@ -46,20 +52,20 @@ export type SessionParts = {
   readonly unread: readonly Session[];
   /** They work, the one begun last first, and then those that wait, and not for the person. */
   readonly goingOn: readonly Session[];
-  /** All the others, closed ones too. The runs of schedules are not among them: what the last one said stands with its schedule. */
+  /** All the others, closed ones too. A run is among them once the person wrote in it: what the last one said stands with its schedule. */
   readonly rest: readonly Session[];
 };
 
 export const sessionsByPart = (topic: string, sessions: readonly Session[], schedules: readonly Schedule[]): SessionParts => {
   const here = sessions.filter(s => isWithin(topic, s.topic));
+  const current = currentIn(here, schedules);
   const marked = (from: readonly Session[], ...marks: readonly Mark[]) => from.filter(s => marks.includes(markOf(s)));
-  const current = withLatestRuns(here, schedules);
   const begun = (a: Session, b: Session): number => b.createdAt.localeCompare(a.createdAt);
   return {
-    needYou: [...marked(here, "needs"), ...marked(current, "failed")].sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt)),
+    needYou: marked(current, "needs", "failed").sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt)),
     unread: marked(current, "unread").sort((a, b) => saidAt(b).localeCompare(saidAt(a))),
     goingOn: [...marked(current, "working").sort(begun), ...marked(current, "waits").sort(begun)],
-    rest: marked(withoutRuns(here, schedules), "done", "quiet"),
+    rest: marked(workIn(here, schedules), "done", "quiet"),
   };
 };
 
@@ -70,9 +76,9 @@ export type Own = {
   readonly closed: readonly Session[];
 };
 
-/** The sessions of the topic itself. The runs of its schedules are not among them: they stand with their schedule. */
+/** The sessions of the topic itself. A run of its schedules is among them once the person wrote in it. */
 export const sessionsOf = (topic: string, sessions: readonly Session[], schedules: readonly Schedule[]): Own => {
-  const own = withoutRuns(sessions, schedules)
+  const own = workIn(sessions, schedules)
     .filter(s => s.topic === topic)
     .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
   return { open: own.filter(isLive), closed: own.filter(s => !isLive(s)) };
@@ -103,8 +109,8 @@ export type Branch = {
   readonly marks: readonly { readonly mark: "needs" | "failed" | "unread" | "working"; readonly count: number }[];
 };
 
-export const branchOf = (topic: Topic, sessions: readonly Session[]): Branch => {
-  const live = sessions.filter(s => isLive(s) && isWithin(topic.path, s.topic));
+export const branchOf = (topic: Topic, sessions: readonly Session[], schedules: readonly Schedule[]): Branch => {
+  const live = currentIn(sessions.filter(s => isWithin(topic.path, s.topic)), schedules).filter(isLive);
   const counted = countMarks(live);
   return {
     live,
