@@ -113,10 +113,10 @@ type Read = Pick<Chat, "tokens" | "cached">;
 // Claude Code would ask about it first, in its terminal. A pick here is the answer, so it has to be read here.
 const switchNote = (chat: Read): string => {
   if (chat.tokens === 0) return "";
-  const prices = `(${tokensLabel(chat.tokens)}), here at the API prices of ${PRICES_MONTH}`;
-  if (!isWarm(chat, Date.now())) return `Free to switch now: with any model the next answer reads the whole chat again ${prices}. `;
+  const reading = `the whole chat again (${tokensLabel(chat.tokens)}, API prices of ${PRICES_MONTH})`;
+  if (!isWarm(chat, Date.now())) return `A switch costs nothing extra now: any model reads ${reading} for the next answer, at the price beside it. `;
   const free = chat.cached?.minutes === CACHED_LONG ? "an hour" : "five minutes";
-  return `Another model reads the whole chat again ${prices}. Free after ${free} without an answer. `;
+  return `The price beside a model is what a switch to it costs now: it reads ${reading}. Nothing extra after ${free} without an answer. `;
 };
 
 type SessionModelProps = {

@@ -37,7 +37,7 @@ const MODE_MARKERS: readonly (readonly [string, PermissionMode])[] = [
   ["bypass permissions on", "bypassPermissions"],
 ];
 
-const EFFORT_MARKER = /\b(low|medium|high|xhigh|max)\s*·\s*\/effort/g;
+const EFFORT_MARKER = new RegExp(`\\b(${EFFORTS.join("|")})\\s*·\\s*/effort`, "g");
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]|\x1b[=>]/g;

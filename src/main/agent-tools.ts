@@ -71,12 +71,12 @@ const TOPIC = text("A topic's path from list_topics, e.g. \"payments/refunds\"; 
 const SESSION = text("A session id from list_sessions");
 const MODE = { type: "string", enum: PERMISSION_MODES, description: "Permission mode; not more than this session has itself. Left out: the one this session has" };
 const MODEL = text("A model as /model takes it, e.g. \"opus\"; left out: the default one");
-const EFFORT = text("low, medium, high, xhigh or max; left out: the default");
+const EFFORT = text(`One of ${EFFORTS.join(", ")}; left out: the default`);
 const ITS_MODEL = text("The model this work needs, as /model takes it: \"opus\" for most work, \"sonnet\" for a small piece that is described to the end, \"haiku\" for looking things up, \"fable\" only when the person asked for it. What their instructions say about models goes before this. Not the one this session has by habit. Not with `fork`");
 const ITS_EFFORT = text("The effort this work needs: low or medium when it is clear what to do, high when it has to be thought through, xhigh or max only for the hardest. Not with `fork`");
 const ITS_WHY = text("Why this model and effort, a few words in the language of the person, about the work (\"code from a ready description\"): they see it beside them. Not with `fork`");
 const OTHER_MODEL = text("Another model, as /model takes it, when the person asked for it; for \"fable\" with the words in which they name it in `quote`");
-const OTHER_EFFORT = text("Another effort (low, medium, high, xhigh or max), when the person asked for it");
+const OTHER_EFFORT = text(`Another effort (one of ${EFFORTS.join(", ")}), when the person asked for it`);
 
 const DRAW = [
   "Shows the person a picture in the chat, at this place in the conversation. `code` is one <svg>, or a piece of HTML with inline CSS and JS for what moves or can be tried. It has no network: no links, libraries, fonts or images from outside.",

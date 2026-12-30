@@ -1,6 +1,6 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { askedBefore, needWords, openNeeds } from "../../shared/needs.ts";
+import { askedBefore, needWords, openNeeds, startsWith } from "../../shared/needs.ts";
 import type { Need, Picked, Session } from "../../shared/types.ts";
 import { useCatalog } from "./catalog.ts";
 import { ModelAndEffort } from "./model-chips.tsx";
@@ -39,18 +39,18 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
     <div className="needs-card" aria-label="Waits for you">
       {needs.map((need) => {
         const [yes, no] = DOES[need.kind] ?? ["", ""];
-        const picked = { ...need.start?.options, ...picks[need.at] };
+        const start = need.start && startsWith(need.start, picks[need.at]);
         const pick = (more: Picked) => setPicks({ ...picks, [need.at]: { ...picks[need.at], ...more } });
         return (
           <div key={need.id} className="need">
             <div className="x">
               <span>{needWords(need)}</span>
               {need.about ? <small>{need.about}</small> : null}
-              {picked.model
+              {start?.options.model
                 ? (
                     <div className="picks">
-                      <ModelAndEffort catalog={catalog} model={picked.model} noModel="" effort={picked.effort ?? ""} onModel={m => pick({ model: m.value })} onEffort={effort => pick({ effort })} />
-                      {picks[need.at] ? null : <small>{need.start?.agentPick?.why}</small>}
+                      <ModelAndEffort catalog={catalog} model={start.options.model} noModel="" effort={start.options.effort ?? ""} onModel={m => pick({ model: m.value })} onEffort={effort => pick({ effort })} />
+                      {start.agentPick ? <small>{start.agentPick.why}</small> : null}
                     </div>
                   )
                 : null}
