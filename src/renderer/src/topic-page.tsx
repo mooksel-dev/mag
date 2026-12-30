@@ -11,7 +11,7 @@ import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
 import type { Above, Disagreement, Elsewhere, Origin, Schedule, Session, Topic, TopicFile, TopicPage, Workspace } from "../../shared/types.ts";
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
-import { ChevronIcon, ClockIcon, Dot, TopicIcon } from "./icons.tsx";
+import { ChevronIcon, ClockIcon, Dot, TopicIcon, SessionDot } from "./icons.tsx";
 import { Prose } from "./prose.tsx";
 import { readAgain, useReadAgain } from "./read-again.ts";
 import type { Doc } from "./viewer.tsx";
@@ -583,7 +583,7 @@ const SessionRow: React.FC<SessionRowProps> = (props) => {
       title={[name, waits && `Waits for you: ${waits}`, ...going.map(wait => waitWords(wait)), session.lastMessage].filter(Boolean).join("\n\n")}
       onClick={props.onOpen}
     >
-      <Dot mark={mark} />
+      <SessionDot session={session} />
       <span className="x">
         {name}
         {said ? <span className="said">{said}</span> : null}

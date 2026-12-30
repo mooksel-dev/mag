@@ -26,7 +26,7 @@ import {
 } from "../../shared/tree.ts";
 import type { Schedule, Session, Topic, Workspace } from "../../shared/types.ts";
 import { freshTopics } from "./fresh.ts";
-import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, PlusIcon, SearchIcon, UnfoldAllIcon } from "./icons.tsx";
+import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, PlusIcon, SearchIcon, UnfoldAllIcon, SessionDot } from "./icons.tsx";
 import { topicOf, type Place } from "./place.ts";
 import { ClaudePick } from "./claude-pick.tsx";
 import { ThemePick } from "./theme-pick.tsx";
@@ -482,7 +482,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
         menu(e.clientX, e.clientY);
       }}
     >
-      <Dot mark={mark} title={mark === "waits" ? waitsIn(session).map(wait => waitWords(wait)).join("\n") : undefined} />
+      <SessionDot session={session} viewed={props.viewed === session.id} title={mark === "waits" ? waitsIn(session).map(wait => waitWords(wait)).join("\n") : undefined} />
       {props.naming === session.id
         ? (
             <NameField name={session.name} onDone={name => props.onNamed(session.id, name)} />

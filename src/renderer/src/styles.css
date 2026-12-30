@@ -43,6 +43,11 @@ a.link { text-decoration: none }
   content: ''; box-sizing: border-box; width: 13px; height: 13px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--mint) 28%, transparent);
   border-top-color: var(--mint); border-right-color: var(--mint); animation: spin 1.8s linear infinite;
 }
+.dot.ringed::before { grid-area: 1 / 1; width: 6px; height: 6px }
+.dot.ringed::after {
+  content: ''; grid-area: 1 / 1; box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--mint) 28%, transparent);
+  border-top-color: var(--mint); border-right-color: var(--mint); animation: spin 1.8s linear infinite;
+}
 @keyframes spin { to { transform: rotate(360deg) } }
 
 /* the window: the sidebar on the desk, the sheet beside it behind a hairline, and the viewer's sheet beside that */

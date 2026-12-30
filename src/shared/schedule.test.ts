@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mayGive, nextLabel, noteLabel, runName, runTitle } from "./schedule.ts";
+import { isGoing, mayGive, nextLabel, noteLabel, runName, runTitle } from "./schedule.ts";
 import type { Schedule, Session } from "./types.ts";
 
 const NOW = new Date(2026, 11, 22, 10);
@@ -44,4 +44,10 @@ test("no session gives more rights than it has", () => {
   assert.equal(mayGive("auto", "bypassPermissions"), false);
   assert.equal(mayGive("", "default"), true);
   assert.equal(mayGive(undefined, "auto"), false);
+});
+
+test("a run whose agent still works is going, also when its answer was not read: the next run leaves it alone", () => {
+  const run: Session = { id: "r", topic: "", name: "r", createdAt: "", lastActiveAt: "", status: "your-turn", lastMessage: "Started.", unread: true };
+  assert.equal(isGoing({ ...run, background: [{ id: "a", type: "subagent", label: "the digest" }] }), true);
+  assert.equal(isGoing(run), false);
 });

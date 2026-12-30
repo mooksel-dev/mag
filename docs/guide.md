@@ -78,7 +78,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes
   to start or close, which of two decisions holds), or it did not get a message of yours. A green ring
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
-  you have not read. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
+  you have not read, and stands inside the green ring while an agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
   for is done. That is work it gave to another session, a command it left running, or a timer it set; the mark under
   the pointer and the end of its chat say which, in the same words, and its row on the topic's page in fewer. A clock
   is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has going. A check

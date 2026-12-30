@@ -1,5 +1,5 @@
 import { isGoing, runsOf } from "./schedule.ts";
-import { markOf, type Mark } from "./status.ts";
+import { isWorking, type Mark, markOf } from "./status.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 // The sidebar's one tree: topics are the branches, and the sessions of a topic stand under it, each under the one it was
@@ -256,12 +256,12 @@ export const buildTree = (input: TreeInput): Tree => {
   };
 };
 
-/** How many sessions of each mark: what a folded branch and a topic's row say. */
+/** How many sessions of each mark: what a folded branch and a topic's row say. One that works and has an answer that was not read is both. */
 export const countMarks = (sessions: readonly Session[]): Readonly<Record<Mark, number>> => {
   const count = (mark: Mark) => sessions.filter(s => markOf(s) === mark).length;
   return {
     needs: count("needs"),
-    working: count("working"),
+    working: sessions.filter(isWorking).length,
     failed: count("failed"),
     unread: count("unread"),
     waits: count("waits"),

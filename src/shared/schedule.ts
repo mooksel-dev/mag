@@ -1,4 +1,4 @@
-import { markOf } from "./status.ts";
+import { isWorking } from "./status.ts";
 import { clock } from "./time.ts";
 import type { PermissionMode, Schedule, Session } from "./types.ts";
 
@@ -18,7 +18,7 @@ export const runsOf = (schedule: Schedule, sessions: readonly Session[]): readon
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
 /** It still works, or cannot go on without an answer: the next run would meet it. */
-export const isGoing = (run: Session): boolean => !run.hidden && (run.status === "needs-you" || markOf(run) === "working");
+export const isGoing = (run: Session): boolean => !run.hidden && (run.status === "needs-you" || isWorking(run));
 
 /** How a schedule stands, in a word or two for its row. */
 export const nextLabel = (schedule: Schedule, now = new Date()): string => {
