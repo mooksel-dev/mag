@@ -1,8 +1,6 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { HelperCheck } from "../shared/types.ts";
+import { settingsFor, type Env } from "./claude-settings.ts";
 import { placeOf } from "./login-shell.ts";
 
 // Why a session's apiKeyHelper fails. Claude Code says only that it does; the reason is in what the script wrote to
@@ -27,25 +25,9 @@ export const withoutKeys = (text: string, printed = ""): string => {
   return KEYS.reduce((rest, key) => rest.replace(key, HIDDEN), plain);
 };
 
-const helperIn = (file: string): string => {
-  try {
-    const { apiKeyHelper } = JSON.parse(readFileSync(file, "utf8")) as { readonly apiKeyHelper?: unknown };
-    return typeof apiKeyHelper === "string" ? apiKeyHelper : "";
-  } catch {
-    return "";
-  }
-};
-
-const MANAGED = process.platform === "darwin" ? "/Library/Application Support/ClaudeCode" : "/etc/claude-code";
-
 /** The helper a session in this folder is given, by Claude Code's own order of its settings; "" for none. */
-export const helperOf = (cwd: string, env: Readonly<Record<string, string | undefined>>, managed = MANAGED): string =>
-  [
-    join(managed, "managed-settings.json"),
-    join(cwd, ".claude", "settings.local.json"),
-    join(cwd, ".claude", "settings.json"),
-    join(env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude"), "settings.json"),
-  ].reduce((found, file) => found || helperIn(file), "");
+export const helperOf = (cwd: string, env: Env, managed?: string): string =>
+  settingsFor(cwd, env, managed).map(s => s.apiKeyHelper).find((helper): helper is string => typeof helper === "string" && helper !== "") ?? "";
 
 /** Runs it as the session does: by a shell, in the session's folder, with its environment. */
 export const checkHelper = (command: string, cwd: string, env: Readonly<Record<string, string>>, timeoutMs = HELPER_MS): Promise<HelperCheck> =>

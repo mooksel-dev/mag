@@ -144,14 +144,20 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **A session keeps its folder.** Claude Code keeps a conversation with the folder it began in, so a session goes on
   there also when its topic gets another folder or it is moved to another topic. Then a line under its chat says where
   it runs, and where a new session of its topic would.
-- **A session started from another one** (a child, a fork, a session its agent starts) begins with the model, effort
-  and permission mode that session has at that moment, not with Claude Code's default: the box of a child shows them,
-  and a pick there is for that child only. "Never ask" is passed on only by a session that runs.
+- **A child you start, and a fork,** begin with the model, effort and permission mode the session they are started from
+  has at that moment, not with Claude Code's default: the box of a child shows them, and a pick there is for that child
+  only. "Never ask" is passed on only by a session that runs.
+- **A session an agent starts** gets the model and the effort its work needs, picked by that agent, which says why in a
+  few words; only the permission mode is its own. The session stands in the agent's chat as a line: its name, which
+  opens it, the model and the effort, and the reason. Both are changed right there, and on the card when it is only
+  proposed. The reason goes once the session runs with something else. Fable is yours to give: an agent gets it for a
+  session only when you named it in your message, or press Create on a proposal that has it. Which model you want for
+  which work, you say in your `CLAUDE.md`: that goes before what mag tells the agent.
 - **Under your message** stands what was recorded from it, in the words it was written with, and what became of it
   since, with Change and Undo. Nothing asks you to confirm. A small ring beside a message says that no session has
   looked at it for a decision yet.
 - **The chat reads like a talk.** A turn that is over is one line and the answer: how long it took, which sessions it
-  started, what it wrote, how many steps; a click opens them. What it changed outside your computer (a push, a deploy, a
+  wrote to, what it changed, how many steps; a click opens them. What it changed outside your computer (a push, a deploy, a
   record in a service) stands under that line in words, as far as the commands tell. Of the turns nobody asked for, only
   the last in a row stands whole, and "nothing needed" is not shown. What nobody said is one small line: a command with
   what it printed, which a click opens, a switch of the model or the effort, a task that ended. When Claude could not
@@ -188,8 +194,14 @@ How mag looks and what each part does. The memory of a topic and how its session
   not what a command changed. mag does this through Claude Code's own `/rewind`, so what came before a compaction is
   out of its reach. When it does not work, your words are in the box again with the reason.
 - **Another model or effort** is picked under the box and holds at once, also in the middle of a turn. A session that
-  does not run is not started for it: your next message goes in with it. The list of models says what a switch costs and
-  whether new sessions get that model too.
+  does not run is not started for it: your next message goes in with it. Another model reads the whole chat again, while
+  the one that has it pays little for it: beside each model stands what that costs now, by Anthropic's API prices (on a
+  subscription it counts towards your limits instead). After an hour without an answer (five minutes with some API keys)
+  nobody has the chat any more, and the list says that a switch is free. Another effort has nothing read again. The list
+  also says whether new sessions get that model too. You can ask an agent for it as well: "put the checks on Sonnet".
+- **The ring under the box** says how much of its room the chat has used. The room ends where Claude Code sums the chat
+  up by itself, at about 367k tokens for the current models, unless you set another window there (`/autocompact`); when
+  that is turned off, it ends where the model's window does. A click shows the numbers, what fills the chat, and Compact.
 - **When something breaks** the chat says what, and what to do: `claude` was not found or did not start, the session was
   closed or cut off in the middle of its work, its hooks do not reach mag.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the
@@ -271,7 +283,7 @@ Payments". It has your actions in this workspace:
 
 - **topics:** list, read, create, rename;
 - **sessions:** list, read, start (a child or a fork here, a new one in another topic), write to, interrupt, rename,
-  move, switch the mode, close, open again, delete;
+  move, switch the mode, the model or the effort, close, open again, delete;
 - **schedules:** list, make, change, turn on and off, run now, delete;
 - **connectors:** list, search, add, change, sign in, remove, reload;
 - **the topic's memory:** record a decision, say that a message holds none, rewrite the state and the description, ask
@@ -284,8 +296,7 @@ Some of these tools run without asking, whatever the permission mode:
 - what keeps the memory, which you see under your message and can undo: `record_decision`, `no_decision`,
   `write_state`, `write_context`, `ask_which_holds`;
 - `start_session` and `update_session`: mag itself looks for your words before a session is opened or closed, and no
-  session gets a higher permission mode than the one that asks. A session an agent starts runs with the model and
-  effort of the agent's own session, unless you asked for another.
+  session gets a higher permission mode than the one that asks.
 
 The rest goes through Claude Code's permissions, as any other tool: asked in "Ask first", decided by itself in Auto. So
 do creating and renaming a topic, writing to a session, interrupting or deleting one, everything that changes a
@@ -294,6 +305,7 @@ schedule or a connector, and reloading connectors. A few things stay yours:
 - opening and closing sessions: the agent quotes the words with which you asked for it, and mag looks them up; without
   them you get a proposal with a button, and nothing is deleted;
 - answering what another session asks you;
+- giving a session Fable, the costliest model: mag looks for its name in your words;
 - giving a session or a schedule more rights than the agent's own session has, or writing to one that asks nothing when
   its own does; what it starts without naming a mode gets its own mode;
 - secrets, and plugins from the open directory: those go in on the Connectors page.

@@ -16,6 +16,7 @@ import { Prose } from "./prose.tsx";
 import { useReadAgain } from "./read-again.ts";
 import { Receipts } from "./receipts.tsx";
 import { HelperWhy, isHelperError } from "./helper-why.tsx";
+import { StartedRow } from "./started-row.tsx";
 import { Steps } from "./steps.tsx";
 import { Trace } from "./trace.tsx";
 import { WhichCard } from "./which-card.tsx";
@@ -201,6 +202,7 @@ const RowView: React.FC<RowViewProps> = (props) => {
     );
   }
   if (row.kind === "drawing") return <Drawing session={props.session} tool={row.tool} />;
+  if (row.kind === "started") return <StartedRow row={row} by={props.session} onSession={props.onSession} />;
   if (row.kind === "which") {
     const question = props.marks?.questions[row.question];
     return question

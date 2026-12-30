@@ -1,7 +1,9 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { askedBefore, needWords, openNeeds } from "../../shared/needs.ts";
-import type { Need, Session } from "../../shared/types.ts";
+import type { Need, NeedAnswer, Session } from "../../shared/types.ts";
+import { useCatalog } from "./conversation.tsx";
+import { ModelAndEffort } from "./model-chips.tsx";
 import { reasonOf } from "./reason.ts";
 
 // What a session proposed and only the person's word does: a session to start, close or open again. It stands at the
@@ -20,12 +22,16 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
   const [busy, setBusy] = React.useState(false);
   const [told, setTold] = React.useState("");
   const [failure, setFailure] = React.useState("");
+  /** What the person picked instead of what is proposed, by proposal. */
+  const [picks, setPicks] = React.useState<Readonly<Record<string, NonNullable<NeedAnswer["picked"]>>>>({});
+  const catalog = useCatalog("session", session.id);
   if (needs.length === 0) return null;
 
   const answer = async (need: string, words: string) => {
     setBusy(true);
     setFailure("");
-    await api().invoke("need:answer", session.id, [{ need, words }]).catch((e: unknown) => setFailure(reasonOf(e)));
+    const picked = picks[need];
+    await api().invoke("need:answer", session.id, [{ need, words, ...(picked && { picked }) }]).catch((e: unknown) => setFailure(reasonOf(e)));
     setBusy(false);
   };
 
@@ -33,11 +39,21 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
     <div className="needs-card" aria-label="Waits for you">
       {needs.map((need) => {
         const [yes, no] = DOES[need.kind] ?? ["", ""];
+        const picked = { ...need.start?.options, ...picks[need.id] };
+        const pick = (more: NonNullable<NeedAnswer["picked"]>) => setPicks({ ...picks, [need.id]: { ...picks[need.id], ...more } });
         return (
           <div key={need.id} className="need">
             <div className="x">
               <span>{needWords(need)}</span>
               {need.about ? <small>{need.about}</small> : null}
+              {picked.model
+                ? (
+                    <div className="runs">
+                      <ModelAndEffort catalog={catalog} model={picked.model} noModel="" effort={picked.effort ?? ""} onModel={m => pick({ model: m.value })} onEffort={effort => pick({ effort })} />
+                      {picks[need.id] ? null : <small>{need.start?.why}</small>}
+                    </div>
+                  )
+                : null}
               {need.start
                 ? (
                     <button className="link" aria-expanded={told === need.id} onClick={() => setTold(told === need.id ? "" : need.id)}>

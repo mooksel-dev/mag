@@ -12,7 +12,7 @@ import { isGoing, runName, runsOf } from "../shared/schedule.ts";
 import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
-import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, FileFrom, HookEvent, JoinedWorkspace, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
+import type { ApiChannels, Chat, ClaudeHere, EnvironmentFrom, FileFrom, HookEvent, JoinedWorkspace, ModelChoice, NeedAnswer, PushChannels, Schedule, Session, Workspace } from "../shared/types.ts";
 import { agentTools, FREE, standing } from "./agent-tools.ts";
 import { filesIn } from "./at-files.ts";
 import { createAsks } from "./asks.ts";
@@ -27,6 +27,7 @@ import { findClaude } from "./find-claude.ts";
 import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder } from "./leaves.ts";
 import { createHeard } from "./heard.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
+import { compactsAt } from "./compacts-at.ts";
 import { checkHelper, helperOf } from "./key-helper.ts";
 import { loginEnv } from "./login-env.ts";
 import { othersOf, placeOf } from "./login-shell.ts";
@@ -257,6 +258,10 @@ const openWorkspace = (root: string): Workspace => {
     root,
     sessions,
     readChat: TRANSCRIPTS.read,
+    compactsAt(id) {
+      const info = sessions.list().find(s => s.id === id)?.info;
+      return info ? compactsAt(info, sessions.where(id).cwd, sessionEnv(process.env, {})) : 0;
+    },
     standing(session) {
       return standing(session, ASKS.list());
     },
@@ -495,15 +500,18 @@ const answerNeeds = async (session: string, answers: readonly NeedAnswer[]) => {
   const { sessions, memory } = need();
   const needs = sessions.list().find(s => s.id === session)?.needs ?? [];
   for (const asked of needs) {
-    const words = answers.find(a => a.need === asked.id)?.words;
-    if (words === undefined) continue;
+    const answer = answers.find(a => a.need === asked.id);
+    if (!answer) continue;
+    const { words, picked } = answer;
     if (words === "") {
       memory.tellAlong(session, `The person took this off what you wait for: "${needWords(asked)}". Do not bring it up again by yourself.`);
       continue;
     }
     if (asked.kind === "start" && asked.start) {
-      const { topic, message, options } = asked.start;
-      const started = sessions.start(topic, message, options, { name: asked.text, by: session });
+      const { topic, message, options, why } = asked.start;
+      const { model, effort } = options;
+      const agentPick = model && effort && why ? { model, effort, why } : undefined;
+      const started = sessions.start(topic, message, { ...options, ...picked }, { name: asked.text, by: session, proposal: asked.id, ...(agentPick && { agentPick }) });
       memory.tellAlong(session, `The person had the session "${asked.text}" started: it is ${started.id}. mag tells you here when its turn ends.`);
     }
     if (asked.kind === "close" && asked.target) sessions.putAway(asked.target);
@@ -531,12 +539,15 @@ const saveDrawing = async (title: string, code: string) => {
   writeFileSync(filePath, filePath.toLowerCase().endsWith(".png") ? await pictureOf(code, theme) : drawingFile(title, code, theme));
 };
 
+/** The models Claude Code has where the session runs; none when it does not say. */
+const modelsOf = async (id: string): Promise<readonly ModelChoice[]> => (await CATALOGS.of(need().sessions.where(id).cwd)).models;
+
 /** A message to mag's tools from the agent whose process has the key. */
 const answerAgent = (key: string, message: unknown): Promise<unknown> => {
   const me = current?.sessions.ofKey(key);
   if (!current || !me) return Promise.resolve(undefined);
   const { root, sessions, memory, schedules, connectors } = current;
-  const deps = { root, sessions, memory, schedules, connectors, asks: ASKS.list, chatOf, deleteSession, runSchedule, deleteSchedule, reloadConnectors, lookAtDrawing };
+  const deps = { root, sessions, memory, schedules, connectors, asks: ASKS.list, chatOf, deleteSession, runSchedule, deleteSchedule, reloadConnectors, lookAtDrawing, modelsOf };
   return answerMcp(agentTools(deps, me), message);
 };
 
@@ -801,6 +812,10 @@ const registerIpc = () => {
   });
   handle("session:mode", (id, mode) => need().sessions.mode(id, mode));
   handle("session:pick", (id, pick) => need().sessions.pick(id, pick));
+  handle("session:read", (id) => {
+    const { tokens, kept } = chatOf(id);
+    return { tokens, ...(kept && { kept }) };
+  });
   handle("schedule:list", () => need().schedules.list());
   handle("schedule:save", (topic, draft, id, on) => {
     const { schedules } = need();

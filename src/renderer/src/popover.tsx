@@ -35,6 +35,7 @@ type PopoverProps = {
   readonly wide?: boolean;
   /** How far above the button's foot the panel stands; left out: above a chip. */
   readonly rise?: number;
+  onOpen?(): void;
   children(close: () => void): React.ReactNode;
 };
 
@@ -51,7 +52,10 @@ export const Popover: React.FC<PopoverProps> = (props) => {
         title={open ? undefined : props.title}
         aria-expanded={open}
         disabled={props.disabled}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) props.onOpen?.();
+          setOpen(!open);
+        }}
       >
         {props.face}
         {props.caret ? <CaretIcon /> : null}
@@ -71,6 +75,8 @@ type PickProps = {
   readonly on: boolean;
   readonly label: string;
   readonly note?: string;
+  /** Words at its right end. */
+  readonly aside?: string;
   onPick(): void;
 };
 
@@ -81,5 +87,6 @@ export const Pick: React.FC<PickProps> = props => (
       {props.label}
       {props.note ? <small>{props.note}</small> : null}
     </span>
+    {props.aside ? <span className="k">{props.aside}</span> : null}
   </button>
 );

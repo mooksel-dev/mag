@@ -294,6 +294,11 @@ test("a session started from another one runs as that one does now: a child, a f
   // An agent's session is started from the session of that agent, wherever it stands: under another one, or in another topic.
   mag.sessions.start("", "its own", { parent: child.id, mode: "default" }, { name: "Its own", by: id });
   assert.equal(await givenTo(mag, "its own"), "sonnet low manual");
+  // What the agent picked for it goes first, and is kept with the reason.
+  const agentPick = { model: "opus", effort: "high", why: "the rules are not written down" };
+  const picked = mag.sessions.start("", "picked", { mode: "default", model: "opus", effort: "high" }, { name: "Picked", by: id, proposal: "p0a1b2c", agentPick });
+  assert.equal(await givenTo(mag, "picked"), "opus high manual");
+  assert.deepEqual([now(mag, picked.id).agentPick, now(mag, picked.id).proposal], [agentPick, "p0a1b2c"]);
   // And a child of the child has what the child has.
   mag.sessions.start("", "a grandchild", { parent: child.id });
   assert.equal(await givenTo(mag, "a grandchild"), "opus high auto");

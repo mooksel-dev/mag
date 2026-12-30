@@ -1,4 +1,5 @@
-import { PERMISSION_MODES, type HookEvent, type PermissionMode, type Picked, type SessionInfo } from "./types.ts";
+import { plainModel } from "./switch-cost.ts";
+import { PERMISSION_MODES, type HookEvent, type PermissionMode, type Picked, type Session, type SessionInfo } from "./types.ts";
 
 // What a session runs with: its model, effort, permission mode and context window. The hooks say all of it with each
 // event; a mode or effort switched between events (Shift+Tab, /effort) shows first in the terminal's footer, so the
@@ -73,6 +74,15 @@ const MODE_LABELS: Readonly<Record<PermissionMode, string>> = {
 };
 
 export const modeLabel = (mode: PermissionMode): string => MODE_LABELS[mode];
+
+/** Whether a model the harness names in full is the one that was asked for, by an alias ("opus") or an id. */
+export const isModel = (model: string, asked: string): boolean => plainModel(model) === plainModel(asked) || model.startsWith(`claude-${asked}-`);
+
+/** Why the session has its model and effort, in the words of the agent that picked them; "" once it runs with others. */
+export const whyItRunsSo = ({ agentPick, info = EMPTY_INFO }: Pick<Session, "agentPick" | "info">): string => {
+  if (!agentPick || (info.model && !isModel(info.model, agentPick.model))) return "";
+  return !info.effort || info.effort === agentPick.effort ? agentPick.why : "";
+};
 
 /** "93k", "1M": tokens, short. */
 export const tokensLabel = (tokens: number): string =>

@@ -8,6 +8,7 @@ import { comesBack, waitsOf } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { endedWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
+import { contextUsed } from "../../shared/context-used.ts";
 import { openNeeds } from "../../shared/needs.ts";
 import { changesFiles, placesIn } from "../../shared/go-back.ts";
 import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
@@ -550,8 +551,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         <RunBar
           session={session}
           catalog={catalog}
-          tokens={chat.tokens}
-          model={chat.model}
+          chat={chat}
           onCommand={command}
           onPick={pick => void api().invoke("session:pick", id, pick)}
           onMode={mode => void api().invoke("session:mode", id, mode)}
@@ -587,8 +587,7 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
   const passed = mode === "bypassPermissions" && parent.status === "closed" ? undefined : mode;
   const base = { picks: { ...runs, ...(passed && { mode: passed }) }, whose: { model: AS_PARENT, effort: AS_PARENT, mode: AS_PARENT } };
   const { scroller, onScroll } = useStick({ opened: `${parent.id}:${fork}`, over: false, last: "" }, chat.items);
-  const size = parent.info?.contextSize ?? 0;
-  const share = size > 0 && chat.tokens > 0 ? ` · ${Math.min(100, Math.round((chat.tokens / size) * 100))}%` : "";
+  const used = chat.tokens > 0 ? contextUsed({ tokens: chat.tokens, compactsAt: chat.compactsAt, contextSize: parent.info?.contextSize ?? 0 }) : null;
   const topics = titlesTo(props.tree, parent.topic).map(t => t.title);
   return (
     <div className="chat">
@@ -639,7 +638,7 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
                 onClick={() => props.onFork(true)}
               >
                 Fork
-                <span>{share}</span>
+                <span>{used ? ` · ${used.share}%` : ""}</span>
               </button>
             </div>
           </div>

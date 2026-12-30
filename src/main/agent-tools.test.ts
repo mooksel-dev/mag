@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { NO_CONNECTORS } from "../shared/connectors.ts";
 import { EMPTY_INFO } from "../shared/session-info.ts";
 import type { Author } from "../shared/journal.ts";
-import type { Chat, Need, PermissionMode, Session, StartOptions } from "../shared/types.ts";
+import type { Chat, ModelChoice, Need, PermissionMode, Session, StartOptions } from "../shared/types.ts";
 import { agentTools, chatText, FREE, type AgentToolsDeps } from "./agent-tools.ts";
 import { startHookServer, KEY_HEADER } from "./hook-server.ts";
 import { answerMcp } from "./mcp.ts";
@@ -27,10 +27,17 @@ const session = (id: string, patch: Partial<Session> = {}): Session => ({
   ...patch,
 });
 
+const MODELS: readonly ModelChoice[] = [
+  { value: "opus", label: "Opus", description: "", model: "claude-opus-5-6", efforts: ["low", "medium", "high"] },
+  { value: "fable", label: "Fable", description: "", model: "claude-fable-5-2", efforts: ["high"] },
+  { value: "best", label: "Best", description: "", model: "claude-fable-5-2[1m]", efforts: ["high"] },
+  { value: "sonnet", label: "Sonnet", description: "", model: "claude-sonnet-5-6", efforts: ["low"] },
+];
+
 type Answer = { readonly result?: { readonly content: readonly { readonly text: string }[]; readonly isError: boolean } };
 
 /** The tools of session "me" in this mode, over a workspace on disk and sessions that only write down what is asked. */
-const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
+const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}) => {
   const root = mkdtempSync(join(tmpdir(), "mag-tools-"));
   ensureWorkspace(root);
   createTopic(root, "", "Pay");
@@ -56,6 +63,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
     move: write("move"),
     putAway: write("putAway"),
     bringBack: write("bringBack"),
+    pick: write("pick"),
     async mode(_id: string, wanted: PermissionMode) {
       return wanted;
     },
@@ -122,7 +130,10 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = []) => {
       return [];
     },
     chatOf() {
-      return { stamp: "", items: [], tokens: 0, model: "" };
+      return { stamp: "", items: [], tokens: 0, model: "", ...chat };
+    },
+    async modelsOf() {
+      return MODELS;
     },
     async deleteSession(id: string) {
       log.push(["delete", id]);
@@ -199,7 +210,10 @@ test("a topic made with a folder runs its sessions there, and is told when the f
   assert.doesNotMatch(readFileSync(join(topicsDir(root), "notes", "context.md"), "utf8"), /^cwd:/m);
 });
 
-const PIECE = { name: "Refunds", about: "Looks into refunds", message: "Look into refunds" };
+const RUNS = { model: "opus", effort: "high" };
+const WHY = "the rules are not written down";
+const PIECE = { name: "Refunds", about: "Looks into refunds", message: "Look into refunds", ...RUNS, why: WHY };
+const AGENT_PICK = { ...RUNS, why: WHY };
 
 test("a session starts by the word of the person: under this one, under another, or by itself in another topic", async () => {
   const { log, call, said, needs, server } = setUp("default", [session("en")]);
@@ -210,18 +224,67 @@ test("a session starts by the word of the person: under this one, under another,
   await call("start_session", { ...PIECE, name: "Tidy up", topic: "", mode: "plan", quote });
   assert.deepEqual(log, [
     // Its own mode when none is asked for: the settings of Claude Code may say a wider one.
-    ["start", "pay", "Look into refunds", { mode: "default", parent: "me", fork: false }, { name: "Refunds", by: "me" }],
-    ["start", "pay", "Look into refunds", { mode: "default", parent: "en", fork: false }, { name: "Poland", by: "me" }],
-    ["start", "", "Look into refunds", { mode: "plan" }, { name: "Tidy up", by: "me" }],
+    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "me", fork: false }, { name: "Refunds", by: "me", agentPick: AGENT_PICK }],
+    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "en", fork: false }, { name: "Poland", by: "me", agentPick: AGENT_PICK }],
+    ["start", "", "Look into refunds", { mode: "plan", ...RUNS }, { name: "Tidy up", by: "me", agentPick: AGENT_PICK }],
   ]);
   assert.deepEqual(needs(), []);
-  // A model and an effort go along only when they are named: left out, the session starts with what this one has then.
-  await call("start_session", { ...PIECE, name: "Quick look", model: "haiku", effort: "low", quote });
-  assert.deepEqual(log.at(-1), ["start", "pay", "Look into refunds", { mode: "default", model: "haiku", effort: "low", parent: "me", fork: false }, { name: "Quick look", by: "me" }]);
-  const input = server.tools.find(t => t.name === "start_session")?.input ?? {};
-  for (const key of ["mode", "model", "effort"]) assert.match(String(input[key]?.description), /Left out: the one this session/);
+  assert.match(String(server.tools.find(t => t.name === "start_session")?.input.mode?.description), /Left out: the one this session/);
   assert.match((await call("start_session", { ...PIECE, quote, mode: "auto" })).text, /cannot give "auto"/);
   assert.match((await call("start_session", { ...PIECE, quote, under: "en", topic: "" })).text, /is in its topic/);
+});
+
+test("the agent picks the model and the effort of what it starts and says why; a fork goes on with its parent's", async () => {
+  const { log, call, said } = setUp("default");
+  said("Open a session for refunds");
+  const quote = "Open a session for refunds";
+  const { model: _model, effort: _effort, why: _why, ...bare } = PIECE;
+  for (const some of [{}, { model: "opus", effort: "high" }, { model: "opus", why: WHY }, { effort: "high", why: WHY }]) {
+    assert.match((await call("start_session", { ...bare, ...some, quote })).text, /Pick the `model` and the `effort`/);
+  }
+  assert.match((await call("start_session", { ...PIECE, model: "opsu", quote })).text, /has no model "opsu" here\. It has opus, fable, best, sonnet/);
+  assert.match((await call("start_session", { ...PIECE, effort: "huge", quote })).text, /"effort" is one of low/);
+  assert.match((await call("start_session", { ...PIECE, fork: true, quote })).text, /leave `model`, `effort` and `why` out/);
+  assert.deepEqual(log, []);
+  await call("start_session", { ...bare, fork: true, quote });
+  assert.deepEqual(log.at(-1), ["start", "pay", "Look into refunds", { mode: "default", parent: "me", fork: true }, { name: "Refunds", by: "me" }]);
+  // An older version is in no list, and goes by its full id.
+  await call("start_session", { ...PIECE, model: "claude-opus-5-5", quote });
+  assert.equal(log.length, 2);
+});
+
+test("Fable is the person's to give: named in what they wrote, or pressed by them", async () => {
+  const { log, call, said, needs } = setUp("default", [session("en", { info: { ...EMPTY_INFO, model: "claude-opus-5-6" } })]);
+  said("Open a session for refunds");
+  for (const model of ["fable", "best", "claude-fable-5-2"]) {
+    assert.match((await call("start_session", { ...PIECE, model, quote: "Open a session for refunds" })).text, /did not name Fable there\. Proposed to the person as p[0-9a-f]{6}, not done/);
+    assert.match((await call("update_session", { session: "en", model, quote: "Open a session for refunds" })).text, /Only the person gives Fable/);
+  }
+  assert.deepEqual([log, needs().map(n => [n.start?.options.model, n.start?.why])], [[], [["claude-fable-5-2", WHY]]]);
+  said("Plan the whole move to the new shop with Fable, in a session of its own");
+  await call("start_session", { ...PIECE, model: "fable", quote: "in a session of its own" });
+  said("А для польської версії візьми фейбл");
+  await call("update_session", { session: "en", model: "fable", quote: "візьми фейбл" });
+  assert.deepEqual(log.map(l => (l as readonly unknown[])[0]), ["start", "pick"]);
+});
+
+test("another model or effort for a session that is there: mag types it, and the agent hears what it costs", async () => {
+  const info = { ...EMPTY_INFO, model: "claude-opus-5-6", effort: "high" };
+  const kept = { at: new Date().toISOString(), minutes: 60 };
+  const { log, call } = setUp("default", [session("en", { info }), session("off", { info, status: "closed" })], { tokens: 260_000, kept });
+  assert.match((await call("list_sessions")).text, /- en · .* · Opus 5\.6 high/);
+  const sonnet = { value: "sonnet", model: "claude-sonnet-5-6" };
+  assert.match(
+    (await call("update_session", { session: "en", model: "sonnet", effort: "low" })).text,
+    /^It goes on with Sonnet 5\.6, effort low\. Its next answer reads the whole conversation anew: 260k tokens, about \$1\.04 at the API prices of .*\. Claude Code takes it for new sessions too/,
+  );
+  assert.equal((await call("update_session", { session: "off", effort: "low" })).text, "It goes on with effort low.");
+  // The model it has already is no switch.
+  assert.equal((await call("update_session", { session: "en", model: "opus" })).text, "It runs with Opus 5.6 already.");
+  assert.deepEqual(log, [["pick", "en", { model: sonnet, effort: "low" }, "mag"], ["pick", "off", { effort: "low" }, "mag"]]);
+  assert.match((await call("send_message", { session: "en", message: "/model fable" })).text, /update_session gives a session/);
+  const old = setUp("default", [session("en", { info })], { tokens: 260_000, kept: { ...kept, at: "2026-12-22T08:00:00Z" } });
+  assert.doesNotMatch((await old.call("update_session", { session: "en", model: "sonnet" })).text, /anew/);
 });
 
 test("without the word of the person a session is only proposed", async () => {
@@ -231,7 +294,7 @@ test("without the word of the person a session is only proposed", async () => {
   said("> Shall I open a session for taxes?\nNo");
   for (const quote of [undefined, "open a session for taxes", "yes"]) {
     const answer = await call("start_session", { ...PIECE, name: "Taxes", ...(quote && { quote }) });
-    assert.match(answer.text, /Proposed to the person, not done/);
+    assert.match(answer.text, /Proposed to the person as p[0-9a-f]{6}, not done/);
     assert.equal(answer.failed, false);
   }
   assert.deepEqual(log, []);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { alwaysOf } from "./ask-always.ts";
 import assert from "node:assert/strict";
-import { EMPTY_INFO, footerInfo, infoFromHook, modelLabel, tokensLabel } from "./session-info.ts";
+import { EMPTY_INFO, footerInfo, infoFromHook, isModel, modelLabel, tokensLabel, whyItRunsSo } from "./session-info.ts";
 
 test("info from a hook: what it says, the rest kept", () => {
   const info = infoFromHook(EMPTY_INFO, {
@@ -51,4 +51,12 @@ test("the \"don't ask again\" button says what it allows", () => {
   assert.deepEqual(alwaysOf([{ type: "addDirectories", directories: ["/x"] }]), { text: "Yes, and allow the folder ", code: "/x", full: "/x" });
   assert.equal(alwaysOf([{ type: "addDirectories", directories: ["/Users/me/work/shop/api"] }])?.code, "…/shop/api");
   assert.deepEqual(alwaysOf([{ type: "setMode", mode: "acceptEdits" }]), { text: "Yes, and switch to “Accept edits”", code: "" });
+});
+
+test("why a session runs so is said for as long as it runs with what the agent picked", () => {
+  const agentPick = { model: "opus", effort: "high", why: "the rules are not written down" };
+  const why = (model: string, effort: string) => whyItRunsSo({ agentPick, info: { ...EMPTY_INFO, model, effort } });
+  assert.deepEqual([why("", ""), why("claude-opus-5-6[1m]", ""), why("claude-opus-5-6", "high")], Array(3).fill(agentPick.why));
+  assert.deepEqual([why("claude-sonnet-5-6", "high"), why("claude-opus-5-6", "low"), whyItRunsSo({})], ["", "", ""]);
+  assert.deepEqual([isModel("claude-haiku-4-5-20251001", "claude-haiku-4-5"), isModel("claude-opus-5-6", "opus"), isModel("claude-opus-5-6", "claude-opus-5")], [true, true, false]);
 });

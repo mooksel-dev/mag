@@ -65,7 +65,7 @@ test("chat: what was said and done, without thinking, reminders or subagents", (
 });
 
 test("the context in use: the last real request, not a synthetic reply", () => {
-  assert.deepEqual(readTranscript(TRANSCRIPT).usage, { tokens: 1002, model: "claude-opus-5-5" });
+  assert.deepEqual(readTranscript(TRANSCRIPT).usage, { tokens: 1002, model: "claude-opus-5-5", kept: { at: "t5", minutes: 60 } });
 });
 
 test("a tool call in one line", () => {
@@ -222,6 +222,16 @@ test("a compaction is one note, whoever asked for it, and how full the chat is s
   const last = cancelled.items.at(-1);
   assert.equal(last?.kind === "command" && last.output?.text, "Compaction canceled.");
   assert.deepEqual([cancelled.usage.tokens, compactionsIn(cancelled.items)], [210_000, 1]);
+});
+
+test("how long the provider keeps the chat is what the last request that added to it says", () => {
+  const answer = (timestamp: string, cache?: object) => ({ type: "assistant", uuid: timestamp, timestamp, message: { model: "haiku", content: [], usage: { input_tokens: 9, ...(cache && { cache_creation: cache }) } } });
+  const kept = (...lines: readonly object[]) => readTranscript(lines.map(l => JSON.stringify(l)).join("\n")).usage.kept;
+  const short = answer("t1", { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 40 });
+  assert.deepEqual(kept(short), { at: "t1", minutes: 5 });
+  assert.deepEqual(kept(short, answer("t2", { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 })), { at: "t2", minutes: 5 });
+  assert.deepEqual(kept(short, answer("t3", { ephemeral_1h_input_tokens: 40 })), { at: "t3", minutes: 60 });
+  assert.deepEqual(kept(answer("t4")), { at: "t4", minutes: 60 });
 });
 
 test("a prompt behind a command is told from a command of the harness, and a request that failed from an answer", () => {

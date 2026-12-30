@@ -104,7 +104,7 @@ export const createTranscripts = () => {
     const end = bytes.lastIndexOf(NEWLINE) + 1;
     bytes.subarray(0, end).toString("utf8").split("\n").forEach(reader.line);
     const { items, usage } = reader.read();
-    const chat: Chat = { stamp: `${key}:${stamp}`, items, tokens: usage.tokens, model: usage.model };
+    const chat: Chat = { stamp: `${key}:${stamp}`, items, ...usage };
     cache.set(key, {
       file,
       inode: info.ino,
