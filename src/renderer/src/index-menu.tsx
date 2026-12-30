@@ -4,7 +4,7 @@ import { firstLine, isTimer } from "../../shared/status.ts";
 import { clock } from "../../shared/time.ts";
 import type { ChatItem, ChatTool } from "../../shared/transcript.ts";
 import type { Session } from "../../shared/types.ts";
-import { Dot, OutIcon } from "./icons.tsx";
+import { ClockIcon, Dot, OutIcon } from "./icons.tsx";
 import { useDismiss } from "./popover.tsx";
 import type { FileHow } from "./file-acts.ts";
 
@@ -80,7 +80,7 @@ export const IndexMenu: React.FC<IndexMenuProps> = (props) => {
               {timers.length > 0 ? <h6>Timers</h6> : null}
               {timers.map(t => (
                 <div key={t.id} className="mi" title={t.label}>
-                  <Dot mark="timer" />
+                  <ClockIcon />
                   <span className="n">{t.label}</span>
                   <span className="k">{t.next ? clock(t.next) : ""}</span>
                 </div>

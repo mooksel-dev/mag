@@ -13,6 +13,7 @@ import {
   FileText,
   Folder,
   History,
+  Hourglass,
   List,
   ListChevronsDownUp,
   ListChevronsUpDown,
@@ -45,8 +46,10 @@ const icon
 /** A topic: it is a folder on the disk too. */
 export const TopicIcon = icon(Folder, 14);
 export const FileIcon = icon(FileText, 14);
-/** A schedule, and a session that goes on by itself: at a time, or when the work it gave is done. */
+/** A schedule, a run of one, a timer: what goes by the clock. */
 export const ClockIcon = icon(Clock, 14);
+/** A session that waits, and not for the person. */
+const WaitsIcon = icon(Hourglass, 14);
 export const ConnectorsIcon = icon(Plug, 14);
 export const SearchIcon = icon(Search, 14);
 
@@ -87,13 +90,14 @@ const MARK_TITLES: Readonly<Record<Mark, string>> = {
   working: "Working",
   failed: "Stopped before it was done",
   unread: "Not read yet",
-  timer: "Its turn is over: a timer, a command or work it gave away is still going",
+  waits: "Waits, and not for you: it goes on by itself",
   done: "Done",
   quiet: "",
 };
 
-export const Dot: React.FC<{ readonly mark: Mark }> = props => (
-  <span className={`dot ${props.mark}`} title={MARK_TITLES[props.mark] || undefined}>
-    {props.mark === "timer" ? <ClockIcon /> : props.mark === "done" ? <CheckIcon /> : null}
+/** `title`: what this mark is of here, where a list has no room to say it. */
+export const Dot: React.FC<{ readonly mark: Mark; readonly title?: string }> = props => (
+  <span className={`dot ${props.mark}`} title={props.title || MARK_TITLES[props.mark] || undefined}>
+    {props.mark === "waits" ? <WaitsIcon /> : props.mark === "done" ? <CheckIcon /> : null}
   </span>
 );

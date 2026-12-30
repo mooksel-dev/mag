@@ -33,7 +33,7 @@ a.link { text-decoration: none }
 .seg.big button { padding: 2px 11px }
 
 /* a shape for each state, one 14px slot */
-.dot.timer { color: var(--muted) } .dot.done { color: var(--faint) }
+.dot.waits { color: var(--muted) } .dot.done { color: var(--faint) }
 .dot { width: 14px; height: 14px; flex: none; display: grid; place-items: center }
 .dot.needs::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--sun); box-shadow: inset 0 0 0 1px var(--sun-edge) }
 .dot.failed { border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--coral) }
@@ -90,7 +90,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .row:hover .rowbtn, .row.menu-on .rowbtn { display: grid }
 .row:hover .meta, .row.menu-on .meta { display: none }
 .row.session { padding-left: calc(23px + var(--d) * 12px + min(var(--c, 0), 4) * 14px) }
-.row.session:is(.quiet, .done, .timer) .name { color: var(--muted) }
+.row.session:is(.quiet, .done, .waits) .name { color: var(--muted) }
 .row.session.old .name { color: var(--faint) }
 .row.session:is(.unread, .needs, .failed) .name { font-weight: 500 }
 .row.session.sel .name { color: var(--text) }
@@ -142,7 +142,7 @@ body.resizing { cursor: col-resize; user-select: none }
 
 /* conversation */
 .chat { flex: 1; min-height: 0; display: flex; flex-direction: column }
-.scroll { flex: 1; min-height: 0; overflow-y: auto }
+.scroll { flex: 1; min-height: 0; overflow: hidden auto }
 .col { max-width: 760px; margin: 0 auto; padding: 20px 28px 32px }
 .day { text-align: center; color: var(--faint); font-size: 12px; margin: 18px 0 14px }
 .day:first-child { margin-top: 4px }
@@ -163,7 +163,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .msg-acts button { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--r-ctl) } .msg-acts button:hover { background: var(--press); color: var(--text) }
 .receipts { margin: -8px 0 16px; display: flex; flex-direction: column; gap: 3px }
 .receipt { font-size: 12.5px; line-height: 19px; color: var(--muted) } .receipt p { margin: 0; overflow-wrap: anywhere }
-.receipt > p:first-child, .receipt > .acts { display: inline } .receipt > .acts { white-space: nowrap }
+.receipt > p:first-child, .receipt > .acts { display: inline } .receipt .acts .link { white-space: nowrap }
 .receipt b { font-weight: 550; color: var(--mint); margin-right: 6px } .receipt .in { margin-right: 6px }
 .receipt .lead { cursor: pointer; margin-right: 10px } .receipt .lead:hover { color: var(--text); text-decoration: underline }
 .receipt .old { color: var(--faint) } .receipt .acts { color: var(--faint); font-size: 12px } .receipt .acts > * + * { margin-left: 12px } .receipt .acts .link { font-size: 12px }
@@ -387,7 +387,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .prow { display: flex; align-items: center; gap: 9px; height: 32px; width: calc(100% + 20px); padding: 0 10px; margin: 0 -10px; border-radius: 8px; white-space: nowrap }
 .prow:hover { background: var(--hover) }
 .prow .x { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis } .prow .m { color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums } .prow .ic { color: var(--muted) }
-.prow { padding-left: calc(10px + min(var(--c, 0), 4) * 18px) } .prow:is(.quiet, .done, .timer, .dim) .x { color: var(--muted) } .prow.old .x { color: var(--faint) } .prow:is(.unread, .needs, .failed) .x { font-weight: 600 }
+.prow { padding-left: calc(10px + min(var(--c, 0), 4) * 18px) } .prow:is(.quiet, .done, .waits, .dim) .x { color: var(--muted) } .prow.old .x { color: var(--faint) } .prow:is(.unread, .needs, .failed) .x { font-weight: 600 }
 .prow .marks { gap: 7px }
 .on-topic .scroll { scrollbar-gutter: stable both-edges } .on-topic .composer-wrap { padding: 8px 28px 14px } .on-topic :is(.composer, .gline) { max-width: 924px }
 

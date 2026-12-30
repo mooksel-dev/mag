@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchOf, waitsWith, resultsOf, sessionsOf, type Results } from "./results.ts";
+import { branchOf, waitsIn, waitsWith, resultsOf, sessionsOf, type Results } from "./results.ts";
 import type { Need, Schedule, Session, Topic } from "./types.ts";
 
 const NOW = new Date("2026-12-26T18:00:00");
@@ -77,6 +77,17 @@ test("What a session proposed stands in a line, and a question of before is none
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { needs: [ask("Send it?", 10)] })), "");
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { dialog: true })), "Claude Code asks something in its terminal");
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: true })), "A message did not reach Claude");
+});
+
+test("What a session left going is told once its turn is over, and the sessions it waits for until it works again or is closed", () => {
+  const server = { id: "1", type: "shell", label: "dev server" };
+  const leads = (patch: Partial<Session>) => waitsIn(session("pay", "shop", at(26, 9), patch)).map(wait => wait.lead);
+  assert.deepEqual(leads({ status: "your-turn", background: [server] }), ["Still runs a command it started:"]);
+  assert.deepEqual(leads({ status: "working", background: [server] }), []);
+  assert.deepEqual(leads({ status: "closed", waits: [{ id: "mail", name: "The mail" }] }), ["Waits for a session it gave work to:"]);
+  assert.deepEqual(leads({ status: "working", waits: [{ id: "mail", name: "The mail" }] }), []);
+  assert.deepEqual(leads({ status: "closed", hidden: true, waits: [{ id: "mail", name: "The mail" }] }), []);
+  assert.deepEqual(leads({ status: "your-turn" }), []);
 });
 
 test("A topic under the page says how it stands with all that is under it", () => {

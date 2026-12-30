@@ -1,4 +1,5 @@
 import React from "react";
+import { markOf } from "../../shared/status.ts";
 import { callThatAsked } from "../../shared/turns.ts";
 import { api } from "../../preload/api.ts";
 import { markAsked } from "../../shared/transcript.ts";
@@ -132,7 +133,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
         <span ref={index}>
           <button
             className="iconbtn idx"
-            title="In this session  ⌘F"
+            title={active > 0 ? `${active} still going in this session  ⌘F` : "In this session  ⌘F"}
             aria-label="In this session"
             aria-expanded={indexOpen}
             onClick={() => setIndexOpen(!indexOpen)}
@@ -140,7 +141,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
             {active > 0
               ? (
                   <>
-                    <Dot mark="working" />
+                    <Dot mark={markOf(session, true) === "waits" ? "waits" : "working"} />
                     {active}
                   </>
                 )

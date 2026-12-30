@@ -172,7 +172,7 @@ const rememberedRoot = (): string | null => {
 const tidyRuns = (sessions: Sessions, schedule: Schedule) => {
   for (const run of runsOf(schedule, sessions.list())) {
     const mark = markOf(run);
-    if (run.talked || run.hidden || isGoing(run) || mark === "timer") continue;
+    if (run.talked || run.hidden || isGoing(run) || mark === "waits") continue;
     if (mark === "done") sessions.putAway(run.id);
     else sessions.rest(run.id);
   }

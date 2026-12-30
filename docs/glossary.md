@@ -76,7 +76,7 @@ to the one in bold.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
 - **status:** Where a session stands, as its hooks say: `starting`, `working`, `needs-you`, `your-turn`, `closed`. In
   the code: `SessionStatus`, `nextStatus`.
-- **mark:** The one sign a session has in every list: needs you, works, broke off, unread, timer, done. In the code:
+- **mark:** The one sign a session has in every list: needs you, works, broke off, unread, waits, done. In the code:
   `Mark`, `markOf` in `src/shared/status.ts`.
 - **going back:** Taking a conversation to before a message of yours, to say it in other words or to go on from an
   earlier answer. Claude Code does it, in its `/rewind`. In the code: `goBack`, `session:go-back`, `placesIn` in
