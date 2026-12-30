@@ -392,17 +392,21 @@ test("one that cannot go on does not hold up the others; the person has it go on
   const work = first.sessions.start("", "LONG list").id;
   await until("it works", () => words(first, work).length === 1);
   const watches = first.sessions.start("", "watch").id;
+  const child = first.sessions.start("", "LONG letter", {}, { name: "Letter", by: work }).id;
+  await until("it works", () => words(first, child).length === 1);
   await until("it has a timer", () => (now(first, watches).background ?? []).length > 0);
   first.quit();
   const next = await open(first.root);
   const { untaken } = next.memory;
   next.memory.untaken = (id) => {
-    if (id === watches) throw new Error("Its journal cannot be read");
+    if (id === watches || id === child) throw new Error("Its journal cannot be read");
     return untaken(id);
   };
   next.begin();
   await until("the other goes on", () => now(next, work).lastMessage.startsWith("Answer to: mag:"));
-  assert.deepEqual([now(next, watches).status, now(next, watches).ended?.leftToPerson, next.errors.length], ["closed", "failed", 1]);
+  assert.deepEqual([now(next, watches).status, now(next, watches).ended?.leftToPerson, next.errors.length], ["closed", "failed", 2]);
+  // Nobody would tell the one that gave the work otherwise.
+  assert.deepEqual(next.memory.journal.of(child).ends.map(e => [e.to, e.text.split(".")[0]]), [[work, "Its process ended before it was done"]]);
   next.memory.untaken = untaken;
   next.goOn.haveItGoOn(watches);
   next.goOn.haveItGoOn(watches);
