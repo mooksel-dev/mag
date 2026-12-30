@@ -716,6 +716,15 @@ export const App: React.FC = () => {
                   by={sessions.find(s => s.id === session.by) ?? null}
                   schedule={schedules.find(s => s.id === session.schedule) ?? null}
                   tree={workspace.tree}
+                  sessions={sessions}
+                  schedules={schedules}
+                  isPlaceTaken={doc !== null || agentOf !== null}
+                  onFreePlace={() => {
+                    setDoc(null);
+                    setAgents([]);
+                  }}
+                  onDoc={setDoc}
+                  onNewSchedule={topic => go({ kind: "new-schedule", topic })}
                   asks={asks.filter(a => a.session === session.id)}
                   first={started?.id === session.id ? started.text : null}
                   onStop={() => void stop(session.id)}
@@ -725,7 +734,7 @@ export const App: React.FC = () => {
                   onView={chooseView}
                   onTopic={toTopic}
                   onSession={toSession}
-                  onSchedule={() => session.schedule && go({ kind: "schedule", id: session.schedule })}
+                  onSchedule={id => go({ kind: "schedule", id })}
                   onFile={(path, how) => fileActs.ask(path, { session: session.id }, how)}
                   onAgent={showAgent}
                 />

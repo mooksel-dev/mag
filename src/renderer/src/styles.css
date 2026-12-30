@@ -368,9 +368,6 @@ body.resizing { cursor: col-resize; user-select: none }
 .menu .mi.danger { color: var(--coral) }
 .menu { position: fixed; padding: 6px; min-width: 230px; z-index: 30 }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 6px }
-.menu.index { position: absolute; right: 10px; top: 40px; width: 350px; max-height: min(560px, 80vh); overflow-y: auto; -webkit-app-region: no-drag }
-.menu.index input { width: 100%; background: var(--hover); border: 0; border-radius: var(--r-ctl); outline: 0; font: inherit; color: var(--text); padding: 6px 10px; margin-bottom: 4px }
-.menu.index p { margin: 6px 9px; color: var(--faint) }
 .toast { position: fixed; left: 50%; bottom: 148px; transform: translateX(-50%); padding: 9px 16px; display: flex; gap: 12px; align-items: center; z-index: 40; max-width: 70vw }
 .veil { position: fixed; inset: 0; z-index: 35; -webkit-app-region: no-drag }
 .palette { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(620px, 80vw); z-index: 36; overflow: hidden; -webkit-app-region: no-drag }
@@ -408,7 +405,16 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .on-topic .scroll { scrollbar-gutter: stable both-edges } .on-topic .composer-wrap { padding: 8px 28px 14px } .on-topic :is(.composer, .gline) { max-width: 924px }
 
 /* a topic's page: what needs you, what is new, what goes on; what it remembers for its sessions is one line at the end */
-.talk { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.talk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column }
+/* the panel of a session, beside its chat: the parts of a topic's page at the width of a list */
+.beside { flex: 1; min-height: 0; display: flex }
+.panel { flex: none; width: 320px; border-left: 1px solid var(--line); overflow-y: auto; padding: 12px 18px 20px }
+.panel input { width: 100%; background: var(--hover); border: 0; border-radius: var(--r-ctl); outline: 0; font: inherit; color: var(--text); padding: 6px 10px; margin-bottom: 16px }
+.panel section { margin-bottom: 20px } .panel h3 { font: 600 13px/20px var(--f-head); color: var(--muted); margin: 0 0 4px; display: flex; gap: 9px }
+/* an agent that is over: its name in two lines, and how it ended when that was not well */
+.panel .step.agent:not([data-state=working]) { height: auto; align-items: flex-start; white-space: normal; padding-block: 4px } .panel .step.agent:not([data-state=working]) > .dot { margin-top: 3px } .panel .step.agent:not([data-state=working]) .what { flex: 1; max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal }
+.panel .step.agent[data-state=finished] .said, .panel .step.agent:not([data-state=working], [data-state=finished]) .dur { display: none } .panel .step.agent:not([data-state=working]) .said { flex: none; max-width: 50% }
+.panel .prow { height: 28px; font-size: 13px } .panel .prow.still:hover { background: none } .panel .none { margin: 3px 0; color: var(--faint); font-size: 12.5px; line-height: 19px }
 .parts { margin-top: 24px }
 .parts h3 .link { opacity: 0 } .parts section:hover > h3 .link, .parts h3 .link:focus-visible { opacity: 1 }
 .known { padding: 8px 0 0 18px } .known section { margin-bottom: 20px }
@@ -423,7 +429,7 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .prow.needs .m { color: var(--sun-text) }
 .tpage .none.aside { margin: 0 0 20px; font-size: 13px }
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
-.fold { display: block; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }
+.fold { display: flex; align-items: center; gap: 4px; text-align: left; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }
 .inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) }
 .grp { font-size: 12.5px; color: var(--faint); margin: 6px 0 1px }
 .dec > button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; text-align: left; overflow: hidden; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 6px; overflow-wrap: anywhere }

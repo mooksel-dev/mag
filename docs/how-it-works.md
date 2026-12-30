@@ -309,7 +309,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |
 | `server-draft.ts` | a server of the person's own, read from its guide |
 | `tree.ts`, `search.ts`, `find.ts` | the sidebar's tree, ⌘K by name, finding words in a text |
-| `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for ⌘F |
+| `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for its panel |
 | `folder.ts` | how the window names a working folder and says what it gives a session |
 | `session-info.ts`, `start-picks.ts` | model, effort, mode and context of a session; what a topic's next session starts with |
 | `switch-cost.ts`, `context-used.ts` | what another model costs a chat now; how much of its room a chat has used |
@@ -342,7 +342,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `prose.tsx`, `mermaid.tsx`, `drawing.tsx`, `pictures.tsx`, `clamp.tsx` | text, diagrams, pictures and files in the chat |
 | `terminals.ts` | one xterm per session |
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
-| `viewer.tsx`, `index-menu.tsx` | a file beside the chat; ⌘F |
+| `viewer.tsx`, `session-panel.tsx` | a file beside the chat; the panel of a session |
 | `file-acts.ts` | what a click on a file does, wherever the file stands, and the words of its menu |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace, and what a chosen folder becomes; a newer mag |
 | `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it |

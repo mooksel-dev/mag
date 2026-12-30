@@ -73,6 +73,8 @@ to the one in bold.
   conversation. Started by the person, or a fork, it runs with the model, effort and permission mode its parent has
   then; one an agent starts, with the model and effort that agent picked (`Session.agentPick`). In the code:
   `Session.parent`, `Session.fork`, `Launch`; `passesOn` in `src/main/sessions.ts`.
+- **panel of a session:** What a session has, on the right of its chat: sessions, agents, what still runs, what came
+  out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's conversation.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.

@@ -231,7 +231,14 @@ How mag looks and what each part does. The memory of a topic and how its session
   puts the file into the text as `@path`, Esc closes it. Claude Code reads that file with your message. The files are
   those git knows of in the folder, without what it ignores; a folder that is no git checkout has none, and there you
   type the path.
-- **⌘F** opens what a session holds: what runs, which files came out, your messages, and a search.
+- **The panel of a session** stands on the right of its chat and says what the session has. Sessions from here are those
+  started from it, and those it gave work to while they are at it: the ones that need you first, what is done and what
+  you closed behind a line. Agents are those at work, and in a line how the others ended. Still running is what it left
+  behind: a command, a timer with its next time. Then come the schedules of its topic, the files and pull requests that
+  came out, your messages, and what a session of the topic gets. What there is none of is said in one line at the end. A
+  click leads to each of them; a file or an agent's conversation opens in the place of the panel, and closing it brings
+  the panel back as you left it. The button at the top right hides it for all sessions, and then says how much is still
+  going. ⌘F shows it with the cursor in its search, which looks through what you and Claude said here.
 - **Files** open beside what you read, with a click: text to read, code in the colours of its language, a picture as
   the picture, a folder as its list, each name a way further. An HTML file is shown as the page it is, Markdown as it
   reads, and Preview and Source at the top switch between that and the text as it is written. A page gets what stands

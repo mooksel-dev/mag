@@ -72,6 +72,9 @@ export const Folded: React.FC<{ readonly title: string; readonly hint?: string; 
   return (
     <>
       <button className={`fold ${open ? "open" : ""}`} title={props.hint} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="chev">
+          <ChevronIcon />
+        </span>
         {props.title}
       </button>
       {wasOpen ? <div className="inside" hidden={!open}>{props.children}</div> : null}
