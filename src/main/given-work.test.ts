@@ -26,8 +26,8 @@ const setUp = () => {
   const items = () => (only.copy ? keptItems(reader.read().items) : reader.read().items);
   const given = createGivenWork({
     journal,
-    sessionOf(id) {
-      return sessions.find(s => s.id === id);
+    list() {
+      return sessions;
     },
     isDeleted(id) {
       return id === "deleted";

@@ -293,6 +293,9 @@ const openWorkspace = (root: string): Workspace => {
     onHandled(id) {
       return sessions.seen(id);
     },
+    onTookOver() {
+      return showList(sessions.shown());
+    },
     needs: sessions.setNeeds,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
   });

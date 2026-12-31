@@ -9,7 +9,8 @@ import { fieldsOf, readDrafts } from "../shared/server-draft.ts";
 import { isSameModel, modeLabel, modelLabel, modelNamed, tokensLabel } from "../shared/session-info.ts";
 import { dollarsLabel, isWarm, PRICES_MONTH, readingPrice } from "../shared/switch-cost.ts";
 import { foundText, spokenIn } from "../shared/tail.ts";
-import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
+import { flatten, isLive, isWithin } from "../shared/tree.ts";
+import { isUnder, ownerOf } from "../shared/whose.ts";
 import { isOpen, needWords } from "../shared/needs.ts";
 import { EFFORTS, PERMISSION_MODES, type Ask, type Chat, type ModelChoice, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
@@ -457,9 +458,10 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     );
   };
 
-  const line = (s: Session): string => {
+  const line = (s: Session, all = sessions.list()): string => {
     const runs = [s.info?.model && modelLabel(s.info.model), s.info?.effort].filter(Boolean).join(" ");
-    const notes = [runs, s.id === me.id ? "this session" : "", s.schedule ? `run of ${s.schedule}` : "", s.parent ? `child of ${s.parent}` : ""].filter(Boolean);
+    const owner = ownerOf(s, all);
+    const notes = [runs, s.id === me.id ? "this session" : "", s.schedule ? `run of ${s.schedule}` : "", owner ? `child of ${owner}` : ""].filter(Boolean);
     return `- ${s.id} · ${s.topic || "(workspace)"} · "${s.name}" · ${standing(s, deps.asks())} · ${s.lastActiveAt}${notes.length > 0 ? ` · ${notes.join(", ")}` : ""}${s.lastMessage ? `\n  ${s.lastMessage}` : ""}`;
   };
 
@@ -695,8 +697,9 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     },
     list_sessions(args) {
       const topic = topicOr(args, "topic", "");
-      const found = sessions.list().filter(s => isWithin(topic, s.topic) && (args.all === true || isLive(s)));
-      return found.length > 0 ? found.map(line).join("\n") : "None.";
+      const all = sessions.list();
+      const found = all.filter(s => isWithin(topic, s.topic) && (args.all === true || isLive(s)));
+      return found.length > 0 ? found.map(s => line(s, all)).join("\n") : "None.";
     },
     read_session(args) {
       const session = sessionAt(str(args, "session"));
@@ -747,7 +750,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       }
       sessions.send(target.id, message.startsWith("/") ? message : `[Written by the agent of the session "${me.name}", not by the person]\n\n${message}`, "agent", me.id);
       if (target.status === "needs-you" || target.dialog) return "It goes in once the person has answered what the session asks.";
-      return isUnder(me, target) ? "Sent." : "Sent. You are told here when its turn ends.";
+      return isUnder(me, target.id, sessions.list()) ? "Sent." : "Sent. You are told here when its turn ends.";
     },
     async interrupt_session(args) {
       const isBack = await sessions.interrupt(another(str(args, "session")).id);

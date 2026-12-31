@@ -59,6 +59,9 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
       where(id: string) {
         return { resumeId: id, cwd: root, earlier: [] };
       },
+      startedFrom() {
+        return {};
+      },
       quietSince() {
         return "";
       },
@@ -1221,4 +1224,123 @@ test("ends: a process that ends in the person's own turn wakes nobody for work t
   await wait(GATHER * 3);
   assert.equal(told.length, 2);
   assert.match(told[1]?.[1] ?? "", /asked "Count the stock"\) stopped before it was done/);
+});
+
+/** "giver" gave two pieces to "a" and one to "b" and is closed; "other" gave "a" one too; "next" takes over "b", and one piece of "a". */
+const takeOver = () => {
+  const all = setUp([GIVER, session("other"), session("a", { topic: "shop/mail" }), session("b", { by: "giver", parent: "giver", topic: "shop" })]);
+  const { memory, say, set, live } = all;
+  say("a", "Check the prices", "agent", "giver");
+  say("a", "Check the taxes", "agent", "giver");
+  say("a", "Check the shelves", "agent", "other");
+  say("b", "Fix the webhook", "agent", "giver");
+  set("giver", { hidden: true, status: "closed" });
+  const [prices = "", taxes = ""] = memory.journal.of("a").messages.map(m => m.id);
+  const [webhook = ""] = memory.journal.of("b").messages.map(m => m.id);
+  live.sessions = [...live.sessions, session("next", { topic: "shop", createdAt: at(31), continues: "giver", tookOver: ["b"], tookWork: [{ session: "a", message: prices }, { session: "b", message: webhook }] })];
+  return { ...all, prices, taxes };
+};
+
+test("take over: only the pieces that were chosen are told to the new one; the others wait where they waited, and another giver's is not touched", async () => {
+  const { memory, told, handled, clock } = takeOver();
+  assert.deepEqual(new Map([...memory.waits()].map(([id, on]) => [id, on.map(w => w.id)])), new Map());
+  clock.minute = 40;
+  memory.told("a", said("The prices, taxes and shelves are right."));
+  memory.told("b", said("The webhook is fixed."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to).sort(), ["next", "other"]);
+  const text = told.find(([to]) => to === "next")?.[1] ?? "";
+  assert.match(text, /asked "Check the prices"\)[\s\S]*asked "Fix the webhook"\)/);
+  assert.doesNotMatch(text, /taxes"\)|shelves"\)/);
+  assert.match(told.find(([to]) => to === "other")?.[1] ?? "", /asked "Check the shelves"\)/);
+  assert.deepEqual([...new Set(handled)].sort(), ["a", "b"]);
+  assert.deepEqual(memory.page("shop")?.reports.map(r => [r.toName, r.asked]), [["Shop", "Check the taxes"]]);
+});
+
+test("take over: a report that came before it goes to the new one as well, and is told once; the one before it, opened again, hears only of what is still its own", async () => {
+  const all = takeOver();
+  const { memory, live, told, set, deleted } = all;
+  const next = live.sessions.at(-1) as Session;
+  live.sessions = live.sessions.filter(s => s !== next);
+  memory.told("b", said("The webhook is fixed."));
+  assert.deepEqual(memory.page("shop")?.reports.map(r => r.asked), ["Fix the webhook"]);
+  live.sessions = [...live.sessions, next];
+  assert.deepEqual(memory.page("shop")?.reports, []);
+  assert.match(memory.told("next", event("UserPromptSubmit", { prompt: "Well?" })), /The webhook is fixed\./);
+  assert.equal(memory.told("next", TOOL), "");
+  set("giver", { hidden: false, status: "your-turn" });
+  memory.told("a", said("All of them are right."));
+  const along = memory.told("giver", event("UserPromptSubmit", { prompt: "How is it going?" }));
+  assert.match(along, /asked "Check the taxes"\)/);
+  assert.doesNotMatch(along, /webhook|prices"\)/);
+  // The new one is deleted: what it had not been told goes back to the one that gave it.
+  live.sessions = live.sessions.filter(s => s.id !== "next");
+  deleted.add("next");
+  assert.match(memory.told("giver", TOOL), /asked "Check the prices"\)/);
+  assert.deepEqual(told.filter(([to]) => to === "giver"), []);
+});
+
+test("take over: what a child writes to the new one is a report, so the two do not wake each other in turn; what the person says there comes to the new one", async () => {
+  const { memory, told, set, say } = takeOver();
+  say("next", "Go on with the shop");
+  say("next", "Half of it is done", "agent", "b");
+  memory.told("next", said("Good."));
+  await wait(GATHER * 3);
+  assert.equal(told.length, 0);
+  // Its older reports are none of the old one's work either.
+  say("giver", "A quarter of it is done", "agent", "b");
+  assert.equal(memory.waits().has("b"), false);
+  set("b", { status: "working" });
+  assert.deepEqual(memory.waits().get("next"), [{ id: "b", name: "Session b" }]);
+  set("b", { status: "your-turn" });
+  memory.told("b", said("Which webhook do you mean?"));
+  await wait(GATHER * 3);
+  say("b", "The one of the till");
+  memory.told("b", said("That one is fixed."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["next", "next"]);
+  assert.match(told[1]?.[1] ?? "", /asked by the person\) finished its turn:\n {2}That one is fixed\./);
+  assert.equal(memory.personSaid("b", "go on with the shop")?.session, "next");
+});
+
+test("take over: a part the new one took over is for none of the work it is given itself", async () => {
+  const { memory, told, set, say } = takeOver();
+  say("next", "Write the letter", "agent", "other");
+  set("b", { status: "working" });
+  memory.told("next", said("The letter is written."));
+  await wait(GATHER * 3);
+  // It does not wait for the webhook to say that its letter is done.
+  assert.deepEqual(told.map(([to]) => to), ["other"]);
+  say("next", "Write another letter", "agent", "other");
+  memory.told("next", said("Nothing needed."));
+  set("b", { status: "your-turn" });
+  memory.told("b", said("The webhook is fixed."));
+  await wait(GATHER * 3);
+  memory.told("next", said("The webhook works now."));
+  await wait(GATHER * 3);
+  assert.doesNotMatch(told.filter(([to]) => to === "other").map(([, text]) => text).join(), /webhook works now/);
+});
+
+test("a session that goes on from a report takes that one piece of work over: it was told the report at its start, and hears of what comes later", async () => {
+  const { memory, told, live, set, say, clock } = setUp([GIVER, session("a", { background: [{ id: "1", type: "shell", label: "pnpm dev" }] })]);
+  say("a", "Check the prices", "agent", "giver");
+  set("giver", { hidden: true, status: "closed" });
+  memory.told("a", said("They are right."));
+  const [report] = memory.page("shop")?.reports ?? [];
+  const work = { session: "a", message: memory.journal.of("a").messages[0]?.id ?? "" };
+  clock.minute = 40;
+  live.sessions = [...live.sessions, session("next", { topic: "shop", createdAt: at(39), continues: "a", tookWork: [work] })];
+  say("next", "Then print them");
+  memory.refresh("next");
+  assert.equal(memory.journal.of("a").ends.find(e => e.id === report?.id)?.given, true);
+  assert.deepEqual([memory.page("shop")?.reports, memory.told("next", TOOL)], [[], ""]);
+  set("a", { background: [] });
+  clock.minute = 41;
+  memory.told("a", event("UserPromptSubmit", { prompt: "<task-notification>\n<task-id>1</task-id>\n<status>completed</status>\n</task-notification>" }));
+  memory.told("a", said("The server was stopped, and one price was wrong."));
+  await wait(GATHER * 3);
+  set("giver", { hidden: false, status: "your-turn" });
+  assert.equal(memory.told("giver", TOOL), "");
+  assert.deepEqual(told.map(([to]) => to), ["next"]);
+  assert.match(told[0]?.[1] ?? "", /asked "Check the prices"\) finished its turn:\n {2}The server was stopped/);
 });

@@ -15,6 +15,7 @@ import { isWake } from "../shared/ends.ts";
 import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
+import { aboveOf } from "../shared/whose.ts";
 import { BRIEF_SHARE, buildCompacted, buildContext, buildState, contextText, fitUnsorted, STATE_SHARE, UNSORTED_SHARE, type Context, type ContextInput, type ContextName, type Unsorted } from "./context.ts";
 import { createCopies } from "./copies.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
@@ -34,7 +35,7 @@ import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read,
 
 type MemoryDeps = {
   readonly root: string;
-  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince" | "running" | "carries" | "isDeleted">;
+  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince" | "running" | "carries" | "isDeleted" | "startedFrom">;
   /** A conversation by the harness's id. */
   readChat(resumeId: string, cwd: string): Transcript;
   /** How many tokens the session's chat has when the harness sums it up; 0 when it does not, or that is not known. */
@@ -50,6 +51,8 @@ type MemoryDeps = {
   say?(session: string, text: string): void;
   /** The end of this session's turn will be told by another one: it is nothing to read by itself. */
   onHandled?(session: string): void;
+  /** What the session took over counts from now on: the list looks different. */
+  onTookOver?(session: string): void;
   /** Changes what a session proposed to the person. */
   needs?(session: string, next: (needs: readonly Need[]) => readonly Need[]): void;
   readonly gatherMs?: number;
@@ -219,6 +222,23 @@ export const createMemory = (deps: MemoryDeps) => {
       ...(session.fork && { since: session.createdAt }),
       ...(first && { first }),
     });
+    begin(id);
+  };
+
+  /** The sessions that took something over and whose first message was seen to be taken. */
+  const begun = new Set<string>();
+  /** It is to take something over, and nothing says yet that its first message was taken. */
+  const isToBegin = (id: string): boolean => {
+    if (begun.has(id) || !sessionOf(id)) return false;
+    const { tookOver, tookWork } = sessions.startedFrom(id);
+    return tookOver !== undefined || tookWork !== undefined;
+  };
+  const begin = (id: string) => {
+    const session = sessionOf(id);
+    if (begun.has(id) || !(session?.tookOver || session?.tookWork)) return;
+    begun.add(id);
+    ends.tookOver(id);
+    deps.onTookOver?.(id);
   };
 
   const outside = createOutside(root, now);
@@ -354,16 +374,15 @@ export const createMemory = (deps: MemoryDeps) => {
     !isFromHarness(prompt) && authorOf(prompt) === "owner" && !journal.of(id).messages.some(m => sameWords(m.text) === sameWords(prompt));
 
   /**
-   * The person's message with these words, for what only they may order: in this session, or in one it comes from. A
-   * schedule's recipe is their order to its runs.
+   * The person's message with these words, for what only they may order: in this session, in one it comes from, or in one
+   * that took it over. A schedule's recipe is their order to its runs.
    */
   const personSaid = (id: string, quote: string): Message | null => {
     refresh(id);
     const line = (own: string, seen: readonly string[] = []): readonly string[] => {
       const session = seen.includes(own) ? undefined : sessionOf(own);
       if (!session) return seen;
-      const next = session.parent ?? session.by;
-      return next ? line(next, [...seen, own]) : [...seen, own];
+      return aboveOf(session, sessions.list()).reduce<readonly string[]>((known, next) => line(next, known), [...seen, own]);
     };
     const theirs = line(id).flatMap(own => journal.of(own).messages.filter(m => m.by === "owner" || (m.by === "schedule" && own === id)));
     const holds = (m: Message) => isQuoted(quote, ownWords(m.text));
@@ -562,6 +581,8 @@ export const createMemory = (deps: MemoryDeps) => {
   const isUnclear = (m: Message): boolean => m.put?.k !== "held" && (sessionOf(m.session)?.status === "closed" || isLeftBehind(m));
 
   const chat = (id: string, stamp?: string): Chat | null => {
+    // Its transcript may say only now that the first message was taken.
+    if (isToBegin(id)) refresh(id);
     const unsent = unsentIn(id);
     const said = conversation(id);
     const { messages, changes, questions, briefs } = journal.of(id);
@@ -733,6 +754,7 @@ export const createMemory = (deps: MemoryDeps) => {
     catchUp(alone = true) {
       // From now on a change in a file is seen, whoever makes it.
       for (const topic of flatten(scanTopic(root))) outside.of(topic.path);
+      for (const s of sessions.list()) begin(s.id);
       const behind = sessions.list().filter((s) => {
         // One that never ran here is another program's.
         if (!s.info) return false;
@@ -876,7 +898,7 @@ export const createMemory = (deps: MemoryDeps) => {
         const planned = event.tool_name === "ExitPlanMode";
         if (now().getTime() - (copiedAt.get(id) ?? 0) >= COPY_EVERY_MS) copyNow(id);
         news.own(id, session.topic, writes(event));
-        if (planned) refresh(id);
+        if (planned || isToBegin(id)) refresh(id);
         return toldNow(session, planned ? unsortedOf(session) : []);
       }
       if (name !== "UserPromptSubmit" || isCommand(event.prompt ?? "")) return "";
@@ -962,6 +984,8 @@ export const createMemory = (deps: MemoryDeps) => {
     deleted(id: string) {
       copies.forget(id);
       for (const kept of [starts, back, wentBack, copiedAt, refused] as readonly Map<string, unknown>[]) kept.delete(id);
+      // What it had taken over is another one's again.
+      if (begun.delete(id)) for (const s of sessions.list()) ends.look(s.id);
     },
 
     /** What mag itself has written down of a session's conversations: its copies and its journal. */

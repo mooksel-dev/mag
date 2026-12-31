@@ -3,6 +3,7 @@ import { markOf, waitsOf, type Mark, type Wait } from "./status.ts";
 import { dayLabel } from "./time.ts";
 import { countMarks, currentIn, isLive, isWithin, workIn } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
+import { isOf } from "./whose.ts";
 
 // What came of the work in a topic and in the topics under it: the tree beside the page says which sessions there are,
 // the page says what each one came to.
@@ -73,13 +74,13 @@ export const sessionsOf = (topic: string, sessions: readonly Session[], schedule
 const FIRST: readonly Mark[] = ["needs", "failed", "unread", "working", "waits", "done"];
 
 /**
- * What a session handed out to other sessions: those started from it, by the person or by its agent, and those it gave
- * work to that are not done. The ones that wait for the person come first, then what is new, what works, and the rest.
+ * What a session handed out to other sessions: those started from it, by the person or by its agent, or that it took over,
+ * and those it gave work to that are not done. The ones that wait for the person come first, then what is new, what works, and the rest.
  */
 export const sessionsFrom = (session: Session, sessions: readonly Session[]): Own => {
   const given = new Set(session.waits?.map(w => w.id));
   const from = sessions
-    .filter(s => s.id !== session.id && (s.parent === session.id || s.by === session.id || given.has(s.id)))
+    .filter(s => s.id !== session.id && (isOf(s, session.id, sessions) || given.has(s.id)))
     .sort((a, b) => FIRST.indexOf(markOf(a)) - FIRST.indexOf(markOf(b)) || b.lastActiveAt.localeCompare(a.lastActiveAt));
   return { open: from.filter(isLive), closed: from.filter(s => !isLive(s)) };
 };
