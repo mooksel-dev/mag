@@ -14,7 +14,7 @@ import type { JournalHub } from "./journal.ts";
 // what came into a turn says whose it is. That is read from the transcript, so it is the same when the turn ends, when
 // it fails and when mag finds its end later. Only when the transcript is not up to that turn yet, the journal says it.
 
-type Turn = readonly ChatItem[];
+export type Turn = readonly ChatItem[];
 
 export type Whose = {
   /** The given work the turn was for; none when it was the person's own. */
@@ -35,7 +35,7 @@ type GivenWorkDeps = {
 export const opens = (item: ChatItem): boolean =>
   (item.kind === "user" && !item.midTurn) || (item.kind === "command" && item.prompt === true) || (item.kind === "note" && item.task === true && !item.midTurn);
 
-const turnsIn = (items: readonly ChatItem[]): readonly Turn[] => {
+export const turnsIn = (items: readonly ChatItem[]): readonly Turn[] => {
   const turns: ChatItem[][] = [];
   for (const item of items) {
     const now = turns.at(-1);

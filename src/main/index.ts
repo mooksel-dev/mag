@@ -19,7 +19,7 @@ import { createCatalogs } from "./catalog.ts";
 import { lookAt } from "./chosen.ts";
 import { joinWorkspace } from "./join.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
-import { lostNote, relationNote, runNote, startedByNote } from "./context.ts";
+import { lastRunNote, lostNote, relationNote, runNote, startedByNote } from "./context.ts";
 import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
@@ -33,6 +33,7 @@ import { loginEnv } from "./login-env.ts";
 import { othersOf, placeOf } from "./login-shell.ts";
 import { answerMcp } from "./mcp.ts";
 import { createFind, type Find } from "./find.ts";
+import { cameTo } from "./last-run.ts";
 import { createMemory, type MemoryHub } from "./memory.ts";
 import { isOpenElsewhere, openedBy } from "./one-mag.ts";
 import { createRemovals, type Removals } from "./removals.ts";
@@ -298,6 +299,9 @@ const openWorkspace = (root: string): Workspace => {
       return sessions.seen(id);
     },
     askedToDescribe: sessions.askedToDescribe,
+    lastRun(id) {
+      return current ? lastRunOf(current, id) : "";
+    },
     needs: sessions.setNeeds,
     atLimit: sessions.atLimit,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
@@ -478,6 +482,14 @@ const runsBefore = (state: State, schedule: Schedule, run: Session) =>
       const at = state.sessions.where(s.id);
       return { at: s.createdAt, said: s.lastMessage, session: s.id, transcript: findTranscript(at.resumeId, at.cwd) };
     });
+
+const lastRunOf = (state: State, id: string): string => {
+  const run = state.sessions.list().find(s => s.id === id);
+  const schedule = run?.schedule ? state.schedules.list().find(s => s.id === run.schedule) : undefined;
+  const last = run && schedule ? runsBefore(state, schedule, run)[0] : undefined;
+  const session = state.sessions.list().find(s => s.id === last?.session);
+  return last && session ? lastRunNote(last, cameTo(session, chatOf(session.id).items)) : "";
+};
 
 const deleteSession = (id: string): Promise<void> => need().removals.remove(id);
 

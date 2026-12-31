@@ -50,6 +50,8 @@ type MemoryDeps = {
   now?(): Date;
   /** Types a message of mag into a session, resuming it when it is closed. */
   tell?(session: string, text: string): void;
+  /** For a run of a schedule: what the last run came to, as it is told that; "" for any other session, and for the first run. */
+  lastRun?(session: string): string;
   /** The session was asked to write what the topic made of it is. */
   askedToDescribe?(session: string): void;
   /** Sends what the person picked, as their own words. */
@@ -582,7 +584,8 @@ export const createMemory = (deps: MemoryDeps) => {
   const readStart = (session: Session, relation: string): Pick<Session, "topic"> & Pick<Start, "input" | "context"> => {
     const { topic } = session;
     const files = readContextInput(root, topic);
-    const input = { ...files, stateWritten: writtenLine(topic, files, session.id), ...(relation && { relation }), ...(session.describes && { describes: true }) };
+    const lastRun = deps.lastRun?.(session.id);
+    const input = { ...files, stateWritten: writtenLine(topic, files, session.id), ...(lastRun && { lastRun }), ...(relation && { relation }), ...(session.describes && { describes: true }) };
     return { topic, input, context: buildContext(input) };
   };
 

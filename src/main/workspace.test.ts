@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildCompacted, buildContext, contextText, CONTEXT_PARTS, fitUnsorted, lostNote, PART_MAX, relationNote, runNote, UNSORTED_SHARE, type Context, type ContextInput } from "./context.ts";
+import { buildCompacted, buildContext, contextText, CONTEXT_PARTS, fitUnsorted, lastRunNote, lostNote, PART_MAX, relationNote, runNote, UNSORTED_SHARE, type Context, type ContextInput } from "./context.ts";
 import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
 import { firstProse, parseContext, withBody, withTitle } from "./frontmatter.ts";
 import { createTopic, cwdText, cwdTopic, ensureWorkspace, folderName, movedFile, moveTopic, readContextInput, readTopicFiles, renameTopic, resolveCwd, scanTopic, setTopicFolder, topicPaths } from "./workspace.ts";
@@ -136,7 +136,8 @@ test("no part goes over the hook's cap, whatever the files hold, and no decision
   writeFileSync(join(topics, "payments/refunds/state.md"), "Стан справ. ".repeat(3000));
   const work = Array.from({ length: 80 }, (_, i) => `- session ${i} works on something`);
   const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, session: "x", name: `m${i}@${"x".repeat(36)}`, text: "слово ".repeat(400), answers: "питання ".repeat(400), recorded: Array.from({ length: 90 }, (_, n) => ({ entry: `a${n}`, lead: "рішення ".repeat(40) })), where: "x", shown: 0 }));
-  const context = topicContext(root, "payments/refunds", { work, unsorted: fitUnsorted(unsorted, UNSORTED_SHARE).lines });
+  const lastRun = lastRunNote({ at: "2030-01-07", session: "r".repeat(36), transcript: `/${"x".repeat(200)}.jsonl` }, { kind: "answer", text: "Повернення спізнилося. ".repeat(900) });
+  const context = topicContext(root, "payments/refunds", { work, unsorted: fitUnsorted(unsorted, UNSORTED_SHARE).lines, lastRun });
   for (const name of CONTEXT_PARTS.filter(n => !n.startsWith("said"))) assert.ok(context[name].length > 0 && context[name].length <= PART_MAX + 200, `${name}: ${context[name].length}`);
   for (let i = 0; i < 90; i++) {
     assert.ok(`${context.above}${context["above-2"]}`.includes(`Above number ${i}.`), `above ${i}`);
@@ -353,7 +354,8 @@ test("a session is told of a transcript while there is one, and of the session a
 
   const schedule = { title: "Digest", when: "0 9 * * *", file: "/digest.md" };
   const run = { at: "2030-01-01", said: "Nothing new", session: "r1" };
-  assert.match(runNote(schedule, [{ ...run, transcript: "/r.jsonl" }]), /- 2030-01-01: Nothing new \(transcript: \/r\.jsonl\)$/);
-  assert.match(runNote(schedule, [{ ...run, transcript: null }]), /- 2030-01-01: Nothing new \(read_session has it, as session "r1"\)$/);
+  const last = { ...run, at: "2030-01-02", session: "r2", transcript: null };
+  assert.match(runNote(schedule, [last, { ...run, transcript: "/r.jsonl" }]), /- 2030-01-01: Nothing new \(transcript: \/r\.jsonl\)$/);
+  assert.match(runNote(schedule, [last, { ...run, transcript: null }]), /- 2030-01-01: Nothing new \(read_session has it, as session "r1"\)$/);
   assert.match(lostNote("s1"), /you do not have it, only the topic's files\. mag may have kept .* read_session \(session "s1", `find`/);
 });

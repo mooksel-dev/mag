@@ -142,6 +142,14 @@ const isShown = (item: ChatItem, i: number, answer: number): boolean => {
   return isForPerson(item);
 };
 
+/** The answer a turn ended with: all that was said after its last step. "" for one that was broken off, or ended in a step. */
+export const answerIn = (turn: readonly ChatItem[]): string => {
+  const isBroken = turn.some(i => i.kind === "note" && (i.stopped === true || i.failed === true));
+  if (isBroken || turn.filter(i => i.kind === "assistant" || i.kind === "tool").at(-1)?.kind !== "assistant") return "";
+  const step = turn.reduce((last, item, i) => (item.kind === "tool" && !KEEPING.has(item.name) ? i : last), -1);
+  return turn.slice(step + 1).flatMap(i => (i.kind === "assistant" ? [i.text.trim()] : [])).join("\n\n");
+};
+
 /** Whether mag, or something that ended, asked if the person has to know: "nothing needed" is then not shown. */
 const mayNeedNothing = (turn: readonly ChatItem[]): boolean => isUnasked(turn) || (turn[0]?.kind === "user" && isWake(turn[0].text));
 
