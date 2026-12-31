@@ -418,12 +418,11 @@ export const createMemory = (deps: MemoryDeps) => {
   /** What a session is given of a file it may write anew: of a context.md without its front matter. */
   const textOf = (file: string): string => (basename(file) === CONTEXT_FILE ? bodyOf(file) : read(file));
 
-  /** The files a call of the harness's own tools wrote to, as far as it says so. */
-  const writes = (event: HookEvent) => (file: string): boolean => {
-    const input = event.tool_input ?? {};
-    if (event.tool_name === "Bash") return typeof input.command === "string" && input.command.includes(basename(file));
-    return ["Edit", "Write", "MultiEdit"].includes(event.tool_name ?? "") && input.file_path === file;
-  };
+  /** The file a call of the harness's own tools wrote to. A command says of none that it wrote there: it may only read it. */
+  const writes = (event: HookEvent) => (file: string): boolean =>
+    ["Edit", "Write", "MultiEdit"].includes(event.tool_name ?? "") && event.tool_input?.file_path === file;
+  const isNamedIn = (event: HookEvent, file: string): boolean =>
+    event.tool_name === "Bash" && typeof event.tool_input?.command === "string" && event.tool_input.command.includes(basename(file));
 
   /** The person's own message came as a paste: its marks say otherwise to the model. */
   const pasteNote = (id: string, prompt: string): string => {
@@ -592,12 +591,11 @@ export const createMemory = (deps: MemoryDeps) => {
   /** The states this call of a harness's tool made long. */
   const lengthNotes = (session: Session, event: HookEvent): readonly string[] => {
     const own = topicPaths(root, session.topic).state;
-    const isOther = stateLength.isOther(session.id, own);
-    const named = event.tool_input?.file_path;
+    const isByCommand = stateLength.isOther(session.id, own) && isNamedIn(event, own);
+    const { file_path: named } = event.tool_input ?? {};
     const isState = (file: string): boolean => file === own || (basename(file) === STATE_FILE && inTopicDir(root, "")(file));
-    const file = typeof named === "string" ? named : isOther ? own : "";
-    if (!writes(event)(file) || !isState(file)) return [];
-    return [stateLength.wrote(session.id, file, read(file))].filter(Boolean);
+    const file = isByCommand ? own : typeof named === "string" && writes(event)(named) && isState(named) ? named : "";
+    return file ? [stateLength.wrote(session.id, file, read(file))].filter(Boolean) : [];
   };
 
   const receiptOf = (change: Recorded): Receipt => {

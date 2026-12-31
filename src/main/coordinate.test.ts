@@ -187,6 +187,18 @@ test("news: of 300 decisions one that was left out is no news, and is told whole
   assert.match(memory.told("work", TOOL), /Rule 299 of [^*]+\*\* (The scales are new\. ){6}/);
 });
 
+test("news: a command that names the list wrote nothing there as far as mag knows: what changed is told with its result", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  writeFileSync(file("shop/pay"), rules(3));
+  start("work");
+  const command = (text: string) => event("PostToolUse", { tool_name: "Bash", tool_input: { command: text } });
+  writeFileSync(file("shop/pay"), rules(3).replace(ruleOf(1), () => ruleOf(1, "The scales are new")));
+  assert.match(memory.told("work", command(`wc -l ${file("shop/pay")}`)), /- reads now: \*\*Rule 1 of [^*]+\*\* (The scales are new\. ){6}/);
+  assert.equal(memory.told("work", command("cat decisions.md")), "");
+  writeFileSync(file("shop/pay", "context.md"), "---\ntitle: Pay\n---\nPayments of two shops.\n");
+  assert.match(memory.told("work", command("git add context.md")), /says of itself now: Payments of two shops/);
+});
+
 test("news: what is told by its first words says so, and what there is no room for comes with the next step", () => {
   const { memory, start, file } = setUp([session("work")]);
   start("work");
