@@ -265,6 +265,68 @@ test("after a compaction the messages that are not sorted come back whole, howev
   assert.doesNotMatch(memory.context("a", "open", () => "", "a", true), /remove all of it/);
 });
 
+test("after a compaction all messages that are not sorted come back: whole as far as they fit, else the beginning of each, else their number", () => {
+  const { memory, talks } = setUp([session("a")]);
+  const compact = (count: number, words: number): string => {
+    talks.a = Array.from({ length: count }, (_, i) => user(`u${count}-${words}-${i}`, `ITEM${i} ${"weigh the parcels ".repeat(words)}and say so`, i));
+    memory.refresh("a");
+    for (const m of memory.journal.of("a").messages) if (!m.uuid?.startsWith(`u${count}-${words}-`)) memory.journal.drop("a", m.id);
+    const text = memory.context("a", "said", () => "", `a${count}-${words}`, true);
+    assert.ok(text.length <= 9300, String(text.length));
+    return text;
+  };
+  const whole = compact(10, 3);
+  assert.equal(whole.match(/^- m\w+: "ITEM\d+ (weigh the parcels ){3}and say so"$/gm)?.length, 10);
+  assert.doesNotMatch(whole, / more, after/);
+  const cut = compact(10, 200);
+  assert.equal(cut.match(/^- m\w+: "ITEM\d+ weigh the parcels .{300,} … .*and say so"$/gm)?.length, 10);
+  const many = compact(60, 30);
+  const listed = many.match(/^- m\w+: "ITEM\d+ weigh/gm)?.length ?? 0;
+  assert.ok(listed > 20);
+  assert.ok(many.endsWith(`\n(and ${60 - listed} more, after these)`));
+});
+
+test("a compaction three seconds after a start is a start of its own, and its parts belong together", () => {
+  const mag = setUp([session("a")]);
+  const { memory, clock } = mag;
+  writeFileSync(mag.file("pay", "state.md"), "The till is half done.\n");
+  startOf(mag, "topic", false, "a");
+  assert.equal(memory.context("a", "said", () => "", "a"), "");
+  writeFileSync(mag.file("pay", "state.md"), "The till is done.\n");
+  clock.now = new Date(clock.now.getTime() + 3000);
+  assert.match(memory.context("a", "topic", () => "", "a", true), /topic "[^"]*Pay"/);
+  assert.match(memory.context("a", "said", () => "", "a", true), /was compacted/);
+  assert.match(memory.context("a", "state", () => "", "a", true), /The till is done/);
+});
+
+test("right after a compaction the session is asked once to put away what stands in no file; one that plans, once the mode is over", () => {
+  const ASKED = /"In no file"[\s\S]*with record_decision; [\s\S]*a file that the state names; [\s\S]*with write_state; /;
+  const tool = (name: string, mode: string): HookEvent => ({ hook_event_name: "PostToolUse", session_id: "x", tool_name: name, permission_mode: mode });
+  const at = setUp([session("a")]);
+  assert.match(startOf(at, "said", true, "a"), ASKED);
+  assert.equal(at.memory.told("a", tool("Read", "default")), "");
+
+  const info = { model: "", effort: "", mode: "plan", contextSize: 0 } as const;
+  for (const over of [tool("ExitPlanMode", "plan"), tool("Read", "default"), { ...prompt("go on"), permission_mode: "default" }]) {
+    const mag = setUp([session("a", { info })]);
+    const said = startOf(mag, "said", true, "a");
+    assert.match(said, /was compacted/);
+    assert.doesNotMatch(said, ASKED);
+    for (const event of [tool("Read", "plan"), { ...prompt("and the labels"), permission_mode: "plan" }]) assert.doesNotMatch(mag.memory.told("a", event), ASKED);
+    // The same conversation goes on in another process.
+    startOf(mag, "topic", false, "a");
+    const told = mag.memory.told("a", over);
+    assert.match(told, /^mag: this conversation was compacted while you planned\./);
+    assert.match(told, ASKED);
+    assert.doesNotMatch(mag.memory.told("a", tool("Read", "default")), ASKED);
+  }
+  // After a /clear there is no summary to put anything away from.
+  const cleared = setUp([session("a", { info })]);
+  startOf(cleared, "said", true, "a");
+  cleared.memory.context("a", "topic", () => "", "another");
+  assert.equal(cleared.memory.told("a", tool("Read", "default")), "");
+});
+
 test("a decision made before a /clear keeps its receipt and its Undo after it", () => {
   const earlier: Record<string, readonly string[]> = {};
   const { memory, talks, record, file } = setUp([session("a")], earlier);

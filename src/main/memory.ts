@@ -15,7 +15,7 @@ import { isWake } from "../shared/ends.ts";
 import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
-import { aboveHeading, BRIEF_SHARE, buildCompacted, buildContext, buildOpen, contextText, fitUnsorted, isGivenWhole, STATE_SHORT, UNSORTED_SHARE, WHAT_IT_IS, type Context, type ContextInput, type ContextName, type ContextTopic, type Unsorted } from "./context.ts";
+import { aboveHeading, BRIEF_SHARE, buildCompacted, buildContext, buildOpen, contextText, fitUnsorted, isGivenWhole, PUT_AWAY, STATE_SHORT, UNSORTED_SHARE, WHAT_IT_IS, type Context, type ContextInput, type ContextName, type ContextTopic, type Unsorted } from "./context.ts";
 import { createCopies } from "./copies.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
@@ -132,6 +132,7 @@ const STATE_PARTS = ["state", "state-2"] as const;
 type Start = {
   readonly at: number;
   readonly conversation: string;
+  readonly isCompacted: boolean;
   readonly topic: string;
   readonly input: ContextInput;
   readonly context: Context;
@@ -263,6 +264,8 @@ export const createMemory = (deps: MemoryDeps) => {
   /** What a session, or the next one of a topic ("topic:pay"), is to hear with its next step, and which wakes nobody. */
   const asides = new Map<string, readonly string[]>();
   const starts = new Map<string, Start>();
+  /** The sessions compacted while they planned, by the conversation: they are asked to put away what stands in no file once the mode is over. */
+  const toPutAway = new Map<string, string>();
   /**
    * The messages a session was refused a decision about in the turn it is on, by key; WHOLE_TURN for one that says of no
    * message what it is about. `last` does not sort these: only the session knows whether that decision came in after all.
@@ -521,12 +524,11 @@ export const createMemory = (deps: MemoryDeps) => {
     ].join(" ");
   };
 
-  const readStart = (session: Session, relation: string, isCompacted: boolean): Pick<Start, "topic" | "input" | "context"> => {
+  const readStart = (session: Session, relation: string): Pick<Start, "topic" | "input" | "context"> => {
     const { topic } = session;
     const files = readContextInput(root, topic);
     const input = { ...files, stateWritten: writtenLine(topic, files, session.id), ...(relation && { relation }) };
-    const context = buildContext(input);
-    return { topic, input, context: isCompacted ? { ...context, said: buildCompacted(session.id, waitingOf(session)) } : context };
+    return { topic, input, context: buildContext(input) };
   };
 
   /** What stands in a part that was handed over, the session has from now on; what was cut or left out it has not. */
@@ -564,12 +566,24 @@ export const createMemory = (deps: MemoryDeps) => {
   };
 
   /** The part "open", for a session that is given it now: what stands in it counts as shown. */
-  const giveOpen = (reader: Session, { topic, input }: Start, isCompacted: boolean): string => {
+  const giveOpen = (reader: Session, { topic, input, isCompacted }: Start): string => {
     const session = { ...reader, topic };
     const unsorted = isPlanning(session) ? [] : [...(isCompacted ? [] : unsortedOf(session)), ...unsortedBeside(session)];
     const { lines, fitting } = fitUnsorted(unsorted, UNSORTED_SHARE);
     countShown(fitting);
     return buildOpen({ ...input, work: workIn(session), unsorted: lines });
+  };
+
+  /** The part "said", for a session that was compacted; nothing is written while it plans. */
+  const giveSaid = (session: Session, { conversation }: Start): string => {
+    const isAsked = !isPlanning(session);
+    if (isAsked) toPutAway.delete(session.id);
+    else toPutAway.set(session.id, conversation);
+    return buildCompacted(session.id, waitingOf(session), isAsked);
+  };
+
+  const askToPutAway = (id: string) => {
+    if (toPutAway.delete(id)) tellAlong(id, `this conversation was compacted while you planned. ${PUT_AWAY}`);
   };
 
   /** The states this call of a harness's tool made long. */
@@ -891,17 +905,18 @@ export const createMemory = (deps: MemoryDeps) => {
       const session = sessionOf(id);
       if (!session) return "";
       const known = starts.get(id);
-      const isSame = known !== undefined && known.conversation === conversation && now().getTime() - known.at < SAME_START_MS;
-      const start: Start = isSame ? known : { at: now().getTime(), conversation, handed: {}, ...readStart(session, relation(), isCompacted) };
+      const isSame = known !== undefined && known.conversation === conversation && known.isCompacted === isCompacted && now().getTime() - known.at < SAME_START_MS;
+      const start: Start = isSame ? known : { at: now().getTime(), conversation, isCompacted, handed: {}, ...readStart(session, relation()) };
       if (start !== known) {
         seen.forget(id);
         news.began(id, start.input);
         stateLength.began(id, start.input.stateFile);
+        if (toPutAway.get(id) !== conversation) toPutAway.delete(id);
       }
       const given = start.handed[name];
       if (given !== undefined) return given;
       // Not with the other parts: sessions that start side by side would each be given the same last show of a message.
-      const text = name === "open" ? giveOpen(session, start, isCompacted) : start.context[name];
+      const text = name === "open" ? giveOpen(session, start) : name === "said" && isCompacted ? giveSaid(session, start) : start.context[name];
       const next = { ...start, handed: { ...start.handed, [name]: text } };
       starts.set(id, next);
       noteHanded(id, name, text, next);
@@ -992,6 +1007,7 @@ export const createMemory = (deps: MemoryDeps) => {
         for (const note of lengthNotes(session, event)) tellAlong(id, note);
         news.own(id, writes(event));
         if (planned) refresh(id);
+        if (planned || !isPlanning(session, event)) askToPutAway(id);
         return toldNow(session, planned ? unsortedOf(session) : []);
       }
       if (name !== "UserPromptSubmit" || isCommand(event.prompt ?? "")) return "";
@@ -1000,6 +1016,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const isWoken = isWake(event.prompt ?? "");
       if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
       refresh(id);
+      if (!isPlanning(session, event)) askToPutAway(id);
       const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt));
       if (isWoken) return told;
       return [pasteNote(id, event.prompt ?? ""), told].filter(Boolean).join("\n\n");
@@ -1077,7 +1094,7 @@ export const createMemory = (deps: MemoryDeps) => {
     /** The session is deleted, here or by another mag: nothing of it is held in memory. */
     deleted(id: string) {
       copies.forget(id);
-      for (const kept of [starts, back, wentBack, copiedAt, refused] as readonly Map<string, unknown>[]) kept.delete(id);
+      for (const kept of [starts, back, wentBack, copiedAt, refused, toPutAway] as readonly Map<string, unknown>[]) kept.delete(id);
     },
 
     /** What mag itself has written down of a session's conversations: its copies and its journal. */

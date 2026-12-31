@@ -375,21 +375,36 @@ export const buildContext = (input: ContextInput): Context => {
  * background long before it is needed, and asks the hook for this when it begins.
  */
 export const WHAT_TO_KEEP
-  = "Besides what the summary has anyway, keep what stands in no file: why something was chosen when there was a choice; what was tried and dropped, and why; what you promised and have not done yet; what the person said in passing about how they want things done. One short line for each, none left out.";
+  = "Besides what the summary has anyway, keep what stands in no file, all of it under one heading, \"In no file\": why something was chosen when there was a choice; what was tried and dropped, and why; what you promised and have not done yet; what the person said in passing about how they want things done. One short line for each, none left out.";
+
+/** Asked once after each compaction: a summary is no file, and the next one may lose it. */
+export const PUT_AWAY
+  = "Your summary has a part \"In no file\", unless there was nothing for it. Put it away now, for the next compaction may not keep it: why something was chosen, with record_decision; what was tried and dropped, and why, in a file that the state names; what you promised and have not done yet, with write_state; what the person said in passing about how they want things done, with record_decision when it holds after today. What stands in a file already needs nothing.";
+
+/** Of a message, what it answered and what was recorded from it, so much at least together. */
+const UNSORTED_LEAST = 180;
 
 /**
  * For a session the harness compacted: its summary holds only a part of what was said. It does not look by itself: it
- * says that it does not know, though the whole talk is a tool call away. Its messages that are not sorted yet come back
- * whole, as long as they fit: it has their words nowhere else now.
+ * says that it does not know, though the whole talk is a tool call away. All its messages that are not sorted yet come
+ * back, for it has their words nowhere else now: whole, as long as they fit, else as much of each as there is room for.
  */
-export const buildCompacted = (session: string, unsorted: readonly Unsorted[] = []): string => {
-  const head = `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with ${lookUp(session)} before you ask the person for something they may have said, and before you say that you do not know.`;
+export const buildCompacted = (session: string, unsorted: readonly Unsorted[], mayPutAway: boolean): string => {
+  const head = [
+    `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with ${lookUp(session)} before you ask the person for something they may have said, and before you say that you do not know.`,
+    ...(mayPutAway ? [`### What stands in no file\n${PUT_AWAY}`] : []),
+  ].join("\n\n");
   if (unsorted.length === 0) return head;
   const title = "### Messages of the person from before it, not sorted yet";
-  const list = unsorted.slice(0, UNSORTED_MAX);
-  const room = PART_MAX - head.length - title.length - list.length * LINE_FRAME;
-  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER), recordedSize(m)]), room);
-  return [`${head}\n\n${title}`, ...list.map((m, i) => unsortedLine(m, rooms[i * 3] ?? 0, rooms[i * 3 + 1] ?? 0, rooms[i * 3 + 2] ?? 0))].join("\n");
+  const room = PART_MAX - head.length - title.length - MORE_MAX;
+  const list = unsorted.slice(0, Math.floor(room / (LINE_FRAME + UNSORTED_LEAST)));
+  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER), recordedSize(m)]), room - list.length * LINE_FRAME);
+  const more = unsorted.length - list.length;
+  return [
+    `${head}\n\n${title}`,
+    ...list.map((m, i) => unsortedLine(m, rooms[i * 3] ?? 0, rooms[i * 3 + 1] ?? 0, rooms[i * 3 + 2] ?? 0)),
+    ...(more > 0 ? [`(and ${more} more, after these)`] : []),
+  ].join("\n");
 };
 
 /** All of it as one text, to read. */

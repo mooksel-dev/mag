@@ -142,7 +142,7 @@ test("no part goes over the hook's cap, whatever the files hold, and no decision
     assert.ok(`${context.above}${context["above-2"]}`.includes(`Above number ${i}.`), `above ${i}`);
     assert.ok(`${context.decisions}${context["decisions-2"]}`.includes(`Own number ${i}.`), `own ${i}`);
   }
-  assert.ok(buildCompacted("a", unsorted).length <= PART_MAX);
+  assert.ok(buildCompacted("a", unsorted, true).length <= PART_MAX);
 });
 
 test("the decisions recorded from a message all keep their ids; what does not fit is counted", () => {
