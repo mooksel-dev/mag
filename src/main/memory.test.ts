@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { HookEvent, Session } from "../shared/types.ts";
-import { UNSORTED_SHARE, type ContextName } from "./context.ts";
+import { CONTEXT_PARTS, UNSORTED_SHARE, type ContextName } from "./context.ts";
 import { createMemory } from "./memory.ts";
 import type { Transcript } from "./transcript.ts";
 import { createTopic, ensureWorkspace, journalDir, moveTopic, topicsDir } from "./workspace.ts";
@@ -1094,6 +1094,30 @@ test("the receipt says which older entries read otherwise since, and how they re
   assert.deepEqual(notes?.u2?.receipts[0]?.amended, [
     { title: "Pay", topic: "pay", lead: "Sync with a pull.", before: "Sync with a button. Nothing runs by itself.", now: "Sync with a pull. Nothing runs by itself." },
   ]);
+});
+
+test("a moved topic: its open sessions have what they had, and hear only of what they are under now", async () => {
+  const mag = setUp([session("a")]);
+  const { root, memory, live, file } = mag;
+  createTopic(root, "", "Shop");
+  writeFileSync(file("shop", "decisions.md"), "- **Closed on Sundays.** ^sund\n");
+  writeFileSync(file("pay", "context.md"), "---\ntitle: Pay\n---\nPayments of the shop.\n");
+  writeFileSync(file("pay", "decisions.md"), "- **Prices are in euros.** ^euro\n");
+  writeFileSync(file("pay", "state.md"), "The till is half done.\n");
+  for (const part of CONTEXT_PARTS) memory.context("a", part, () => "", "a");
+  memory.writeState("a", "pay", stateOf(5000));
+  await pause();
+
+  const to = moveTopic(root, "pay", { at: "in", by: "shop" });
+  live.sessions = [session("a", { topic: to })];
+  memory.moved("pay", to);
+  const told = memory.told("a", prompt("go on"));
+  assert.match(told, /now holds: \*\*Closed on Sundays\.\*\* \^sund/);
+  assert.doesNotMatch(told, /euro/);
+  // It has the state and the description, and it heard of the length already.
+  assert.doesNotMatch(memory.writeState("a", to, stateOf(5100)), /characters long/);
+  assert.match(memory.writeContext("a", to, "Payments of two shops."), /^Written/);
+  assert.match(startOf(mag, "state", false, "a"), /by this session\./);
 });
 
 test("a moved topic keeps its receipts, its questions and what the person last knew of its decisions; a deleted one keeps nothing", () => {
