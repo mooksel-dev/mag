@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { badgeOf, cutOffByQuit } from "./quit.ts";
+import { badgeOf, cutOffByQuit, onlyWaitsForLimit } from "./quit.ts";
+import { atAbout } from "./time.ts";
 import type { Schedule, Session } from "./types.ts";
 
 const session = (patch: Partial<Session>): Session => ({
@@ -52,6 +53,20 @@ test("quitting names what stops and that it goes on: turns, questions, timers an
   const agent = { id: "a", type: "subagent", label: "the fix" };
   assert.equal(cutOffByQuit([session({ unread: true, background: [agent] }), session({ unread: true, background: [TIMER] })], []), "2 sessions are still going. They stop now and go on by themselves when you open mag again.");
   assert.equal(cutOffByQuit([], [schedule({}), schedule({})]), "2 schedules will not run until you open mag again.");
+});
+
+test("a session that only waits for the usage limit is not stopped by quitting: it is told of alone, with its time", () => {
+  const until = (hour: number) => ({ at: new Date(2030, 0, 2, hour).toISOString(), after: "l1", model: "opus", mode: "auto" as const });
+  const waits = (hour: number, more: Partial<Session> = {}) => session({ failed: true, goesOn: until(hour), ...more });
+  const eight = atAbout(until(8).at);
+  assert.equal(cutOffByQuit([waits(8), session({})], []), `1 session waits for the usage limit. It goes on by itself ${eight}, but not before you open mag again.`);
+  assert.equal(cutOffByQuit([waits(8), waits(8, { status: "closed" })], []), `2 sessions wait for the usage limit. They go on by themselves ${eight}, but not before you open mag again.`);
+  assert.equal(cutOffByQuit([waits(9), waits(8)], [], "you open this workspace again"), `2 sessions wait for the usage limit. They go on by themselves, the first ${eight}, but not before you open this workspace again.`);
+  assert.equal(cutOffByQuit([waits(8), session({ status: "working" })], []), "1 session is still going. It stops now and goes on by itself when you open mag again.");
+  assert.equal(cutOffByQuit([waits(8)], [schedule({})]), "1 schedule will not run until you open mag again.");
+  // What it left running does stop.
+  assert.equal(cutOffByQuit([waits(8, { background: [SERVER] })], []), "1 session is still going. It stops now and goes on by itself when you open mag again.");
+  assert.deepEqual([onlyWaitsForLimit(waits(8)), onlyWaitsForLimit(waits(8, { status: "working" })), onlyWaitsForLimit(session({}))], [true, false, false]);
 });
 
 test("the Dock shows how many sessions wait for the person", () => {

@@ -1004,6 +1004,8 @@ export const createMemory = (deps: MemoryDeps) => {
     goesOnNoMore(id: string, line: string) {
       const refusal = refusalIn(talk(id), line);
       ends.ended(id, refusal?.text ?? "It stopped at the usage limit before it was done.", true, refusal?.at);
+      // Work it gave out may have ended while it waited: nothing holds that back any more.
+      ends.look(id);
     },
 
     /** What was sent to the session since it began its last turn and is not in its conversation: not mag's own. */
