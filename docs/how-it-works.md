@@ -297,7 +297,7 @@ because mag was closed: it does so at its time, and the message also names what 
 
 A session with `goesOn` is still at the work another one gave it: nothing is reported, also when mag starts. When the field
 goes and mag did not have the session go on, the end of that turn is written into the journal then. Ends of work it gave
-out itself do not wake it: they come along with its next turn. A run of a schedule with `goesOn` counts as going, and a time
+out itself do not wake it: they come along with its next turn, or wake it once the field is gone without one. A run of a schedule with `goesOn` counts as going, and a time
 of that schedule that comes meanwhile waits until the run is over.
 
 A mag from before this passes both fields over and leaves them in the row. It shows such a session as one that broke off
@@ -335,6 +335,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `state-length.ts` | who made a state long, for the one word about what that costs |
 | `ends.ts` | telling a session that work it gave out has ended |
 | `given-work.ts` | whose a turn is: which given work it was for, or the person's own |
+| `sources.ts` | a new session that goes on from a closed one or a report, or takes the place of one: what it is given, what it takes over |
 | `outside.ts` | decisions that changed in a file without mag |
 | `people.ts` | whose decision it is, in a repository several people commit to |
 | `copies.ts` | mag's copies of conversations, for when Claude Code has deleted its transcripts |
@@ -378,11 +379,13 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `journal.ts` | the journal's lines, and reading them |
 | `needs.ts` | what a session proposed and only the person's word does |
 | `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
+| `closing.ts` | what closing a session stops, and what goes on without it, in words |
 | `ends.ts`, `process-end.ts`, `nothing-needed.ts`, `news.ts` | words for work that ended, a process that ended, an answer the person does not need, decisions that changed |
 | `schedule.ts`, `when.ts` | runs and permission modes of schedules; cron lines and moments |
 | `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |
 | `server-draft.ts` | a server of the person's own, read from its guide |
 | `tree.ts`, `search.ts`, `find.ts` | the sidebar's tree, ⌘K by name, finding words in a text |
+| `whose.ts`, `roles.ts`, `source.ts` | whose a session and given work are now; what a session is to the others; what a new one goes on from |
 | `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for its panel |
 | `folder.ts` | how the window names a working folder and says what it gives a session |
 | `session-info.ts`, `start-picks.ts` | model, effort, mode and context of a session; what a topic's next session starts with |

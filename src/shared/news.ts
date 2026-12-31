@@ -51,6 +51,10 @@ const full = (e: Entry): string => `${e.text.replace(/\n/g, "\n  ")} ^${e.id}`;
 const short = (e: Entry): string => `${e.lead} ^${e.id}`;
 const KINDS: Readonly<Partial<Record<Entry["kind"], string>>> = { dropped: "turned down", leaning: "leaning to" };
 
+/** Decisions a session does not have whole, for the message that is close to them. */
+export const closestLine = (e: Entry): string => `- ${KINDS[e.kind] ? `${KINDS[e.kind]}: ` : ""}${full(e)}`;
+export const closestText = (lines: readonly string[]): string => ["mag: decisions closest to this message, in full:", ...lines].join("\n");
+
 const linesOf = (n: News, words: (e: Entry) => string): readonly string[] => [
   `"${n.title}" (${n.file}):`,
   ...n.diff.added.map(e => `- ${KINDS[e.kind] ?? "now holds"}: ${words(e)}`),

@@ -27,8 +27,8 @@ export const Words: React.FC<{ readonly text: string; readonly item?: string }> 
           part.replace(/\n+$/, "")
         ));
 
-/** Six lines of a long message; the rest when it is asked for. */
-export const Clamp: React.FC<{ readonly text: string; readonly item?: string }> = (props) => {
+/** Six lines of a long message; the rest when it is asked for. `children`: the text as it is drawn, when that is not a message of the person's. */
+export const Clamp: React.FC<{ readonly text: string; readonly item?: string; readonly children?: React.ReactNode }> = (props) => {
   const ref = React.useRef<HTMLDivElement>(null);
   const [more, setMore] = React.useState(false);
   const [open, setOpen] = React.useState(false);
@@ -44,7 +44,7 @@ export const Clamp: React.FC<{ readonly text: string; readonly item?: string }> 
   return (
     <>
       <div ref={ref} className={open ? "" : "six"}>
-        <Words text={props.text} item={props.item} />
+        {props.children ?? <Words text={props.text} item={props.item} />}
       </div>
       {more || open
         ? (

@@ -1,5 +1,6 @@
+import { runsWith } from "./session-info.ts";
 import { pathsTo } from "./tree.ts";
-import type { PermissionMode, Picked } from "./types.ts";
+import type { PermissionMode, Picked, Session } from "./types.ts";
 
 // What the person last picked in a topic's box for a new session: its model, effort and permission mode. The topic's
 // next session starts with them. What was never picked in a topic is as in the nearest topic above that has it, up to
@@ -37,6 +38,16 @@ export const picksAbove = (picks: StartPicks, topic: string): PicksAbove =>
     const news = (Object.keys(own) as readonly (keyof Picked)[]).filter(key => !(key in found.picks));
     return { picks: { ...own, ...found.picks }, from: { ...found.from, ...Object.fromEntries(news.map(key => [key, path])) } };
   }, { picks: {}, from: {} });
+
+/**
+ * What a session that goes on from another one starts with, before the person picks anything: as that one ran, but never
+ * "never ask", whether that one is open or closed. Then it is as the topic's next session would be (`topics`).
+ */
+export const picksFrom = (source: Session, topics: Picked): Picked => {
+  const { mode, ...runs } = runsWith(source.info);
+  const given = mode === "bypassPermissions" ? topics.mode : mode;
+  return { ...runs, ...(given && { mode: given }) };
+};
 
 /** The picks once the topic's box says this: what is not picked there any more, the topic forgets. */
 export const withPicks = (picks: StartPicks, topic: string, own: Picked): StartPicks => {

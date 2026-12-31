@@ -1,6 +1,6 @@
 import { endsIn } from "./ends.ts";
 import { isNothingNeeded } from "./nothing-needed.ts";
-import { stems } from "./find.ts";
+import { hits, placeOf, stems } from "./find.ts";
 import { cardOf } from "./journal.ts";
 import { goOnLine, isGoOn } from "./process-end.ts";
 import type { ChatItem } from "./transcript.ts";
@@ -64,8 +64,8 @@ const FOUND_TOTAL = 18_000;
 const around = (text: string, words: readonly string[]): string => {
   if (text.length <= FOUND_ROOM) return text;
   const low = text.toLowerCase();
-  const places = words.map(w => low.indexOf(w)).filter(at => at >= 0);
-  const count = (from: number) => words.filter(w => low.slice(from, from + FOUND_ROOM).includes(w)).length;
+  const places = words.map(w => placeOf(low, w)).filter(at => at >= 0);
+  const count = (from: number) => hits(low.slice(from, from + FOUND_ROOM), words);
   const starts = places.map(at => Math.max(0, at - Math.floor(FOUND_ROOM / 4)));
   const from = starts.reduce((best, at) => (count(at) > count(best) ? at : best), starts[0] ?? 0);
   return `${from > 0 ? "…" : ""}${text.slice(from, from + FOUND_ROOM)}${from + FOUND_ROOM < text.length ? "…" : ""}`;
@@ -75,7 +75,7 @@ const around = (text: string, words: readonly string[]): string => {
 export const foundText = (spoken: readonly Spoken[], query: string, max: number): string => {
   const words = stems(query);
   const found = spoken
-    .map((s, at) => ({ s, at, hits: words.filter(w => s.text.toLowerCase().includes(w)).length }))
+    .map((s, at) => ({ s, at, hits: hits(s.text, words) }))
     .filter(f => f.hits > 0);
   if (found.length === 0) return "Nothing said there holds these words. Try others, or a stem.";
   const best = [...found].sort((a, b) => b.hits - a.hits || b.at - a.at).slice(0, max);

@@ -6,16 +6,19 @@ import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions
 import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side, type StateWrite } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
+import { inWords } from "../shared/pictures.ts";
 import { isSentAgents } from "../shared/status.ts";
+import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { onlyYouIn } from "../shared/topic-files.ts";
 import { flatten, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
-import { spokenIn } from "../shared/tail.ts";
+import { AGENT_WROTE, spokenIn } from "../shared/tail.ts";
 import { isWake } from "../shared/ends.ts";
 import type { GoesOn, LeftAtLimit } from "../shared/process-end.ts";
 import { promptsFrom } from "../shared/go-back.ts";
-import { isFromHarness, takenBackAt, USAGE_LIMIT, type ChatItem } from "../shared/transcript.ts";
+import { isFromHarness, NOT_WRITTEN, takenBackAt, USAGE_LIMIT, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
+import { aboveOf, isUnder } from "../shared/whose.ts";
 import { aboveHeading, BRIEF_SHARE, buildCompacted, buildContext, buildOpen, contextText, fitUnsorted, isGivenWhole, STATE_SHORT, UNSORTED_SHARE, WHAT_IT_IS, type Context, type ContextInput, type ContextName, type ContextTopic, type Unsorted } from "./context.ts";
 import { createCopies } from "./copies.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
@@ -23,6 +26,7 @@ import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { hasSkillOrCommand } from "./folder.ts";
+import { ANSWER_MAX } from "./mcp.ts";
 import { afterLimit, refusalIn, refusedAt } from "./go-on.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
@@ -38,7 +42,7 @@ import { cannotBeRead, chainOf, CONTEXT_FILE, filesOf, filesOnOffer, historyOf, 
 
 type MemoryDeps = {
   readonly root: string;
-  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince" | "running" | "carries" | "isDeleted">;
+  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince" | "running" | "carries" | "isDeleted" | "startedFrom">;
   /** A conversation by the harness's id. */
   readChat(resumeId: string, cwd: string): Transcript;
   /** How many tokens the session's chat has when the harness sums it up; 0 when it does not, or that is not known. */
@@ -58,6 +62,8 @@ type MemoryDeps = {
   say?(session: string, text: string): void;
   /** The end of this session's turn will be told by another one: it is nothing to read by itself. */
   onHandled?(session: string): void;
+  /** What the session took over counts from now on: the list looks different. */
+  onTookOver?(session: string): void;
   /** Changes what a session proposed to the person. */
   needs?(session: string, next: (needs: readonly Need[]) => readonly Need[]): void;
   /** The usage limit broke off the session's turn: writes down what becomes of it. Says whether it goes on by itself. */
@@ -80,6 +86,8 @@ type AskWhich = {
 const SHOWN_MAX = 3;
 /** The hooks of one start come one after another: they read the files once. */
 const SAME_START_MS = 4000;
+/** A file is shown in the answer of a tool up to this length; the rest is for the words around it. */
+const IN_ANSWER_MAX = ANSWER_MAX - 1000;
 /** An older mag wrote its line about a state down so long after the file, at most. */
 const STATE_LINE_MS = 1000;
 /** The first message of a process is written down a moment before the process is there. */
@@ -229,6 +237,16 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const talk = (id: string): readonly ChatItem[] => conversation(id).items;
 
+  /**
+   * Whether the harness took the message a session was started with. While nobody knows that, no later one says it. Only
+   * once that one was dropped the next stands for it, and that is never a command to the harness itself.
+   */
+  const tookFirst = (id: string): boolean => {
+    const own = journal.of(id).messages.filter((m, i) => m.by === "owner" && (i === 0 || !m.quiet));
+    const first = own.find(m => m.uuid !== undefined || !m.dropped);
+    return first?.uuid !== undefined;
+  };
+
   /** Brings the session's journal up to its transcript. */
   const refresh = (id: string) => {
     const session = sessionOf(id);
@@ -240,6 +258,23 @@ export const createMemory = (deps: MemoryDeps) => {
       ...(session.fork && { since: session.createdAt }),
       ...(first && { first }),
     });
+    begin(id);
+  };
+
+  /** The sessions that took something over and whose first message was seen to be taken. */
+  const begun = new Set<string>();
+  /** It is to take something over, and nothing says yet that its first message was taken. */
+  const isToBegin = (id: string): boolean => {
+    if (begun.has(id) || !sessionOf(id)) return false;
+    const { tookOver, tookWork } = sessions.startedFrom(id);
+    return tookOver !== undefined || tookWork !== undefined;
+  };
+  const begin = (id: string) => {
+    const session = sessionOf(id);
+    if (begun.has(id) || !(session?.tookOver || session?.tookWork)) return;
+    begun.add(id);
+    ends.tookOver(id);
+    deps.onTookOver?.(id);
   };
 
   const outside = createOutside(root, now);
@@ -357,11 +392,16 @@ export const createMemory = (deps: MemoryDeps) => {
       .map(m => asUnsorted(m, session))
       .filter(hasShowsLeft);
 
+  /** The sessions whose plan was accepted, until a hook says that they plan again: the result of that very call may still name the old mode. */
+  const planAccepted = new Set<string>();
   /** Nothing is written while a session plans, so what waits is not brought up then: it would be shown its few times in vain. */
   const isPlanning = (session: Session, event?: HookEvent): boolean => (event?.permission_mode ?? session.info?.mode) === "plan";
 
-  /** What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one. */
-  const toldNow = (session: Session, unsorted: readonly Unsorted[]): string => {
+  /**
+   * What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one.
+   * `beside`: the id of the message or the call it is told with. `asked`: what that message wants, when it wants something.
+   */
+  const toldNow = (session: Session, unsorted: readonly Unsorted[], beside: string, asked = ""): string => {
     const topic = goesBy(session);
     const addressed = [session.id, ...(topic === null ? [] : [`topic:${topic}`])];
     const along = addressed.flatMap(to => asides.get(to) ?? []).map(text => `mag: ${text}`).join("\n");
@@ -370,7 +410,8 @@ export const createMemory = (deps: MemoryDeps) => {
     const parts = [along, changed.text];
     for (const to of addressed) asides.delete(to);
     const room = () => TOLD_MAX - parts.join("\n\n").length;
-    parts.push(ends.along(session.id, room()));
+    if (asked && topic !== null) parts.push(news.closest(session.id, asked, room()));
+    parts.push(ends.along(session.id, room(), beside));
     const head = "mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`), without what was recorded from it already; the ids of those with nothing, or nothing more, go to no_decision, all in one call.";
     const { lines, fitting } = fitUnsorted(unsorted, room() - head.length);
     if (lines.length > 0) parts.push([head, ...lines].join("\n"));
@@ -400,17 +441,26 @@ export const createMemory = (deps: MemoryDeps) => {
     !isFromHarness(prompt) && authorOf(prompt) === "owner" && !journal.of(id).messages.some(m => sameWords(m.text) === sameWords(prompt));
 
   /**
-   * The person's message with these words, for what only they may order: in this session, or in one it comes from. When
-   * they said them more than once, the newest message decides what they mean, and of two at one time the nearest. A
-   * schedule's recipe is their order to its runs; what they took back is none.
+   * The words of a message that wants something of the session: the person's, or another session's that gives it work.
+   * What it quotes is not its own. "" for one of mag or of the harness, and for a report of a session under this one.
+   */
+  const askedIn = (session: Session, prompt: string, message: Message | undefined): string => {
+    const from = sessionOf(message?.from ?? "");
+    if (isFromHarness(prompt) || (message?.by ?? authorOf(prompt)) === "mag" || (from && isUnder(from, session.id, sessions.list()))) return "";
+    return ownWords(inWords((message?.text ?? prompt).replace(AGENT_WROTE, ""))).trim();
+  };
+
+  /**
+   * The person's message with these words, for what only they may order: in this session, in one it comes from, or in one
+   * that took it over. When they said them more than once, the newest message decides what they mean, and of two at one
+   * time the nearest. A schedule's recipe is their order to its runs; what they took back is none.
    */
   const personSaid = (id: string, quote: string): Message | null => {
     refresh(id);
     const line = (own: string, seen: readonly string[] = []): readonly string[] => {
       const session = seen.includes(own) ? undefined : sessionOf(own);
       if (!session) return seen;
-      const next = session.parent ?? session.by;
-      return next ? line(next, [...seen, own]) : [...seen, own];
+      return aboveOf(session, sessions.list()).reduce<readonly string[]>((known, next) => line(next, known), [...seen, own]);
     };
     // The nearest session comes last, so that its message is the last of those from one time.
     const theirs = [...line(id)]
@@ -476,8 +526,6 @@ export const createMemory = (deps: MemoryDeps) => {
   /** The file a call of the harness's own tools wrote to. A command says of none that it wrote there: it may only read it. */
   const writes = (event: HookEvent) => (file: string): boolean =>
     ["Edit", "Write", "MultiEdit"].includes(event.tool_name ?? "") && event.tool_input?.file_path === file;
-  const isNamedIn = (event: HookEvent, file: string): boolean =>
-    event.tool_name === "Bash" && typeof event.tool_input?.command === "string" && event.tool_input.command.includes(basename(file));
 
   /** The person's own message came as a paste: its marks say otherwise to the model. */
   const pasteNote = (id: string, prompt: string): string => {
@@ -547,7 +595,7 @@ export const createMemory = (deps: MemoryDeps) => {
     for (const m of list) shown.set(keyOf(m), m.shown + 1);
   };
 
-  /** The other open sessions in the topic and below it, as they stand. */
+  /** The other open sessions in the topic and below it, as they stand: what one said last or proposed would read here like something settled. */
   const workIn = (session: Session): readonly string[] =>
     sessions
       .list()
@@ -555,7 +603,7 @@ export const createMemory = (deps: MemoryDeps) => {
       .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
       .map((s) => {
         const place = s.topic === session.topic ? "" : ` in "${decisions.titleOf(s.topic)}"`;
-        return `- "${s.name}"${place} · ${deps.standing(s)}${s.lastMessage ? ` · ${s.lastMessage}` : ""}`;
+        return `- "${s.name}"${place} · ${deps.standing({ ...s, needs: [] })}`;
       });
 
   /** A state a session wrote through mag, as it says it now; null once it was written past mag, or taken back. */
@@ -614,6 +662,13 @@ export const createMemory = (deps: MemoryDeps) => {
     }
   };
 
+  /** Why a session's text was not written, with what the file says now: from then on it has that, when it was given all of it. */
+  const refusalWith = (session: string, file: string, text: string, why: string): string => {
+    if (text.length > IN_ANSWER_MAX) return `${NOT_WRITTEN} ${why}. It is ${text.length} characters long, too much to be shown here: read all of ${file}, and write it with your own Write tool`;
+    seen.got(session, file, text);
+    return `${NOT_WRITTEN} ${why}. It says now:\n\n${text.trim()}\n\nCall again with the text that takes this into account.`;
+  };
+
   /** The session wrote a description or a state with a tool of the harness: it has it, unless somebody else wrote there too. */
   const noteWritten = (session: Session, event: HookEvent) => {
     const { file_path: file, ...input } = event.tool_input ?? {};
@@ -633,14 +688,14 @@ export const createMemory = (deps: MemoryDeps) => {
     return buildOpen({ ...input, work: workIn(session), unsorted: lines });
   };
 
-  /** The states this call of a harness's tool made long. */
+  /** What there is to say of a state that is long since this call of a harness's tool. */
   const lengthNotes = (session: Session, event: HookEvent): readonly string[] => {
     const own = stateFor(session);
-    const isByCommand = own !== null && stateLength.isOther(session.id, own) && isNamedIn(event, own);
+    const isByCommand = own !== null && stateLength.grew(session.id, own) && event.tool_name === "Bash";
     const { file_path: named } = event.tool_input ?? {};
     const isState = (file: string): boolean => file === own || (basename(file) === STATE_FILE && inTopicDir(root, "")(file));
     const file = isByCommand ? own : typeof named === "string" && writes(event)(named) && isState(named) ? named : "";
-    return file ? [stateLength.wrote(session.id, file, read(file))].filter(Boolean) : [];
+    return file ? [stateLength.noteFor(session.id, file, read(file))].filter(Boolean) : [];
   };
 
   const receiptOf = (change: Recorded): Receipt => {
@@ -723,6 +778,8 @@ export const createMemory = (deps: MemoryDeps) => {
   const isUnclear = (m: Message): boolean => m.put?.k !== "held" && (sessionOf(m.session)?.status === "closed" || isLeftBehind(m));
 
   const chat = (id: string, stamp?: string): Chat | null => {
+    // Its transcript may say only now that the first message was taken.
+    if (isToBegin(id)) refresh(id);
     const unsent = unsentIn(id);
     const said = conversation(id);
     const { messages, changes, questions, briefs, states } = journal.of(id);
@@ -878,6 +935,7 @@ export const createMemory = (deps: MemoryDeps) => {
     journal,
     decisions,
     refresh,
+    tookFirst,
     chat,
 
     /** The topic the session reads and records by; null when that one was deleted since it started there. */
@@ -913,6 +971,7 @@ export const createMemory = (deps: MemoryDeps) => {
     catchUp(alone = true) {
       // From now on a change in a file is seen, whoever makes it.
       for (const topic of flatten(scanTopic(root))) outside.of(topic.path);
+      for (const s of sessions.list()) begin(s.id);
       const behind = sessions.list().filter((s) => {
         // One that never ran here is another program's.
         if (!s.info) return false;
@@ -961,6 +1020,12 @@ export const createMemory = (deps: MemoryDeps) => {
       }
     },
 
+    /** Whether the session is in plan mode now: nothing is written for it then. */
+    plans(id: string): boolean {
+      const session = sessionOf(id);
+      return session !== undefined && isPlanning(session) && !planAccepted.has(id);
+    },
+
     /** A part of what a session is told as it starts, or as the harness compacted it. */
     context(id: string, name: ContextName, relation: () => string, conversation = "", isCompacted = false): string {
       const session = sessionOf(id);
@@ -1000,6 +1065,8 @@ export const createMemory = (deps: MemoryDeps) => {
     goesOnNoMore(id: string, line: string) {
       const refusal = refusalIn(talk(id), line);
       ends.ended(id, refusal?.text ?? "It stopped at the usage limit before it was done.", true, refusal?.at);
+      // Work it gave out may have ended while it waited: nothing holds that back any more.
+      ends.look(id);
     },
 
     /** What was sent to the session since it began its last turn and is not in its conversation: not mag's own. */
@@ -1061,6 +1128,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const session = sessionOf(id);
       if (!session || isSentAgents(event)) return "";
       const name = event.hook_event_name;
+      if (event.permission_mode === "plan") planAccepted.delete(id);
       const start = starts.get(id);
       if (name === "PreCompact" && start) starts.set(id, { ...start, isLast: true });
       if (name === "UserPromptSubmit") {
@@ -1084,21 +1152,24 @@ export const createMemory = (deps: MemoryDeps) => {
       if (name === "PostToolUse") {
         // The plan was accepted: what the person said while it was made can be written now.
         const planned = event.tool_name === "ExitPlanMode";
+        if (planned) planAccepted.add(id);
         if (now().getTime() - (copiedAt.get(id) ?? 0) >= COPY_EVERY_MS) copyNow(id);
         noteWritten(session, event);
         for (const note of lengthNotes(session, event)) tellAlong(id, note);
         news.own(id, writes(event));
-        if (planned) refresh(id);
-        return toldNow(session, planned ? unsortedOf(session) : []);
+        if (planned || isToBegin(id)) refresh(id);
+        return toldNow(session, planned ? unsortedOf(session) : [], event.tool_use_id ?? "");
       }
       if (name !== "UserPromptSubmit" || isCommand(event.prompt ?? "")) return "";
       const state = stateFor(session);
-      if (state !== null) stateLength.looked(id, state);
+      if (state !== null) stateLength.look(id, state);
       ends.taken(id, event.prompt ?? "");
       const isWoken = isWake(event.prompt ?? "");
       if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
       refresh(id);
-      const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt));
+      const message = journal.of(id).messages.filter(m => sameWords(m.text) === sameWords(event.prompt ?? "")).at(-1);
+      const unsorted = isPlanning(session, event) ? [] : unsortedOf(session, event.prompt);
+      const told = toldNow(session, unsorted, message?.id ?? "", isWoken ? "" : askedIn(session, event.prompt ?? "", message));
       if (isWoken) return told;
       return [pasteNote(id, event.prompt ?? ""), told].filter(Boolean).join("\n\n");
     },
@@ -1148,6 +1219,14 @@ export const createMemory = (deps: MemoryDeps) => {
 
     /** The sessions that wait for work they gave to others. */
     waits: ends.waits,
+    /** What came to its end, and who has to hear of it. */
+    ends,
+    standing: deps.standing,
+    /** The last answer in a session's conversation that says something; `until`: of those that were there then. */
+    lastAnswer(id: string, until = "~"): { readonly item: string; readonly text: string; readonly at: string } | null {
+      const answer = talk(id).filter(i => i.kind === "assistant").filter(i => !isNothingNeeded(i.text) && i.at <= until).at(-1);
+      return answer ? { item: answer.id, text: answer.text, at: answer.at } : null;
+    },
 
     /** The session's process ended by itself in the middle of its work. */
     died(id: string, status: Session["status"] = "working") {
@@ -1167,8 +1246,10 @@ export const createMemory = (deps: MemoryDeps) => {
 
     /** Its process is gone, however it went. */
     closed(id: string) {
-      starts.delete(id);
       refused.delete(id);
+      // Opened again it is given everything anew, however soon.
+      starts.delete(id);
+      planAccepted.delete(id);
       news.forget(id);
       seen.forget(id);
       stateLength.forget(id);
@@ -1180,6 +1261,8 @@ export const createMemory = (deps: MemoryDeps) => {
     deleted(id: string) {
       copies.forget(id);
       for (const kept of [starts, back, wentBack, copiedAt, refused] as readonly Map<string, unknown>[]) kept.delete(id);
+      // What it had taken over is another one's again.
+      if (begun.delete(id)) for (const s of sessions.list()) ends.look(s.id);
     },
 
     /** What mag itself has written down of a session's conversations: its copies and its journal. */
@@ -1290,8 +1373,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const after = changeFile(file, (current) => {
         const body = parseContext(current).body;
         if (body !== "" && !seen.has(session, file, body)) {
-          seen.got(session, file, body);
-          throw new Error(`Not written: this session has not seen all it says, or it changed since. It says now:\n\n${body}\n\nCall again with the text that takes this into account.`);
+          throw new Error(refusalWith(session, file, body, "this session has not seen all it says, or it changed since"));
         }
         before = current;
         const written = withBody(current, next);
@@ -1386,8 +1468,7 @@ export const createMemory = (deps: MemoryDeps) => {
       let before = "";
       changeFile(file, (current) => {
         if (current.trim() !== "" && !seen.has(session, file, current)) {
-          seen.got(session, file, current);
-          throw new Error(`Not written: it changed since this session last saw it. It says now:\n\n${current.trim()}\n\nCall again with the text that takes this into account.`);
+          throw new Error(refusalWith(session, file, current, "it changed since this session last saw it"));
         }
         before = current;
         return next;
@@ -1396,7 +1477,7 @@ export const createMemory = (deps: MemoryDeps) => {
       if (next === before) return "It says that already.";
       refresh(session);
       journal.append(session, { k: "state", at: writtenAt(file), topic, file, before, wrote: hash(next) });
-      return [`Written: ${file}. The person sees what changed, with Undo.`, stateLength.wrote(session, file, next)].filter(Boolean).join("\n");
+      return [`Written: ${file}. The person sees what changed, with Undo.`, stateLength.noteFor(session, file, next)].filter(Boolean).join("\n");
     },
   };
 };

@@ -410,6 +410,12 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .prow .x { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis } .prow .m { color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums } .prow .ic { color: var(--muted) }
 .prow { padding-left: calc(10px + min(var(--c, 0), 4) * 18px) } .prow:is(.quiet, .done, .waits, .dim) .x { color: var(--muted) } .prow.old .x { color: var(--faint) } .prow:is(.unread, .needs, .failed) .x { font-weight: 600 }
 .prow .marks { gap: 7px }
+.report .acts { display: flex; gap: 14px; margin: -2px 0 6px 23px } .report .acts .link { font-size: 12.5px; line-height: 18px }
+.prow.work { cursor: pointer } .prow.work input { margin: 4px 0 0; flex: none }
+.prow.role .k { flex: none; width: 98px; color: var(--faint) } .prow:disabled { cursor: default } .prow:disabled:hover { background: none }
+.take-over .said-last { overflow-wrap: anywhere; max-width: 80ch } .take-over .said-last > .link { font-size: 12.5px; margin-top: 4px } .take-over .said-last .six { -webkit-line-clamp: 4 }
+.kin.source .iconbtn { flex: none; margin-left: auto } .on-topic .kin { max-width: 924px; padding: 0 6px }
+.stopped.closed .btns { margin-top: 6px }
 .on-topic .scroll { scrollbar-gutter: stable both-edges } .on-topic .composer-wrap { padding: 8px 28px 14px } .on-topic :is(.composer, .gline) { max-width: 924px }
 
 /* a topic's page: what needs you, what is new, what goes on; what it remembers for its sessions is one line at the end */

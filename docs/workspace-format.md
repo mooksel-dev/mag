@@ -50,6 +50,19 @@ of the session goes to the Trash before the file has the mark. The mark names no
 `journal/removing/<session>.json` until all of it is in the Trash. A deletion that was broken off is finished when mag
 opens the workspace the next time; a list there that mag cannot read is left alone, and `errors.log` says so.
 
+A session that goes on from another one says so in its own row, written with the row and never changed after that:
+`continues`, the id of the session whose words it starts from; `tookOver`, the ids of that one's child sessions it took
+over; and `tookWork`, the pieces of given work it took over, each `{"session":"…","message":"m1a2b3"}`, the session
+that does the work and the message that gave it; one that goes on from a report has `"report":"e1a2b3"` there too, the
+id of that `ended` line. They count only once the session's first message was taken by Claude
+Code. Nothing else is rewritten for it: not `parent`, `by` or `fork` in any row, nor `from` and `to` in any journal. An id
+of a session that was deleted is passed over. A mag up to 0.4 keeps these three as they are and does not follow them: it
+shows the child sessions where they stood, and tells the session that gave the work.
+
+A session that was going when it was closed keeps what it did in its row until it starts again: `stoppedByClose`, with
+the time (`at`), its `status` and what it had running (`background`). A mag up to 0.4 passes over it, and leaves it there
+when it starts the session: a row that says the session began a turn after that time (`began`) has nothing stopped.
+
 A session an agent started on words of yours has `asked` in its row, `{"session":"…","message":"m1a2b3"}`: the message it
 quoted, which is one only in the session it was written in. An older mag keeps the line and shows nothing of it.
 
@@ -82,8 +95,11 @@ When a turn of a session comes to its end and another session has to know, the j
 gets a line: `{"k":"ended","id":"e1a2b3","at":"…","to":"…","wake":true,"failed":false,"text":"…","message":"m1a2b3",…}`.
 `to` is the session that is told, `message` the given work the turn was for, a line for each when it answered several;
 `still` names what was left running: when that ends, the work gets one more such line. A turn of your own has no
-`message` and `"wake":false`. `{"k":"given","ids":["e1a2b3"],"at":"…"}` says which
-of the ends in this journal were told: an id names an end only within its journal. When a session is deleted, its lines nobody was told go to the journal of the session they are for,
+`message` and `"wake":false`. `{"k":"given","ids":["e1a2b3"],"at":"…","to":"…","with":"…"}` says
+which of the ends in this journal were told: an id names an end only within its journal. `to` is the session that was
+told, which may have taken the work over from the one the end names; it is empty when you needed no word of the report.
+`with` is what it was told that beside, by its id: a message in the journal of that session, or a call in its transcript.
+So a later look at that turn finds which work it was for. When a session is deleted, its lines nobody was told go to the journal of the session they are for,
 with `of`, the deleted one, and `asked`, the first words of the work. mag 0.4.0 and older knows no
 `message`: it reads each line with `wake` as the end of all the work that session had.
 
@@ -141,9 +157,12 @@ part from each (`CONTEXT_PARTS` in `src/main/context.ts`): what the topic is, ho
 say, the topic's own decisions, its state, and what is open there: the tasks, the other sessions, the messages to sort.
 What is above, the topic's decisions and its state may take two hooks each. A run of a schedule gets the answer of the
 last run in a part of its own (`last-run`), up to 8,000 characters. After a compaction one more part says where
-the rest of the talk can be looked up. No entry is cut in the middle: when the decisions are too many, the newest go in
+the rest of the talk can be looked up. A session that goes on from another one gets two more (`SOURCE_PARTS`): the last
+answer of that one, or the report, word for word up to 8,000 characters, and, when it took its place, the child
+sessions, the given work and the reports. No entry is cut in the middle: when the decisions are too many, the newest go in
 whole and the others by their first words, and under the list stands how many are there only so, how many not at all,
-and in which file all of them are. A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
+and in which file all of them are. The decisions closest to a message, which the session has not whole, come with that
+message (`UserPromptSubmit`). A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
 longer one the beginning, with the file that has the rest. A file that a `context.md` names and that cannot be read now
 is named as such.
 

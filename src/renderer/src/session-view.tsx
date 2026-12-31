@@ -47,6 +47,8 @@ type SessionViewProps = {
   onAgent(agent: AgentRef): void;
   onStop(): void;
   onStartAgain(): void;
+  onOpenAgain(): void;
+  onContinue(kind: "session" | "coordinator"): void;
 };
 
 const PANEL_KEY = "mag.session-panel";
@@ -200,6 +202,8 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
                   agents={agents}
                   onStop={props.onStop}
                   onStartAgain={props.onStartAgain}
+                  onOpenAgain={props.onOpenAgain}
+                  onContinue={props.onContinue}
                 />
               )
             : null}

@@ -1,6 +1,6 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { titlesTo } from "../../shared/tree.ts";
+import { findTopic, titlesTo } from "../../shared/tree.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
 import { comesBack, waitsOf } from "../../shared/status.ts";
@@ -17,10 +17,10 @@ import { AimLine, TalkContext, type Talk } from "./acts.tsx";
 import { AgentsContext, AgentsLine, type SessionAgents } from "./agents.tsx";
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
-import { useAway } from "./around.ts";
+import { Around, useAway } from "./around.ts";
 import { useCatalog } from "./catalog.ts";
 import { Conversation, PAGE, useChat, type Marks } from "./conversation.tsx";
-import { DeafNote, EndedCard } from "./ended.tsx";
+import { ClosedCard, DeafNote, EndedCard, StoppedNote } from "./ended.tsx";
 import { ElsewhereLine, GoesByLine, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";
 import { WhichCard } from "./which-card.tsx";
@@ -162,6 +162,9 @@ type ChatViewProps = {
   onSession(id: string): void;
   onStop(): void;
   onStartAgain(): void;
+  /** What can be done with a closed session. */
+  onOpenAgain(): void;
+  onContinue(kind: "session" | "coordinator"): void;
 };
 
 /** What "Try again" says after an error: the conversation is whole, so Claude goes on from where it broke off. */
@@ -240,6 +243,7 @@ const hasArrived = (sent: Pending, items: readonly ChatItem[], turnOver: boolean
 
 export const ChatView: React.FC<ChatViewProps> = (props) => {
   const { session, chat, asks } = props;
+  const { sessions } = React.useContext(Around);
   const id = session.id;
   const key = `session:${id}`;
   const catalog = useCatalog("session", id);
@@ -396,16 +400,19 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     if (value.kind === "terminal") props.onTerminal();
   };
 
-  const from = props.parent ?? props.by;
+  // Whose agent started it, which is not always the one it stands under; one the person started has only that.
+  const from = props.by ?? props.parent ?? sessions.find(s => s.id === session.continues);
+  const lead = props.by
+    ? session.fork ? "Forked by the agent of " : "Started by the agent of "
+    : props.parent ? (session.fork ? "Forked from " : "Child of ") : session.tookOver ? "Took over coordination from " : "Continued from ";
   const origin = from
     ? (
         <span>
-          {!props.parent ? "Started by the agent of " : session.fork ? "Forked from " : "Child of "}
+          {lead}
           <SessionLink session={from} onSession={props.onSession} />
-          {props.parent && props.by ? ", started by its agent" : ""}
         </span>
       )
-    : null;
+    : session.continues ? <span>{`${lead}a session that was deleted`}</span> : null;
 
   return (
     <div className="chat">
@@ -498,10 +505,12 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               </div>
             ))}
           <AskedBefore session={session} />
-          <NeedsCard session={session} />
+          <NeedsCard session={session} titleOf={topic => findTopic(props.tree, topic)?.title ?? topic} />
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />
           ))}
+          {closed ? <StoppedNote session={session} /> : null}
+          {session.hidden ? <ClosedCard session={session} onOpenAgain={props.onOpenAgain} onContinue={props.onContinue} /> : null}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
         </div>
       </div>
@@ -580,9 +589,9 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
   const [picked, setPicked] = React.useState<{ readonly parent: string; readonly own: Picked }>({ parent: parent.id, own: {} });
   const own = picked.parent === parent.id ? picked.own : {};
   // What is not picked for it, it takes from its parent as it starts (sessions.start). "Never ask" it takes only from
-  // one that runs, whose hooks say so.
+  // one that runs, whose hooks say so: not of one that only starts.
   const { mode, ...runs } = runsWith(parent.info);
-  const passed = mode === "bypassPermissions" && parent.status === "closed" ? undefined : mode;
+  const passed = mode === "bypassPermissions" && (parent.status === "closed" || parent.status === "starting") ? undefined : mode;
   const base = { picks: { ...runs, ...(passed && { mode: passed }) }, whose: { model: AS_PARENT, effort: AS_PARENT, mode: AS_PARENT } };
   const { scroller, onScroll } = useStick({ opened: `${parent.id}:${fork}`, over: false, last: "" }, chat.items);
   const used = chat.tokens > 0 ? contextUsed({ tokens: chat.tokens, compactsAt: chat.compactsAt, contextSize: parent.info?.contextSize ?? 0 }) : null;

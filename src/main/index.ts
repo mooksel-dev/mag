@@ -6,7 +6,7 @@ import { rankFiles } from "../shared/at-files.ts";
 import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
 import { isPage, PAGE_SCHEME } from "../shared/page.ts";
 import { needWords, startsWith } from "../shared/needs.ts";
-import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
+import { badgeOf, cutOffByQuit, onlyWaitsForLimit } from "../shared/quit.ts";
 import { isBeforeNext, isGoing, runName, runsOf, wasBrokenOff } from "../shared/schedule.ts";
 import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
@@ -41,6 +41,7 @@ import { answerPage, PAGE_LIMIT, showPage } from "./pages.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
 import { setMenu } from "./menu.ts";
 import { createSchedules, type Schedules } from "./schedules.ts";
+import { createSources, type Sources } from "./sources.ts";
 import { chooseClaude, claudeBin, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from "./sessions.ts";
 import { readSettings, saveSettings, takeOver, type Settings } from "./settings.ts";
 import { createAgents } from "./agents.ts";
@@ -120,6 +121,7 @@ type State = {
   readonly root: string;
   readonly sessions: Sessions;
   readonly memory: MemoryHub;
+  readonly sources: Sources;
   readonly find: Find;
   readonly removals: Removals;
   readonly topicOfSession: TopicOfSession;
@@ -264,6 +266,10 @@ const openWorkspace = (root: string): Workspace => {
     goesByAnother(id) {
       return memory.goesBy(id) !== sessions.list().find(s => s.id === id)?.topic;
     },
+    tookFirst(id) {
+      // The list is shown once before there is a memory.
+      return current?.memory.tookFirst(id) ?? false;
+    },
     takenBack(id, at) {
       return memory.takenBack(id, at);
     },
@@ -302,9 +308,19 @@ const openWorkspace = (root: string): Workspace => {
     lastRun(id) {
       return current ? lastRunOf(current, id) : "";
     },
+    onTookOver() {
+      return showList(sessions.shown());
+    },
     needs: sessions.setNeeds,
     atLimit: sessions.atLimit,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
+  });
+  const sources = createSources({
+    sessions,
+    memory,
+    cwdOf(topic) {
+      return resolveCwd(root, topic);
+    },
   });
   const find = createFind({
     root,
@@ -395,7 +411,7 @@ const openWorkspace = (root: string): Workspace => {
       return !isOpenElsewhere(root);
     },
   });
-  current = { root, sessions, memory, find, removals, topicOfSession, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
+  current = { root, sessions, memory, sources, find, removals, topicOfSession, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
   memory.copyAll().catch(unexpected);
   removals.finish().catch(unexpected);
@@ -810,6 +826,12 @@ const registerIpc = () => {
     await environment;
     return need().sessions.start(topic, prompt, options);
   });
+  handle("source:read", from => need().sources.read(from));
+  handle("session:continue", async (from, prompt, options, takes) => {
+    await environment;
+    return need().sources.start(from, prompt, options, takes);
+  });
+  handle("report:dismiss", id => need().sources.dismiss(id));
   handle("session:folder", (id) => {
     const { root, sessions } = need();
     const topic = sessions.list().find(s => s.id === id)?.topic ?? "";
@@ -1024,7 +1046,8 @@ const UPDATES = createUpdates(
 /** Goes on with the version that was downloaded; what would stop with mag is asked first, as before quitting. */
 const askToRestart = async () => {
   if (UPDATES.state().kind !== "ready") return;
-  const cutOff = current ? cutOffByQuit(current.sessions.shown(), [], "mag is back") : "";
+  // mag is back in a moment: the end of the usage limit is not missed by that.
+  const cutOff = current ? cutOffByQuit(current.sessions.shown().filter(s => !onlyWaitsForLimit(s)), [], "mag is back") : "";
   if (cutOff) {
     const question = { type: "question" as const, message: "Restart mag to update it?", detail: `${cutOff} The update also goes in by itself when you quit mag.`, buttons: ["Later", "Restart"], defaultId: 0, cancelId: 0 };
     const { response } = await (window ? dialog.showMessageBox(window, question) : dialog.showMessageBox(question));
@@ -1083,6 +1106,7 @@ const start = async () => {
       if (!state.sessions.list().some(s => s.id === magId)) return "";
       // The parts come side by side, and each is about the conversation that starts with them.
       state.sessions.follow(magId, event);
+      if (part === "source" || part === "took-over") return state.sources.part(magId, part, event);
       const before = state.memory.goesBy(magId);
       const text = state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === "compact");
       if (state.memory.goesBy(magId) !== before) showList(state.sessions.shown());

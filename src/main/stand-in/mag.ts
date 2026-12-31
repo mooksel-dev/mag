@@ -14,6 +14,7 @@ const { createMemory } = await import("../memory.ts");
 const { openedBy } = await import("../one-mag.ts");
 const { createSessions, fixSpawnHelper } = await import("../sessions.ts");
 const { conversationAt, createTranscripts } = await import("../transcript.ts");
+const { createSources } = await import("../sources.ts");
 const { ensureWorkspace, sessionsFile } = await import("../workspace.ts");
 fixSpawnHelper();
 
@@ -26,13 +27,20 @@ export type Mag = Awaited<ReturnType<typeof open>>;
 export const RUNNING = new Set<Mag>();
 
 /**
- * `takenMs`: how long a session has to be silent until it is sure that nothing is on its way there. `isWhole`: its
- * sessions are given their topic and have mag's tools, as in the app.
+ * `takenMs`: how long a session has to be silent until it is sure that nothing is on its way there; `goesOnMs`: how long
+ * one that mag had go on may be. `isWhole`: its sessions are given their topic and have mag's tools, as in the app.
  */
-export const open = async (root: string, alone = true, takenMs?: number, isWhole = false) => {
+export const open = async (root: string, alone = true, takenMs?: number, goesOnMs?: number, isWhole = false) => {
   const { lastOpenAtMs, gone } = openedBy(root);
   const said: (readonly [string, string])[] = [];
   const errors: unknown[] = [];
+  /** What mag typed into a session by itself, and what a hook told one along with something else. */
+  const woke: (readonly [string, string])[] = [];
+  const heard: (readonly [string, string])[] = [];
+  /** What each session was given of the one it goes on from, at every start of it. */
+  const given = new Map<string, readonly string[]>();
+  // eslint-disable-next-line no-restricted-syntax -- the list of sessions is asked for before there is a memory
+  const made: { memory?: ReturnType<typeof createMemory> } = {};
   const asks = createAsks({
     waitMs: 60_000,
     onChange() {
@@ -44,19 +52,24 @@ export const open = async (root: string, alone = true, takenMs?: number, isWhole
   });
   const hooks = await startHookServer({
     context(id, event, part) {
-      return isWhole ? memory.context(id, part, () => "", event.session_id, event.source === "compact") : "";
+      if (part !== "source" && part !== "took-over") return isWhole ? memory.context(id, part, () => "", event.session_id, event.source === "compact") : "";
+      const text = sources.part(id, part, event);
+      given.set(id, [...(given.get(id) ?? []), ...(text ? [text] : [])]);
+      return text;
     },
     event(id, event) {
       asks.passed(id, event);
       sessions.hook(id, event, asks.pending(id));
-      return memory.told(id, event);
+      const text = memory.told(id, event);
+      if (text) heard.push([id, text]);
+      return text;
     },
     permission(id, event, gone) {
       sessions.hook(id, event, true);
       return asks.ask(id, event, gone);
     },
-    switching() {
-      return false;
+    switching(id, event) {
+      return event.source === "command" && sessions.isSwitching(id);
     },
     async tools(key, message) {
       const me = sessions.ofKey(key);
@@ -71,6 +84,7 @@ export const open = async (root: string, alone = true, takenMs?: number, isWhole
     alone,
     lastOpenAtMs,
     ...(takenMs !== undefined && { takenMs }),
+    ...(goesOnMs !== undefined && { goesOnMs }),
     cwdOf() {
       return root;
     },
@@ -106,6 +120,12 @@ export const open = async (root: string, alone = true, takenMs?: number, isWhole
     onRemove(id, status) {
       memory.removed(id, status);
     },
+    onDeleted(id) {
+      memory.deleted(id);
+    },
+    tookFirst(id) {
+      return made.memory?.tookFirst(id) ?? false;
+    },
     onSay(session, text, by, from) {
       said.push([session.id, text]);
       return memory.journal.said(session.id, { topic: session.topic, by, text, ...(from && { from }) });
@@ -122,11 +142,20 @@ export const open = async (root: string, alone = true, takenMs?: number, isWhole
       return s.status;
     },
     tell(id, text) {
+      woke.push([id, text]);
       sessions.send(id, text, "mag");
     },
     atLimit: sessions.atLimit,
     askedToDescribe: sessions.askedToDescribe,
     gatherMs: GATHER_MS,
+  });
+  made.memory = memory;
+  const sources = createSources({
+    sessions,
+    memory,
+    cwdOf() {
+      return root;
+    },
   });
   const goOn = createGoOn({
     sessions,
@@ -162,6 +191,10 @@ export const open = async (root: string, alone = true, takenMs?: number, isWhole
     memory,
     asks,
     goOn,
+    sources,
+    given,
+    woke,
+    heard,
     clock,
     said,
     errors,
@@ -188,11 +221,11 @@ export const fresh = async (home: string, takenMs?: number, isWhole = false): Pr
   const root = mkdtempSync(join(home, "shop-"));
   ensureWorkspace(root);
   process.env.STAND_IN = root;
-  return open(root, true, takenMs, isWhole);
+  return open(root, true, takenMs, undefined, isWhole);
 };
 export const again = async (mag: Mag, how: "quit" | "crash" = "quit"): Promise<Mag> => {
   mag[how]();
-  const next = await open(mag.root, true, mag.takenMs, mag.isWhole);
+  const next = await open(mag.root, true, mag.takenMs, undefined, mag.isWhole);
   next.begin();
   return next;
 };

@@ -11,6 +11,7 @@ import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
 
 const { home: HOME } = useStandIn("mag-moved-");
 const { fresh, RUNNING } = await import("./stand-in/mag.ts");
+const { answered, heard, later, refused, TAKEN_MS, waitsFor, WENT_ON, words } = await import("./stand-in/limit.ts");
 const { createTopic, moveTopic, renameTopic, topicDir, topicPaths, topicsDir } = await import("./workspace.ts");
 
 after(() => {
@@ -22,8 +23,8 @@ const SETTLED_MS = 700;
 const pause = (ms = SETTLED_MS) => new Promise(done => setTimeout(done, ms));
 
 /** A shop with the topics Refunds and Returns, each with a rule of its own. */
-const shop = async (): Promise<Mag> => {
-  const mag = await fresh(HOME, undefined, true);
+const shop = async (takenMs?: number): Promise<Mag> => {
+  const mag = await fresh(HOME, takenMs, true);
   for (const [name, rule] of [["Refunds", "Refunds go out in cents"], ["Returns", "Returns are free for a month"]] as const) {
     const topic = createTopic(mag.root, "", name);
     writeFileSync(topicPaths(mag.root, topic).ownDecisions, `# Decisions\n\n- 2030-01-01 **${rule}.** ^${topic.slice(0, 4)}\n`);
@@ -260,4 +261,51 @@ test("what a moved session left unsorted is offered where it goes by, and where 
   mag.sessions.rest(id);
   assert.match(await openFor("returns"), UNSORTED);
   assert.throws(() => mag.memory.decisions.record(id, { ...RECORD, topic: "returns" }), /Not recorded/);
+});
+
+test("a session that goes on from one that was moved starts in the topic that one stands in, also when that one never went by it", async () => {
+  const mag = await shop();
+  const id = await begin(mag);
+  mag.sessions.move(id, "returns");
+  assert.equal(mag.memory.goesBy(id), "refunds");
+  mag.sessions.putAway(id);
+  const from = { kind: "coordinator", session: id } as const;
+  assert.equal(mag.sources.read(from)?.topic, "returns");
+  const before = given(mag).length;
+  const next = mag.sources.start(from, "Go on");
+  await said(mag, next.id, "Go on");
+  assert.deepEqual([next.topic, mag.memory.goesBy(next.id)], ["returns", "returns"]);
+  assert.match(given(mag).slice(before), /Returns are free for a month/);
+  assert.doesNotMatch(given(mag).slice(before), /Refunds go out in cents/);
+});
+
+test("the report for a session that was moved and closed waits on the page of the topic it stands in", async () => {
+  const mag = await shop();
+  const id = await begin(mag);
+  const other = mag.sessions.start("refunds", "Hello");
+  await said(mag, other.id, "Hello");
+  mag.sessions.move(id, "returns");
+  mag.sessions.putAway(id);
+  mag.sessions.send(other.id, "Count the boxes", "agent", id);
+  const waiting = (topic: string) => (mag.memory.page(topic)?.reports ?? []).map(r => [r.to, r.asked]);
+  await until("the report waits", () => waiting("returns").length > 0);
+  assert.deepEqual([waiting("returns"), waiting("refunds")], [[[id, "Count the boxes"]], []]);
+});
+
+test("a moved session that waits for the usage limit goes on after it, by the new topic when the person had it start again meanwhile", async () => {
+  const mag = await shop(TAKEN_MS);
+  mag.begin();
+  const id = await refused(mag);
+  const wait = waitsFor(mag, id);
+  mag.sessions.move(id, "returns");
+  heard(mag, id, { background_tasks: [{ id: "b1", type: "shell", command: "pnpm dev" }] });
+  assert.equal(mag.sessions.isIdle(id), false);
+  await mag.sessions.startAgain(id);
+  await settled(mag, id);
+  assert.deepEqual([mag.memory.goesBy(id), waitsFor(mag, id)], ["returns", wait]);
+  assert.equal(starts(mag).length, 2);
+  later(mag);
+  await answered(mag, id);
+  assert.equal(starts(mag).length, 2);
+  assert.deepEqual(words(mag, id), ["Count the till", WENT_ON]);
 });

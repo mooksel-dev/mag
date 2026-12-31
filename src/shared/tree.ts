@@ -1,9 +1,10 @@
 import { isGoing, runsOf } from "./schedule.ts";
 import { isWorking, type Mark, markOf } from "./status.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
+import { ownerOf } from "./whose.ts";
 
 // The sidebar's one tree: topics are the branches, and the sessions of a topic stand under it, each under the one it was
-// started from. A schedule has no row, only its latest run does: the schedule is on the
+// started from, or that took it over. A schedule has no row, only its latest run does: the schedule is on the
 // topic's page, with every run there was. Every topic is always there, in the person's order: a filter is for sessions
 // only. A row's place never depends on its state.
 
@@ -128,9 +129,6 @@ export const spotOn = (part: number, isOpen: boolean): Spot["at"] => {
   return part > (isOpen ? 1 : 1 - EDGE) ? "after" : "in";
 };
 
-/** The session is work the other one gave: that one's agent started it. */
-export const isUnder = (session: Session, above: Session): boolean => session.id !== above.id && session.by === above.id;
-
 export const flatten = (topic: Topic): readonly Topic[] => [topic, ...topic.children.flatMap(flatten)];
 
 export const findTopic = (tree: Topic, path: string): Topic | null => flatten(tree).find(t => t.path === path) ?? null;
@@ -147,20 +145,31 @@ export const titlesTo = (tree: Topic, path: string): readonly Topic[] =>
 
 export const isLive = (session: Session): boolean => !session.hidden;
 
-/** The session it was started from, if that is among these. A parent is always the older one: two that name each other are both nobody's. */
-const parentAmong = (session: Session, known: ReadonlyMap<string, Session>): Session | undefined => {
-  const parent = session.parent ? known.get(session.parent) : undefined;
-  return parent && parent.id !== session.id && parent.createdAt <= session.createdAt ? parent : undefined;
+/** Sessions to find the one another stands under among: `known` by id, and all that there are, for those that took some over. */
+type Among = { readonly known: ReadonlyMap<string, Session>; readonly all: readonly Session[] };
+
+/**
+ * The session it stands under, if that is among these. One it was started from is always the older one: two that name
+ * each other are both nobody's. One that took it over is newer (shared/whose.ts).
+ */
+const parentAmong = (session: Session, { known, all }: Among): Session | undefined => {
+  const id = ownerOf(session, all);
+  const parent = id ? known.get(id) : undefined;
+  if (!parent || parent.id === session.id) return undefined;
+  return parent.createdAt <= session.createdAt || parent.tookOver?.includes(session.id) ? parent : undefined;
 };
 
 const byId = (sessions: readonly Session[]): ReadonlyMap<string, Session> => new Map(sessions.map(s => [s.id, s]));
 
+/** The sessions that took others over: only these are looked through for whose a session is. */
+const takersIn = (sessions: readonly Session[]): readonly Session[] => sessions.filter(s => s.tookOver);
+
 /** Sessions with each one's children right after it, theirs after them. A closed one has none: what it started stands by itself. */
-export const nested = (sessions: readonly Session[]): readonly SessionRow[] => {
-  const known = byId(sessions.filter(isLive));
+export const nested = (sessions: readonly Session[], all = sessions): readonly SessionRow[] => {
+  const among: Among = { known: byId(sessions.filter(isLive)), all: takersIn(all) };
   const under = new Map<string, readonly Session[]>();
   for (const session of sessions) {
-    const above = parentAmong(session, known)?.id ?? "";
+    const above = parentAmong(session, among)?.id ?? "";
     under.set(above, [...(under.get(above) ?? []), session]);
   }
   const rows = (parent: string, depth: number): readonly SessionRow[] =>
@@ -170,20 +179,19 @@ export const nested = (sessions: readonly Session[]): readonly SessionRow[] => {
 
 /** The open sessions that stand under this one in its topic, at any depth, in the order of the tree. */
 export const openUnder = (session: Session, sessions: readonly Session[]): readonly Session[] => {
-  const rows = nested([{ ...session, hidden: false }, ...sessions.filter(s => s.id !== session.id && isLive(s) && s.topic === session.topic)]);
+  const rows = nested([{ ...session, hidden: false }, ...sessions.filter(s => s.id !== session.id && isLive(s) && s.topic === session.topic)], sessions);
   const at = rows.findIndex(r => r.session.id === session.id);
   const depth = rows[at]?.depth ?? 0;
   const next = rows.findIndex((r, i) => i > at && r.depth <= depth);
   return rows.slice(at + 1, next < 0 ? undefined : next).map(r => r.session);
 };
 
-/** The sessions above these that are not among them, as far up as `open` has each one's parent. */
-const parentsAbove = (sessions: readonly Session[], open: readonly Session[]): ReadonlySet<Session> => {
-  const known = byId(open);
+/** The sessions above these that are not among them, as far up as these have each one's parent. */
+const parentsAbove = (sessions: readonly Session[], among: Among): ReadonlySet<Session> => {
   const seen = new Set(sessions);
   const way = new Set<Session>();
   for (const session of sessions) {
-    for (let above = parentAmong(session, known); above && !seen.has(above); above = parentAmong(above, known)) {
+    for (let above = parentAmong(session, among); above && !seen.has(above); above = parentAmong(above, among)) {
       seen.add(above);
       way.add(above);
     }
@@ -280,6 +288,7 @@ export const buildTree = (input: TreeInput): Tree => {
   const current = new Set(currentIn(sessions, input.schedules));
   const liveIn = (path: string): readonly Session[] => sessions.filter(s => current.has(s) && isLive(s) && isWithin(path, s.topic));
   const plain = new Set(withoutRuns(sessions, input.schedules));
+  const takers = takersIn(sessions);
   const work = new Set(workIn(sessions, input.schedules));
   const lastWritten = new Set(
     sessions
@@ -312,7 +321,8 @@ export const buildTree = (input: TreeInput): Tree => {
     const inOrder = [...open.filter(s => plain.has(s)), ...scheduled.flatMap(s => s.runs)];
     const isAsked = (s: Session): boolean => s.id === input.keep || (current.has(s) && (input.filter === "all" || isPicked(s)));
     const picked = inOrder.filter(s => isAsked(s) || input.held.includes(s.id));
-    const withRow = new Set([...picked, ...parentsAbove(picked, open)]);
+    const among: Among = { known: byId(open), all: takers };
+    const withRow = new Set([...picked, ...parentsAbove(picked, among)]);
     const runs = new Map<Session, SessionRow["run"]>();
     for (const { schedule, runs: all } of scheduled) {
       const latest = all.find(isLive);
@@ -320,10 +330,9 @@ export const buildTree = (input: TreeInput): Tree => {
       for (const run of all) runs.set(run, { schedule, more: run === latest ? more : 0 });
       if (latest && more > 0) withRow.add(latest);
     }
-    const openById = byId(open);
-    const parents = new Set([...withRow].map(s => parentAmong(s, openById)));
+    const parents = new Set([...withRow].map(s => parentAmong(s, among)));
     const isWay = (s: Session): boolean => parents.has(s) && !isAsked(s) && !runs.get(s)?.more;
-    return nested(inOrder.filter(s => withRow.has(s))).map(row => ({
+    return nested(inOrder.filter(s => withRow.has(s)), takers).map(row => ({
       ...row,
       ...(runs.has(row.session) && { run: runs.get(row.session) }),
       ...(isWay(row.session) && { isWay: true }),

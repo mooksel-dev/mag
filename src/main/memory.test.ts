@@ -45,6 +45,9 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
       where(id: string) {
         return { resumeId: id, cwd: root, earlier: earlier[id] ?? [] };
       },
+      startedFrom() {
+        return {};
+      },
       quietSince() {
         return live.quiet;
       },
@@ -659,10 +662,11 @@ test("whoever makes a state long hears once what that costs, whatever it was wri
     const write = (text: string): string => {
       if (how === "write_state") return mag.memory.writeState("a", "pay", text);
       writeFileSync(file, text);
-      return wrote(mag, "a", how, how === "Bash" ? { command: `node pack.mjs > ${file}` } : { file_path: file, content: text });
+      return wrote(mag, "a", how, how === "Bash" ? { command: "node pack.mjs" } : { file_path: file, content: text });
     };
     assert.match(write(long), LONG, how);
-    // Another one that looks at it wrote nothing.
+    // It became long while this one ran a command too, whoever it was: that is true, and said once.
+    assert.match(wrote(mag, "b", "Bash", { command: "pnpm pack" }), LONG, how);
     assert.doesNotMatch(wrote(mag, "b", "Bash", { command: "cat .mag/topics/pay/state.md" }), LONG, how);
     await pause();
     assert.doesNotMatch(write(`${long}- One more.\n`), LONG, how);
@@ -675,6 +679,24 @@ test("whoever makes a state long hears once what that costs, whatever it was wri
   }
   const mag = setUp([session("a")]);
   assert.match(mag.memory.writeState("a", "pay", stateOf(25_000)), /24999 characters long now, and a session that starts here is given only the beginning of it/);
+});
+
+test("a session closed and opened again within the four seconds of a start is given everything anew, and has it", () => {
+  const mag = setUp([session("a")]);
+  const file = mag.file("pay", "state.md");
+  writeFileSync(file, "The till is half done.\n");
+  writeFileSync(mag.file("pay", "decisions.md"), "- **Prices are in euros.** ^euro\n");
+  const start = () => {
+    for (const part of CONTEXT_PARTS) mag.memory.context("a", part, () => "", "a");
+  };
+  start();
+  mag.memory.closed("a");
+  writeFileSync(mag.file("pay", "decisions.md"), "- **Prices are in cents.** ^euro\n");
+  start();
+  assert.match(mag.memory.context("a", "decisions", () => "", "a"), /in cents/);
+  assert.match(mag.memory.writeState("a", "pay", "The till is done."), /^Written/);
+  writeFileSync(mag.file("pay", "decisions.md"), "- **Prices are in pounds.** ^euro\n");
+  assert.match(mag.memory.told("a", prompt("go on")), /reads now: \*\*Prices are in pounds/);
 });
 
 test("a state a session wrote has a receipt under the message, with what came and went, and Undo while it says that", async () => {
@@ -763,7 +785,9 @@ test("a session starts with the rules above, what is in force, and the other ses
   const part = (id: string, name: "topic" | "above" | "decisions" | "open") => memory.context(id, name, () => "");
   assert.match(part("kid", "above"), /Everything in English\.[\s\S]*Postgres for the ledger/);
   assert.doesNotMatch(part("kid", "open"), /Other sessions/);
-  assert.match(part("a", "open"), /"Session kid" in "Refunds" · your-turn · Half done/);
+  // What another session said last, or proposes, stays in that session.
+  assert.match(part("a", "open"), /^- "Session kid" in "Refunds" · your-turn$/m);
+  assert.doesNotMatch(part("a", "open"), /Half done/);
   assert.match(part("new", "decisions"), /Postgres for the ledger/);
   assert.match(part("new", "open"), /"Session a" · your-turn/);
 });

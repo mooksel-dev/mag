@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { isBeforeNext } from "../shared/schedule.ts";
 import type { Limit } from "./stand-in/limit.ts";
 import type { Mag } from "./stand-in/mag.ts";
 import { now, settled, until, useStandIn, wait } from "./stand-in/set-up.ts";
@@ -223,3 +224,42 @@ for (const goesOn of [true, false]) {
     mag.quit();
   });
 }
+
+for (const [what, does] of [
+  ["the person presses Don't", (mag: Mag, id: string) => void mag.sessions.interrupt(id)],
+  ["another model is picked", (mag: Mag, id: string) => mag.sessions.pick(id, { model: { value: "sonnet", model: "claude-sonnet-5-6" } })],
+  ["it could not be made to go on", (mag: Mag, id: string) => mag.sessions.goesOnNoMore(id, "failed")],
+] as const) {
+  test(`the giver waited for the limit itself while work ended, and ${what}: it is woken for that work, once`, async () => {
+    const mag = await shop();
+    const giver = mag.sessions.start("", "Say hi", { model: "opus" }).id;
+    await until("it answers", () => now(mag, giver).lastMessage !== "");
+    writeFileSync(join(mag.root, "script"), JSON.stringify([{ on: "Weigh", wait: 1500 }]));
+    const work = mag.sessions.start("", "Weigh the coins", {}, { name: "Coins", by: giver }).id;
+    refuses(mag, { until: inSeconds(HOUR_S), on: "Count" });
+    mag.sessions.send(giver, "Count the till", "owner");
+    await until("the giver waits", () => waitsFor(mag, giver) !== undefined);
+    await until("the work ends", () => endsOf(mag, work).length === 1);
+    await wait(NOTHING_MS);
+    assert.equal(told(mag, giver), 0);
+    isOver(mag);
+    does(mag, giver);
+    await until("it is woken", () => told(mag, giver) === 1);
+    await wait(NOTHING_MS);
+    assert.deepEqual([told(mag, giver), mag.memory.journal.of(work).ends.map(e => e.given)], [1, [true]]);
+    mag.quit();
+  });
+}
+
+test("its process is there for it, and its hooks do not reach mag: the wait is over, and the giver is told", async () => {
+  const mag = await shop();
+  const { giver, work } = await given(mag);
+  mag.sessions.rest(work);
+  writeFileSync(join(mag.root, "mode"), "deaf");
+  later(mag);
+  await until("mag does not hear it", () => now(mag, work).deaf === true);
+  assert.deepEqual([why(mag, work), isBeforeNext(now(mag, work)), endsOf(mag, work)], ["failed", false, [[giver, true, REFUSED]]]);
+  await until("the giver is told", () => told(mag, giver) === 1);
+  assert.equal(isWaitedFor(mag, giver, work), false);
+  mag.quit();
+});

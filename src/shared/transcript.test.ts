@@ -435,3 +435,16 @@ test("a refusal of the usage limit says until when, from either place, and any o
   assert.equal(said({ error: "overloaded", quotaLimits: { resetsAt: until } }), undefined);
   assert.equal(said({ apiErrorStatus: 529, quotaLimits: { resetsAt: until } }), undefined);
 });
+
+test("a long refusal of mag's own tool, which comes as no error, is no step that worked", () => {
+  const failed = (name: string, content: string) => {
+    const { items } = readTranscript([
+      line({ type: "assistant", uuid: "a1", timestamp: "2026-12-29T10:03:00Z", message: { content: [{ type: "tool_use", id: "c1", name, input: {} }] } }),
+      line({ type: "user", uuid: "r1", timestamp: "2026-12-29T10:03:01Z", message: { content: [{ type: "tool_result", tool_use_id: "c1", content }] } }),
+    ].join("\n"));
+    return items.flatMap(i => (i.kind === "tool" ? [i.failed] : []));
+  };
+  assert.deepEqual(failed("mcp__mag__write_state", "Not written: it changed since this session last saw it."), [true]);
+  assert.deepEqual(failed("mcp__mag__write_state", "Written: state.md."), [false]);
+  assert.deepEqual(failed("Bash", "Not written: a word of a program"), [false]);
+});

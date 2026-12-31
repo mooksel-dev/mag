@@ -85,6 +85,19 @@ test("a topic is made of a coordinator with those of its sessions that were tick
   assert.equal(timesAsked(mag), 1);
 });
 
+test("a session that took the place of another one takes the sessions it has from that one along", async () => {
+  const { mag, lead, kids, topics } = await shop();
+  mag.sessions.putAway(lead);
+  const next = mag.sources.start({ kind: "coordinator", session: lead }, "Go on with it", {}, { children: kids, work: [] });
+  await until("it took over", () => now(mag, next.id).tookOver?.length === kids.length);
+  await settle(mag, next.id);
+  assert.deepEqual(openUnder(now(mag, next.id), mag.sessions.list()).map(s => s.id), kids);
+  assert.deepEqual(openUnder(now(mag, lead), mag.sessions.list()), []);
+  const made = topics.make(next.id, "Returns", kids.slice(1));
+  assert.deepEqual(topicsNow(mag, [lead, next.id, ...kids]), ["refunds", made, "refunds", made, made]);
+  assert.deepEqual(openUnder(now(mag, next.id), mag.sessions.list()).map(s => s.id), kids.slice(1));
+});
+
 test("Undo right away: the sessions are back, nothing is asked, and the topic is deleted", async () => {
   const { mag, lead, kids, topics, trash } = await shop();
   const made = topics.make(lead, "Returns", kids);
