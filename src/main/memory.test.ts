@@ -456,16 +456,40 @@ test("a last show spent in the message's own session between two parts of a star
   assert.deepEqual(itemsIn(mag.memory.context("new", "state", () => "", "new")), []);
 });
 
-test("a state that changed between two parts of a start is given as it is now, and counts as seen only then", () => {
+test("a state that changed between two parts of a start is given as the start read it, and only that counts as seen", () => {
   const mag = setUp([session("a"), session("new")]);
-  writeFileSync(mag.file("pay", "state.md"), "The till is half done.");
+  const file = mag.file("pay", "state.md");
+  writeFileSync(file, "The till is half done.");
   startOf(mag, "topic");
   assert.throws(() => mag.memory.writeState("new", "pay", "The till is done."), /half done/);
   startOf(mag, "topic", false, "a");
-  writeFileSync(mag.file("pay", "state.md"), "The till is tested.");
-  assert.match(mag.memory.context("a", "state", () => "", "a"), /The till is tested/);
-  mag.memory.writeState("a", "pay", "The till is done.");
-  assert.equal(readFileSync(mag.file("pay", "state.md"), "utf8").trim(), "The till is done.");
+  writeFileSync(file, "The till is tested.");
+  assert.match(mag.memory.context("a", "state", () => "", "a"), /The till is half done/);
+  assert.throws(() => mag.memory.writeState("a", "pay", "The till is done."), /The till is tested/);
+  assert.equal(readFileSync(file, "utf8"), "The till is tested.");
+});
+
+test("a session moved to another topic between two parts of its start is given all of it from the topic it started in", () => {
+  const mag = setUp([session("a"), session("b", { topic: "pay/refunds" }), session("new")]);
+  const moveTo = (topic: string) => {
+    mag.live.sessions = mag.live.sessions.map(s => (s.id === "new" ? { ...s, topic } : s));
+  };
+  writeFileSync(mag.file("pay", "state.md"), "The till is half done.");
+  writeFileSync(mag.file("pay/refunds", "state.md"), "Refunds wait for the bank.");
+  mag.talks.a = [user("u1", "ITEM1", 1)];
+  mag.talks.b = [user("u2", "ITEM2", 2)];
+  for (const id of ["a", "b"]) mag.memory.refresh(id);
+  startOf(mag, "topic");
+  moveTo("pay/refunds");
+  const state = mag.memory.context("new", "state", () => "", "new");
+  assert.match(state, /The topic "Pay" now[\s\S]*The till is half done/);
+  assert.doesNotMatch(state, /wait for the bank/);
+  assert.deepEqual(itemsIn(state), ["ITEM1"]);
+  assert.throws(() => mag.memory.writeState("new", "pay/refunds", "Refunds go out."), /wait for the bank/);
+  // Nothing of the other topic's was spent, and one show of this one's.
+  assert.deepEqual(Array.from({ length: 4 }, () => itemsIn(startOf(mag))), [["ITEM2"], ["ITEM2"], ["ITEM2"], []]);
+  moveTo("pay");
+  assert.deepEqual(Array.from({ length: 3 }, () => itemsIn(startOf(mag))), [["ITEM1"], ["ITEM1"], []]);
 });
 
 test("messages of two sessions that have the same id are two: each is shown with its own words and has its own shows", () => {

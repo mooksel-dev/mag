@@ -14,7 +14,7 @@ import { isWake } from "../shared/ends.ts";
 import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
-import { BRIEF_SHARE, buildCompacted, contextText, fitUnsorted, STATE_SHARE, UNSORTED_SHARE, type Context, type ContextName, type Unsorted } from "./context.ts";
+import { BRIEF_SHARE, buildCompacted, buildContext, buildState, contextText, fitUnsorted, STATE_SHARE, UNSORTED_SHARE, type Context, type ContextInput, type ContextName, type Unsorted } from "./context.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
@@ -25,7 +25,7 @@ import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
 import type { Sessions } from "./sessions.ts";
 import { findTranscript, transcriptPath } from "./transcript.ts";
-import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read, resolveCwd, scanTopic, topicContext, topicPaths, writtenAt } from "./workspace.ts";
+import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read, readContextInput, resolveCwd, scanTopic, topicContext, topicPaths, writtenAt } from "./workspace.ts";
 
 // The topic's memory: its files, the journal of the person's words, and what every session is told of them. Any
 // session under a topic can end or be replaced; what matters is here and not in it.
@@ -93,6 +93,17 @@ const TOLD_MAX = 9700;
 const LOST = "Claude Code no longer has the conversation from before this. The chat began again from the files of the topic.";
 
 const hash = (text: string): string => createHash("sha1").update(text).digest("hex");
+
+/** What a session is given as it starts. All of it is about the topic it was in then, as the files said then. */
+type Start = {
+  readonly at: number;
+  readonly conversation: string;
+  readonly topic: string;
+  readonly input: ContextInput;
+  readonly context: Context;
+  /** The state as it was given, once it was asked for: it brings up messages, and each time counts. */
+  readonly state?: string;
+};
 
 export type MemoryHub = ReturnType<typeof createMemory>;
 
@@ -189,7 +200,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const staleTold = new Map<string, string>();
   /** What a session, or the next one of a topic ("topic:pay"), is to hear with its next step, and which wakes nobody. */
   const asides = new Map<string, readonly string[]>();
-  const starts = new Map<string, { readonly at: number; readonly conversation: string; readonly context: Context; readonly state?: string }>();
+  const starts = new Map<string, Start>();
 
   const isWaiting = (m: Message): boolean => m.by === "owner" && !m.sorted && m.uuid !== undefined;
   const isBusy = (s: Session): boolean => s.status === "working" || s.status === "starting" || s.status === "needs-you";
@@ -350,26 +361,28 @@ export const createMemory = (deps: MemoryDeps) => {
         return `- "${s.name}"${place} · ${deps.standing(s)}${s.lastMessage ? ` · ${s.lastMessage}` : ""}`;
       });
 
-  const contextOf = (id: string, relation: string, isCompacted: boolean): Context => {
+  const readStart = (id: string, relation: string, isCompacted: boolean): Pick<Start, "topic" | "input" | "context"> => {
     const session = sessionOf(id);
-    if (!session) return topicContext(root, "");
-    const context = topicContext(root, session.topic, relation ? { relation } : {});
+    const topic = session?.topic ?? "";
+    const input = { ...readContextInput(root, topic), ...(session && relation && { relation }) };
+    const context = buildContext(input);
+    if (!session) return { topic, input, context };
     const brief = topicPaths(root, session.topic).context;
     const body = bodyOf(brief);
     // One that is longer was not given whole.
     if (body.length <= BRIEF_SHARE) seenStates.set(`${id}|${brief}`, hash(body));
-    return isCompacted ? { ...context, said: buildCompacted(id, waitingOf(session)) } : context;
+    return { topic, input, context: isCompacted ? { ...context, said: buildCompacted(id, waitingOf(session)) } : context };
   };
 
   /** The state part, for a session that is given it now: what stands in it counts as seen and as shown. */
-  const giveState = (session: Session, isCompacted: boolean): string => {
+  const giveState = (reader: Session, { topic, input }: Start, isCompacted: boolean): string => {
+    const session = { ...reader, topic };
     const unsorted = isPlanning(session) ? [] : [...(isCompacted ? [] : unsortedOf(session)), ...unsortedBeside(session)];
     const { lines, fitting } = fitUnsorted(unsorted, UNSORTED_SHARE);
     countShown(fitting);
-    const file = topicPaths(root, session.topic).state;
     // One that is longer was not given whole: it is seen once write_state has shown it.
-    if (read(file).length <= STATE_SHARE) seenStates.set(`${session.id}|${file}`, hash(read(file)));
-    return topicContext(root, session.topic, { work: workIn(session), unsorted: lines }).state;
+    if (input.state.length <= STATE_SHARE) seenStates.set(`${session.id}|${input.stateFile}`, hash(input.state));
+    return buildState({ ...input, work: workIn(session), unsorted: lines });
   };
 
   const receiptOf = (change: Recorded): Receipt => {
@@ -608,13 +621,13 @@ export const createMemory = (deps: MemoryDeps) => {
     context(id: string, name: ContextName, relation: () => string, conversation = "", isCompacted = false): string {
       const known = starts.get(id);
       const isSame = known !== undefined && known.conversation === conversation && now().getTime() - known.at < SAME_START_MS;
-      const fresh = isSame ? known : { at: now().getTime(), conversation, context: contextOf(id, relation(), isCompacted) };
+      const fresh: Start = isSame ? known : { at: now().getTime(), conversation, ...readStart(id, relation(), isCompacted) };
       starts.set(id, fresh);
       const session = sessionOf(id);
       if (session && fresh !== known) news.given(id, session.topic);
       if (name !== "state" || !session) return fresh.context[name];
       // Not with the other parts: sessions that start side by side would each be given the same last show of a message.
-      const state = fresh.state ?? giveState(session, isCompacted);
+      const state = fresh.state ?? giveState(session, fresh, isCompacted);
       starts.set(id, { ...fresh, state });
       return state;
     },

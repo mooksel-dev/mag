@@ -166,7 +166,7 @@ const UNSORTED_PAIR = UNSORTED_SHARE - LINE_FRAME - WHERE_MAX - MORE_MAX;
 const unsortedLine = (m: Unsorted, text: number, answers = text): string =>
   `- ${m.id}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ""}`;
 
-/** The messages to sort, as the model is shown them: the least shown get the room, and are read in the order they were said. */
+/** The messages to sort, as the model is shown them: the least shown get the room, and keep the order of the list. */
 export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly lines: readonly string[]; readonly fitting: readonly Unsorted[] } => {
   const lineOf = new Map<Unsorted, string>();
   let left = room - MORE_MAX;
@@ -245,8 +245,22 @@ const aboveText = (above: readonly ContextTopic[], room: number): string => {
 
 const pageTitle = (title: string, page: number, pages: number): string => (pages > 1 ? `${title} (${page} of ${pages})` : title);
 
+const topicOf = (input: ContextInput): ContextTopic => input.chain[input.chain.length - 1];
+
+/** The part "state": where the topic's work stands, who works in it and what waits to be sorted. */
+export const buildState = (input: ContextInput): string => {
+  const open = input.backlog.trim();
+  const state = [
+    input.state.trim() ? `### Where the work stands\n${fitProse(input.state, STATE_SHARE, input.stateFile)}` : "",
+    open ? `### Open tasks\n${fitProse(open, BACKLOG_SHARE, input.backlogFile)}` : "",
+    input.work?.length ? `### Other sessions in it now (list_sessions and read_session have more)\n${fitProse(input.work.join("\n"), WORK_SHARE, "list_sessions")}` : "",
+    input.unsorted?.length ? `### Messages of the person not sorted yet\n${input.unsorted.join("\n")}` : "",
+  ].filter(Boolean);
+  return state.length > 0 ? [`## The topic "${topicOf(input).title}" now`, ...state].join("\n\n") : "";
+};
+
 export const buildContext = (input: ContextInput): Context => {
-  const topic = input.chain[input.chain.length - 1];
+  const topic = topicOf(input);
   const name = topic.title;
   const neighbours = [...neighbourLines("Subtopics", input.children), ...neighbourLines("Beside it", input.siblings)].join("\n");
 
@@ -258,13 +272,6 @@ export const buildContext = (input: ContextInput): Context => {
   ];
   const above = inPages(PART_MAX, 2, room => aboveText(input.chain.slice(0, -1), room));
   const own = topic.decisions.trim() ? inPages(PART_MAX, 2, room => fitDecisions(topic.decisions, room, topic.decisionsFile)) : [];
-  const open = input.backlog.trim();
-  const state = [
-    input.state.trim() ? `### Where the work stands\n${fitProse(input.state, STATE_SHARE, input.stateFile)}` : "",
-    open ? `### Open tasks\n${fitProse(open, BACKLOG_SHARE, input.backlogFile)}` : "",
-    input.work?.length ? `### Other sessions in it now (list_sessions and read_session have more)\n${fitProse(input.work.join("\n"), WORK_SHARE, "list_sessions")}` : "",
-    input.unsorted?.length ? `### Messages of the person not sorted yet\n${input.unsorted.join("\n")}` : "",
-  ].filter(Boolean);
 
   const ownPart = (page: number): string =>
     own[page] ? `${pageTitle(`## Decisions of the topic "${name}"`, page + 1, own.length)}\n${own[page]}` : "";
@@ -277,7 +284,7 @@ export const buildContext = (input: ContextInput): Context => {
     "above-2": abovePart(1),
     decisions: ownPart(0),
     "decisions-2": ownPart(1),
-    state: state.length > 0 ? [`## The topic "${name}" now`, ...state].join("\n\n") : "",
+    state: buildState(input),
     said: "",
   };
 };

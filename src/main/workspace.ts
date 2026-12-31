@@ -285,8 +285,8 @@ const asNeighbour = (root: string, topic: Topic): Neighbour => ({
 
 type Situation = Pick<ContextInput, "relation" | "work" | "unsorted">;
 
-/** What a session of the topic starts with. */
-export const topicContext = (root: string, topic: string, situation: Situation = {}): Context => {
+/** What the files say of the topic and of those around it, for the context of its sessions. */
+export const readContextInput = (root: string, topic: string): Omit<ContextInput, keyof Situation> => {
   const tree = scanTopic(root);
   const chain: readonly ContextTopic[] = chainOf(topic).map((t) => {
     const paths = topicPaths(root, t);
@@ -304,7 +304,7 @@ export const topicContext = (root: string, topic: string, situation: Situation =
   const parentPath = parentOf(topic);
   const parent = parentPath === null ? null : findTopic(tree, parentPath);
   const paths = topicPaths(root, topic);
-  return buildContext({
+  return {
     chain,
     project: projectList(root, topic)?.file ?? "",
     state: read(paths.state),
@@ -313,9 +313,12 @@ export const topicContext = (root: string, topic: string, situation: Situation =
     backlogFile: paths.backlog,
     children: (self?.children ?? []).map(c => asNeighbour(root, c)),
     siblings: (parent?.children ?? []).filter(c => c.path !== topic).map(c => asNeighbour(root, c)),
-    ...situation,
-  });
+  };
 };
+
+/** What a session of the topic starts with. */
+export const topicContext = (root: string, topic: string, situation: Situation = {}): Context =>
+  buildContext({ ...readContextInput(root, topic), ...situation });
 
 /** A folder name from what the person typed: lower case, words joined by "-". */
 export const folderName = (name: string): string =>
