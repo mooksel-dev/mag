@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { Chat, HookEvent, Session } from "../shared/types.ts";
+import { UNSORTED_SHARE } from "./context.ts";
 import { createMemory } from "./memory.ts";
 import { createTopic, ensureWorkspace, journalDir, moveTopic, topicsDir } from "./workspace.ts";
 
@@ -362,6 +363,142 @@ test("a message left unsorted in a session that does nothing goes to the next on
   assert.doesNotMatch(memory.told("new", prompt("Go on")), /Take Postgres/);
   live.sessions = live.sessions.map(s => (s.id === "a" ? { ...s, status: "working" as const } : s));
   assert.doesNotMatch(memory.context("new", "state", () => "", "next"), /Take Postgres/);
+});
+
+/** What a session that starts now reads in this part. */
+const startOf = ({ memory, clock }: ReturnType<typeof setUp>, part: "state" | "said" | "topic" = "state", isCompacted = false, id = "new"): string => {
+  clock.now = new Date(clock.now.getTime() + 60_000);
+  return memory.context(id, part, () => "", id, isCompacted);
+};
+const itemsIn = (text: string): readonly string[] => text.match(/ITEM\d+/g) ?? [];
+
+test("long messages that wait take turns: each reaches a session that starts before any comes a second time", () => {
+  const mag = setUp([session("a"), session("new")]);
+  mag.talks.a = Array.from({ length: 8 }, (_, i) => user(`u${i}`, `ITEM${i} ${"check the delivery ".repeat(40)}`, i));
+  mag.memory.refresh("a");
+  const seen = Array.from({ length: 24 }, () => itemsIn(startOf(mag))).flat();
+  assert.deepEqual(seen.slice(0, 8), Array.from({ length: 8 }, (_, i) => `ITEM${i}`));
+  for (let i = 0; i < 8; i++) assert.equal(seen.filter(s => s === `ITEM${i}`).length, 3, `ITEM${i}`);
+  assert.equal(mag.memory.page("pay")?.waiting.length, 8);
+});
+
+test("a message counts as brought up only by the part it stands in, and once a start", () => {
+  const mag = setUp([session("a"), session("new")]);
+  mag.talks.a = [user("u1", "ITEM1", 1)];
+  mag.talks.new = [user("u2", "ITEM2", 2)];
+  mag.memory.refresh("a");
+  mag.memory.refresh("new");
+  for (const _ of [1, 2, 3]) {
+    assert.deepEqual(itemsIn(startOf(mag, "topic")), []);
+    assert.deepEqual(itemsIn(startOf(mag, "said", true)), ["ITEM2"]);
+  }
+  for (const _ of [1, 2, 3]) {
+    assert.deepEqual(itemsIn(startOf(mag)), ["ITEM2", "ITEM1"]);
+    assert.deepEqual(itemsIn(mag.memory.context("new", "state", () => "", "new")), ["ITEM2", "ITEM1"]);
+  }
+  assert.deepEqual(itemsIn(startOf(mag)), []);
+});
+
+test("a long message with a long question keeps both its ends and the question, and does not hold up the short one after it", () => {
+  const mag = setUp([session("a"), session("new")]);
+  mag.talks.a = [
+    said("a1", `${"The gift cards run out in spring. ".repeat(40)}Keep the price?`, 1),
+    user("u1", `ITEM1 ${"about the old stock, ".repeat(60)}and yes, keep it`, 2),
+    said("a2", "What next?", 3),
+    user("u2", "ITEM2", 4),
+  ];
+  mag.memory.refresh("a");
+  const first = startOf(mag);
+  assert.match(first, /"ITEM1 [^"]* … [^"]*and yes, keep it" — it answered: "…[^"]*Keep the price\?"/);
+  assert.ok((first.split("not sorted yet\n")[1] ?? "").length <= UNSORTED_SHARE);
+  const seen = [first, ...Array.from({ length: 6 }, () => startOf(mag))].flatMap(itemsIn);
+  assert.deepEqual([...seen].sort(), ["ITEM1", "ITEM1", "ITEM1", "ITEM2", "ITEM2", "ITEM2"]);
+});
+
+test("a message whose id only stands in the topic's own text was not brought up", () => {
+  const mag = setUp([session("a"), session("new")]);
+  mag.talks.a = [1, 2].map(i => user(`u${i}`, `ITEM${i} ${"weigh the parcels ".repeat(50)}`, i));
+  mag.memory.refresh("a");
+  const hidden = mag.memory.journal.of("a").messages[1]?.id ?? "";
+  writeFileSync(mag.file("pay", "state.md"), `See ${hidden} about the parcels.`);
+  const seen = Array.from({ length: 7 }, () => itemsIn(startOf(mag))).flat();
+  assert.deepEqual([...seen].sort(), ["ITEM1", "ITEM1", "ITEM1", "ITEM2", "ITEM2", "ITEM2"]);
+});
+
+test("sessions that start side by side share the shows of a message, and take turns with two long ones", () => {
+  const start = () => {
+    const mag = setUp([session("a"), session("new"), session("other")]);
+    const part = (id: string, name: "topic" | "state") => itemsIn(mag.memory.context(id, name, () => "", id));
+    return { ...mag, part };
+  };
+  const short = start();
+  short.talks.a = [user("u1", "ITEM1", 1)];
+  short.memory.refresh("a");
+  for (const _ of [1, 2]) assert.deepEqual(itemsIn(startOf(short)), ["ITEM1"]);
+  short.clock.now = new Date(short.clock.now.getTime() + 60_000);
+  for (const id of ["new", "other"]) short.part(id, "topic");
+  assert.deepEqual([short.part("new", "state"), short.part("other", "state"), short.part("new", "state")], [["ITEM1"], [], ["ITEM1"]]);
+
+  const long = start();
+  long.talks.a = [1, 2].map(i => user(`u${i}`, `ITEM${i} ${"weigh the parcels ".repeat(50)}`, i));
+  long.memory.refresh("a");
+  for (const id of ["new", "other"]) long.part(id, "topic");
+  assert.deepEqual([long.part("new", "state"), long.part("other", "state")], [["ITEM1"], ["ITEM2"]]);
+});
+
+test("a last show spent in the message's own session between two parts of a start is not given again", () => {
+  const mag = setUp([session("a"), session("new")]);
+  mag.talks.a = [user("u1", "ITEM1", 1)];
+  mag.memory.refresh("a");
+  for (const _ of [1, 2]) assert.deepEqual(itemsIn(startOf(mag)), ["ITEM1"]);
+  startOf(mag, "topic");
+  assert.deepEqual(itemsIn(mag.memory.told("a", prompt("go on"))), ["ITEM1"]);
+  assert.deepEqual(itemsIn(mag.memory.context("new", "state", () => "", "new")), []);
+});
+
+test("a state that changed between two parts of a start is given as it is now, and counts as seen only then", () => {
+  const mag = setUp([session("a"), session("new")]);
+  writeFileSync(mag.file("pay", "state.md"), "The till is half done.");
+  startOf(mag, "topic");
+  assert.throws(() => mag.memory.writeState("new", "pay", "The till is done."), /half done/);
+  startOf(mag, "topic", false, "a");
+  writeFileSync(mag.file("pay", "state.md"), "The till is tested.");
+  assert.match(mag.memory.context("a", "state", () => "", "a"), /The till is tested/);
+  mag.memory.writeState("a", "pay", "The till is done.");
+  assert.equal(readFileSync(mag.file("pay", "state.md"), "utf8").trim(), "The till is done.");
+});
+
+test("messages of two sessions that have the same id are two: each is shown with its own words and has its own shows", () => {
+  for (const more of ["", " look at the receipts".repeat(35)]) {
+    const mag = setUp([session("tax"), session("payment"), session("new")]);
+    ["tax", "payment"].forEach((id, i) =>
+      mag.memory.journal.append(id, { k: "said", id: "mabc123", at: at(i), topic: "pay", by: "owner", text: `ITEM${i}${more}`, uuid: `${id}-u1` }));
+    const starts = Array.from({ length: 7 }, () => startOf(mag));
+    for (const text of starts) assert.ok((text.split("not sorted yet\n")[1] ?? "").length <= UNSORTED_SHARE);
+    assert.deepEqual(starts.slice(0, 2).flatMap(itemsIn).slice(0, 2), ["ITEM0", "ITEM1"]);
+    assert.deepEqual(starts.flatMap(itemsIn).sort(), ["ITEM0", "ITEM0", "ITEM0", "ITEM1", "ITEM1", "ITEM1"]);
+  }
+});
+
+test("a message from a session with a very long name is shown with its words, and holds nothing up", () => {
+  for (const length of [60, 1080, 1200]) {
+    const mag = setUp([session("a", { name: "N".repeat(length) }), session("b"), session("new")]);
+    mag.talks.a = [user("u1", "ITEM1", 1)];
+    mag.talks.b = [user("u2", "ITEM2", 2)];
+    for (const id of ["a", "b"]) mag.memory.refresh(id);
+    assert.deepEqual(Array.from({ length: 4 }, () => itemsIn(startOf(mag))), [["ITEM1", "ITEM2"], ["ITEM1", "ITEM2"], ["ITEM1", "ITEM2"], []], `${length}`);
+  }
+});
+
+test("with a next message come those that were not brought up yet, in the order they were said, and none is spent where there is no room", () => {
+  const { memory, talks } = setUp([session("a")]);
+  talks.a = Array.from({ length: 12 }, (_, i) => user(`u${i}`, `ITEM${i}`, i));
+  memory.tellAlong("a", "x".repeat(9660));
+  assert.deepEqual(itemsIn(memory.told("a", prompt("go on"))), []);
+  const first = memory.told("a", prompt("go on"));
+  assert.deepEqual(itemsIn(first), Array.from({ length: 8 }, (_, i) => `ITEM${i}`));
+  assert.match(first, /\(and 4 more, after these\)$/);
+  assert.deepEqual(itemsIn(memory.told("a", prompt("go on"))), [0, 1, 2, 3, 8, 9, 10, 11].map(i => `ITEM${i}`));
 });
 
 test("that a topic was renamed is heard by the first of its sessions that does something, and by no other", () => {

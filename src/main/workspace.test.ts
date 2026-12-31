@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildCompacted, contextText, CONTEXT_PARTS, PART_MAX, relationNote } from "./context.ts";
+import { buildCompacted, contextText, CONTEXT_PARTS, fitUnsorted, PART_MAX, relationNote, UNSORTED_SHARE } from "./context.ts";
 import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
 import { firstProse, parseContext, withBody, withTitle } from "./frontmatter.ts";
 import { createTopic, cwdText, cwdTopic, ensureWorkspace, folderName, movedFile, moveTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, setTopicFolder, topicContext, topicPaths } from "./workspace.ts";
@@ -132,8 +132,8 @@ test("no part goes over the hook's cap, whatever the files hold, and no decision
   writeFileSync(join(topics, "payments/refunds/decisions.md"), decisions("Own"));
   writeFileSync(join(topics, "payments/refunds/state.md"), "Стан справ. ".repeat(3000));
   const work = Array.from({ length: 80 }, (_, i) => `- session ${i} works on something`);
-  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, text: "слово ".repeat(400), answers: "питання ".repeat(400), where: "x" }));
-  const context = topicContext(root, "payments/refunds", { work, unsorted });
+  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, session: "x", text: "слово ".repeat(400), answers: "питання ".repeat(400), where: "x", shown: 0 }));
+  const context = topicContext(root, "payments/refunds", { work, unsorted: fitUnsorted(unsorted, UNSORTED_SHARE).lines });
   for (const name of CONTEXT_PARTS.filter(n => !n.startsWith("said"))) assert.ok(context[name].length > 0 && context[name].length <= PART_MAX + 200, `${name}: ${context[name].length}`);
   for (let i = 0; i < 90; i++) {
     assert.ok(`${context.above}${context["above-2"]}`.includes(`Above number ${i}.`), `above ${i}`);

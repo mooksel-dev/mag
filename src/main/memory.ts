@@ -14,7 +14,7 @@ import { isWake } from "../shared/ends.ts";
 import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
-import { BRIEF_SHARE, buildCompacted, contextText, STATE_SHARE, UNSORTED_MAX, unsortedLines, type Context, type ContextName, type Unsorted } from "./context.ts";
+import { BRIEF_SHARE, buildCompacted, contextText, fitUnsorted, STATE_SHARE, UNSORTED_SHARE, type Context, type ContextName, type Unsorted } from "./context.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
@@ -189,7 +189,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const staleTold = new Map<string, string>();
   /** What a session, or the next one of a topic ("topic:pay"), is to hear with its next step, and which wakes nobody. */
   const asides = new Map<string, readonly string[]>();
-  const starts = new Map<string, { readonly at: number; readonly conversation: string; readonly context: Context }>();
+  const starts = new Map<string, { readonly at: number; readonly conversation: string; readonly context: Context; readonly state?: string }>();
 
   const isWaiting = (m: Message): boolean => m.by === "owner" && !m.sorted && m.uuid !== undefined;
   const isBusy = (s: Session): boolean => s.status === "working" || s.status === "starting" || s.status === "needs-you";
@@ -206,22 +206,24 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const inTopic = (topic: string): readonly Session[] => sessions.list().filter(s => s.topic === topic);
 
-  const hasRoom = (m: Unsorted): boolean => (shown.get(m.id) ?? 0) < SHOWN_MAX;
+  const shownKey = (m: Pick<Unsorted, "session" | "id">): string => `${m.session}|${m.id}`;
+  const asUnsorted = (m: Message, where: string): Unsorted => ({ id: m.id, session: m.session, text: m.text, answers: m.answers, where, shown: shown.get(shownKey(m)) ?? 0 });
+  const hasShowsLeft = (m: Unsorted): boolean => m.shown < SHOWN_MAX;
 
   /** What waits in the session itself, however often it was brought up. */
   const waitingOf = (session: Session, prompt = ""): readonly Unsorted[] => {
     const text = sameWords(prompt);
     const own = journal.of(session.id).messages.filter(isWaiting);
     const current = [...own].reverse().find(m => sameWords(m.text) === text);
-    return own.filter(m => m !== current).map(m => ({ id: m.id, text: m.text, answers: m.answers, where: "" }));
+    return own.filter(m => m !== current).map(m => asUnsorted(m, ""));
   };
-  const unsortedOf = (session: Session, prompt = ""): readonly Unsorted[] => waitingOf(session, prompt).filter(hasRoom);
+  const unsortedOf = (session: Session, prompt = ""): readonly Unsorted[] => waitingOf(session, prompt).filter(hasShowsLeft);
 
   /** What waits in the other sessions of its topic that do nothing now: nobody goes on there, so one that starts looks at it. */
   const unsortedBeside = (session: Session): readonly Unsorted[] =>
     waitingIn(inTopic(session.topic).filter(s => s.id !== session.id && !isBusy(s)))
-      .map(m => ({ id: m.id, text: m.text, answers: m.answers, where: sessionOf(m.session)?.name ?? "another session" }))
-      .filter(hasRoom);
+      .map(m => asUnsorted(m, sessionOf(m.session)?.name ?? "another session"))
+      .filter(hasShowsLeft);
 
   /** Nothing is written while a session plans, so what waits is not brought up then: it would be shown its few times in vain. */
   const isPlanning = (session: Session, event?: HookEvent): boolean => (event?.permission_mode ?? session.info?.mode) === "plan";
@@ -233,14 +235,10 @@ export const createMemory = (deps: MemoryDeps) => {
     asides.delete(`topic:${session.topic}`);
     const room = () => TOLD_MAX - parts.join("\n\n").length;
     parts.push(ends.along(session.id, room()));
-    const waiting = [
-      "mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`); the ids of the rest go to no_decision, all in one call.",
-      ...unsortedLines(unsorted),
-    ].join("\n");
-    if (unsorted.length > 0 && waiting.length < room()) {
-      countShown(unsorted);
-      parts.push(waiting);
-    }
+    const head = "mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`); the ids of the rest go to no_decision, all in one call.";
+    const { lines, fitting } = fitUnsorted(unsorted, room() - head.length);
+    if (lines.length > 0) parts.push([head, ...lines].join("\n"));
+    countShown(fitting);
     return parts.filter(Boolean).join("\n\n");
   };
 
@@ -338,7 +336,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const tellAlong = (to: string, text: string) => void asides.set(to, [...(asides.get(to) ?? []), text]);
 
   const countShown = (list: readonly Unsorted[]) => {
-    for (const m of list.slice(0, UNSORTED_MAX)) shown.set(m.id, (shown.get(m.id) ?? 0) + 1);
+    for (const m of list) shown.set(shownKey(m), m.shown + 1);
   };
 
   /** The other open sessions in the topic and below it, as they stand. */
@@ -355,21 +353,23 @@ export const createMemory = (deps: MemoryDeps) => {
   const contextOf = (id: string, relation: string, isCompacted: boolean): Context => {
     const session = sessionOf(id);
     if (!session) return topicContext(root, "");
-    const unsorted = isPlanning(session) ? [] : [...(isCompacted ? [] : unsortedOf(session)), ...unsortedBeside(session)];
-    countShown(unsorted);
-    const context = topicContext(root, session.topic, {
-      ...(relation && { relation }),
-      work: workIn(session),
-      unsorted,
-    });
-    const file = topicPaths(root, session.topic).state;
-    // One that is longer was not given whole: it is seen once write_state has shown it.
-    if (read(file).length <= STATE_SHARE) seenStates.set(`${id}|${file}`, hash(read(file)));
+    const context = topicContext(root, session.topic, relation ? { relation } : {});
     const brief = topicPaths(root, session.topic).context;
     const body = bodyOf(brief);
     // One that is longer was not given whole.
     if (body.length <= BRIEF_SHARE) seenStates.set(`${id}|${brief}`, hash(body));
     return isCompacted ? { ...context, said: buildCompacted(id, waitingOf(session)) } : context;
+  };
+
+  /** The state part, for a session that is given it now: what stands in it counts as seen and as shown. */
+  const giveState = (session: Session, isCompacted: boolean): string => {
+    const unsorted = isPlanning(session) ? [] : [...(isCompacted ? [] : unsortedOf(session)), ...unsortedBeside(session)];
+    const { lines, fitting } = fitUnsorted(unsorted, UNSORTED_SHARE);
+    countShown(fitting);
+    const file = topicPaths(root, session.topic).state;
+    // One that is longer was not given whole: it is seen once write_state has shown it.
+    if (read(file).length <= STATE_SHARE) seenStates.set(`${session.id}|${file}`, hash(read(file)));
+    return topicContext(root, session.topic, { work: workIn(session), unsorted: lines }).state;
   };
 
   const receiptOf = (change: Recorded): Receipt => {
@@ -612,7 +612,11 @@ export const createMemory = (deps: MemoryDeps) => {
       starts.set(id, fresh);
       const session = sessionOf(id);
       if (session && fresh !== known) news.given(id, session.topic);
-      return fresh.context[name];
+      if (name !== "state" || !session) return fresh.context[name];
+      // Not with the other parts: sessions that start side by side would each be given the same last show of a message.
+      const state = fresh.state ?? giveState(session, isCompacted);
+      starts.set(id, { ...fresh, state });
+      return state;
     },
 
     /** The same as one text, for the person or an agent to read. */
