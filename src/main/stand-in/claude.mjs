@@ -154,6 +154,8 @@ const dialogKey = (keys) => {
   }
 };
 const turn = async (text) => {
+  // What mag quotes of the work of another session is no order to this one.
+  const order = text.replace(/, asked ".*?"/g, "");
   const command = COMMANDS.exec(text);
   if (command) return run(command);
   open = { text, after: leaf };
@@ -163,36 +165,36 @@ const turn = async (text) => {
   wentBack = false;
   await fire("UserPromptSubmit", { prompt: text });
   // In the middle of its work it falls over by itself.
-  if (text.includes("CRASH")) process.exit(3);
+  if (order.includes("CRASH")) process.exit(3);
   // The API refused: the harness writes its own words in the place of an answer, and the turn is over.
-  if (text.includes("OVERLOAD")) {
+  if (order.includes("OVERLOAD")) {
     open = null;
     line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "API Error: 529 Overloaded. Try again in a moment." }] } });
     return fire("StopFailure", { error: "overloaded" });
   }
   // The script that gives it a key failed: Claude Code's own words for it, which name no reason.
-  if (text.includes("NOKEY")) {
+  if (order.includes("NOKEY")) {
     open = null;
     line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "Your apiKeyHelper script is failing · This usually means you need to re-authenticate with your provider · Run /status to see the script's error output" }] } });
     return fire("StopFailure", { error: "authentication_failed" });
   }
-  if (/PERMIT|What you had asked the person was not answered/.test(text)) {
+  if (/PERMIT|What you had asked the person was not answered/.test(order)) {
     const answer = await fire("PermissionRequest", { tool_name: "Write", tool_input: { file_path: "order.txt" } });
     if (!answer.includes("allow")) return;
   }
   // What it does, when a test says so: calls of tools, its last words, and what it leaves running. "\\n" there is a new line.
-  const does = existsSync(join(home, "script")) ? JSON.parse(readFileSync(join(home, "script"), "utf8")).find(s => text.includes(s.on)) : undefined;
+  const does = existsSync(join(home, "script")) ? JSON.parse(readFileSync(join(home, "script"), "utf8")).find(s => order.includes(s.on)) : undefined;
   for (const [name, input] of does?.calls ?? []) await callTool(name, input);
-  const end = Date.now() + (text.includes("LONG") ? Infinity : does?.wait ?? 0);
+  const end = Date.now() + (order.includes("LONG") ? Infinity : does?.wait ?? 0);
   while (open && Date.now() < end) await sleep(20);
   if (!open) return;
   open = null;
   const answer = does?.say ?? `Answer to: ${text}`;
   line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: answer }], usage: { input_tokens: 10 } } });
   await fire("Stop", { last_assistant_message: answer, ...(model && { model }), ...does?.leaves });
-  if (!/OFFER|MUTE/.test(text)) return;
+  if (!/OFFER|MUTE/.test(order)) return;
   await sleep(100);
-  dialog = { kind: text.includes("OFFER") ? "offer" : "mute", at: 0 };
+  dialog = { kind: order.includes("OFFER") ? "offer" : "mute", at: 0 };
   drawDialog();
 };
 
