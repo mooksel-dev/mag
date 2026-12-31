@@ -1967,12 +1967,19 @@ test("take over: a part ends after the one between was taken over: the new one h
   assert.match(toldTo[2]?.[1] ?? "", /asked "Ship it"\) finished its turn:\n {2}Shipped\./);
 });
 
-test("work that Claude has not taken up is told apart from work it has begun, also when it ended its turn on that", () => {
-  const { memory, set, say } = setUp([GIVER, session("a", { status: "your-turn", unread: true })]);
+test("work a closed session is owed says when it was given, also when its report waits; of a deleted one only when that came", () => {
+  const { memory, live, clock, set, say } = setUp([GIVER, session("a")]);
+  const owed = () => memory.ends.handedOut("giver").work.map(w => [w.asked, w.state, w.at]);
   say("a", "Fix the webhook", "agent", "giver");
-  memory.journal.said("a", { topic: "shop/pay", by: "agent", text: "Check the prices", from: "giver" });
   set("giver", { hidden: true, status: "closed" });
-  assert.deepEqual(memory.ends.handedOut("giver").work.map(w => [w.asked, w.state]), [["Fix the webhook", "open"], ["Check the prices", "untaken"]]);
+  assert.deepEqual(owed(), [["Fix the webhook", "open", at(30)]]);
+  clock.minute = 45;
+  memory.told("a", said("It works."));
+  assert.deepEqual(owed(), [["Fix the webhook", "waits", at(30)]]);
+  memory.removed("a", "your-turn");
+  live.sessions = live.sessions.filter(s => s.id !== "a");
+  rmSync(memory.journal.fileOf("a"));
+  assert.deepEqual(owed(), [["Fix the webhook", "waits", at(45)]]);
 });
 
 test("work that was told while something of it still ran is offered to the one that takes the place, as told once with more to come, and what comes goes there", async () => {

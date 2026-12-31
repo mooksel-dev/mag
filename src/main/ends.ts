@@ -151,9 +151,11 @@ export const createEnds = (deps: EndsDeps) => {
     }
   };
 
-  /** The first words of the work an end answers; "" for the person's own turn, and for an end of an older mag. */
+  /** The message that gave the work an end answers. None for the person's own turn, for an end of an older mag, and once its session was deleted. */
+  const workOf = (end: End): Message | undefined => (end.message ? journal.of(end.session).messages.find(m => m.id === end.message) : undefined);
+  /** Its first words; "" when there is none. */
   const askedOf = (end: End): string => {
-    const work = end.message ? journal.of(end.session).messages.find(m => m.id === end.message) : undefined;
+    const work = workOf(end);
     return end.asked ?? (work ? firstWords(work) : "");
   };
 
@@ -402,11 +404,11 @@ export const createEnds = (deps: EndsDeps) => {
       const givenOut = (state: OwedWork["state"], of: (session: string) => readonly Message[]): readonly OwedWork[] =>
         deps.list().filter(s => s.id !== id).flatMap(s =>
           of(s.id).filter(m => given.giverOf(m) === id).map((m): OwedWork => ({ session: s.id, message: m.id, name: s.name, topic: s.topic, asked: firstWords(m), at: m.at, state })));
-      const unfinished = [...givenOut("open", given.unfinished), ...givenOut("untaken", own => untaken(own).filter(given.isWork))];
+      const unfinished = givenOut("open", own => [...given.unfinished(own), ...untaken(own).filter(given.isWork)]);
       const waiting = untoldTo(id).flatMap((e): readonly OwedWork[] => {
         if (!e.wake || !e.message || isIn(unfinished, { session: e.session, message: e.message })) return [];
         const from = sessionOf(e.session);
-        return [{ session: e.session, message: e.message, name: from?.name ?? e.name ?? "", topic: from?.topic ?? e.topic ?? "", asked: askedOf(e), at: e.at, state: "waits" }];
+        return [{ session: e.session, message: e.message, name: from?.name ?? e.name ?? "", topic: from?.topic ?? e.topic ?? "", asked: askedOf(e), at: workOf(e)?.at ?? e.at, state: "waits" }];
       });
       const more = givenOut("more", given.promised).filter(w => !isIn([...unfinished, ...waiting], w));
       const told = endsFor(id).filter(e => e.wake && e.message && e.given);
