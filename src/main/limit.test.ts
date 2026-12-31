@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { limitOverText } from "../shared/process-end.ts";
 import { isBeforeNext, wasBrokenOff } from "../shared/schedule.ts";
 import type { Mag } from "./stand-in/mag.ts";
 import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up.ts";
@@ -340,3 +341,28 @@ test("a run of a schedule goes on like any session, and stays one nobody wrote t
   assert.deepEqual([words(mag, id), now(mag, id).talked], [["Count the till every night", WENT_ON], undefined]);
   mag.quit();
 });
+
+for (const [what, event, reason] of [
+  ["another model", { hook_event_name: "PostModelSwitch", from_model: "opus", to_model: "sonnet" }, "model"],
+  ["another permission mode", { permission_mode: "acceptEdits" }, "mode"],
+  ["nothing", null, ""],
+] as const) {
+  test(`${what} between putting the person's draft aside and typing: ${event ? "nothing is typed, and the draft is in the prompt again" : "it goes on, and the draft comes back behind it"}`, async () => {
+    const mag = await shop();
+    const id = await refused(mag);
+    mag.sessions.write(id, "And the stamps");
+    await wait(TAKEN_MS + 200);
+    isOver(mag);
+    mag.sessions.goOnAfterLimit(id, limitOverText(undefined));
+    // The draft is aside after the look at the screen, and stays so for 120 ms.
+    await wait(60);
+    if (event) heard(mag, id, event);
+    if (event) await until("it is left to the person", () => why(mag, id) === reason);
+    else await answered(mag, id);
+    await wait(NOTHING_MS);
+    assert.deepEqual([words(mag, id), mag.said.filter(([, text]) => text.startsWith("mag:")).length, now(mag, id).status], [event ? ["Count the till"] : ["Count the till", WENT_ON], event ? 0 : 1, "your-turn"]);
+    mag.sessions.write(id, "\r");
+    await until("the draft was in the prompt", () => now(mag, id).lastMessage === "Answer to: And the stamps");
+    mag.quit();
+  });
+}

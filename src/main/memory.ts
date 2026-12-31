@@ -402,7 +402,9 @@ export const createMemory = (deps: MemoryDeps) => {
 
   /** The usage limit broke off the session's last turn: its transcript says until when. Whoever gave that work hears of an end only when it does not go on. */
   const atLimit = (id: string, said: string, looks = LIMIT_LOOKS) => {
-    const then = afterLimit(talk(id), now());
+    // Only the conversation it is on: a turn from before a /clear is not the beginning of this one.
+    const at = sessions.where(id);
+    const then = afterLimit(deps.readChat(at.resumeId, at.cwd).items, now());
     if (then === null && looks > 0) {
       limitLooks.set(id, { said, timer: setTimeout(() => lookAgain(id, looks - 1), LIMIT_LOOK_MS) });
       return;

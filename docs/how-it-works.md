@@ -270,7 +270,8 @@ with `isApiErrorMessage`, `error: "rate_limit"`, the status 429 and, in `quotaLi
 `apiErrorParams.rate_limit_info.resetsAt`, when the limit is over, in seconds. That is its estimate. The line can come a
 moment after the event, so mag looks for it a few times (`atLimit` in `src/main/memory.ts`).
 
-When the time is known and to come, every step of that turn has its result, and the turn was not itself begun by mag after
+When the time is known, to come and no more than forty days away, the transcript has the beginning of that turn, every step
+of it has its result, and the turn was not itself begun by mag after
 a limit, the session's row in `sessions.json` gets
 
     "goesOn": { "at": "…", "after": "<the line of the refusal>", "model": "…", "mode": "…" }
@@ -287,7 +288,8 @@ when it opens and when the computer wakes. The mag that runs the session's proce
 a mag that has the workspace to itself. A process that is gone is started first and told at a later look, when its
 terminal has shown what it runs with. Nothing is sent before the session has been silent for twenty seconds with its
 prompt free: not over a dialog, and not beside a message on its way. Right before that mag looks once more at the model, the
-mode and the transcript: a turn after the refusal means that this is over.
+mode and the transcript: a turn after the refusal means that this is over. The model and the mode are looked at a last time
+before the first key, when a draft of yours was put aside for it: it is brought back when they changed.
 
 In one write the row then loses `goesOn` and gets `magHadItGoOnAt`, and after that the message is sent (`limitOverText`). When
 mag crashes soon after, the session is left to you, as after mag was closed. While `goesOn` stands, a session does not go on
