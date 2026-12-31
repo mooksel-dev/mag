@@ -122,7 +122,8 @@ export const createSources = (deps: SourcesDeps) => {
       children: tookOver.flatMap(id => sessionOf(id) ?? []).map(s => ({ session: s.id, name: s.name, standing: memory.standing(s), said: s.lastMessage })),
       work: mine.map((w) => {
         const executor = sessionOf(w.session);
-        const standing = w.isReported ? "done: its report comes to you in a moment" : executor ? memory.standing(executor) : "deleted";
+        const now = executor ? memory.standing(executor) : "deleted";
+        const standing = { open: now, waits: "done: its report comes to you in a moment", more: `told once, more to come · ${now}` }[w.state];
         return { session: w.session, name: w.name, place: w.topic === session.topic ? "" : decisions.titleOf(w.topic), asked: w.asked, standing };
       }),
       reports,
@@ -135,15 +136,16 @@ export const createSources = (deps: SourcesDeps) => {
 
     /**
      * Starts a session that goes on from this. Asked for twice, by a second click, it is the one that is starting
-     * already; and no second one begins on the same work while the first is.
+     * already; and no second one begins on the same work while another is, whatever that one goes on from. One the person
+     * closed before Claude had its message is none of them.
      */
     start(from: SourceRef, prompt: string, options: StartOptions = {}, takes: Takes = NOTHING): Session {
       const source = read(from);
       if (!source) throw new Error(GONE);
       const row = startedFrom(from, source, takes);
       const isSaid = (s: Session): boolean => sameWords(memory.journal.of(s.id).messages[0]?.text ?? "") === sameWords(prompt);
-      const starting = sessions.list().filter(s => s.continues === source.session && !memory.tookFirst(s.id)).map(s => ({ session: s, from: sessions.startedFrom(s.id) }));
-      const same = starting.find(s => isSaid(s.session) && JSON.stringify([s.from.tookOver, s.from.tookWork]) === JSON.stringify([row.tookOver, row.tookWork]));
+      const starting = sessions.list().filter(s => s.continues && !s.hidden && !memory.tookFirst(s.id)).map(s => ({ session: s, from: sessions.startedFrom(s.id) }));
+      const same = starting.find(s => isSaid(s.session) && JSON.stringify([s.from.continues, s.from.tookOver, s.from.tookWork]) === JSON.stringify([row.continues, row.tookOver, row.tookWork]));
       if (same) return same.session;
       const other = starting.find(s => s.session.status !== "closed" && isSameTaken(s.from, row));
       if (other) throw new Error(`“${other.session.name}” is starting with this already.`);

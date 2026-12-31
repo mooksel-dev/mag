@@ -1453,7 +1453,7 @@ test("take over: what a child writes to the new one is a report, so the two do n
   say("giver", "A quarter of it is done", "agent", "b");
   assert.equal(memory.waits().has("b"), false);
   set("b", { status: "working" });
-  assert.deepEqual(memory.waits().get("next"), [{ id: "b", name: "Session b" }]);
+  assert.deepEqual(memory.waits().get("next"), [{ id: "b", name: "Session b", backTo: "giver" }]);
   set("b", { status: "your-turn" });
   memory.told("b", said("Which webhook do you mean?"));
   await wait(GATHER * 3);
@@ -1484,7 +1484,7 @@ test("take over: a session that waits for the usage limit still has the piece th
   const { memory, told, set } = takeOver();
   const goesOn = { at: at(59), after: "x", model: "", mode: "" } as const;
   set("b", { failed: true, goesOn });
-  assert.deepEqual(memory.waits().get("next"), [{ id: "b", name: "Session b" }]);
+  assert.deepEqual(memory.waits().get("next"), [{ id: "b", name: "Session b", backTo: "giver" }]);
   assert.equal(memory.waits().has("giver"), false);
   set("b", { failed: false, goesOn: undefined });
   // The new one waits for the limit itself: it is not woken, and hears of it with its next step.
@@ -1704,4 +1704,23 @@ test("take over: a part ends after the one between was taken over: the new one h
   await wait(GATHER * 3);
   assert.deepEqual(toldTo.map(([to]) => to), ["next", "mid", "giver"]);
   assert.match(toldTo[2]?.[1] ?? "", /asked "Ship it"\) finished its turn:\n {2}Shipped\./);
+});
+
+test("work that was told while something of it still ran is offered to the one that takes the place, as told once with more to come, and what comes goes there", async () => {
+  const { memory, told, live, set, say } = setUp([GIVER, session("a", { background: [{ id: "1", type: "shell", label: "scan" }] })]);
+  say("a", "Check the prices", "agent", "giver");
+  memory.told("a", said("They are right."));
+  assert.match(memory.told("giver", TOOL), /still has "scan" going/);
+  set("giver", { hidden: true, status: "closed" });
+  const handed = () => memory.ends.handedOut("giver");
+  assert.deepEqual([handed().work.map(w => [w.asked, w.state]), handed().reports.length], [[["Check the prices", "more"]], 1]);
+  const [work] = handed().work;
+  live.sessions = [...live.sessions, session("next", { topic: "shop", createdAt: at(31), continues: "giver", tookOver: [], tookWork: work ? [{ session: work.session, message: work.message }] : [] })];
+  assert.deepEqual(handed().work, []);
+  set("a", { background: [] });
+  memory.told("a", event("UserPromptSubmit", { prompt: "<task-notification>\n<task-id>1</task-id>\n<status>completed</status>\n</task-notification>" }));
+  memory.told("a", said("The scan found one more."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["next"]);
+  assert.match(told[0]?.[1] ?? "", /The scan found one more\./);
 });

@@ -65,6 +65,19 @@ test("closing one that waits for the usage limit ends that wait, and says so bef
   assert.equal(stoppedLine({ status: "your-turn", background: [], goesOnAt: at(50), at: at(5) }), `Still going when it was closed, ${clock(at(5))}: ${wait}.`);
 });
 
+test("deleting one that went on from a report: what else comes of that work goes back to the session that gave it", () => {
+  const release = row("release", { createdAt: at(0), hidden: true });
+  const next = row("next", { createdAt: at(5), continues: "stock", tookWork: [{ session: "stock", message: "m1", report: "e1" }], waits: [{ id: "stock", name: "stock", backTo: "release" }] });
+  assert.deepEqual(deletingWords(next, [release, row("stock", { topic: "warehouse" }), next], titleOf), ["1 session whose work it took over goes on; that report goes back to “release”, which is closed: it will wait on the page of Refunds."]);
+});
+
+test("one that is only opened to look at has no turn to lose; one that starts for a message has, and one that mag has go on what it did before", () => {
+  const stops = (more: Partial<Session>) => closingWords(row("a", { status: "starting", ...more }), [], titleOf);
+  assert.deepEqual([stops({ onlyOpens: true }), stops({})], [[], ["Stops: its turn."]]);
+  const ended = (status: Session["status"]) => ({ why: "mag", said: "", at: at(1), was: { status, background: [] } }) as const;
+  assert.deepEqual([stops({ ended: ended("your-turn") }), stops({ ended: ended("working") })], [[], ["Stops: its turn."]]);
+});
+
 test("closing says what waits for the person there and goes with it", () => {
   const needs = [{ id: "n1", kind: "close", text: "Stock", target: "stock", at: at(1) }] as const;
   assert.deepEqual(closingWords(row("a", { needs }), [], titleOf), ["You have not answered what it proposed: Close “Stock”? That goes with it."]);
@@ -74,7 +87,7 @@ test("closing says what waits for the person there and goes with it", () => {
 test("deleting one that took coordination over: its children and the reports go back to the one before it, and to nobody when that is gone", () => {
   const release = row("release", { createdAt: at(0) });
   const children = ["prices", "letter"].map(id => row(id, { parent: "release", by: "release" }));
-  const next = row("next", { createdAt: at(5), continues: "release", tookOver: ["prices", "letter"], tookWork: [{ session: "stock", message: "m1" }], waits: [{ id: "stock", name: "stock" }, { id: "mail", name: "mail" }] });
+  const next = row("next", { createdAt: at(5), continues: "release", tookOver: ["prices", "letter"], tookWork: [{ session: "stock", message: "m1" }], waits: [{ id: "stock", name: "stock", backTo: "release" }, { id: "mail", name: "mail" }] });
   const words = (first: readonly Session[]) => deletingWords(next, [...first, ...children, next], titleOf);
   const own = "1 session it gave work to goes on; nobody is told what comes of it.";
   assert.deepEqual(words([release]), [own, "1 session whose work it took over goes on; that report goes back to “release”.", "2 sessions under it go back under “release”."]);

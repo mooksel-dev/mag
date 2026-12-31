@@ -2,7 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { folderLabel, lastOf } from "../../shared/folder.ts";
 import { givesBesides } from "../../shared/source.ts";
-import { runsWith } from "../../shared/session-info.ts";
+import { picksFrom } from "../../shared/start-picks.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
 import type { Picked, Schedule, Session, Source, SourceRef, StartOptions, Takes, Topic, Workspace } from "../../shared/types.ts";
 import { Composer } from "./composer.tsx";
@@ -153,12 +153,6 @@ type StartBoxProps = {
   onDoc(doc: Doc): void;
 };
 
-/** What a session that goes on from another one starts with: "never ask" is not passed on, as nothing runs that says it. */
-const picksOf = (session: Session): Picked => {
-  const { mode, ...runs } = runsWith(session.info);
-  return { ...runs, ...(mode && mode !== "bypassPermissions" && { mode }) };
-};
-
 /** The box a session is started from, and what the session will know. */
 const StartBox: React.FC<StartBoxProps> = (props) => {
   const { topic, workspace, cwd } = props;
@@ -169,7 +163,10 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   const [pickedFor, setPickedFor] = React.useState<{ readonly session: string; readonly own: Picked }>({ session: "", own: {} });
   const as = sourceSession ? `As ${sourceSession.name} ran` : "";
   const own = pickedFor.session === sourceSession?.id ? pickedFor.own : {};
-  const base = sourceSession ? { picks: picksOf(sourceSession), whose: { model: as, effort: as, mode: as } } : { picks: above.picks, whose: { model: titleOf(above.from.model), effort: titleOf(above.from.effort), mode: titleOf(above.from.mode) } };
+  const topics = { ...above.picks, ...picked };
+  const from = sourceSession && picksFrom(sourceSession, topics);
+  const modeIsTopics = sourceSession?.info?.mode === "bypassPermissions";
+  const base = from ? { picks: from, whose: { model: as, effort: as, mode: modeIsTopics ? `As the next session in ${topic.title}` : as } } : { picks: above.picks, whose: { model: titleOf(above.from.model), effort: titleOf(above.from.effort), mode: titleOf(above.from.mode) } };
   const [size, setSize] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
@@ -191,7 +188,8 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
       placeholder={source ? "What should it go on with?" : `Start a session in ${topic.title}…`}
       top={props.top}
       onSend={(text) => {
-        const picks = sourceSession ? own : { ...above.picks, ...picked };
+        // All that the box shows: nothing is filled in behind it.
+        const picks = from ? { ...from, ...own } : topics;
         // Not in the folder of the one it goes on from: the person said so.
         const runsIn = folder ?? (source?.cwd ? cwd : "");
         props.onStart(text, { ...picks, ...(runsIn && { cwd: runsIn }) });

@@ -141,7 +141,8 @@ and what you send meanwhile goes in after it.
   waiting report, starts one in the same topic whose first message is only what you typed. Beside that it is given the
   last answer of the closed session, or the report, word for word up to 8,000 characters, with who said it and when;
   the rest it can look up. When something was going as that one was closed (a turn, agents, a server), it is told what
-  was going and when that was, and that nobody knows how far it had got. From a report it takes that one piece of work over. It starts from the report you picked,
+  was going and when that was, and that nobody knows how far it had got. Its box
+  starts with that one's model, effort and permission mode, but never with Bypass, which is yours to pick. From a report it takes that one piece of work over. It starts from the report you picked,
   also when a later one of the same work comes meanwhile; that one, and what comes after it, is told to the new session, and not to the closed one when you open it again.
 - **A new session can take over coordination.** For a closed session that gave work or has open child sessions, mag
   first shows what it said last, its open child sessions, the work it still waits for, and the reports it already got.
