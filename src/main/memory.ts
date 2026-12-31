@@ -27,7 +27,7 @@ import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { hasSkillOrCommand } from "./folder.ts";
 import { ANSWER_MAX } from "./mcp.ts";
-import { afterLimit, refusalIn, refusedAt } from "./go-on.ts";
+import { afterLimit, limitUntil, refusalIn, refusedAt } from "./go-on.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
@@ -63,7 +63,7 @@ type MemoryDeps = {
   /** Changes what a session proposed to the person. */
   needs?(session: string, next: (needs: readonly Need[]) => readonly Need[]): void;
   /** The usage limit broke off the session's turn: writes down what becomes of it. Says whether it goes on by itself. */
-  atLimit?(session: string, then: Pick<GoesOn, "at" | "after"> | LeftAtLimit): boolean;
+  atLimit?(session: string, then: Pick<GoesOn, "at" | "after"> | LeftAtLimit, until: string): boolean;
   readonly gatherMs?: number;
 };
 
@@ -475,12 +475,13 @@ export const createMemory = (deps: MemoryDeps) => {
   const atLimit = (id: string, said: string, looks = LIMIT_LOOKS) => {
     // Only the conversation it is on: a turn from before a /clear is not the beginning of this one.
     const at = sessions.where(id);
-    const then = afterLimit(deps.readChat(at.resumeId, at.cwd).items, now());
+    const { items } = deps.readChat(at.resumeId, at.cwd);
+    const then = afterLimit(items, now());
     if (then === null && looks > 0) {
       limitLooks.set(id, { said, timer: setTimeout(() => lookAgain(id, looks - 1), LIMIT_LOOK_MS) });
       return;
     }
-    if (!deps.atLimit?.(id, then ?? "no-time")) ends.ended(id, said, true);
+    if (!deps.atLimit?.(id, then ?? "no-time", limitUntil(items, now()))) ends.ended(id, said, true);
     ends.look(id);
   };
 

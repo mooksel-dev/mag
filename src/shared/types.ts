@@ -3,7 +3,7 @@ import type { CatalogFound, CatalogQuery } from "./plugin-catalog.ts";
 import type { ServerDraft } from "./server-draft.ts";
 import type { Entry } from "./decisions.ts";
 import type { StoppedByClose } from "./closing.ts";
-import type { Ended, GoesOn, LeftAtLimit } from "./process-end.ts";
+import type { Ended, GoesOn, LeftAtLimit, RefusedUntil } from "./process-end.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { AgentChat, AgentsNow } from "./agents.ts";
 import type { Spot } from "./tree.ts";
@@ -359,6 +359,8 @@ export type Session = StartedFrom & {
   readonly goesOn?: GoesOn;
   /** It was the usage limit, and it does not go on by itself: why. */
   readonly leftAtLimit?: LeftAtLimit;
+  /** The limit still stands until then, whether it goes on by itself or not. Gone with the next turn. */
+  readonly refusedUntil?: RefusedUntil;
   /** Its process ended by itself before it was done: why, until the session goes on. */
   readonly ended?: Ended;
   /** What was going when it was closed, until it starts again. It marks nothing: a closed session has no mark. */

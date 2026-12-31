@@ -197,6 +197,28 @@ test("mag falls over after it wrote down that it goes on, and before it was told
   next.quit();
 });
 
+test("Don't, and mag is closed while a command of it still runs: it is told nothing before the time, and goes on at the person's word", async () => {
+  const mag = await shop();
+  writeFileSync(join(mag.root, "script"), JSON.stringify([{ on: "mind", leaves: { background_tasks: [{ id: "b1", type: "shell", command: "mind the till" }], session_crons: [] } }]));
+  const { id } = mag.sessions.start("", "Say hi and mind the till", { model: "opus" });
+  await until("it has something left", () => (now(mag, id).background ?? []).length > 0);
+  await settled(mag, id);
+  refuses(mag, { until: inSeconds(HOUR_S), on: "Count" });
+  mag.sessions.send(id, "Count the till", "owner");
+  await until("it waits", () => waitsFor(mag, id) !== undefined);
+  void mag.sessions.interrupt(id);
+  assert.equal((now(mag, id).background ?? []).length, 1);
+  const next = await again(mag);
+  await until("it is left to the person", () => now(next, id).ended?.leftToPerson === "limit");
+  await wait(NOTHING_MS);
+  assert.deepEqual([now(next, id).status, words(next, id)], ["closed", ["Say hi and mind the till", "Count the till"]]);
+  isOver(next);
+  next.goOn.haveItGoOn(id);
+  await until("it goes on", () => words(next, id).length === 3 && now(next, id).status === "your-turn");
+  assert.equal(now(next, id).refusedUntil, undefined);
+  next.quit();
+});
+
 test("something open in its terminal: nothing is sent until it is gone", async () => {
   const mag = await shop();
   const id = await refused(mag, "Count the till, then OFFER a setup");

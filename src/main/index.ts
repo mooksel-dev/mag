@@ -253,6 +253,9 @@ const openWorkspace = (root: string): Workspace => {
     onGoesOnNoMore(id, { after }) {
       return memory.goesOnNoMore(id, after);
     },
+    onRefusedNoMore(id) {
+      return memory.ends.look(id);
+    },
     onRemove(id, status) {
       return memory.removed(id, status);
     },

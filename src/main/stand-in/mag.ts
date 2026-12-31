@@ -99,6 +99,9 @@ export const open = async (root: string, alone = true, takenMs?: number, goesOnM
     onGoesOnNoMore(id, { after }) {
       memory.goesOnNoMore(id, after);
     },
+    onRefusedNoMore(id) {
+      memory.ends.look(id);
+    },
     onPutAway(id, status) {
       memory.stopped(id, "The person closed it before it was done.", status);
     },
