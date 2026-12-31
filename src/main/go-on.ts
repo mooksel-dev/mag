@@ -34,16 +34,22 @@ export const refusalIn = (items: readonly ChatItem[], line: string): { readonly 
   return refusal?.at ? { text: refusal.text, at: refusal.at } : undefined;
 };
 
+/** No usage limit lasts longer: a time after that was given in another unit, or is none. */
+const LONGEST_MS = 40 * 24 * 60 * 60_000;
+
 /** What becomes of a session whose last turn the usage limit broke off; null while the conversation does not say yet that it did. */
 export const afterLimit = (items: readonly ChatItem[], now: Date): Pick<GoesOn, "at" | "after"> | LeftAtLimit | null => {
   const refusal = lastRefusal(items);
   if (!refusal) return null;
-  const turn = items.slice(Math.max(0, items.map(opens).lastIndexOf(true)), items.indexOf(refusal));
+  const begins = items.map(opens).lastIndexOf(true);
+  if (begins < 0) return "no-beginning";
+  const turn = items.slice(begins, items.indexOf(refusal));
   const first = turn[0];
   if (first?.kind === "user" && isAfterLimit(first.text)) return "again";
   if (turn.some(item => item.kind === "tool" && !item.done)) return "open-step";
   const { until } = refusal.limit;
-  return until !== "" && Date.parse(until) > now.getTime() ? { at: until, after: lineOf(refusal) } : "no-time";
+  const leftMs = Date.parse(until) - now.getTime();
+  return leftMs > 0 && leftMs <= LONGEST_MS ? { at: until, after: lineOf(refusal) } : "no-time";
 };
 
 /** Between two sessions: each is a process that starts, reads its whole conversation and sends it. */

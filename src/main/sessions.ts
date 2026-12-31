@@ -174,6 +174,8 @@ type Typed = {
   readonly id: string | undefined;
   /** The `n` of its last line there on where mag has it. */
   readonly n: number;
+  /** It has the session go on after the usage limit: it is typed only while the session is as it was refused then. */
+  readonly refusal?: GoesOn;
 };
 
 /** A message to send; with the id it has in the journal when it was said before. */
@@ -887,7 +889,7 @@ export const createSessions = (deps: SessionsDeps) => {
       // A question that came up meanwhile would take it for its answer.
       const waits = mustWait(id) || (await look(id)) || mustWait(id);
       // Its process went before it was typed: it is still held, and not for the next one.
-      if (ptys.get(id) !== pty) return;
+      if (ptys.get(id) !== pty || isCalledOff(id, message)) return;
       if (waits) queue(id, message);
       else typeNow(id, pty, message);
     }, wait);
@@ -899,9 +901,32 @@ export const createSessions = (deps: SessionsDeps) => {
     setTimeout(() => ptys.has(id) && deps.onChange(shown()), typing + takenMs + AFTER_MS).unref();
   };
 
+  /**
+   * Whether a message that has the session go on after the usage limit is not to be typed any more: it got another model or
+   * mode, asked something or began a turn since mag decided to send it. The session is then left to the person.
+   */
+  const isCalledOff = (id: string, { refusal }: Typed): boolean => {
+    const record = list.find(r => r.id === id);
+    if (!refusal || !record) return false;
+    if (record.leftAtLimit) return true;
+    const why = whyNotAnyMore({ ...record, goesOn: refusal });
+    if (record.failed && !why) return false;
+    const isInTurn = !record.failed;
+    update(id, r => ({ ...leftAtLimit(r, isInTurn ? undefined : why ?? undefined), status: !isInTurn && r.status === "working" ? "your-turn" : r.status }));
+    deps.onGoesOnNoMore?.(id, refusal);
+    return true;
+  };
+
+  /** What the person has written is back in the prompt, unless they wrote on in the empty one meanwhile: then it comes with the next message that is sent. */
+  const bringBack = (id: string, pty: Proc, draft: Draft) => {
+    const now = drafts.get(id) ?? NO_DRAFT;
+    if (now.text === draft.text && now.recalled === draft.recalled) pty.write(PUT_ASIDE);
+    else drafts.set(id, { ...now, text: now.text.slice(draft.text.length), aside: draft.text });
+  };
+
   /** What the person is writing there themself is put aside first, else it would be sent with it. */
   const typeNow = (id: string, pty: Proc, message: Typed) => {
-    if (!put(id, message, "handed")) return;
+    if (!message.refusal && !put(id, message, "handed")) return;
     noteSent(id, message.text);
     typedAt.set(id, Date.now());
     askIfTaken(id);
@@ -914,14 +939,22 @@ export const createSessions = (deps: SessionsDeps) => {
       if (await look(id)) drafts.set(id, { ...NO_DRAFT, text: message.text });
       else pty.write("\r");
     };
+    const begin = () => {
+      // One that could still be called off was said to nobody until now.
+      if (message.refusal) put(id, asTyped(id, { text: message.text, by: "mag" }), "handed");
+      taking(typeInto(pty, message, enter));
+    };
     if (!isDrafting(draft)) {
       drafts.set(id, afterSending(draft));
-      taking(typeInto(pty, message, enter));
+      begin();
       return;
     }
     pty.write(PUT_ASIDE);
     taking(ASIDE_MS + message.text.length / PIECE);
-    setTimeout(() => taking(typeInto(pty, message, enter)), ASIDE_MS);
+    setTimeout(() => {
+      if (isCalledOff(id, message)) bringBack(id, pty, draft);
+      else begin();
+    }, ASIDE_MS);
   };
 
   const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
@@ -1164,7 +1197,7 @@ export const createSessions = (deps: SessionsDeps) => {
         update(id, r => ({ ...r, leftAtLimit: "failed" }));
         if (goesOn) deps.onGoesOnNoMore?.(id, goesOn);
       });
-      send(id, text, "mag");
+      pass(id, { text, own: false, id: undefined, n: 0, refusal: goesOn });
     },
 
     couldNotGoOn(id: string, why: LeftToPerson) {
