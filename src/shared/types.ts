@@ -257,6 +257,9 @@ export type NeedAnswer = { readonly need: string; readonly words: string; readon
 /** A piece of given work: the session that does it, and the message that gave it. */
 export type WorkRef = { readonly session: string; readonly message: string };
 
+/** Such a piece as a new session took it over; `report`: the one of its ends the session was started from, by its id. */
+export type TakenWork = WorkRef & { readonly report?: string };
+
 /** What a new session starts from, written with its row and never changed after that. */
 export type StartedFrom = {
   /** The session whose words it goes on from: one the person had closed, or the one that wrote the report. */
@@ -264,7 +267,7 @@ export type StartedFrom = {
   /** The open child sessions of that one the person had it take over; there, if empty too, when it took its place. */
   readonly tookOver?: readonly string[];
   /** The unfinished given work it took over: its end is told here. */
-  readonly tookWork?: readonly WorkRef[];
+  readonly tookWork?: readonly TakenWork[];
 };
 
 /** What the person has a new session go on from: a session they closed, a report that waits for one, or the place of a coordinator they closed. */

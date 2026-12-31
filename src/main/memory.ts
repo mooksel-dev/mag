@@ -207,10 +207,14 @@ export const createMemory = (deps: MemoryDeps) => {
   const talk = (id: string): readonly ChatItem[] => conversation(id).items;
 
   /**
-   * Whether the harness took the first message of a session the person began; a later one stands for it when that was
-   * dropped, but not a command to the harness itself.
+   * Whether the harness took the message a session was started with. While nobody knows that, no later one says it. Only
+   * once that one was dropped the next stands for it, and that is never a command to the harness itself.
    */
-  const tookFirst = (id: string): boolean => journal.of(id).messages.some((m, i) => m.uuid !== undefined && m.by === "owner" && (i === 0 || !m.quiet));
+  const tookFirst = (id: string): boolean => {
+    const own = journal.of(id).messages.filter((m, i) => m.by === "owner" && (i === 0 || !m.quiet));
+    const first = own.find(m => m.uuid !== undefined || !m.dropped);
+    return first?.uuid !== undefined;
+  };
 
   /** Brings the session's journal up to its transcript. */
   const refresh = (id: string) => {

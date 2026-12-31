@@ -4,6 +4,7 @@
 // hook, so each part comes through a hook of its own; nothing is ever cut in the middle of an entry (shared/fit.ts).
 
 import { fitDecisions, fitProse, inPages, shares } from "../shared/fit.ts";
+import { momentOf } from "../shared/time.ts";
 import type { Schedule } from "../shared/types.ts";
 import { whenLabel } from "../shared/when.ts";
 
@@ -137,8 +138,6 @@ export const lostNote = (session: string): string =>
 export const startedByNote = (by: string): string =>
   `This session was started by the agent of the session "${by}", which wrote its first message; the person did not.`;
 
-/** "2030-03-12 10:04 UTC" */
-export const momentOf = (at: string): string => `${at.slice(0, 16).replace("T", " ")} UTC`;
 const inQuotes = (text: string): string => `"${text.replace(/"/g, "'")}"`;
 
 /** So much of what the source said goes in word for word. */
@@ -157,11 +156,16 @@ const SOURCE_HEAD = "## What this session goes on from";
 /** For a session whose source was deleted before it was told of it. */
 export const SOURCE_GONE = `${SOURCE_HEAD}\nThe session this one was to go on from was deleted, and nothing of it is left to give you. When the person refers to it, say that you do not have it.`;
 
-type SourceSession = { readonly session: string; readonly name: string; readonly said: string; readonly at: string };
+type SourceSession = {
+  readonly session: string;
+  readonly name: string;
+  readonly said: string;
+  readonly at: string;
+};
 
 /** Tells a session of the closed one it goes on from. */
 export const sourceNote = (s: SourceSession): string => {
-  const rest = `You have nothing else of that conversation. Its rest is in ${lookUp(s.session)}: look there before you ask the person for something they may have said in it, and before you say that you do not know. Its agents and its commands ended with it: start none of them again only because it had them.`;
+  const rest = `You have nothing else of that conversation. Its rest is in ${lookUp(s.session)}: look there before you ask the person for something they may have said in it, and before you say that you do not know. Its agents and its commands ended with it.`;
   const closed = `${SOURCE_HEAD}\nThe person closed the session ${inQuotes(s.name)} and goes on from it here, in this new one.`;
   if (!s.said.trim()) return `${closed} It had not said anything. ${rest}`;
   return withWords(`${closed} This is the last thing that session said, at ${momentOf(s.at)}, word for word:`, s.said, rest);

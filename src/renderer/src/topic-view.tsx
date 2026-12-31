@@ -1,6 +1,7 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { folderLabel, lastOf } from "../../shared/folder.ts";
+import { givesBesides } from "../../shared/source.ts";
 import { runsWith } from "../../shared/session-info.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
 import type { Picked, Schedule, Session, Source, SourceRef, StartOptions, Takes, Topic, Workspace } from "../../shared/types.ts";
@@ -119,10 +120,12 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
         autoFocus={!props.naming}
         source={source}
         sourceSession={props.sessions.find(s => s.id === source?.session) ?? null}
-        top={from && source !== undefined ? <SourceLine source={source} onSession={props.onSession} onDrop={() => props.onSource(null)} /> : undefined}
+        isHeld={from !== null && !source}
+        top={from ? <SourceLine source={source} onSession={props.onSession} onDrop={() => props.onSource(null)} /> : undefined}
         onStart={(text, options) => {
           if (!from) return props.onStart(text, options);
-          void props.onContinue(from, text, options, source ? ticks.takes(source) : { children: [], work: [] }).then((isStarted) => {
+          if (!source) return;
+          void props.onContinue(from, text, options, ticks.takes(source)).then((isStarted) => {
             // It is refused: what was written is not lost.
             if (!isStarted) setDraft(draftKey, text);
           });
@@ -144,6 +147,8 @@ type StartBoxProps = {
   readonly source?: Source | null;
   readonly sourceSession: Session | null;
   readonly top?: React.ReactNode;
+  /** It is to go on from something that is not read, or gone: nothing is sent then. */
+  readonly isHeld: boolean;
   onStart(text: string, options: StartOptions): void;
   onDoc(doc: Doc): void;
 };
@@ -157,7 +162,6 @@ const picksOf = (session: Session): Picked => {
 /** The box a session is started from, and what the session will know. */
 const StartBox: React.FC<StartBoxProps> = (props) => {
   const { topic, workspace, cwd } = props;
-  const catalog = useCatalog("topic", topic.path);
   const [picked, above, setPicked] = useStartPicks(workspace.root, topic.path);
   const titleOf = (path: string | undefined): string | undefined => (path === undefined ? undefined : `As in ${findTopic(workspace.tree, path)?.title ?? path}`);
   const { source, sourceSession } = props;
@@ -176,6 +180,9 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   // Another folder for the one session to start: not kept, the next one runs where the topic's do.
   const [elsewhere, setElsewhere] = React.useState<{ readonly topic: string; readonly path: string | null } | null>(null);
   const folder = elsewhere?.topic === topic.path ? elsewhere.path : (source?.cwd || null);
+  // Where the one it goes on from runs: what "@" and "/" offer is of that folder.
+  const where = source?.cwd && folder === source.cwd ? ({ of: "session", id: source.session } as const) : ({ of: "topic", id: topic.path } as const);
+  const catalog = useCatalog(where.of, where.id);
   return (
     <Composer
       draftKey={props.draftKey}
@@ -191,18 +198,19 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
         setElsewhere(null);
       }}
       commands={catalog.commands}
-      files={{ topic: topic.path }}
+      files={where.of === "session" ? { session: where.id } : { topic: where.id }}
+      isHeld={props.isHeld}
       foot={
         cwd
           ? (
               <div className="gline">
-                <button title="Show the text it starts with" onClick={() => props.onDoc({ kind: "gets", topic: topic.path })}>
+                <button title={source ? "Show what the topic gives it" : "Show the text it starts with"} onClick={() => props.onDoc({ kind: "gets", topic: topic.path })}>
                   Gets
                   {" "}
-                  {way.join(" + ") || topic.title}
+                  {[way.join(" + ") || topic.title, ...(source ? [givesBesides(source)] : [])].join(", ")}
                   , about
                   {" "}
-                  {(size / CHARS_PER_TOKEN / 1000).toFixed(1)}
+                  {((size + (source?.said.length ?? 0)) / CHARS_PER_TOKEN / 1000).toFixed(1)}
                   k tokens
                 </button>
                 <FolderLine

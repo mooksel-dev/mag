@@ -1329,10 +1329,10 @@ test("a session that goes on from a report takes that one piece of work over: it
   const [report] = memory.page("shop")?.reports ?? [];
   const work = { session: "a", message: memory.journal.of("a").messages[0]?.id ?? "" };
   clock.minute = 40;
-  live.sessions = [...live.sessions, session("next", { topic: "shop", createdAt: at(39), continues: "a", tookWork: [work] })];
+  live.sessions = [...live.sessions, session("next", { topic: "shop", createdAt: at(39), continues: "a", tookWork: [{ ...work, report: memory.journal.of("a").ends[0]?.id ?? "" }] })];
   say("next", "Then print them");
   memory.refresh("next");
-  assert.equal(memory.journal.of("a").ends.find(e => e.id === report?.id)?.given, true);
+  assert.equal(memory.journal.of("a").ends.find(e => report?.id === `${e.id}@a`)?.given, true);
   assert.deepEqual([memory.page("shop")?.reports, memory.told("next", TOOL)], [[], ""]);
   set("a", { background: [] });
   clock.minute = 41;
@@ -1343,4 +1343,29 @@ test("a session that goes on from a report takes that one piece of work over: it
   assert.equal(memory.told("giver", TOOL), "");
   assert.deepEqual(told.map(([to]) => to), ["next"]);
   assert.match(told[0]?.[1] ?? "", /asked "Check the prices"\) finished its turn:\n {2}The server was stopped/);
+});
+
+test("an end counts as told by its id in its own journal: another one of the same id is still told", () => {
+  const { memory, say } = setUp([GIVER, session("other"), session("a"), session("b")]);
+  say("a", "Check the prices", "agent", "giver");
+  say("b", "Check the taxes", "agent", "other");
+  for (const [id, to] of [["a", "giver"], ["b", "other"]] as const) {
+    memory.journal.append(id, { k: "ended", id: "e1", at: at(31), to, wake: true, failed: false, text: `Of ${id}.`, message: memory.journal.of(id).messages[0]?.id ?? "" });
+  }
+  assert.match(memory.told("giver", TOOL), /Of a\./);
+  assert.match(memory.told("other", TOOL), /Of b\./);
+  assert.equal(memory.told("other", TOOL), "");
+});
+
+test("a report leads to the answer with its words, also when another one was said in the same moment", () => {
+  const { memory, talks, set, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  say("a", "Check the prices", "agent", "giver");
+  set("giver", { hidden: true, status: "closed" });
+  talks.a = [
+    { kind: "user", id: "u1", text: "Check the prices", images: 0, at: at(29) },
+    { kind: "assistant", id: "x1", text: "They are right.", at: at(30) },
+    { kind: "assistant", id: "x2", text: "Something else.", at: at(30) },
+  ];
+  memory.told("a", said("They are right."));
+  assert.equal(memory.page("shop")?.reports[0]?.item, "x1");
 });

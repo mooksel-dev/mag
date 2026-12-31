@@ -21,6 +21,8 @@ type ComposerProps = {
   readonly draftKey: string;
   readonly placeholder: string;
   onSend(text: string): void;
+  /** Nothing is sent now: what the message would go on from is not known. What is written stays. */
+  readonly isHeld?: boolean;
   /** Shown while the session works: presses Esc in it. */
   onInterrupt?(): void;
   readonly autoFocus?: boolean;
@@ -173,7 +175,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
   const send = (value = text) => {
     const message = withPut(value.trim(), pictures, files);
     // A picture still on its way would be left behind.
-    if (!message || keeping > 0) return;
+    if (!message || keeping > 0 || props.isHeld) return;
     setText("");
     setPictures(props.draftKey, () => []);
     setFilesPut(props.draftKey, () => []);
@@ -283,7 +285,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
                 </button>
               )
             : null}
-          <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length + files.length === 0) || keeping > 0} onClick={() => send()}>
+          <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length + files.length === 0) || keeping > 0 || props.isHeld} onClick={() => send()}>
             <SendIcon />
           </button>
         </div>

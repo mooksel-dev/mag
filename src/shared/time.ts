@@ -34,6 +34,9 @@ export const dayOf = (at: string, now = new Date()): string => {
   return day.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: day.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 };
 
+/** "2030-03-12 10:04 UTC": a moment as an agent reads it. */
+export const momentOf = (at: string): string => `${at.slice(0, 16).replace("T", " ")} UTC`;
+
 /** "13:17": the time of the day, for a row that stands under its day. */
 export const timeOf = (at: string): string => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 

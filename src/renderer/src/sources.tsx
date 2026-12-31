@@ -51,7 +51,8 @@ export const canTakeOver = async (session: Session): Promise<boolean> => {
 };
 
 type SourceLineProps = {
-  readonly source: Source | null;
+  /** Undefined until it is read. */
+  readonly source: Source | null | undefined;
   onSession(id: string, item?: string): void;
   onDrop(): void;
 };
@@ -76,7 +77,7 @@ export const SourceLine: React.FC<SourceLineProps> = ({ source, onSession, onDro
                 : null}
             </span>
           )
-        : <span>What this was to go on from is not there any more: it was deleted, opened again, or told already</span>}
+        : <span>{source === undefined ? "Reading what it goes on from…" : "What this was to go on from is not there any more: it was deleted, opened again, or told already"}</span>}
       <button className="iconbtn" title="Leave it out: a plain new session" aria-label="Leave it out" onClick={onDrop}>
         <CloseIcon size={14} />
       </button>

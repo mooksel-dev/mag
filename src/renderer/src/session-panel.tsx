@@ -110,7 +110,7 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
         ? (
             <Section title="Where it comes from">
               {roles.map(role => (
-                <button key={`${role.is} ${role.session}`} className="prow role" disabled={!role.name} title={role.title} onClick={() => props.onSession(role.session)}>
+                <button key={`${role.is} ${role.session}`} className="prow role" disabled={!role.session} title={role.title} onClick={() => props.onSession(role.session)}>
                   <span className="k">{role.is}</span>
                   <span className="x">{role.name || "a session that was deleted"}</span>
                   {role.note ? <span className="m">{role.note}</span> : null}

@@ -66,7 +66,10 @@ export const createSources = (deps: SourcesDeps) => {
 
   /** What the row of a session that goes on from this says. Of what the person was shown, only what is still so. */
   const startedFrom = (from: SourceRef, source: Source, takes: Takes): StartedFrom => {
-    if (from.kind === "report") return { continues: source.session, tookWork: [{ session: source.session, message: ends.waitingReport(from.report)?.end.message ?? "" }] };
+    if (from.kind === "report") {
+      const end = ends.waitingReport(from.report)?.end;
+      return { continues: source.session, tookWork: end?.message ? [{ session: end.session, message: end.message, report: end.id }] : [] };
+    }
     const tookOver = takes.children.filter(id => source.children.includes(id));
     const tookWork = source.work.filter(w => takes.work.some(taken => isSameWork(w, taken))).map(({ session, message }) => ({ session, message }));
     return { continues: source.session, ...(from.kind === "coordinator" && { tookOver, tookWork }) };
@@ -79,7 +82,9 @@ export const createSources = (deps: SourcesDeps) => {
   /** The words a session goes on from, when it is told of them. */
   const sourcePart = (session: Session, from: StartedFrom): string => {
     const { continues = "" } = from;
-    const report = ends.reportAtStart({ ...session, ...from });
+    const report = ends.reportAtStart(from);
+    // Its words went with the session it was for: nothing else of its author stands for them.
+    if (!report && from.tookWork?.some(w => w.report)) return SOURCE_GONE;
     if (report) {
       const author = sessionOf(report.session);
       const topic = author?.topic ?? report.topic ?? session.topic;
