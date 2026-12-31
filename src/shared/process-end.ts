@@ -34,8 +34,9 @@ export const MID_TURN: CutOff = { status: "working", background: [] };
  * - older: a mag up to 0.4 left it, some time before the workspace was last closed
  * - stopped: the person, or an agent, stopped it before it was its turn
  * - failed: it could not be made to go on; errors.log says why
+ * - unclear: Claude may have begun on the message that was to begin its turn, and nothing says so
  */
-export type LeftToPerson = "crashed-soon" | "older" | "stopped" | "failed";
+export type LeftToPerson = "crashed-soon" | "older" | "stopped" | "failed" | "unclear";
 
 /** The shell's own code for a command it cannot find. */
 const NOT_FOUND = 127;

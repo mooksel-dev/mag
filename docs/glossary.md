@@ -53,6 +53,9 @@ to the one in bold.
   `TopicFiles.backlog`; `onlyYouIn`, `TopicPage.onlyYou`.
 - **journal:** Your messages and what was recorded from them, in `.mag/journal`, one file per session, only added to. It
   stays on this computer. In the code: `src/shared/journal.ts` reads it, `src/main/journal.ts` writes it.
+- **held, handed:** Where mag has a message Claude has not confirmed. Held: it waits in mag, and Claude does not have it.
+  Handed: it went to Claude Code, and until the transcript has it nobody knows whether Claude began on it. In the code:
+  `PutLine`, `Message.put`; `Unsent.unclear` for one whose process is gone.
 - **not sorted:** A message of yours that no session has looked through yet for decisions; also one a session recorded
   something from without saying that this was all. In the code: `Waiting`, `Unsorted`; sorted by `record_decision` with
   `last`, by `no_decision` or by `message:settle`.

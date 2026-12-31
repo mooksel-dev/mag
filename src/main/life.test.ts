@@ -82,6 +82,7 @@ const open = async (root: string, alone = true) => {
     onSay(_, text, by) {
       said.push(text);
       saidBy.push(`${by}: ${text}`);
+      return "";
     },
     takenBack(id, at) {
       return takenBackAt(chatOf(sessions, id), at)?.text ?? "";
