@@ -1,6 +1,6 @@
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { isOpen } from "./needs.ts";
-import { clock, clockInside } from "./time.ts";
+import { clock, untilAbout } from "./time.ts";
 import { endedTask, isTaskNotice } from "./transcript.ts";
 import type { BackgroundTask, HookEvent, Session, SessionStatus } from "./types.ts";
 
@@ -161,7 +161,7 @@ export const waitsOf = (background: readonly BackgroundTask[], sessions: Session
       return { lead: `Has a timer${when}:`, brief: `Timer${when}:`, names: named([t]), then: "Then it goes on by itself." };
     }),
   ];
-  const limit = goesOn && `Waits for the usage limit, until about ${clockInside(goesOn.at)}`;
+  const limit = goesOn && `Waits for the usage limit, ${untilAbout(goesOn.at)}`;
   return [...(limit ? [{ lead: limit, brief: limit, names: [], then: "Then it goes on by itself." }] : []), ...all.filter(wait => wait.names.length > 0)];
 };
 

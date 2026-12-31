@@ -7,7 +7,7 @@ import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/d
 import { isPage, PAGE_SCHEME } from "../shared/page.ts";
 import { needWords, startsWith } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
-import { isGoing, runName, runsOf } from "../shared/schedule.ts";
+import { isBeforeNext, isGoing, runName, runsOf, wasBrokenOff } from "../shared/schedule.ts";
 import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
@@ -338,7 +338,10 @@ const openWorkspace = (root: string): Workspace => {
       startRun(sessions, schedule);
     },
     isGoing(id) {
-      return sessions.list().some(s => s.schedule === id && isGoing(s));
+      return sessions.list().some(s => s.schedule === id && isBeforeNext(s));
+    },
+    wasBrokenOff(id, at) {
+      return sessions.list().some(s => s.schedule === id && isBeforeNext(s) && wasBrokenOff(s, at));
     },
     onChange(list) {
       return send("schedules:changed", list);

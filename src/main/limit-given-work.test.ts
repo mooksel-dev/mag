@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import type { Limit } from "./stand-in/limit.ts";
 import type { Mag } from "./stand-in/mag.ts";
@@ -196,3 +197,29 @@ test("it asks the person something: the end is written down, and told once that 
   await until("the giver is told", () => told(mag, giver) === 1);
   mag.quit();
 });
+
+for (const goesOn of [true, false]) {
+  test(`the giver waits for the limit itself: work that ends does not wake it, and comes along ${goesOn ? "as it goes on" : "with the person's next message"}`, async () => {
+    const mag = await shop();
+    const giver = mag.sessions.start("", "Say hi", { model: "opus" }).id;
+    await until("it answers", () => now(mag, giver).lastMessage !== "");
+    writeFileSync(join(mag.root, "script"), JSON.stringify([{ on: "Weigh", wait: 1500 }]));
+    const work = mag.sessions.start("", "Weigh the coins", {}, { name: "Coins", by: giver }).id;
+    refuses(mag, { until: inSeconds(HOUR_S), on: "Count" });
+    mag.sessions.send(giver, "Count the till", "owner");
+    await until("the giver waits", () => waitsFor(mag, giver) !== undefined);
+    assert.deepEqual(endsOf(mag, work), []);
+    await until("the work ends", () => endsOf(mag, work).length === 1);
+    await wait(NOTHING_MS);
+    const isTold = () => mag.memory.journal.of(work).ends[0]?.given === true;
+    assert.deepEqual([words(mag, giver).length, waitsFor(mag, giver) !== undefined, isTold()], [2, true, false]);
+    isOver(mag);
+    if (goesOn) later(mag);
+    else mag.sessions.send(giver, "And the stamps", "owner");
+    await until("it is told", isTold);
+    await settled(mag, giver);
+    await wait(NOTHING_MS);
+    assert.deepEqual([words(mag, giver).length, told(mag, giver)], [3, 0]);
+    mag.quit();
+  });
+}

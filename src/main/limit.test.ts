@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { isBeforeNext, wasBrokenOff } from "../shared/schedule.ts";
 import type { Mag } from "./stand-in/mag.ts";
 import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up.ts";
 
@@ -327,8 +328,15 @@ test("a run of a schedule goes on like any session, and stays one nobody wrote t
   refuses(mag, { until: inSeconds(HOUR_S) });
   const { id } = mag.sessions.start("", "Count the till every night", {}, { name: "Till", schedule: "till" });
   await until("it waits", () => waitsFor(mag, id) !== undefined);
+  // A time of the schedule that comes now waits for this run, also while it goes on; one that comes only then does not.
+  const missed = new Date();
+  assert.deepEqual([isBeforeNext(now(mag, id)), wasBrokenOff(now(mag, id), missed)], [true, true]);
+  writeFileSync(join(mag.root, "script"), JSON.stringify([{ on: "usage limit", wait: 1500 }]));
   later(mag);
+  await until("it works", () => words(mag, id).length === 2 && now(mag, id).status === "working");
+  assert.deepEqual([isBeforeNext(now(mag, id)), wasBrokenOff(now(mag, id), missed), wasBrokenOff(now(mag, id), new Date())], [true, true, false]);
   await answered(mag, id);
+  assert.equal(isBeforeNext(now(mag, id)), false);
   assert.deepEqual([words(mag, id), now(mag, id).talked], [["Count the till every night", WENT_ON], undefined]);
   mag.quit();
 });

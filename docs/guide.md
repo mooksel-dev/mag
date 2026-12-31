@@ -319,7 +319,7 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   still works or waits for a permission, and one that waits for a timer, for work it gave out or for the end of the usage
   limit stay as they are.
 - **While mag runs,** with its window open or closed. A time missed while mag was quit or the computer slept is made up
-  once, unless the next one is within the hour; when quitting cut a run off, that run goes on first. A time that comes while the last run still works, or waits for you, is
+  once, unless the next one is within the hour; when quitting or the usage limit broke a run off, that run goes on first and the times missed meanwhile are made up once after it. A time that comes while the last run still works, or waits for you, is
   skipped, and the page says so.
 - **On or off is kept on this computer,** not in the file: a workspace shared by two computers does not run everything
   twice, and a file that came with a pull starts nothing. When the file's permission mode changes, the schedule stops

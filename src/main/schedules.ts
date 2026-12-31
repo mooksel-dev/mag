@@ -31,8 +31,10 @@ type SchedulesDeps = {
   now(): Date;
   /** Starts a run. */
   start(schedule: Schedule): void;
-  /** An earlier run still works or waits for the person. */
+  /** An earlier run still works, or waits for the person or for the end of the usage limit. */
   isGoing(id: string): boolean;
+  /** That run was broken off when this time came, and goes on with its work first. */
+  wasBrokenOff(id: string, at: Date): boolean;
   onChange(schedules: readonly Schedule[]): void;
 };
 
@@ -125,8 +127,8 @@ export const createSchedules = (deps: SchedulesDeps) => {
     if (!due) return false;
     const seen: Entry = { allowed: entry.allowed, when: entry.when, done: due.at.toISOString() };
     if (due.run && deps.isGoing(schedule.id)) {
-      // Missed while mag was closed, and the run that was cut off then goes on: this one comes after it.
-      if (due.at < openedAt) return false;
+      // Missed while mag was closed or the usage limit held, and the run that was broken off goes on: this one comes after it.
+      if (due.at < openedAt || deps.wasBrokenOff(schedule.id, due.at)) return false;
       setEntry(schedule.id, { ...seen, note: `${due.at.toISOString()} skipped: the run before it was still going` });
       return true;
     }

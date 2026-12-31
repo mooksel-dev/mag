@@ -3,7 +3,7 @@ import { api } from "../../preload/api.ts";
 import { endsIn, type EndNote } from "../../shared/ends.ts";
 import { putIn } from "../../shared/pictures.ts";
 import { goOnLine, isGoOn, leftAtLimitWords } from "../../shared/process-end.ts";
-import { clockInside, dayLabel, shortClock } from "../../shared/time.ts";
+import { atAbout, dayLabel, shortClock } from "../../shared/time.ts";
 import type { ChatCommand, ChatItem } from "../../shared/transcript.ts";
 import { hasNews, holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
 import type { Chat, Disagreement, MessageNote, Topic } from "../../shared/types.ts";
@@ -304,7 +304,7 @@ const AfterLimit: React.FC<{ readonly talk: Talk; readonly again: React.ReactNod
   if (goesOn) {
     return (
       <span className="after-limit">
-        {`Goes on by itself, once, at about ${clockInside(goesOn.at)}. `}
+        {`Goes on by itself, once, ${atAbout(goesOn.at)}. `}
         <button className="link" onClick={talk.onDont}>
           Don&apos;t
         </button>

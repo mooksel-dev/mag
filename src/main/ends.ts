@@ -141,7 +141,8 @@ export const createEnds = (deps: EndsDeps) => {
 
   /** Whether it can still be begun by mag at all: not when the person closed it, nor when it went on by itself for too long. */
   const listens = (to: Session | undefined): to is Session => to !== undefined && !to.hidden && wakesInRow(to.id) < WAKES_MAX;
-  const mayWake = (to: Session | undefined): to is Session => listens(to) && !isBusy(to);
+  /** One that waits for the usage limit would only be refused: what ended comes along with its next step. */
+  const mayWake = (to: Session | undefined): to is Session => listens(to) && !isBusy(to) && !deps.isWaitingForLimit(to);
 
   /** Something changed at this session, or for it: when it is idle and work it gave has ended, it is woken a little later. */
   const look = (id: string) => {

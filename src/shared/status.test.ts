@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, isWorking, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitsOf, waitWords } from "./status.ts";
-import { clock, clockInside } from "./time.ts";
+import { clock, untilAbout } from "./time.ts";
 import type { Session } from "./types.ts";
 
 const event = (hook_event_name: string, extra: Record<string, string> = {}) => ({ hook_event_name, session_id: "s", ...extra });
@@ -177,12 +177,12 @@ test("what a session waits for is said by its kind, and that it goes on by itsel
 test("a session that waits for the usage limit says until when, and has the mark of one that waits, not of one that broke off", () => {
   const goesOn = { at: "2030-01-05T08:00:00.000Z", after: "l1", model: "opus", mode: "auto" as const };
   const waits = waitsOf([{ id: "1", type: "shell", label: "dev server" }], [], goesOn);
-  const about = clockInside(goesOn.at);
+  const about = untilAbout(goesOn.at);
   assert.deepEqual(waits.map(wait => waitWords(wait)), [
-    `Waits for the usage limit, until about ${about}. Then it goes on by itself.`,
+    `Waits for the usage limit, ${about}. Then it goes on by itself.`,
     "Still runs a command it started: “dev server”. When that ends, it goes on by itself.",
   ]);
-  assert.equal(waits[0] && waitWords(waits[0], false), `Waits for the usage limit, until about ${about}`);
+  assert.equal(waits[0] && waitWords(waits[0], false), `Waits for the usage limit, ${about}`);
   const broken = { failed: true, unread: true };
   assert.equal(markOf(session(broken)), "failed");
   assert.equal(markOf(session({ ...broken, goesOn })), "waits");

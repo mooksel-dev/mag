@@ -87,6 +87,9 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     isGoing() {
       return false;
     },
+    wasBrokenOff() {
+      return false;
+    },
     onChange() {
       return undefined;
     },

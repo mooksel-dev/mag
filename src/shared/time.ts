@@ -45,8 +45,20 @@ export const clock = (at: string, now = new Date()): string => {
   return day === "Today" ? time : `${tomorrow ? "Tomorrow" : day} ${time}`;
 };
 
-/** "13:17", "tomorrow 09:00", "24 Dec 09:00": the same in the middle of a sentence. */
-export const clockInside = (at: string, now = new Date()): string => clock(at, now).replace(/^(?:Tomorrow|Yesterday)/, day => day.toLowerCase());
+/** The day of a moment inside a sentence: "" for today, "tomorrow", "3 Jan". */
+const dayInside = (at: string, now: Date): string => clock(at, now).slice(0, -timeOf(at).length).trim().replace(/^(?:Tomorrow|Yesterday)$/, day => day.toLowerCase());
+
+/** "at about 08:00", "tomorrow at about 08:00", "on 3 Jan at about 08:00". */
+export const atAbout = (at: string, now = new Date()): string => {
+  const day = dayInside(at, now);
+  return `${day && `${/^\d/.test(day) ? "on " : ""}${day} `}at about ${timeOf(at)}`;
+};
+
+/** "until about 08:00", "until tomorrow, about 08:00", "until 3 Jan, about 08:00". */
+export const untilAbout = (at: string, now = new Date()): string => {
+  const day = dayInside(at, now);
+  return `until ${day && `${day}, `}about ${timeOf(at)}`;
+};
 
 /** "0.4s", "11s", "3m 5s": how long a step took. */
 export const took = (ms: number): string => {

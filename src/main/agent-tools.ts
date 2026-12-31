@@ -13,7 +13,7 @@ import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
 import { isOpen, needWords } from "../shared/needs.ts";
 import { EFFORTS, PERMISSION_MODES, type Ask, type Chat, type ModelChoice, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
-import { clockInside } from "../shared/time.ts";
+import { untilAbout } from "../shared/time.ts";
 import type { ConnectorsHub } from "./connectors.ts";
 import type { Args, Tool, ToolServer } from "./mcp.ts";
 import type { Schedules } from "./schedules.ts";
@@ -378,7 +378,7 @@ export const standing = (session: Session, asks: readonly Ask[]): string => {
   }
   if (session.dialog) return "waits for the person: Claude Code has something open in its terminal";
   if (session.status === "working" || session.status === "starting") return "working";
-  if (session.goesOn) return `stopped at the usage limit until about ${clockInside(session.goesOn.at)}; then it goes on by itself`;
+  if (session.goesOn) return `stopped at the usage limit ${untilAbout(session.goesOn.at)}; then it goes on by itself`;
   if (session.ended) return `stopped: ${endedWords(session.ended).title}`;
   if (session.failed) return "stopped on an error";
   const behind = (session.background ?? []).map(t => `${t.type} "${t.label}"`);
