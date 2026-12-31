@@ -565,15 +565,16 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
                       {shortClock(session.createdAt)}
                     </button>
                   )
-                : session.hidden || (props.filter === "all" && !group?.hidden.length) ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
+                : null}
               {group && group.hidden.length > 0
                 ? (
                     <>
                       <SignalButton hidden={group.hidden} onGo={id => props.onPlace({ kind: "session", id })} />
-                      <span className="meta" title="How many sessions are folded here">{group.hidden.length}</span>
+                      <span className="meta" title="How many sessions are folded here">{`+${group.hidden.length}`}</span>
                     </>
                   )
                 : null}
+              {!run && (session.hidden || props.filter === "all") ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
               <RowActions
                 add="New child session"
                 onAdd={() => props.onPlace({ kind: "child", parent: session.id, fork: false })}

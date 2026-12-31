@@ -45,10 +45,7 @@ export const Clamp: React.FC<ClampProps> = (props) => {
   React.useLayoutEffect(() => {
     const el = ref.current;
     if (!el || open) return;
-    const measure = () => {
-      setMore(el.scrollHeight > el.clientHeight + 1);
-      if (isEnd) el.scrollTop = el.scrollHeight;
-    };
+    const measure = () => setMore(el.scrollHeight > el.clientHeight + 1);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);

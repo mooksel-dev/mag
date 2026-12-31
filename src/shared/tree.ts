@@ -366,7 +366,7 @@ export const buildTree = (input: TreeInput): Tree => {
     // Any session of its own counts, listed or not: a filter must not move a topic to another line.
     const only = kids.length === 1 && !sessions.some(s => s.topic === topic.path) ? kids[0] : undefined;
     if (only && open && topic.path !== input.selectedTopic) return node(only, depth, [...lead, topic]);
-    // One the filter leaves empty stays shut: the number on its row says what is in it.
+    // One with no topics under it that the filter leaves empty stays shut: the number on its row says what is in it.
     const foldable = mine.rows.length > 0 || kids.length > 0 || (input.filter === "all" && mine.rest > 0);
     return {
       topic,

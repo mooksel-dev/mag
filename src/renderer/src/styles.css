@@ -416,7 +416,8 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .report .acts { display: flex; gap: 14px; margin: -2px 0 6px 23px } .report .acts .link { font-size: 12.5px; line-height: 18px }
 .prow.work { cursor: pointer } .prow.work input { margin: 4px 0 0; flex: none }
 .prow.role .k { flex: none; width: 98px; color: var(--faint) } .prow:disabled { cursor: default } .prow:disabled:hover { background: none }
-.take-over .said-last { overflow-wrap: anywhere; max-width: 80ch } .take-over .said-last > .link { font-size: 12.5px; margin-bottom: 4px } .take-over .said-last .end { max-height: 208px; overflow: hidden; margin-left: -12px; padding-left: 12px } .take-over .said-last .end.cut { mask-image: linear-gradient(transparent, #000 40px) }
+.take-over .said-last { overflow-wrap: anywhere; max-width: 80ch } .take-over .said-last > .link { font-size: 12.5px; margin-bottom: 4px } /* Reversed, it holds on to its end, also when a diagram in it is drawn later. */
+.take-over .said-last .end { display: flex; flex-direction: column-reverse; max-height: 208px; overflow: hidden; margin-left: -12px; padding-left: 12px } .take-over .said-last .end > * { flex: none } .take-over .said-last .end.cut { mask-image: linear-gradient(transparent, #000 40px) }
 .kin.source .iconbtn { flex: none; margin-left: auto } .on-topic .kin { max-width: 924px; padding: 0 6px }
 .stopped.closed .btns { margin-top: 6px }
 .on-topic .scroll { scrollbar-gutter: stable both-edges } .on-topic .composer-wrap { padding: 8px 28px 14px } .on-topic :is(.composer, .gline) { max-width: 924px }

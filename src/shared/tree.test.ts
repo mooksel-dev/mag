@@ -351,7 +351,7 @@ test("Day lists what was active in the last 24 hours, Last 15 where the person w
   assert.equal(shopRows({ sessions, filter: "all" }).length, 19);
 });
 
-test("the open sessions a filter leaves out are counted under their topic, and listed once the person asks; a topic it leaves empty stays shut", () => {
+test("the open sessions a filter leaves out are counted under their topic, and listed once the person asks; one with nothing listed and no topic under it stays shut", () => {
   const sessions = [
     session("today", "shop", { ...OLD, lastActiveAt: hoursAgo(2), wrote: hoursAgo(2) }),
     session("last week", "shop", OLD),
@@ -365,6 +365,9 @@ test("the open sessions a filter leaves out are counted under their topic, and l
     assert.deepEqual(listed({ filter, expanded: new Set(["shop"]) }), [["today", "last week", "last month"], 0]);
     const empty = shopNode({ sessions, filter }, "shop/returns");
     assert.deepEqual([empty?.open, empty?.foldable, empty?.live.length], [false, false, 1]);
+    // Open for the topics under it, it has the line, with nothing over it.
+    const above = shopNode({ sessions: sessions.filter(s => s.id !== "today"), filter });
+    assert.deepEqual([above?.open, above?.rows.length, above?.rest], [true, 0, 2]);
   }
   assert.deepEqual(listed({ filter: "all" }), [["today", "last week", "last month", "closed"], 0]);
 });
