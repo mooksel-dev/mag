@@ -152,15 +152,15 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   };
 
   const placeKey = JSON.stringify(props.place);
-  // The topics down to where the person goes are always open, and it is in sight. A folded session stays so: the row on
-  // screen is there all the same.
+  // The topics down to where the person goes are always open, and it is in sight, also when the open session moves to
+  // another topic. A folded session stays so: the row on screen is there all the same.
   React.useEffect(() => {
     const way = titlesTo(root, here).slice(0, props.place.kind === "topic" ? -1 : undefined);
     const closed = way.filter(t => !isOpen(t, { sessions: props.sessions, folded }));
     if (closed.length > 0) setFolded({ ...folded, ...Object.fromEntries(closed.map(t => [t.path, false])) });
     const frame = requestAnimationFrame(() => list.current?.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" }));
     return () => cancelAnimationFrame(frame);
-  }, [placeKey, filter]);
+  }, [placeKey, here, filter]);
 
   // A moved topic is folded or open as it was, and the topic it went to shows it.
   React.useEffect(() => {

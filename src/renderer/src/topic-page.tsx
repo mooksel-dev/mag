@@ -452,7 +452,7 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
       {quiet.length > 0
         ? (
             <p className="names">
-              {news.length > 0 ? "Nothing new in " : null}
+              {news.length > 0 ? "Nothing unread in " : null}
               {quiet.map(({ kid, live }, i) => (
                 <React.Fragment key={kid.path}>
                   {i > 0 ? ", " : null}
