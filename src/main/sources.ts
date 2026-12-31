@@ -21,6 +21,9 @@ type SourcesDeps = {
 
 export type Sources = ReturnType<typeof createSources>;
 
+/** The session that is told: also one that is not there yet. */
+type Told = Pick<Session, "id" | "topic" | "createdAt">;
+
 const NOTHING = { children: [], work: [], reports: [] } as const;
 const GONE = "What this was to go on from is not there any more: it was deleted, opened again, or told already.";
 
@@ -81,7 +84,7 @@ export const createSources = (deps: SourcesDeps) => {
     a.tookOver?.some(id => b.tookOver?.includes(id)) === true || a.tookWork?.some(w => b.tookWork?.some(other => isSameWork(w, other))) === true;
 
   /** The words a session goes on from, when it is told of them. */
-  const sourcePart = (session: Session, from: StartedFrom): string => {
+  const sourcePart = (session: Told, from: StartedFrom): string => {
     const { continues = "" } = from;
     const report = ends.reportAtStart(from);
     // Its words went with the session it was for: nothing else of its author stands for them.
@@ -109,7 +112,7 @@ export const createSources = (deps: SourcesDeps) => {
     return sourceNote({ session: source.id, name: source.name, said: answer?.text ?? "", at: answer?.at ?? "", stopped: stopped ? stoppedNote(stopped) : "" });
   };
 
-  const tookOverPart = (session: Session, from: StartedFrom): string => {
+  const tookOverPart = (session: Told, from: StartedFrom): string => {
     const { continues = "", tookOver = [], tookWork = [] } = from;
     // From a report it took one piece of work over, and nobody's place.
     if (!from.tookOver) return "";
@@ -133,6 +136,15 @@ export const createSources = (deps: SourcesDeps) => {
 
   return {
     read,
+
+    /** What a session started from this now would be told of it, as `part` gives it. */
+    gets(from: SourceRef, takes: Takes): string {
+      const source = read(from);
+      if (!source) return "";
+      const row = startedFrom(from, source, takes);
+      const next: Told = { id: "", topic: source.topic, createdAt: new Date().toISOString() };
+      return [sourcePart(next, row), tookOverPart(next, row)].filter(Boolean).join("\n\n");
+    },
 
     /**
      * Starts a session that goes on from this. Asked for twice, by a second click, it is the one that is starting

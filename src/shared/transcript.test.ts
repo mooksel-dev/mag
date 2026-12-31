@@ -171,6 +171,9 @@ test("a call the person is asked about waits; one beside it runs", () => {
   const marked = markAsked(items, [{ tool: "Bash", input: { command: "rm x" } }]);
   assert.deepEqual(marked.map(i => i.kind === "tool" && i.asked), [undefined, true]);
   assert.equal(markAsked(items, []), items);
+  // Asked again after a restart, in the same words: only the last one waits.
+  const twice = parseTranscript(JSON.stringify({ type: "assistant", uuid: "1", timestamp: "t", message: { content: [call("a", "rm x"), call("b", "rm x")] } }));
+  assert.deepEqual(markAsked(twice, [{ tool: "Bash", input: { command: "rm x" } }]).map(i => i.kind === "tool" && i.asked), [undefined, true]);
 
   const long = "x".repeat(9000);
   const cut = parseTranscript(JSON.stringify({ type: "assistant", uuid: "1", timestamp: "t", message: { content: [call("a", long)] } }));

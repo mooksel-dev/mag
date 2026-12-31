@@ -15,7 +15,7 @@ import { StartBar } from "./run-bar.tsx";
 import { useStartPicks } from "./start-options.ts";
 import { SourceLine, TakeOver, useSource, useTicks } from "./sources.tsx";
 import { TopicSections, useTopicPage } from "./topic-page.tsx";
-import type { Doc } from "./viewer.tsx";
+import { readGets, type Doc, type GetsOf } from "./viewer.tsx";
 
 // A topic is its page, with a box under it: what is written there starts a session in the topic.
 
@@ -119,6 +119,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
         cwd={page?.cwd ?? ""}
         autoFocus={!props.naming}
         source={source}
+        gets={from && source ? { from, takes: ticks.takes(source) } : undefined}
         sourceSession={props.sessions.find(s => s.id === source?.session) ?? null}
         isHeld={from !== null && !source}
         top={from ? <SourceLine source={source} onSession={props.onSession} onDrop={() => props.onSource(null)} /> : undefined}
@@ -145,6 +146,7 @@ type StartBoxProps = {
   readonly autoFocus: boolean;
   /** What it goes on from, as far as it is known, and the session that is: it starts as that one ran. */
   readonly source?: Source | null;
+  readonly gets?: GetsOf;
   readonly sourceSession: Session | null;
   readonly top?: React.ReactNode;
   /** It is to go on from something that is not read, or gone: nothing is sent then. */
@@ -158,7 +160,7 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   const { topic, workspace, cwd } = props;
   const [picked, above, setPicked] = useStartPicks(workspace.root, topic.path);
   const titleOf = (path: string | undefined): string | undefined => (path === undefined ? undefined : `As in ${findTopic(workspace.tree, path)?.title ?? path}`);
-  const { source, sourceSession } = props;
+  const { source, sourceSession, gets } = props;
   // Picked for one that goes on from another, it is for that one only: the topic's next sessions start as before.
   const [pickedFor, setPickedFor] = React.useState<{ readonly session: string; readonly own: Picked }>({ session: "", own: {} });
   const as = sourceSession ? `As ${sourceSession.name} ran` : "";
@@ -170,9 +172,9 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   const [size, setSize] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
-    void api().invoke("topic:gets", topic.path).then(text => alive && setSize(text.length));
+    void readGets(topic.path, gets).then(text => alive && setSize(text.length));
     return () => void (alive = false);
-  }, [topic.path, workspace]);
+  }, [topic.path, workspace, JSON.stringify(gets), source?.said]);
   const way = titlesTo(workspace.tree, topic.path).map(t => t.title);
   // Another folder for the one session to start: not kept, the next one runs where the topic's do.
   const [elsewhere, setElsewhere] = React.useState<{ readonly topic: string; readonly path: string | null } | null>(null);
@@ -202,13 +204,13 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
         cwd
           ? (
               <div className="gline">
-                <button title={source ? "Show what the topic gives it" : "Show the text it starts with"} onClick={() => props.onDoc({ kind: "gets", topic: topic.path })}>
+                <button title="Show the text it starts with" onClick={() => props.onDoc({ kind: "gets", topic: topic.path, source: gets })}>
                   Gets
                   {" "}
                   {[way.join(" + ") || topic.title, ...(source ? [givesBesides(source)] : [])].join(", ")}
                   , about
                   {" "}
-                  {((size + (source?.said.length ?? 0)) / CHARS_PER_TOKEN / 1000).toFixed(1)}
+                  {(size / CHARS_PER_TOKEN / 1000).toFixed(1)}
                   k tokens
                 </button>
                 <FolderLine

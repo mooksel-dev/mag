@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
-import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, isWorking, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitsOf, waitWords } from "./status.ts";
+import { backgroundAfter, briefWait, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, isWorking, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitPieces, waitsLine, waitsOf } from "./status.ts";
 import { clock, untilAbout } from "./time.ts";
 import type { Session } from "./types.ts";
 
@@ -143,46 +143,37 @@ test("a session with a timer waits for it; its answer is still unread, and what 
   assert.equal(markOf(session({ background: [...background, { id: "2", type: "subagent", label: "the fix" }] })), "working");
 });
 
-test("what a session waits for is said by its kind, and that it goes on by itself after it", () => {
-  const said = (...args: Parameters<typeof waitsOf>) => waitsOf(...args).map(wait => waitWords(wait));
-  assert.deepEqual(said([], [{ id: "a", name: "The price list" }]), ["Waits for a session it gave work to: “The price list”. When that is done, it goes on by itself."]);
-  assert.deepEqual(said([], [{ id: "a", name: "The price list" }, { id: "b", name: "Refunds" }]), [
-    "Waits for 2 sessions it gave work to: “The price list”, “Refunds”. When one is done, it goes on by itself.",
-  ]);
-  assert.deepEqual(said([{ id: "1", type: "shell", label: "check the shop every 6 hours" }]), ["Still runs a command it started: “check the shop every 6 hours”. When that ends, it goes on by itself."]);
+test("all that a session waits for is one sentence, and what happens then is said once, at its end", () => {
+  const said = (...args: Parameters<typeof waitsOf>) => waitsLine(waitsOf(...args));
+  const prices = { id: "a", name: "The price list" };
+  const refunds = { id: "b", name: "Refunds" };
   const next = "2026-12-22T13:17:00.000Z";
-  assert.deepEqual(
-    said([
-      { id: "c", type: "timer", label: "check the oven", next },
-      { id: "1", type: "shell", label: "dev server" },
-      { id: "3", type: "monitor", label: "the log" },
-      { id: "2", type: "subagent", label: "the fix" },
-      { id: "d", type: "timer", label: "look again" },
-    ]),
-    [
-      "Waits for work it started: “the fix”. When that is done, it goes on by itself.",
-      "Still runs 2 commands it started: “dev server”, “the log”. When one ends, it goes on by itself.",
-      `Has a timer for ${clock(next)}: “check the oven”. Then it goes on by itself.`,
-      "Has a timer: “look again”. Then it goes on by itself.",
-    ],
+  const server = { id: "1", type: "shell", label: "dev server" };
+  const oven = { id: "c", type: "timer", label: "check the oven", next };
+  const fix = { id: "2", type: "subagent", label: "the fix" };
+  assert.equal(said([], [prices]), "Waits for a session it gave work to: “The price list”. When that is done, it goes on by itself.");
+  assert.equal(said([], [prices, refunds]), "Waits for 2 sessions it gave work to: “The price list”, “Refunds”. When one is done, it goes on by itself.");
+  assert.equal(said([server]), "Still runs a command it started: “dev server”. When that ends, it goes on by itself.");
+  assert.equal(said([oven]), `Has a timer for ${clock(next)}: “check the oven”. Then it goes on by itself.`);
+  assert.equal(
+    said([oven, server, { id: "3", type: "monitor", label: "the log" }, fix, { id: "d", type: "timer", label: "look again" }], [prices]),
+    `Waits for a session it gave work to: “The price list”; waits for work it started: “the fix”; still runs 2 commands it started: “dev server”, “the log”; has a timer for ${clock(next)}: “check the oven”; has a timer: “look again”. When one of these is over, it goes on by itself.`,
   );
-  assert.deepEqual(waitsOf([{ id: "1", type: "shell", label: "dev server" }])[0]?.names, [{ text: "dev server" }]);
-  assert.deepEqual(waitsOf([], [{ id: "a", name: "Refunds" }])[0]?.names, [{ text: "Refunds", session: "a" }]);
-  const brief = (...args: Parameters<typeof waitsOf>) => waitsOf(...args).map(wait => waitWords(wait, false));
-  assert.deepEqual(brief([{ id: "1", type: "shell", label: "dev server" }, { id: "c", type: "timer", label: "check the oven", next }]), ["Still runs “dev server”", `Timer for ${clock(next)}: “check the oven”`]);
-  assert.deepEqual(brief([{ id: "2", type: "subagent", label: "the fix" }], [{ id: "a", name: "Refunds" }]), ["Waits for “Refunds”", "Waits for “the fix”"]);
-  assert.deepEqual(waitsOf([]), []);
+  assert.equal(said([]), "");
+  // In the chat a session's name leads to it.
+  assert.deepEqual(waitPieces(waitsOf([server], [refunds])).filter(piece => piece.session), [{ text: "Refunds", session: "b" }]);
+  const brief = (...args: Parameters<typeof waitsOf>) => waitsOf(...args).map(briefWait);
+  assert.deepEqual(brief([server, oven]), ["Still runs “dev server”", `Timer for ${clock(next)}: “check the oven”`]);
+  assert.deepEqual(brief([fix], [refunds]), ["Waits for “Refunds”", "Waits for “the fix”"]);
 });
 
 test("a session that waits for the usage limit says until when, and has the mark of one that waits, not of one that broke off", () => {
   const goesOn = { at: "2030-01-05T08:00:00.000Z", after: "l1", model: "opus", mode: "auto" as const };
   const waits = waitsOf([{ id: "1", type: "shell", label: "dev server" }], [], goesOn);
   const about = untilAbout(goesOn.at);
-  assert.deepEqual(waits.map(wait => waitWords(wait)), [
-    `Waits for the usage limit, ${about}. Then it goes on by itself.`,
-    "Still runs a command it started: “dev server”. When that ends, it goes on by itself.",
-  ]);
-  assert.equal(waits[0] && waitWords(waits[0], false), `Waits for the usage limit, ${about}`);
+  assert.equal(waitsLine(waits), `Waits for the usage limit, ${about}; still runs a command it started: “dev server”. When the limit is over, it goes on by itself.`);
+  assert.equal(waitsLine(waits.slice(0, 1)), `Waits for the usage limit, ${about}. Then it goes on by itself.`);
+  assert.equal(waits[0] && briefWait(waits[0]), `Waits for the usage limit, ${about}`);
   const broken = { failed: true, unread: true };
   assert.equal(markOf(session(broken)), "failed");
   assert.equal(markOf(session({ ...broken, goesOn })), "waits");

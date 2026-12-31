@@ -74,6 +74,12 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     where(id: string) {
       return { resumeId: id, cwd: root, earlier: [] };
     },
+    running() {
+      return false;
+    },
+    quietSince() {
+      return "";
+    },
   };
   const schedules = createSchedules({
     root,

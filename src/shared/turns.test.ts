@@ -5,7 +5,7 @@ import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
 import { goOnLine, goOnText } from "./process-end.ts";
 import { parseTranscript, type ChatItem, type ChatTool } from "./transcript.ts";
-import { callThatAsked, didOf, hasNews, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
+import { callThatAsked, didOf, hasNews, holds, knownDids, markCutOff, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
 import type { BackgroundTask, SessionStatus } from "./types.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
@@ -241,4 +241,14 @@ test("where a conversation is read from is said in the open, also between steps;
   const from: ChatItem = { kind: "note", id: "copy", text: "From mag's copy", source: "copy" };
   assert.deepEqual(shapes([user("ask", 0), tool("a", 1), tool("b", 2), from, tool("c", 3), tool("d", 4), said("done", 5)]), ["ask", "work(tools:a)", "copy", "work(tools:c)", "done"]);
   assert.deepEqual(shapes([user("ask", 0), tool("start", 1, "mcp__mag__start_session"), said("done", 2)]), ["ask", "tools:start", "done"]);
+});
+
+test("a call without a result is still at work only in the turn that goes on: one of a turn before, or of a process that is gone, was cut off", () => {
+  const open = { done: false };
+  const items = [user("print", 1), tool("old", 2, "AskUserQuestion", open), user("go on", 5), tool("read", 6), tool("new", 7, "Bash", open)];
+  const cutOff = (isInTurn: boolean) => markCutOff(items, isInTurn).flatMap(i => (i.kind === "tool" && i.cutOff ? [i.id] : []));
+  assert.deepEqual(cutOff(true), ["old"]);
+  assert.deepEqual(cutOff(false), ["old", "new"]);
+  const whole = items.slice(3, 4);
+  assert.equal(markCutOff(whole, false), whole);
 });

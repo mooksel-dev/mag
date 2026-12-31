@@ -33,8 +33,10 @@ export const resultsOf = (sessions: readonly Session[], shown: number, at = new 
 
 /** How the work stands in a topic and in the topics under it. A session stands in one of these at most. */
 export type SessionParts = {
-  /** They wait for the person or broke off, the one that was active last first. */
+  /** They wait for the person, the one that was active last first. */
   readonly needYou: readonly Session[];
+  /** They broke off or were cut off, in the same order. */
+  readonly stopped: readonly Session[];
   /** They said something the person has not read, the newest first. */
   readonly unread: readonly Session[];
   /** They work, the one begun last first, and then those that wait, and not for the person. */
@@ -47,9 +49,11 @@ export const sessionsByPart = (topic: string, sessions: readonly Session[], sche
   const here = sessions.filter(s => isWithin(topic, s.topic));
   const current = currentIn(here, schedules);
   const marked = (from: readonly Session[], ...marks: readonly Mark[]) => from.filter(s => marks.includes(markOf(s)));
+  const active = (a: Session, b: Session): number => b.lastActiveAt.localeCompare(a.lastActiveAt);
   const begun = (a: Session, b: Session): number => b.createdAt.localeCompare(a.createdAt);
   return {
-    needYou: marked(current, "needs", "failed").sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt)),
+    needYou: marked(current, "needs").sort(active),
+    stopped: marked(current, "failed").sort(active),
     unread: marked(current, "unread").sort((a, b) => saidAt(b).localeCompare(saidAt(a))),
     goingOn: [...marked(current, "working").sort(begun), ...marked(current, "waits").sort(begun)],
     rest: marked(workIn(here, schedules), "done", "quiet"),

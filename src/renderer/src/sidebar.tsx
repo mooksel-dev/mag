@@ -1,9 +1,8 @@
 import React from "react";
 import { useHeld, useStored } from "./sidebar-state.ts";
 import { runTitle } from "../../shared/schedule.ts";
-import { needWords, openNeeds } from "../../shared/needs.ts";
-import { waitsIn } from "../../shared/results.ts";
-import { markOf, waitWords, type Mark } from "../../shared/status.ts";
+import { waitsIn, waitsWith } from "../../shared/results.ts";
+import { markOf, waitsLine, type Mark } from "../../shared/status.ts";
 import { ago, clock, shortClock } from "../../shared/time.ts";
 import {
   buildTree,
@@ -451,16 +450,18 @@ type SessionLineProps = RowProps & {
 };
 
 /** What a session's row says under the pointer: where it is, what it waits for, what it said last. */
-const aboutSession = (root: Topic, session: Session): string =>
-  [
+const aboutSession = (root: Topic, session: Session): string => {
+  const waitsFor = waitsWith(session);
+  return [
     wayTo(root, session.topic),
     session.name,
-    ...openNeeds(session).map(n => `Waits for you: ${needWords(n)}`),
-    ...waitsIn(session).map(wait => waitWords(wait)),
+    waitsFor && `Waits for you: ${waitsFor}`,
+    waitsLine(waitsIn(session)),
     session.lastMessage,
   ]
     .filter(Boolean)
     .join("\n");
+};
 
 /** What of the sessions a fold hides the person must not miss: the most important of it, with how many have it. It leads to the first. */
 const SignalButton: React.FC<{ readonly hidden: readonly Session[]; onGo(session: string): void }> = (props) => {

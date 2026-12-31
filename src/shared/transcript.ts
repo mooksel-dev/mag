@@ -34,6 +34,8 @@ export type ChatTool = {
   readonly done: boolean;
   /** It has not begun: the person is asked about it. */
   readonly asked?: boolean;
+  /** It never came to a result, and none will come: its turn is over, or its process is gone. */
+  readonly cutOff?: true;
   /** The call sent an agent: what the transcript says of it. */
   readonly agent?: AgentRun;
 };
@@ -824,14 +826,15 @@ const VERBS: Readonly<Record<string, readonly [done: string, doing: string]>> = 
   SubagentHandback: ["Reported", "Reporting"],
 };
 
-/** Marks the calls the open asks are about: they wait for the person, they don't run. */
+/** Marks the calls the open asks are about: they wait for the person, they don't run. Of two with the same words the last one asks: the other is of a turn before. */
 export const markAsked = (
   items: readonly ChatItem[],
   asks: readonly { readonly tool: string; readonly input: Record<string, unknown> }[],
 ): readonly ChatItem[] => {
   if (asks.length === 0) return items;
-  const isAsked = (tool: ChatTool) => asks.some(a => a.tool === tool.name && cut(toolInput(a.tool, a.input), INPUT_LIMIT) === tool.input);
-  return items.map(i => (i.kind === "tool" && !i.done && isAsked(i) ? { ...i, asked: true } : i));
+  const calls = items.filter(i => i.kind === "tool").filter(i => !i.done && !i.cutOff);
+  const asked = new Set(asks.map(a => calls.filter(call => a.tool === call.name && cut(toolInput(a.tool, a.input), INPUT_LIMIT) === call.input).at(-1)?.id));
+  return items.map(i => (i.kind === "tool" && asked.has(i.id) ? { ...i, asked: true } : i));
 };
 
 /** A tool's name for a sentence: "mag: start session" for a connector's, its own name otherwise. */

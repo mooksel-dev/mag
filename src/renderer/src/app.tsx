@@ -382,10 +382,10 @@ export const App: React.FC = () => {
   /** Whether ending the session would stop anything of its own. */
   const goesOn = (target: Session): boolean => target.status === "working" || target.status === "needs-you" || target.goesOn !== undefined || (target.background ?? []).length > 0;
 
-  /** Has a moved session go by the topic it stands in now, and not only from its next start on. The end of the usage limit it waits for has it go on all the same. */
+  /** Gives a moved session the context of the topic it stands in at once, and not only from its next start on. The end of the usage limit it waits for has it go on all the same. */
   const startAgain = async (target: Session) => {
     const what = restartingWords(target);
-    if (what.length > 0 && !window.confirm(`Go by ${titleOf(target.topic)} now?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
+    if (what.length > 0 && !window.confirm(`Switch to ${titleOf(target.topic)} now?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
     await api().invoke("session:start-again", target.id);
   };
 

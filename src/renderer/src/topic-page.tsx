@@ -2,7 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { branchOf, resultsOf, saidAt, sessionsByPart, sessionsOf, waitsIn, waitsWith, type Branch } from "../../shared/results.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
-import { markOf, saidLine, waitWords } from "../../shared/status.ts";
+import { briefWait, markOf, saidLine, waitsLine } from "../../shared/status.ts";
 import { clock, shortClock, timeOf } from "../../shared/time.ts";
 import { plainText } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
@@ -101,7 +101,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const needYou = parts.needYou.filter(s => !page.questions.some(q => q.session === s.id));
   // One whose report waits for a session that is closed stands there with that.
   const unread = parts.unread.filter(s => !page.reports.some(r => r.session === s.id));
-  const above = new Set([...parts.needYou, ...parts.unread, ...parts.goingOn]);
+  const above = new Set([...parts.needYou, ...parts.stopped, ...parts.unread, ...parts.goingOn]);
   const bare = isBare(page, topic, sessions, schedules);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
   const row = (s: Session, when = shortClock(saidAt(s))) => (
@@ -141,6 +141,13 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
                     ...needYou.map(s => row(s)),
                   ]}
                 </Rows>
+              </Section>
+            )
+          : null}
+        {parts.stopped.length > 0
+          ? (
+              <Section title="Stopped">
+                <Rows shown={NEWS_SHOWN}>{parts.stopped.map(s => row(s))}</Rows>
               </Section>
             )
           : null}
@@ -339,13 +346,13 @@ export const SessionRow: React.FC<SessionRowProps> = (props) => {
   // What it said before the turn it is in is no news of that turn; with its own turn over it has answered, also while an agent of it works.
   const isInTurn = session.status === "working" || session.status === "starting";
   const answer = isInTurn ? "" : saidLine(session.lastMessage, 200);
-  const waitsFor = going.map(wait => waitWords(wait, false)).join(" · ");
+  const waitsFor = going.map(briefWait).join(" · ");
   const isNews = mark === "needs" || mark === "unread";
   const said = isNews ? "" : [waitsFor, answer].filter(Boolean).join(" · ");
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
-      title={[name, waits && `Waits for you: ${waits}`, ...going.map(wait => waitWords(wait)), session.lastMessage].filter(Boolean).join("\n\n")}
+      title={[name, waits && `Waits for you: ${waits}`, waitsLine(going), session.lastMessage].filter(Boolean).join("\n\n")}
       onClick={props.onOpen}
     >
       <SessionDot session={session} />

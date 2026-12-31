@@ -137,6 +137,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .marks b { font: 600 11.5px/14px var(--f-body); color: var(--sun-text); margin-left: -1px }
 .signal { display: inline-flex; align-items: center; gap: 2px; flex: none; height: 20px; padding: 0 5px 0 3px; border-radius: 5px; background: var(--hover) }
 .signal:hover { background: var(--press) }
+/* Last in the row: + and ⋯ come in beside them under the pointer, and must not push away what it is on. */
+.row :is(.marks, .signal) { order: 1 }
 .signal b { font: 600 11.5px/14px var(--f-body); color: var(--muted); font-variant-numeric: tabular-nums } .signal.needs b { color: var(--sun-text) }
 .kids { position: relative }
 .kids::before { content: ''; position: absolute; left: calc(10.5px + var(--d) * var(--in)); top: 0; bottom: 3px; width: 1px; background: var(--line); pointer-events: none }
@@ -328,7 +330,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .kin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 } .kin b { color: var(--text); font-weight: 600 }
 .kin :is(.seg, .btns) { flex: none; margin-left: auto }
 .gline { max-width: 736px; margin: 8px auto 0; padding: 0 6px; display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: 12px; white-space: nowrap }
-.gline > * { overflow: hidden; text-overflow: ellipsis }
+.gline > * { overflow: hidden; text-overflow: ellipsis } .gline.wraps { flex-wrap: wrap; row-gap: 2px } .gline.wraps > * { max-width: 100% }
 .gline button:hover { color: var(--text); text-decoration: underline }
 /* where sessions run: the line opens what that folder gives them */
 .gline > span:has(> .runs) { overflow: visible; min-width: 0 } .gline .runs { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit } .gline .runs b { font-weight: 500 }

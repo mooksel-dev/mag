@@ -3,7 +3,7 @@ import { agentsWords, type AgentCall } from "../../shared/agents.ts";
 import { sessionsFrom, waitsIn } from "../../shared/results.ts";
 import { nextLabel } from "../../shared/schedule.ts";
 import { findMessages, myMessages, outcomes, type Said } from "../../shared/session-index.ts";
-import { firstLine, isTimer, markOf, waitWords } from "../../shared/status.ts";
+import { firstLine, isTimer, markOf, waitsLine } from "../../shared/status.ts";
 import { clock, shortClock } from "../../shared/time.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { titlesTo } from "../../shared/tree.ts";
@@ -223,7 +223,7 @@ const Sessions: React.FC<SessionsProps> = (props) => {
   const row = (s: Session) => {
     const mark = markOf(s);
     return (
-      <button key={s.id} className={`prow ${mark} ${s.hidden ? "old" : ""}`} title={[s.name, ...waitsIn(s).map(wait => waitWords(wait)), s.lastMessage].filter(Boolean).join("\n\n")} onClick={() => props.onSession(s.id)}>
+      <button key={s.id} className={`prow ${mark} ${s.hidden ? "old" : ""}`} title={[s.name, waitsLine(waitsIn(s)), s.lastMessage].filter(Boolean).join("\n\n")} onClick={() => props.onSession(s.id)}>
         <SessionDot session={s} />
         <span className="x">{s.name}</span>
         <span className="m">{WORDS[mark] ?? shortClock(s.lastActiveAt)}</span>

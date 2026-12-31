@@ -3,7 +3,7 @@ import { api } from "../../preload/api.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
-import { comesBack, waitsOf } from "../../shared/status.ts";
+import { comesBack, waitPieces, waitsOf } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { endedWords, isGoOn } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
@@ -21,7 +21,7 @@ import { Around, useAway } from "./around.ts";
 import { useCatalog } from "./catalog.ts";
 import { Conversation, PAGE, useChat, type Marks } from "./conversation.tsx";
 import { ClosedCard, DeafNote, EndedCard, StoppedNote } from "./ended.tsx";
-import { ElsewhereLine, GoesByLine, useElsewhere } from "./folder-line.tsx";
+import { UnderChat, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";
 import { WhichCard } from "./which-card.tsx";
 import { AskedBefore, NeedsCard } from "./needs-card.tsx";
@@ -212,24 +212,8 @@ const GoesOn: React.FC<{ readonly session: Session; readonly agents: ReadonlySet
     <div className="note goes-on">
       <Dot mark={comesBack(background) ? "working" : "waits"} />
       <span>
-        {waits.map((wait, at) => (
-          <React.Fragment key={at}>
-            {`${wait.lead} `}
-            {wait.names.map((name, i) => (
-              <React.Fragment key={i}>
-                {i > 0 ? ", " : ""}
-                {name.session
-                  ? (
-                      <button className="link" onClick={() => props.onSession(name.session ?? "")}>
-                        {name.text}
-                      </button>
-                    )
-                  : `“${name.text}”`}
-              </React.Fragment>
-            ))}
-            {`. ${wait.then} `}
-          </React.Fragment>
-        ))}
+        {waitPieces(waits).map(({ text, session }, at) =>
+          session ? <button key={at} className="link" onClick={() => props.onSession(session)}>{text}</button> : text)}
       </span>
     </div>
   );
@@ -548,12 +532,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         commands={catalog.commands}
         files={{ session: id }}
         onInterrupt={session.status === "working" ? props.onStop : undefined}
-        foot={(
-          <>
-            <GoesByLine session={session} tree={props.tree} onStartAgain={props.onStartAgain} />
-            {elsewhere ? <ElsewhereLine folder={elsewhere} /> : null}
-          </>
-        )}
+        foot={<UnderChat session={session} tree={props.tree} elsewhere={elsewhere} onStartAgain={props.onStartAgain} />}
       >
         <RunBar
           session={session}

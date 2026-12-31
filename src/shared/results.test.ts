@@ -45,7 +45,7 @@ test("Of a schedule's runs there is the latest, and each that works, waits for t
   const parts = (...runs: readonly Session[]) => sessionsByPart("support", runs, [daily]);
   assert.deepEqual(ids(parts(run(25, { unread: true }), run(26, { unread: true })).unread), ["run26"]);
   assert.deepEqual(ids(parts(run(25, { unread: true, talked: true }), run(26, { unread: true })).unread), ["run26", "run25"]);
-  assert.deepEqual(ids(parts(run(25, { failed: true }), run(26, { failed: true })).needYou), ["run26"]);
+  assert.deepEqual(ids(parts(run(25, { failed: true }), run(26, { failed: true })).stopped), ["run26"]);
   assert.deepEqual(ids(parts(run(25, { status: "needs-you" }), run(26, { status: "needs-you" })).needYou), ["run26", "run25"]);
   assert.deepEqual(ids(parts(run(25, { status: "working" }), run(26)).goingOn), ["run25"]);
   assert.deepEqual(ids(parts(run(24, { talked: true }), run(25), run(26)).rest), ["run24"]);
@@ -57,7 +57,7 @@ test("Of a schedule's runs there is the latest, and each that works, waits for t
   assert.deepEqual(ids(branch?.live ?? []), ids(branchOf(topic("support"), runs, [daily]).live));
 });
 
-test("A topic's page begins with what waits for the person, what is new and what goes on, there and in the topics under it", () => {
+test("A topic's page begins with what waits for the person, what stopped, what is new and what goes on, there and in the topics under it", () => {
   const server = { id: "1", type: "shell", label: "dev server" };
   const sessions = [
     session("first", "shop", at(26, 8), { status: "working" }),
@@ -65,6 +65,8 @@ test("A topic's page begins with what waits for the person, what is new and what
     session("serves", "shop", at(26, 11), { status: "your-turn", background: [server] }),
     session("proposes", "shop/checkout", at(26, 9), { needs: [{ id: "p", kind: "start", text: "Refunds", at: at(26, 9) }] }),
     session("broke", "shop", at(26, 10), { failed: true }),
+    // Its process is gone too, but it is the person's turn: Send or Drop.
+    session("lost", "shop", at(26, 10), { status: "closed", ended: { why: "mag", said: "", at: at(26, 10), leftToPerson: "unclear" }, missed: "unclear" }),
     session("read", "shop", at(26, 12)),
     session("early", "shop", at(25, 9), { unread: true }),
     session("late", "shop/checkout", at(26, 7), { unread: true }),
@@ -73,8 +75,8 @@ test("A topic's page begins with what waits for the person, what is new and what
     session("closed", "shop", at(26, 13), { unread: true, hidden: true }),
     session("talk", "talk", at(26, 13), { unread: true }),
   ];
-  const { needYou, unread, goingOn, rest } = sessionsByPart("shop", sessions, []);
-  assert.deepEqual([needYou, unread, goingOn, rest].map(ids), [["broke", "proposes"], ["late", "answered", "early"], ["second", "first", "serves"], ["read", "closed"]]);
+  const { needYou, stopped, unread, goingOn, rest } = sessionsByPart("shop", sessions, []);
+  assert.deepEqual([needYou, stopped, unread, goingOn, rest].map(ids), [["lost", "proposes"], ["broke"], ["late", "answered", "early"], ["second", "first", "serves"], ["read", "closed"]]);
   assert.deepEqual(ids(sessionsByPart("", sessions, []).unread), ["talk", "late", "answered", "early"]);
 });
 
