@@ -38,7 +38,7 @@ export type TopicNode = {
   readonly kids: readonly TopicNode[];
   /** The open sessions at or below the topic, for a folded one to count; of a schedule's runs those of `currentIn`, as on the topic's page. */
   readonly live: readonly Session[];
-  /** Those and every older run that is open: what the signal of a folded topic is about. */
+  /** Those and every older run that is open: what the marks of a folded topic are about. */
   readonly inside: readonly Session[];
 };
 

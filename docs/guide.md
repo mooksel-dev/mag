@@ -72,8 +72,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   the folder is open or shut as the topic is, and under the pointer it turns into the arrow that folds it. A session has
   one of the marks below, or none. Every topic is always there, in your order; one with no open session in it is dimmer.
   A session stands under the one that started it, a run of a schedule under its topic with a clock. Rows stay where they
-  are when a status changes. A folded topic says how many open sessions are in it, of a schedule's runs the
-  latest, and the most important of what they have (below), older runs included.
+  are when a status changes. A folded topic shows the marks of what is inside it, also of an older run of a
+  schedule that broke off or was not read, and how many open sessions are in it.
 - **Which sessions are listed** is the switch above the tree; it hides no topic. Day lists those that were active in the
   last 24 hours. Last 15 lists the open sessions you wrote in last, fifteen at most, by your own last message and not by
   Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, broke
@@ -83,7 +83,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   whose parent was closed, deleted or moved to another topic stands by itself.
 - **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them
   into its row, and mag remembers that on this computer. Nothing else changes: they go on, and what you have not read
-  stays unread. The row then says how many sessions it hides. Beside that, as on a folded topic, stands the most important
+  stays unread. The row then says how many sessions it hides. Beside that stands the most important
   of what they have, with how many have it: needs you, then broke off, then not read, then works. A click there, or Tab
   from the row and Enter, leads to the first of them. The session you have open stays in sight under a folded one until
   you go elsewhere.

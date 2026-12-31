@@ -159,24 +159,24 @@ test("older runs have a row while they work, ask, or once the person wrote there
   assert.equal(rows({ keep: "run 3" }).some(r => r.session.id === "run 3"), true);
 });
 
-test("the signal of a folded topic is about every run in it, also an older one that has no row; its number counts the latest", () => {
+test("a folded topic has the mark of every kind that is in it, also of an older run that has no row; its number counts the latest run", () => {
   const daily = schedule("life/schedules/daily.md");
   const run = (day: number, patch: Partial<Session> = {}) => session(`run ${day}`, "life", { schedule: daily.id, createdAt: `2026-11-0${day}T09:00:00Z`, ...patch });
   const folded = (...sessions: readonly Session[]) =>
     (["day", "last", "all"] as const).map((filter) => {
       const life = buildTree(input({ sessions, schedules: [daily], filter, folded: { life: true } })).nodes.find(n => n.topic.path === "life");
-      const signal = signalOf(life?.inside ?? []);
-      return [signal?.mark, signal?.session.id, signal?.count, life?.live.length];
+      const { needs, failed, unread, working } = countMarks(life?.inside ?? []);
+      return { needs, failed, unread, working, number: life?.live.length };
     });
-  const each = (...expected: readonly unknown[]) => [expected, expected, expected];
-  const [unread, failed, works] = [run(1, { unread: true }), run(2, { failed: true }), run(4, { status: "working" })];
-  assert.deepEqual(folded(unread, failed, works), each("failed", "run 2", 1, 1));
-  assert.deepEqual(folded(unread, works), each("unread", "run 1", 1, 1));
-  assert.deepEqual(folded(unread, failed, run(3, { status: "needs-you" }), works), each("needs", "run 3", 1, 2));
-  assert.deepEqual(folded(run(1), run(2, { hidden: true, failed: true }), works), each("working", "run 4", 1, 1));
-  // The click leads to it: on screen it has a row.
-  const open = buildTree(input({ sessions: [unread, failed, works], schedules: [daily], keep: "run 2" })).nodes.find(n => n.topic.path === "life");
-  assert.ok(open?.rows.some(r => r.session.id === "run 2"));
+  const each = <T>(expected: T) => [expected, expected, expected];
+  const [failed, latest] = [run(1, { failed: true }), run(3)];
+  const [asks, works] = [session("asks", "life", { status: "needs-you" }), session("works", "life", { status: "working" })];
+  assert.deepEqual(folded(asks, works, failed, latest), each({ needs: 1, failed: 1, unread: 0, working: 1, number: 3 }));
+  assert.deepEqual(folded(run(2, { unread: true }), latest), each({ needs: 0, failed: 0, unread: 1, working: 0, number: 1 }));
+  assert.deepEqual(folded({ ...failed, hidden: true }, latest), each({ needs: 0, failed: 0, unread: 0, working: 0, number: 1 }));
+  // The click leads to the older run: on screen it has a row.
+  const open = buildTree(input({ sessions: [failed, latest], schedules: [daily], keep: "run 1" })).nodes.find(n => n.topic.path === "life");
+  assert.ok(open?.rows.some(r => r.session.id === "run 1"));
 });
 
 test("a topic goes under any topic but itself, those in it, and the one it is under already", () => {

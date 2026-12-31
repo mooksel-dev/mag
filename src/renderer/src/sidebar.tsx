@@ -3,11 +3,12 @@ import { useHeld, useStored } from "./sidebar-state.ts";
 import { runTitle } from "../../shared/schedule.ts";
 import { needWords, openNeeds } from "../../shared/needs.ts";
 import { waitsIn } from "../../shared/results.ts";
-import { markOf, waitWords } from "../../shared/status.ts";
+import { markOf, waitWords, type Mark } from "../../shared/status.ts";
 import { ago, clock, shortClock } from "../../shared/time.ts";
 import {
   buildTree,
   canDrop,
+  countMarks,
   findTopic,
   flatten,
   isOpen,
@@ -591,6 +592,18 @@ const NameField: React.FC<{ readonly name: string; onDone(name: string): void }>
   );
 };
 
+/** A mark on a folded topic that leads to the session it is of. */
+const LeadingDot: React.FC<{ readonly mark: Mark; readonly title: string; onGo(): void }> = props => (
+  <span
+    onClick={(e) => {
+      e.stopPropagation();
+      props.onGo();
+    }}
+  >
+    <Dot mark={props.mark} title={props.title} />
+  </span>
+);
+
 const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   const node = props.node;
   const path = node.topic.path;
@@ -600,6 +613,12 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   const beside = props.spot?.by === head && props.spot.at !== "in" ? props.spot.at : "";
   // The way to where the person is, when no row under it can say so.
   const inside = !selected && ((!node.open && pathsTo(props.here).includes(path)) || (props.place.kind === "schedule" && props.here === path));
+  const marks = countMarks(node.inside);
+  const needing = node.inside.find(s => markOf(s) === "needs");
+  /** The run a mark is there for, when no session the topic counts has it: nothing else in the tree leads to that run. */
+  const olderRun = (mark: Mark): Session | undefined =>
+    node.live.some(s => markOf(s) === mark) ? undefined : node.inside.find(s => markOf(s) === mark);
+  const goTo = (session: Session) => props.onPlace({ kind: "session", id: session.id });
   const menu = (x: number, y: number) => props.onMenu("topic", path, x, y);
   const classes = [
     "row topic",
@@ -675,7 +694,16 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
         {!node.open && node.live.length > 0
           ? (
               <>
-                <SignalButton hidden={node.inside} onGo={id => props.onPlace({ kind: "session", id })} />
+                <span className="marks">
+                  {needing ? <LeadingDot mark="needs" title="Go to the one that needs you" onGo={() => goTo(needing)} /> : null}
+                  {marks.needs > 1 ? <b>{marks.needs}</b> : null}
+                  {(["failed", "unread"] as const).map((mark) => {
+                    const run = olderRun(mark);
+                    if (run) return <LeadingDot key={mark} mark={mark} title={`${MARK_TITLES[mark]}: an older run of a schedule. Go to it`} onGo={() => goTo(run)} />;
+                    return marks[mark] > 0 ? <Dot key={mark} mark={mark} /> : null;
+                  })}
+                  {marks.working > 0 ? <Dot mark="working" /> : null}
+                </span>
                 <span className="meta">{node.live.length}</span>
               </>
             )

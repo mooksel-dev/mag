@@ -84,8 +84,8 @@ to the one in bold.
 - **mark:** The one sign a session has in every list: needs you, works, broke off, unread, waits, done. In the code:
   `Mark`, `markOf` in `src/shared/status.ts`.
 - **signal:** A mark you must not miss: needs you, broke off, unread or at work, in this order. Sessions with one are
-  always listed, and a folded session or topic shows the first of these that what is folded in it has. In the code:
-  `SIGNALS`, `signalOf` in `src/shared/tree.ts`.
+  always listed, and a folded session shows the first of these its hidden ones have. In the code: `SIGNALS`, `signalOf`
+  in `src/shared/tree.ts`.
 - **folded session:** One whose sessions under it you put away into its row in the tree. A folded topic is apart from it.
   In the code: `TreeInput.foldedSessions`, `SessionRow.group`; kept in the window's `mag.folded-sessions`.
 - **going back:** Taking a conversation to before a message of yours, to say it in other words or to go on from an
