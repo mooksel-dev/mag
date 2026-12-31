@@ -287,6 +287,48 @@ test("a message a session that runs did not take is said to be lost, also when a
   assert.equal(memory.missed("a"), false);
 });
 
+for (const [where, status] of [["the chat of a closed session", "closed"], ["the dot", "your-turn"], ["what is sent again", "starting"]] as const) {
+  test(`a message that was taken as a part of another one is not lost: ${where}`, () => {
+    const { memory, live, clock, talks } = setUp([session("a", { status, began: at(39) })]);
+    live.quiet = at(39);
+    const say = (text: string, minute: number) => {
+      clock.now = new Date(at(minute));
+      memory.journal.said("a", { topic: "pay", by: "owner", text });
+    };
+    const lost = (): readonly string[] => {
+      if (status === "starting") return memory.untaken("a").map(m => m.text);
+      return status === "closed" || memory.missed("a") ? (memory.chat("a")?.unsent ?? []).map(m => m.text) : [];
+    };
+    say("Fix the cart", 40);
+    say("and the totals", 41);
+    assert.deepEqual(lost(), ["Fix the cart", "and the totals"]);
+    talks.a = [user("u1", "Fix the cartand the totals", 42)];
+    assert.deepEqual(lost(), []);
+    say("in euros", 43);
+    assert.deepEqual(lost(), ["in euros"]);
+  });
+}
+
+test("what was recorded from a part of a message stands under the whole, which is the person's", () => {
+  const { memory, talks, clock, record } = setUp([session("a")]);
+  talks.a = [user("u1", "Take Postgres", 1)];
+  record("a", "Postgres for the ledger", "Take Postgres");
+  memory.writeContext("a", "pay", "Payments of the shop.");
+  memory.journal.said("a", { topic: "pay", by: "owner", text: "in euros" });
+  clock.now = new Date(at(40));
+  // The turn was stopped, and its message stood in the prompt when the next one was typed.
+  talks.a = [user("u2", "Take Postgres in euros", 31)];
+  memory.refresh("a");
+  const whole = memory.journal.of("a").messages.at(-1);
+  const told = () => Object.entries(memory.chat("a")?.notes ?? {}).map(([item, n]) => [item, n.message, n.by, n.receipts.map(r => r.lead), n.briefs.length]);
+  assert.equal(whole?.text, "Take Postgres in euros");
+  assert.deepEqual(told(), [["u2", whole.id, "owner", ["Postgres for the ledger."], 1]]);
+  record("a", "Prices are in euros", "in euros");
+  assert.deepEqual(told(), [["u2", whole.id, "owner", ["Postgres for the ledger.", "Prices are in euros."], 1]]);
+  assert.deepEqual(memory.page("pay")?.waiting, []);
+  assert.deepEqual(Object.values(memory.page("pay")?.origins ?? {}).map(o => o.item), ["u2", "u2"]);
+});
+
 test("the state is not written over what the session has not seen", () => {
   const { memory, file } = setUp([session("a")]);
   assert.match(memory.writeState("a", "pay", "Ledger done."), /^Written/);

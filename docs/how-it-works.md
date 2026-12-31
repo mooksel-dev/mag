@@ -118,7 +118,8 @@ From Enter in the window to the answer in the chat. The names are files under `s
    to the pseudo-terminal (`main/proc.ts`), a long message of the person key by key, one of an agent or of mag as a
    paste. mag looks once more before it presses Enter, which in a dialog would be a yes. A message that is not in the
    transcript after twenty quiet seconds (`quietSince`) is shown as one that did not reach Claude, and the session has
-   `missed`.
+   `missed`. Claude Code sometimes takes several messages as one, as what is left standing in its prompt has the next
+   one typed behind it: `reconcile` (`main/journal.ts`) ties each of them to that one, and none counts as lost.
 5. **Hooks come back.** Claude Code posts `UserPromptSubmit` to `/event` on mag's server (`main/hook-server.ts`), with
    `x-mag-session`. The handler in `main/index.ts` gives it to `sessions.hook`, where `nextStatus`
    (`shared/status.ts`) makes the session `working`, and to `memory.told` (`main/memory.ts`), whose answer goes back as
@@ -197,7 +198,7 @@ What no event says, and what mag shows then:
 |---|---|---|
 | No hook reaches mag, though Claude Code runs | its terminal has a footer, or its transcript grows, and no `SessionStart` came | `deaf`: a note in the chat says that nothing of what it does reaches mag |
 | Claude Code opens something of its own in its terminal (a question, a menu) | the screen (`hasDialog`) | `dialog`: the yellow dot; what is sent waits |
-| A message was typed and never taken | twenty quiet seconds and no such line in the transcript | `missed`: the yellow dot, "Did not reach Claude" |
+| A message was typed and never taken | twenty quiet seconds and no such line in the transcript, nor one it is a part of | `missed`: the yellow dot, "Did not reach Claude" |
 | The process ends in the middle of a turn | the pseudo-terminal's exit | the red `!` and why |
 | An agent the session sent ends, fails or is stopped | the transcript and the agent's files, not a hook: `SubagentStop` does not come for one that was stopped | its own row in the chat |
 | A command left running ends in a turn that is then stopped | the task notification that began that turn | it is off the list |

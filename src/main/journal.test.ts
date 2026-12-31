@@ -81,6 +81,164 @@ test("the same short word twice is two messages", () => {
   assert.deepEqual(journal.of("s").messages.map(m => m.uuid), ["u1", undefined]);
 });
 
+/** What became of each message: its words, the item of the transcript it stands in, and "sorted". */
+const standing = (journal: ReturnType<typeof createJournal>) => journal.of("s").messages.map(m => [m.text, m.uuid, m.sorted ? "sorted" : ""]);
+
+for (const [what, texts, whole] of [
+  ["with no space between them", ["Fix the cart", "and the totals"], "Fix the cartand the totals"],
+  ["three of them", ["Fix the cart", "and the totals", "Before noon"], "Fix the cart\nand the totals Before noon"],
+  ["a picture and a word", ["@/shop/one.png", "here"], "@/shop/one.png here"],
+  ["words with a picture each", ["What is this?\n@/shop/one.png", "The list scrolls sideways\n@/shop/two.png"], "What is this?\n@/shop/one.png \nThe list scrolls sideways\n@/shop/two.png"],
+  ["a long one and a word, almost the same as the long one alone", ["Keep the ledger in Postgres because two processes write at the same time", "now"], "Keep the ledger in Postgres because two processes write at the same time now"],
+  ["the same word twice", ["go on", "go on"], "go on\ngo on"],
+] as const) {
+  test(`messages the harness took as one are taken, and the whole is a message of its own: ${what}`, () => {
+    const { root, journal } = setUp();
+    for (const text of texts) journal.said("s", { topic: "a", by: "owner", text });
+    const held = { topic: "a", items: [said("a1", "Anything else?"), user("u1", whole)] };
+    journal.reconcile("s", held);
+    const is = [...texts.map(text => [text, "u1", "sorted"]), [whole, "u1", ""]];
+    assert.deepEqual(standing(journal), is);
+    const file = readFileSync(join(journalDir(root), "s.jsonl"), "utf8");
+    journal.reconcile("s", held);
+    assert.equal(readFileSync(join(journalDir(root), "s.jsonl"), "utf8"), file);
+  });
+}
+
+test("a message that was taken, given back and taken again with the next one is told by the last whole, and so is a whole before it", () => {
+  const { root } = setUp();
+  const clock = { minute: 0 };
+  const now = () => new Date(Date.UTC(2026, 11, 24, 10, clock.minute));
+  const journal = createJournal(root, now);
+  for (const [text, whole] of [["Fix the cart", "Fix the cart"], ["and the totals", "Fix the cartand the totals"], ["before noon", "Fix the cartand the totalsbefore noon"]] as const) {
+    clock.minute += 1;
+    journal.said("s", { topic: "a", by: "owner", text });
+    clock.minute += 1;
+    journal.reconcile("s", { topic: "a", items: [user(`u${clock.minute}`, whole, now().toISOString())] });
+  }
+  assert.deepEqual(standing(journal), [
+    ["Fix the cart", "u6", "sorted"],
+    ["and the totals", "u6", "sorted"],
+    ["Fix the cartand the totals", "u6", "sorted"],
+    ["before noon", "u6", "sorted"],
+    ["Fix the cartand the totalsbefore noon", "u6", ""],
+  ]);
+});
+
+test("the same messages taken together a second time are taken too", () => {
+  const { journal } = setUp();
+  for (const id of ["u1", "u2"]) {
+    for (const text of ["go on", "now"]) journal.said("s", { topic: "a", by: "owner", text });
+    journal.reconcile("s", { topic: "a", items: [user(id, "go on now")] });
+  }
+  assert.deepEqual(journal.of("s").messages.map(m => [m.text, m.uuid]), ["u1", "u2"].flatMap(id => ["go on", "now", "go on now"].map(text => [text, id])));
+});
+
+test("what is sent after a message typed in the terminal may be taken with that one, also when both are seen at once", () => {
+  const { journal } = setUp();
+  journal.said("s", { topic: "a", by: "owner", text: "and the totals" });
+  journal.reconcile("s", { topic: "a", items: [user("u1", "Fix the cart", "2026-12-24T09:59:00.000Z"), user("u2", "Fix the cart and the totals")] });
+  assert.deepEqual(standing(journal), [["and the totals", "u2", "sorted"], ["Fix the cart", "u1", "sorted"], ["Fix the cart and the totals", "u2", ""]]);
+});
+
+test("what is no part of another message stays as it is", () => {
+  const cases: readonly (readonly [sent: readonly string[], items: readonly string[], lost: readonly string[]])[] = [
+    // It only stands somewhere inside.
+    [["ok"], ["Is the cart ok"], ["ok"]],
+    [["Fix the cart", "ok"], ["Fix the cart", "Fix the cart ok then"], ["ok"]],
+    // Not in the order they were sent in.
+    [["and the totals", "Fix the cart"], ["Fix the cart and the totals"], ["and the totals", "Fix the cart"]],
+    // Between two that were taken together, one was not.
+    [["Fix the cart", "Use euros", "and the totals"], ["Fix the cart and the totals"], ["Use euros"]],
+    // Sent twice, taken once.
+    [["Fix the cart", "go on", "go on"], ["Fix the cart go on"], ["go on"]],
+    // Somebody sent all of it, or its end was a message by itself.
+    [["ok", "go on", "ok go on"], ["ok go on"], ["ok", "go on"]],
+    [["ok", "go on"], ["go on", "ok go on"], ["ok"]],
+    [["ok", "go on", "on"], ["go on", "ok go on"], ["ok", "on"]],
+    // It has no words.
+    [[" "], ["Fix the cart"], [" "]],
+  ];
+  for (const [sent, items, lost] of cases) {
+    const { journal } = setUp();
+    for (const text of sent) journal.said("s", { topic: "a", by: "owner", text });
+    journal.reconcile("s", { topic: "a", items: items.map((text, i) => user(`u${i}`, text)) });
+    assert.deepEqual(journal.of("s").messages.filter(m => !m.uuid).map(m => m.text), lost, items.join(" | "));
+  }
+});
+
+test("in a journal of an older mag the parts of a message are found too, and it is only added to", () => {
+  const { root, journal } = setUp();
+  const file = join(journalDir(root), "s.jsonl");
+  const long = "Keep the ledger in Postgres because two processes write at the same time";
+  const time = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
+  const line = (id: string, minute: number, text: string) => ({ k: "said" as const, id, at: time(minute), topic: "a", by: "owner" as const, text });
+  // Its id is made of the uuid, so the two go together.
+  const found = (id: string, uuid: string, minute: number, text: string) => ({ ...line(id, minute, text), uuid });
+  journal.append(
+    "s",
+    line("m1", 1, "Fix the cart"),
+    { k: "taken", id: "m1", uuid: "gone-1" },
+    line("m2", 2, "and the totals"),
+    // Written down only once the next message was there.
+    line("m4", 4, "before noon"),
+    found("m44dd2d", "gone-2", 3, "Fix the cart and the totals"),
+    found("mc5ea71", "u1", 5, "Fix the cart and the totals before noon"),
+    { k: "sorted", ids: ["m1", "m44dd2d", "mc5ea71"], at: START },
+    // These two wholes were taken for the part that is nearly all of them.
+    line("m6", 6, long),
+    { k: "taken", id: "m6", uuid: "u2" },
+    line("m7", 7, "now"),
+    line("m9", 9, "ok"),
+    line("m10", 10, long),
+    { k: "taken", id: "m10", uuid: "u3" },
+    // Said again after that, and really lost.
+    line("m12", 12, "before noon"),
+  );
+  const before = readFileSync(file, "utf8");
+  journal.reconcile("s", { topic: "a", items: [user("u1", "Fix the cart and the totals before noon", time(5)), user("u2", `${long} now`, time(8)), user("u3", `ok ${long}`, time(11))] });
+  assert.ok(readFileSync(file, "utf8").startsWith(before));
+  assert.deepEqual(standing(journal), [
+    ["Fix the cart", "u1", "sorted"],
+    ["and the totals", "u1", "sorted"],
+    ["before noon", "u1", "sorted"],
+    ["Fix the cart and the totals", "u1", "sorted"],
+    ["Fix the cart and the totals before noon", "u1", "sorted"],
+    [long, "u2", ""],
+    ["now", "u2", "sorted"],
+    ["ok", "u3", "sorted"],
+    [long, "u3", ""],
+    ["before noon", undefined, ""],
+    [`${long} now`, "u2", ""],
+    [`ok ${long}`, "u3", ""],
+  ]);
+});
+
+test("a message others had a part in is not the person's, and what of it is theirs still waits to be sorted", () => {
+  const { journal } = setUp();
+  journal.said("s", { topic: "a", by: "owner", text: "ok" });
+  journal.said("s", { topic: "a", by: "agent", from: "giver", text: "Take Postgres" });
+  journal.reconcile("s", { topic: "a", items: [user("u1", "ok Take Postgres")] });
+  assert.deepEqual(journal.of("s").messages.map(m => [m.text, m.uuid, m.by, m.from, m.sorted]), [
+    ["ok", "u1", "owner", undefined, false],
+    ["Take Postgres", "u1", "agent", "giver", false],
+    ["ok Take Postgres", "u1", "agent", "giver", false],
+  ]);
+});
+
+test("a part that still stands in the chat by itself stays where it is", () => {
+  const { journal } = setUp();
+  for (const text of ["ok", "go on"]) journal.said("s", { topic: "a", by: "owner", text });
+  journal.reconcile("s", { topic: "a", items: [user("u1", "ok"), said("a1", "Done."), user("u2", "ok go on")] });
+  assert.deepEqual(standing(journal), [["ok", "u1", ""], ["go on", "u2", "sorted"], ["ok go on", "u2", ""]]);
+  // Also once the conversation went back to before it, and it stood in the prompt again.
+  const back: ChatItem = { kind: "left", id: "left:u1", at: LATER, items: [user("u1", "ok"), said("a1", "Done."), user("u2", "ok go on")] };
+  journal.said("s", { topic: "a", by: "owner", text: "now" });
+  journal.reconcile("s", { topic: "a", items: [back, user("u3", "ok now")] });
+  assert.deepEqual(standing(journal).slice(3), [["now", "u3", "sorted"], ["ok now", "u3", ""]]);
+  assert.equal(journal.of("s").messages[0]?.uuid, "u1");
+});
+
 test("answers to a question form are the person's words; a question turned away is not", () => {
   const { journal } = setUp();
   journal.reconcile("s", {
@@ -115,6 +273,9 @@ test("sorted and dropped messages ask for nothing more", () => {
   journal.drop(b);
   assert.ok(journal.of("s").messages.every(m => m.sorted));
   assert.equal(journal.find(b)?.dropped, true);
+  // Typed again, those words are another message.
+  journal.reconcile("s", { topic: "a", items: [user("u1", "lost")] });
+  assert.equal(journal.find(b)?.uuid, undefined);
 });
 
 test("git leaves the journal alone", () => {

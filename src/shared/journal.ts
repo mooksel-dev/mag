@@ -26,7 +26,7 @@ export type SaidLine = {
   readonly quiet?: true;
 };
 
-/** The harness took a message mag had sent. */
+/** The harness took a message mag had sent: by itself, or as a part of another one, and then this is the id of that one. */
 export type TakenLine = { readonly k: "taken"; readonly id: string; readonly uuid: string; readonly answers?: string };
 
 /** The session looked at these messages: nothing in them lasts. */
@@ -167,7 +167,7 @@ export type Journal = {
   readonly briefs: readonly Brief[];
   readonly ends: readonly End[];
   readonly questions: readonly Question[];
-  /** The messages the harness took since the last end that was for the one who gave the work. */
+  /** What the harness took since the last end that was for the one who gave the work: ids of the transcript, where several messages can be one. */
   readonly open: ReadonlySet<string>;
 };
 
@@ -183,6 +183,12 @@ const parseLine = (raw: string): JournalLine | null => {
   }
 };
 
+/** A message as it is written down, before anything becomes of it. */
+export const messageOf = (line: SaidLine, session: string): Message => {
+  const { k: _k, ...said } = line;
+  return { ...said, session, answers: said.answers ?? "", sorted: said.quiet === true, dropped: false };
+};
+
 export const readJournal = (session: string, source: string): Journal => {
   const messages = new Map<string, Message>();
   const changes = new Map<string, Recorded>();
@@ -190,6 +196,12 @@ export const readJournal = (session: string, source: string): Journal => {
   const ends = new Map<string, End>();
   const questions = new Map<string, Question>();
   const open = new Set<string>();
+  const seen = new Set<string>();
+  /** Taken once: when mag finds only later what a message was made of, that does not open it again. */
+  const take = (uuid: string) => {
+    if (!seen.has(uuid)) open.add(uuid);
+    seen.add(uuid);
+  };
   const patch = (id: string, more: Partial<Message>) => {
     const known = messages.get(id);
     if (known) messages.set(id, { ...known, ...more });
@@ -201,13 +213,12 @@ export const readJournal = (session: string, source: string): Journal => {
       case "said": {
         // Two mags can find the same words in a transcript: the first line stands.
         if (messages.has(line.id)) break;
-        const { k: _k, ...said } = line;
-        messages.set(line.id, { ...said, session, answers: said.answers ?? "", sorted: said.quiet === true, dropped: false });
-        if (line.uuid) open.add(line.id);
+        messages.set(line.id, messageOf(line, session));
+        if (line.uuid) take(line.uuid);
         break;
       }
       case "taken":
-        if (messages.get(line.id)?.uuid === undefined) open.add(line.id);
+        take(line.uuid);
         patch(line.id, { uuid: line.uuid, ...(line.answers !== undefined && { answers: line.answers }) });
         break;
       case "sorted":

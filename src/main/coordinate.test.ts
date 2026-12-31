@@ -782,4 +782,37 @@ test("a message stopped before its answer began is out of the chat and the journ
   assert.equal(memory.takenBack("work", Date.parse(at(2))), "Do the rest");
   assert.equal(memory.giveBack("work"), "");
   assert.deepEqual(shown(), ["two"]);
+  // Taken together with the person's they come back as they were taken: none of theirs may be lost.
+  talks.work = [];
+  memory.journal.said("work", { topic: "shop/pay", by: "agent", text: "Pack it" });
+  memory.journal.said("work", { topic: "shop/pay", by: "owner", text: "and send it" });
+  talks.work = [{ kind: "user", id: "three", text: "Pack it and send it", images: 0, at: at(31) }];
+  assert.equal(memory.takenBack("work", Date.parse(at(32))), "Pack it and send it");
+  assert.equal(memory.giveBack("work"), "Pack it and send it");
+  assert.deepEqual(shown(), []);
+  assert.ok(memory.journal.of("work").messages.every(m => m.dropped));
+});
+
+test("ends: work that was told as done is not owed again when an older mag had not seen what its message was made of", async () => {
+  const { memory, talks, told, clock } = setUp([GIVER, session("work", { by: "giver" })]);
+  const line = { k: "said" as const, at: at(1), topic: "shop/pay", by: "agent" as const };
+  const whole = "Paint the boxes and count them";
+  memory.journal.append(
+    "work",
+    { ...line, id: "m1", from: "giver", text: "Paint the boxes" },
+    { ...line, id: "m2", from: "giver", text: "and count them" },
+    // Its id is made of the uuid, so the two go together.
+    { ...line, id: "mc5ea71", at: at(2), text: whole, uuid: "u1" },
+    { k: "ended", id: "e1", at: at(3), to: "giver", wake: true, failed: false, text: "Painted, nine of them." },
+    { k: "given", ids: ["e1"], at: at(3) },
+  );
+  talks.work = [{ kind: "user", id: "u1", text: whole, images: 0, at: at(2) }, { kind: "assistant", id: "a1", text: "Painted, nine of them.", at: at(3) }];
+  clock.minute = 40;
+  memory.journal.said("work", { topic: "shop/pay", by: "owner", text: "Thanks, now the colours" });
+  talks.work = [...talks.work, { kind: "user", id: "u2", text: "Thanks, now the colours", images: 0, at: at(41) }];
+  memory.told("work", said("Colours are done."));
+  assert.deepEqual(memory.journal.of("work").messages.map(m => m.uuid), ["u1", "u1", "u1", "u2"]);
+  assert.deepEqual(memory.journal.of("work").ends.map(e => [e.text, e.wake]), [["Painted, nine of them.", true], ["Colours are done.", false]]);
+  await wait(GATHER * 3);
+  assert.equal(told.length, 0);
 });
