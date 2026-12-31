@@ -74,10 +74,19 @@ export const ClosedCard: React.FC<ClosedCardProps> = ({ session, onOpenAgain, on
   );
 };
 
-/** At the end of the chat of a session that was closed while it was going: what nobody finished. */
-export const StoppedNote: React.FC<{ readonly session: Session }> = ({ session }) => {
+/** At the end of the chat of a session whose process was ended while it was going: what nobody finished. */
+export const StoppedNote: React.FC<{ readonly session: Session; onGoOn?(): void }> = ({ session, onGoOn }) => {
   const stopped = stoppedIn(session);
-  return stopped ? <div className="note">{stoppedLine(stopped)}</div> : null;
+  if (!stopped) return null;
+  return (
+    <div className="note goes-on">
+      <span>
+        {stoppedLine(stopped)}
+        {" "}
+        {onGoOn ? <button className="link" onClick={onGoOn}>Have it go on</button> : null}
+      </span>
+    </div>
+  );
 };
 
 /** Its process runs and mag hears nothing of it. */

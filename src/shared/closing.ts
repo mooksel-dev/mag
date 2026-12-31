@@ -6,14 +6,16 @@ import { isLive } from "./tree.ts";
 import type { BackgroundTask, Session } from "./types.ts";
 import { ownerOf } from "./whose.ts";
 
-// What closing a session stops, in the words the person reads before it and everybody after it, and what goes on without
-// it. mag knows what was going at that moment, not what became of it.
+// What stops when a session is closed, or started again, in the words the person reads before it and everybody after it,
+// and what goes on without it. mag knows what was going at that moment, not what became of it.
 
 /** What a session is at; `goesOnAt`: it waits for the end of the usage limit, about then, and was to go on by itself. */
 type Going = CutOff & { readonly goesOnAt?: string };
 
-/** What a session did when it was closed. */
-export type StoppedByClose = Going & { readonly at: string };
+/** What a session did when its process was ended: the person closed it, or had it start again in another topic. */
+export type Stopped = Going & { readonly at: string; readonly how: "closed" | "started-again" };
+
+const WHEN: Readonly<Record<Stopped["how"], string>> = { closed: "when it was closed", "started-again": "when it started again" };
 
 const KINDS: Readonly<Record<string, readonly [string, string]>> = {
   subagent: ["the agent", "agents"],
@@ -51,19 +53,19 @@ const goingWords = (was: Going, quote = curly): string =>
     }),
   ].filter(Boolean).join(", ");
 
-/** What it stopped when it was closed; null when nothing did, and once it was started again, also by a mag that knows nothing of this. */
-export const stoppedIn = (session: Session): StoppedByClose | null => {
-  const { stoppedByClose: stopped } = session;
+/** What stopped with its process; null when nothing did, and once it began a turn, also by a mag that knows nothing of this. */
+export const stoppedIn = (session: Session): Stopped | null => {
+  const { stopped } = session;
   return stopped && (session.began ?? "") <= stopped.at && goingWords(stopped) !== "" ? stopped : null;
 };
 
-/** At the end of the closed chat. What each of them had come to by then nobody told mag. */
-export const stoppedLine = (stopped: StoppedByClose): string =>
-  `Still going when it was closed, ${clock(stopped.at)}: ${goingWords(stopped)}.${inTurn(stopped) ? " What it had started in that turn mag does not know." : ""}`;
+/** At the end of its chat. What each of them had come to by then nobody told mag. */
+export const stoppedLine = (stopped: Stopped): string =>
+  `Still going ${WHEN[stopped.how]}, ${clock(stopped.at)}: ${goingWords(stopped)}.${inTurn(stopped) ? " What it had started in that turn mag does not know." : ""}`;
 
 /** The same for an agent: in a list of sessions, and for a session that goes on from this one. */
-export const stoppedNote = (stopped: StoppedByClose): string =>
-  `When it was closed, at ${momentOf(stopped.at)}, this was still going and was stopped: ${goingWords(stopped, straight)}. How far it had got is not known${inTurn(stopped) ? ", nor what else that turn had started" : ""}.`;
+export const stoppedNote = (stopped: Stopped): string =>
+  `W${WHEN[stopped.how].slice(1)}, at ${momentOf(stopped.at)}, this was still going and was stopped: ${goingWords(stopped, straight)}. How far it had got is not known${inTurn(stopped) ? ", nor what else that turn had started" : ""}.`;
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
