@@ -424,6 +424,10 @@ const connectionLine = (c: Connection, state: Connectors): string => {
   return `- ${c.key} · ${c.title} · ${c.origin}${c.on ? "" : " · off"}${servers.length > 0 ? ` · ${servers.join("; ")}` : ""}${wants.length > 0 ? ` · ${wants.join("; ")}` : ""}`;
 };
 
+/** What keeps the topic's memory: in plan mode nothing is written. */
+const KEEPS: ReadonlySet<string> = new Set(["record_decision", "no_decision", "write_state", "write_context"]);
+const WHILE_PLANNING = "Nothing was written or sorted, for this session is in plan mode: the message stays to be sorted, and the same call goes through once the mode is over.";
+
 /** mag's tools for the agent of the session `me`. */
 export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   const { root, sessions, schedules, connectors } = deps;
@@ -868,10 +872,12 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     async call(name, args) {
       const tool = run[name];
       if (!tool) throw new Error(`mag has no tool "${name}"`);
+      if (KEEPS.has(name) && deps.memory.plans(me.id)) throw new Error(WHILE_PLANNING);
       return tool(args);
     },
     refused(name, args) {
-      if (name !== "record_decision" || args.yours === true) return "";
+      // A call that only came too early leaves nothing behind: the same one sorts its message later.
+      if (name !== "record_decision" || args.yours === true || deps.memory.plans(me.id)) return "";
       const message = maybe(args, "message");
       const entry = maybe(args, "entry")?.replace(/^\^/, "");
       return deps.memory.refuse(me.id, { quote: str(args, "quote"), ...(message && { message }), ...(entry && { entry }) });

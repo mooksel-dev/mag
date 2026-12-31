@@ -336,6 +336,8 @@ export const createMemory = (deps: MemoryDeps) => {
       .map(m => asUnsorted(m, session))
       .filter(hasShowsLeft);
 
+  /** The sessions whose plan was accepted, until a hook says that they plan again: the result of that very call may still name the old mode. */
+  const planAccepted = new Set<string>();
   /** Nothing is written while a session plans, so what waits is not brought up then: it would be shown its few times in vain. */
   const isPlanning = (session: Session, event?: HookEvent): boolean => (event?.permission_mode ?? session.info?.mode) === "plan";
 
@@ -942,6 +944,12 @@ export const createMemory = (deps: MemoryDeps) => {
       }
     },
 
+    /** Whether the session is in plan mode now: nothing is written for it then. */
+    plans(id: string): boolean {
+      const session = sessionOf(id);
+      return session !== undefined && isPlanning(session) && !planAccepted.has(id);
+    },
+
     /** A part of what a session is told as it starts, or as the harness compacted it. */
     context(id: string, name: ContextName, relation: () => string, conversation = "", isCompacted = false): string {
       const session = sessionOf(id);
@@ -1041,6 +1049,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const session = sessionOf(id);
       if (!session || isSentAgents(event)) return "";
       const name = event.hook_event_name;
+      if (event.permission_mode === "plan") planAccepted.delete(id);
       // What it is given after this is another start, however soon it comes.
       if (name === "PreCompact") starts.delete(id);
       if (name === "UserPromptSubmit") {
@@ -1064,6 +1073,7 @@ export const createMemory = (deps: MemoryDeps) => {
       if (name === "PostToolUse") {
         // The plan was accepted: what the person said while it was made can be written now.
         const planned = event.tool_name === "ExitPlanMode";
+        if (planned) planAccepted.add(id);
         if (now().getTime() - (copiedAt.get(id) ?? 0) >= COPY_EVERY_MS) copyNow(id);
         noteWritten(session, event);
         for (const note of lengthNotes(session, event)) tellAlong(id, note);
@@ -1145,6 +1155,7 @@ export const createMemory = (deps: MemoryDeps) => {
     /** Its process is gone, however it went. */
     closed(id: string) {
       refused.delete(id);
+      planAccepted.delete(id);
       news.forget(id);
       seen.forget(id);
       stateLength.forget(id);

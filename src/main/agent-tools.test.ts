@@ -1,7 +1,7 @@
 import { request } from "node:http";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_CONNECTORS } from "../shared/connectors.ts";
@@ -244,6 +244,36 @@ test("a session starts by the word of the person: under this one, under another,
   assert.match(String(server.tools.find(t => t.name === "start_session")?.input.mode?.description), /Left out: the one this session/);
   assert.match((await call("start_session", { ...PIECE, quote, mode: "auto" })).text, /cannot give "auto"/);
   assert.match((await call("start_session", { ...PIECE, quote, under: "en", topic: "" })).text, /is in its topic/);
+});
+
+test("while a session plans, what keeps the memory writes and sorts nothing; the same calls go through once the plan is accepted", async () => {
+  const { root, call, memory } = setUp("plan");
+  const own = (name: string) => join(topicsDir(root), "pay", name);
+  const quote = "Take cents for all prices";
+  memory.journal.append("me", { k: "said", id: "m1a2b3", at: "2026-12-22T08:00:00Z", topic: "pay", by: "owner", text: quote, uuid: "u1" });
+  memory.journal.append("me", { k: "said", id: "m4d5e6", at: "2026-12-22T08:01:00Z", topic: "pay", by: "owner", text: "Good morning", uuid: "u2" });
+  const about = readFileSync(own("context.md"), "utf8");
+  const calls = [
+    ["record_decision", { decision: "Prices are in cents", reason: "", quote, message: "m1a2b3", place: "mag", replaces: [], amends: [], last: true }],
+    ["no_decision", { messages: ["m4d5e6"] }],
+    ["write_state", { state: "Prices are next." }],
+    ["write_context", { description: "Payments of the shop." }],
+  ] as const;
+  const sorted = () => memory.journal.of("me").messages.map(m => m.sorted);
+  for (const [name, args] of calls) {
+    assert.deepEqual(await call(name, args), { failed: true, text: "Nothing was written or sorted, for this session is in plan mode: the message stays to be sorted, and the same call goes through once the mode is over." }, name);
+  }
+  assert.deepEqual([sorted(), existsSync(own("decisions.md")), existsSync(own("state.md"))], [[false, false], false, false]);
+  assert.equal(readFileSync(own("context.md"), "utf8"), about);
+  // The call that ended the mode may still name it in its own result.
+  memory.told("me", { hook_event_name: "PostToolUse", session_id: "me", tool_name: "ExitPlanMode", permission_mode: "plan" });
+  for (const [name, args] of calls) assert.equal((await call(name, args)).failed, false, name);
+  assert.deepEqual(sorted(), [true, true]);
+  assert.match(readFileSync(own("decisions.md"), "utf8"), /Prices are in cents/);
+  assert.equal(readFileSync(own("state.md"), "utf8"), "Prices are next.\n");
+  // The next turn plans again.
+  memory.told("me", { hook_event_name: "UserPromptSubmit", session_id: "me", prompt: "And the refunds?", permission_mode: "plan" });
+  assert.match((await call("write_state", { state: "Refunds are next." })).text, /in plan mode/);
 });
 
 test("Fable said earlier in the session above gives none when the newer words here ask for another model", async () => {
