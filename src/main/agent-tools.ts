@@ -149,6 +149,7 @@ const TOOLS: readonly Tool[] = [
       },
       section: text("The heading to put it under, when the file has several"),
       message: text("The id of the message, when mag gave you one"),
+      last: flag("true when nothing more of that message is left to record: with its only decision, or with the last one, after the calls for the others came back. Without it mag brings the message up again, for the rest"),
       entry: text("The id of an entry you recorded and got something wrong in: it is written anew"),
     },
     required: ["decision", "reason", "place", "replaces", "amends"],
@@ -157,7 +158,7 @@ const TOOLS: readonly Tool[] = [
     name: "no_decision",
     title: "Nothing to record",
     free: true,
-    description: "Tells mag that these messages of the person settle nothing that lasts, so that it stops bringing them up. All of them in one call.",
+    description: "Tells mag that these messages of the person settle nothing that lasts, or nothing more than was recorded from them already, so that it stops bringing them up. All of them in one call.",
     input: { messages: texts("Message ids, as mag gave them") },
     required: ["messages"],
   },
@@ -642,7 +643,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         ...(section && { section }),
         ...(message && { message }),
         ...(entry && { entry }),
-      });
+      }, args.last === true);
     },
     ask_which_holds(args) {
       const other = maybe(args, "other");
@@ -660,7 +661,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       });
     },
     no_decision(args) {
-      return deps.memory.settle(list(args, "messages"));
+      return deps.memory.settle(me.id, list(args, "messages"));
     },
     write_state(args) {
       return deps.memory.writeState(me.id, topicOr(args, "topic", me.topic), str(args, "state"));
@@ -856,6 +857,12 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const tool = run[name];
       if (!tool) throw new Error(`mag has no tool "${name}"`);
       return tool(args);
+    },
+    refused(name, args) {
+      if (name !== "record_decision" || args.yours === true) return "";
+      const message = maybe(args, "message");
+      const entry = maybe(args, "entry")?.replace(/^\^/, "");
+      return deps.memory.refuse(me.id, { quote: str(args, "quote"), ...(message && { message }), ...(entry && { entry }) });
     },
   };
 };

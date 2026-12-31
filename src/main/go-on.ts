@@ -1,17 +1,17 @@
-import { goOnText } from "../shared/process-end.ts";
+import { goOnText, type LeftToPerson } from "../shared/process-end.ts";
 import type { MemoryHub } from "./memory.ts";
 import type { Sessions } from "./sessions.ts";
 
 // Has sessions that were cut off go on: those that mag cut off as it was closed, by themselves once it is open again,
-// each once and one after the other; and any other when the person says so. What was sent to a session and never taken is
-// sent again behind that.
+// each once and one after the other; and any other when the person says so. What mag still held for a session goes in
+// behind that. A message that was handed to Claude and never confirmed goes in a second time only when the person says so.
 
 /** Between two sessions: each is a process that starts, reads its whole conversation and sends it. */
 const GAP_MS = 1500;
 
 type GoOnDeps = {
-  readonly sessions: Pick<Sessions, "list" | "running" | "toGoOn" | "haveItGoOn" | "couldNotGoOn">;
-  readonly memory: Pick<MemoryHub, "untaken" | "hasBegun" | "waits" | "died" | "journal">;
+  readonly sessions: Pick<Sessions, "list" | "running" | "toGoOn" | "haveItGoOn" | "couldNotGoOn" | "sendAgain">;
+  readonly memory: Pick<MemoryHub, "untaken" | "unsent" | "hasBegun" | "waits" | "died" | "journal" | "wroteOn">;
   /** An error of one session, which must not hold up the others. */
   failed(error: unknown): void;
   readonly gapMs?: number;
@@ -23,14 +23,22 @@ export const createGoOn = (deps: GoOnDeps) => {
   const { sessions, memory } = deps;
   let timer: NodeJS.Timeout | null = null;
 
+  /** Whether Claude may have begun on something that was sent in its last turn, though its conversation has nothing of it. */
+  const isUnclear = (id: string): boolean => memory.untaken(id).some(m => m.put?.k !== "held");
+
+  const leave = (id: string, why: LeftToPerson) => {
+    sessions.couldNotGoOn(id, why);
+    memory.died(id, "working");
+  };
+
   const haveItGoOn = (id: string) => {
     const session = sessions.list().find(s => s.id === id);
     // It has a process already when the button is pressed twice.
     if (!session?.ended || sessions.running(id)) return;
-    const messages = memory.untaken(id);
+    // What came after a message Claude may have begun on waits for the person with it.
+    const messages = isUnclear(id) ? [] : memory.untaken(id);
     const beginsWithThem = messages.length > 0 && !memory.hasBegun(id);
     const text = beginsWithThem ? "" : goOnText(session.ended, { gaveWork: memory.waits().has(id) });
-    for (const message of messages) memory.journal.drop(message.id);
     sessions.haveItGoOn(id, [...(text ? [{ text, by: "mag" as const }] : []), ...messages]);
   };
 
@@ -40,16 +48,25 @@ export const createGoOn = (deps: GoOnDeps) => {
     // The person may have come first.
     if (!sessions.toGoOn().some(s => s.id === id)) return;
     try {
-      haveItGoOn(id);
+      // There is nothing else in that turn to go on with.
+      if (isUnclear(id) && !memory.hasBegun(id)) leave(id, "unclear");
+      else haveItGoOn(id);
     } catch (error) {
       deps.failed(error);
-      sessions.couldNotGoOn(id);
-      memory.died(id, "working");
+      leave(id, "failed");
     }
   };
 
   return {
     haveItGoOn,
+    /** The person has a message go in that did not reach Claude, or may not have. */
+    sendAgain(session: string, id: string) {
+      const message = memory.unsent(session).find(m => m.id === id);
+      // Pressed twice, or Claude turned out to have it.
+      if (!message) return;
+      if (message.by === "owner") memory.wroteOn(session, message.text);
+      sessions.sendAgain(session, message);
+    },
     start() {
       goThrough(sessions.toGoOn().map(s => s.id));
     },

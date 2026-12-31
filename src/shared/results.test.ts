@@ -99,7 +99,8 @@ test("What a session proposed stands in a line, and a question of before is none
   assert.equal(waitsWith(session("pay", "shop", at(26, 9), { needs: [ask("Which bank?", 9), start] })), "Start a session “Refunds”?");
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { needs: [ask("Send it?", 10)] })), "");
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { dialog: true })), "Claude Code asks something in its terminal");
-  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: true })), "A message did not reach Claude");
+  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: "lost" })), "A message did not reach Claude");
+  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: "unclear" })), "A message may not have reached Claude");
 });
 
 test("What a session left going is told once its turn is over, and the sessions it waits for until it works again or is closed", () => {

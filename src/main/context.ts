@@ -31,13 +31,20 @@ export type Neighbour = {
   readonly dir: string;
 };
 
-/** A message of the person nobody has looked at yet for a decision. */
+/** A decision recorded from a message: its entry's id, "" when the person took it back, and its first words. */
+type RecordedFrom = { readonly entry: string; readonly lead: string };
+
+/** A message of the person nobody has looked through yet for decisions. */
 export type Unsorted = {
   /** Unique in its session only. */
   readonly id: string;
   readonly session: string;
+  /** What the session is to call it by. */
+  readonly name: string;
   readonly text: string;
   readonly answers: string;
+  /** What was recorded from it already, by a session that did not say that this was all. */
+  readonly recorded: readonly RecordedFrom[];
   /** The session it was sent in; "" for this one. */
   readonly where: string;
   /** How many times a session was given it already. */
@@ -171,15 +178,38 @@ const UNSORTED_MAX = 8;
 const UNSORTED_OWN = 220;
 const UNSORTED_OTHER = 600;
 /** What a line takes besides the texts and the name of the session. */
-const LINE_FRAME = 80;
+const LINE_FRAME = 120;
 const WHERE_MAX = 60;
 /** Room for the line that says how many are left. */
 const MORE_MAX = 40;
-/** A message and what it answered, together: any one line fits in UNSORTED_SHARE, so none is too long to be shown. */
-const UNSORTED_PAIR = UNSORTED_SHARE - LINE_FRAME - WHERE_MAX - MORE_MAX;
+/** A message, what it answered and what was recorded from it, together: any one line fits in UNSORTED_SHARE, so none is too long to be shown. */
+const UNSORTED_TEXTS = UNSORTED_SHARE - LINE_FRAME - WHERE_MAX - MORE_MAX;
 
-const unsortedLine = (m: Unsorted, text: number, answers = text): string =>
-  `- ${m.id}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ""}`;
+/** Of each decision so much at least. */
+const LEAD_MIN = 12;
+const recordedEntry = (r: RecordedFrom, max: number): string =>
+  r.entry ? `^${r.entry} "${snip(r.lead, max)}"` : `"${snip(r.lead, max)}" (the person took it back)`;
+
+/** The decisions in so much room: their words are shortened before one of them is left out, and then it says how many are. */
+const recordedText = (list: readonly RecordedFrom[], room: number): string => {
+  const whole = list.map(r => recordedEntry(r, r.lead.length)).join(", ");
+  if (whole.length <= room) return whole;
+  const frameOf = (r: RecordedFrom): number => recordedEntry({ ...r, lead: "" }, 0).length + ", ".length;
+  const fitting: RecordedFrom[] = [];
+  let least = MORE_MAX;
+  for (const r of list) {
+    least += frameOf(r) + Math.min(r.lead.length, LEAD_MIN);
+    if (least > room) break;
+    fitting.push(r);
+  }
+  const words = shares(fitting.map(r => r.lead.length), fitting.reduce((left, r) => left - frameOf(r), room - MORE_MAX));
+  const more = list.length - fitting.length;
+  return `${fitting.map((r, i) => recordedEntry(r, words[i] ?? 0)).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+};
+const recordedSize = (m: Unsorted): number => Math.min(recordedText(m.recorded, Number.MAX_SAFE_INTEGER).length, UNSORTED_OTHER);
+
+const unsortedLine = (m: Unsorted, text: number, answers: number, recorded: number): string =>
+  `- ${m.name}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ""}${m.recorded.length > 0 ? ` — recorded from it already: ${recordedText(m.recorded, recorded)}` : ""}`;
 
 /** The messages to sort, as the model is shown them: the least shown get the room, and keep the order of the list. */
 export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly lines: readonly string[]; readonly fitting: readonly Unsorted[] } => {
@@ -187,8 +217,8 @@ export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly
   let left = room - MORE_MAX;
   for (const m of [...list].sort((a, b) => a.shown - b.shown).slice(0, UNSORTED_MAX)) {
     const most = m.where ? UNSORTED_OTHER : UNSORTED_OWN;
-    const [text = 0, answers = 0] = shares([m.text, m.answers].map(t => Math.min(t.length, most)), UNSORTED_PAIR);
-    const line = unsortedLine(m, text, answers);
+    const [text = 0, answers = 0, recorded = 0] = shares([Math.min(m.text.length, most), Math.min(m.answers.length, most), recordedSize(m)], UNSORTED_TEXTS);
+    const line = unsortedLine(m, text, answers, recorded);
     if (line.length + 1 > left) break;
     lineOf.set(m, line);
     left -= line.length + 1;
@@ -212,14 +242,14 @@ const HOW_WORK_GOES = [
 const HOW_DECISIONS_ARE_KEPT = [
   "### How this topic remembers",
   "The files are the memory; a conversation is compacted and closed. The lists of decisions below are in force, each with its id after ^.",
-  "- As soon as a message of the person settles something that will matter after today (a choice, a rule, a limit, something turned down, something they lean to), it is recorded with record_decision, one call for each thing, before the work goes on. A short \"yes\" to a proposal counts: what they agreed to is then in the question they answered. So does a question or a joke that made you drop a proposal: it is turned down.",
+  "- As soon as a message of the person settles something that will matter after today (a choice, a rule, a limit, something turned down, something they lean to), it is recorded with record_decision, one call for each thing, before the work goes on; the only or the last one of a message carries `last`. A short \"yes\" to a proposal counts: what they agreed to is then in the question they answered. So does a question or a joke that made you drop a proposal: it is turned down.",
   "- A complaint is no decision about how to build. What the person says is wrong, missing or unclear tells what troubles them, not what has to be there: find out first what is behind it. What is recorded is what they want to be so in the end, and a way to it only when they named that way themselves. A way you worked out from their complaint is your proposal, and a decision once they take it up.",
   "- The person decides, and their word always goes before yours. An important choice you had to make yourself, one a later session would otherwise undo or make another way, is recorded too, with `yours`: it carries your name in the list. Small choices, and what you only advised, are not recorded.",
   "- What binds a wider topic, or another one, is recorded there (`topic`), not here.",
   "- The person's newest word wins, and what stands in the lists is taken as true by every session: an entry of which nothing holds any more goes into `replaces`, one that loses only a clause goes into `amends`, also when it is about something else or stands in another topic. They see a receipt with Undo under their message, so recording needs no question and no mention in your answer.",
   "- A decision for this topic that goes against a rule from above names that rule in `replaces` too. It then holds only here; the person sees it and can widen it.",
   "- When two decisions cannot both hold and neither is simply their newer word (two topics, or a \"yes\" to a question of yours that rested on something untrue), ask_which_holds puts both before them.",
-  "- mag lists messages that were not sorted yet. Those that settle nothing lasting go to no_decision, together with another call or when several wait.",
+  "- mag lists messages that were not sorted yet. What was recorded from one already is named with it: only the rest is added. Those that settle nothing lasting, or nothing more than that, go to no_decision, together with another call or when several wait.",
   "- In plan mode nothing is recorded. What the person settles meanwhile is kept and mag brings it up once the mode is over: do not ask them to leave the mode for it, and do not mention it.",
   "- context.md says what the topic is. Its first paragraph, which the person also reads on the topic's page, says what it is for, for whom, and what it must not be or look like: as much of that as they said or the project shows, never a guess. A sentence that would fit any other topic (\"develop it and keep it up to date\") is left out; what is aimed at just now stands in state.md. It is the first thing a new session reads, so it has to be true from its first line to its last: when something in it stops being so, write_context rewrites the whole of it instead of adding a line at the end. Decisions, quotes and numbers that change have no place in it.",
   "- state.md says where the work stands: a few short lines on what is done, what is open, what is next. write_state rewrites it when that changes. How sessions and subtopics stand is not for it: mag shows that as it is.",
@@ -322,8 +352,8 @@ export const buildCompacted = (session: string, unsorted: readonly Unsorted[] = 
   const title = "### Messages of the person from before it, not sorted yet";
   const list = unsorted.slice(0, UNSORTED_MAX);
   const room = PART_MAX - head.length - title.length - list.length * LINE_FRAME;
-  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER)]), room);
-  return [`${head}\n\n${title}`, ...list.map((m, i) => unsortedLine(m, rooms[i * 2] ?? 0, rooms[i * 2 + 1]))].join("\n");
+  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER), recordedSize(m)]), room);
+  return [`${head}\n\n${title}`, ...list.map((m, i) => unsortedLine(m, rooms[i * 3] ?? 0, rooms[i * 3 + 1] ?? 0, rooms[i * 3 + 2] ?? 0))].join("\n");
 };
 
 /** All of it as one text, to read. */

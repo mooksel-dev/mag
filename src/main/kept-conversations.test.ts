@@ -363,6 +363,39 @@ test("after a deletion nothing comes back: not in the chat, the search, with a l
   assert.ok((await next.search("porcelain")).includes("three u-shared"));
 });
 
+test("a message that was stopped and then taken together with the next one stands in the chat, the copy and the journal once", () => {
+  const { open, transcript, copied } = shop([{ id: "one" }]);
+  const mag = open();
+  for (const text of ["Order paper.", "Order ink."]) mag.memory.journal.said("one", { topic: "", by: "owner", text });
+  writeFileSync(transcript("one"), TALK + user("u2", "a1", "Order paper.", 40));
+  mag.event("one", "Interrupt");
+  assert.ok(copied("one").includes("\"u2\""));
+  // It was left standing in the prompt, and the next one was typed behind it.
+  appendFileSync(transcript("one"), user("u3", "a1", "Order paper. Order ink.", 50) + answer("a3", "u3", "Both are ordered", 51));
+  mag.event("one", "Stop");
+  for (const now of [mag, open()]) {
+    now.memory.refresh("one");
+    assert.deepEqual(now.words("one").slice(-3), ["Porcelain is ordered", "Order paper. Order ink.", "Both are ordered"]);
+    assert.deepEqual(now.memory.page("")?.waiting.map(w => w.item), ["u3"]);
+  }
+  assert.ok(!copied("one").includes("\"u2\""));
+});
+
+test("a message that only the copy still has did reach Claude, and is not offered to be sent again", async () => {
+  const { open, transcript } = shop([{ id: "one" }]);
+  const mag = open();
+  const id = mag.memory.journal.said("one", { topic: "", by: "owner", text: "Order the porcelain" });
+  mag.memory.journal.put("one", id, "handed");
+  const unsent = (now: typeof mag) => now.memory.chat("one")?.unsent?.map(m => [m.text, m.unclear]);
+  assert.deepEqual(unsent(mag), [["Order the porcelain", true]]);
+  writeFileSync(transcript("one"), TALK);
+  // mag is gone before the journal says that it was taken, and the transcript before mag opens again.
+  await mag.memory.copyAll();
+  rmSync(transcript("one"));
+  const next = open();
+  assert.deepEqual([unsent(next), next.memory.unsent("one")], [[], []]);
+});
+
 test("nothing is copied into a workspace that was closed meanwhile", async () => {
   const { open, transcript, copied } = shop([{ id: "one" }]);
   writeFileSync(transcript("one"), TALK);

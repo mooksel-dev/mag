@@ -9,7 +9,7 @@ import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgen
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
 import { isWake } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
-import type { Author } from "../shared/journal.ts";
+import type { Author, Message, PutLine } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
 import { movedPath } from "../shared/tree.ts";
 import type { AgentPick, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
@@ -57,8 +57,16 @@ type SessionsDeps = {
   onChange(sessions: readonly Session[]): void;
   /** The session's process ended. */
   onExit?(id: string): void;
-  /** A message is about to go into the session: written down first, so that a crash or a dead process cannot lose it. */
-  onSay?(session: Session, text: string, by: Author, from?: string): void;
+  /**
+   * A message is about to go into the session: written down first, and that mag holds it, so that a crash or a dead
+   * process cannot lose it. Returns its id.
+   */
+  onSay?(session: Session, text: string, by: Author, from?: string): string;
+  /**
+   * A message is held back, or is handed to the harness right after this. `after`: the count of its last such line, as
+   * this mag knows it. Returns the count of this one, or false when another mag has the message: it is not sent then.
+   */
+  onPut?(id: string, message: string, k: PutLine["k"], after: number): number | false;
   /** The text of the message that was stopped at this time before its answer began, which is no longer in the conversation; "" for none. */
   takenBack?(id: string, at: number): string;
   /** What was said from this message on, the latest first and it last; nothing when one cannot go back to it. */
@@ -156,7 +164,18 @@ const EMPTY_PIECE = 50;
 const BY_HAND_MAX = 30_000;
 const ENTER_MS = 150;
 
-type Typed = { readonly text: string; /** The person's own words. */ readonly own: boolean };
+type Typed = {
+  readonly text: string;
+  /** The person's own words. */
+  readonly own: boolean;
+  /** Its id in the journal. */
+  readonly id: string | undefined;
+  /** The `n` of its last line there on where mag has it. */
+  readonly n: number;
+};
+
+/** A message to send; with the id it has in the journal when it was said before. */
+type Outgoing = { readonly text: string; readonly by: Author; readonly from?: string; readonly id?: string; readonly put?: Message["put"] };
 
 /** A text as keys, a new line as Ctrl+J. */
 const keysOf = (text: string): readonly string[] =>
@@ -431,9 +450,14 @@ export const createSessions = (deps: SessionsDeps) => {
   /** When each session was last given a message. */
   const typedAt = new Map<string, number>();
 
+  /** The messages each session's process was handed, or that are held for it, by their ids in the journal. */
+  const carried = new Map<string, ReadonlySet<string>>();
+  /** Those of them it was handed since anything was last heard from it. */
+  const unheard = new Map<string, readonly Typed[]>();
+
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, askedIn, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes, dialogs, launched, typedAt]) kept.delete(id);
+    for (const kept of [keys, askedIn, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes, dialogs, launched, typedAt, carried, unheard]) kept.delete(id);
     clearTimeout(looks.get(id));
     looks.delete(id);
   };
@@ -444,6 +468,7 @@ export const createSessions = (deps: SessionsDeps) => {
   /** Ends the session's process, if it runs; done when the process is gone. */
   const end = (id: string): Promise<void> => {
     const pty = ptys.get(id);
+    takeBack(id);
     ptys.delete(id);
     output.delete(id);
     forget(id);
@@ -553,7 +578,11 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   /** Starts the process of a session that is there already, with this message or to be looked at. */
-  const goOn = (id: string, prompt?: string) => {
+  const goOn = (id: string, first?: Typed, behind: readonly Typed[] = []) => {
+    if (first && !put(id, first, "handed")) return;
+    // Before the row says that a turn begins: what was held before that is not sent by itself any more.
+    const held = behind.flatMap(message => put(id, message, "held") ?? []);
+    if (held.length > 0) queued.set(id, held);
     const how = wayOf(find(id), { kind: "resume" });
     // Not the id it had: the harness may still have a file by it, with nothing in it to go on from.
     const fresh = randomUUID();
@@ -570,7 +599,14 @@ export const createSessions = (deps: SessionsDeps) => {
         ...((r.lastMessage !== "" || !r.info) && { lost: fresh }),
       }),
     }));
-    launch(find(id), how, prompt, asItWas(find(id), how.kind));
+    launch(find(id), how, first, asItWas(find(id), how.kind));
+  };
+
+  /** Whether its harness runs, by its terminal and its transcript. */
+  const isUp = (id: string): boolean => {
+    const record = find(id);
+    const footer = footerInfo(tails.get(id) ?? "");
+    return footer.mode !== undefined || footer.effort !== undefined || (deps.writtenAt?.(record.resumeId, folderOf(record)) ?? 0) > Date.parse(launched.get(id) ?? "");
   };
 
   /**
@@ -583,9 +619,7 @@ export const createSessions = (deps: SessionsDeps) => {
       if (ptys.get(id) !== pty || !booting.has(id)) return clearInterval(timer);
       const record = find(id);
       const tail = tails.get(id) ?? "";
-      const footer = footerInfo(tail);
-      const isThere = footer.mode !== undefined || footer.effort !== undefined || (deps.writtenAt?.(record.resumeId, folderOf(record)) ?? 0) > began;
-      if (isThere && Date.now() - began > DEAF_MS) {
+      if (isUp(id) && Date.now() - began > DEAF_MS) {
         clearInterval(timer);
         booting.delete(id);
         opening.delete(id);
@@ -598,7 +632,8 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   /** Starts the session's process; a prompt goes in as the harness's own first message. */
-  const launch = (record: SessionRecord, how: Launch, prompt?: string, options?: StartOptions) => {
+  const launch = (record: SessionRecord, how: Launch, first?: Typed, options?: StartOptions) => {
+    const prompt = first?.text;
     if (record.deaf) list = list.map(r => (r.id === record.id ? { ...r, deaf: undefined } : r));
     const args = [
       claudeBin(),
@@ -650,6 +685,7 @@ export const createSessions = (deps: SessionsDeps) => {
       const did = cutOff.has(record.id) ? "working" : doing(record.id);
       const wasReady = !booting.has(record.id);
       const left = output.get(record.id) ?? "";
+      if (!wasReady) takeBack(record.id);
       ptys.delete(record.id);
       forget(record.id);
       deps.onExit?.(record.id);
@@ -736,6 +772,37 @@ export const createSessions = (deps: SessionsDeps) => {
     if (seen.mode || seen.effort) setInfo(id, info => ({ ...info, ...seen }));
   };
 
+  const carry = (id: string, { id: message }: Typed) => {
+    if (message) carried.set(id, new Set([...(carried.get(id) ?? []), message]));
+  };
+
+  /** Writes down where the message is now; null when another mag has it. */
+  const put = (id: string, message: Typed, k: PutLine["k"]): Typed | null => {
+    if (!message.id) return message;
+    const n = deps.onPut?.(id, message.id, k, message.n) ?? message.n;
+    if (n === false) return null;
+    const next = { ...message, n };
+    carry(id, next);
+    if (k === "handed") unheard.set(id, [...(unheard.get(id) ?? []), next]);
+    return next;
+  };
+
+  /**
+   * The process ends. What it was handed and answered with no word at all, it did not begin on: every turn begins with a
+   * hook. After any word, whatever it was about, that is not certain, and what was handed stays so. A session that is
+   * deleted has nothing to be sent again.
+   */
+  const takeBack = (id: string) => {
+    const record = list.find(r => r.id === id);
+    if (!record) return;
+    const isSilent = record.deaf || (booting.has(id) && isUp(id));
+    if (!isSilent) for (const message of unheard.get(id) ?? []) put(id, message, "held");
+  };
+
+  const queue = (id: string, message: Typed) => {
+    queued.set(id, [...(queued.get(id) ?? []), message]);
+  };
+
   const flush = (id: string) => {
     const pty = ptys.get(id);
     const texts = queued.get(id);
@@ -792,11 +859,11 @@ export const createSessions = (deps: SessionsDeps) => {
     const wait = Math.max(0, (freeAt.get(id) ?? 0) - at);
     freeAt.set(id, at + wait + ASIDE_MS + typingMs(message) + TYPE_GAP_MS);
     setTimeout(async () => {
-      if (ptys.get(id) !== pty) return;
       // A question that came up meanwhile would take it for its answer.
       const waits = mustWait(id) || (await look(id)) || mustWait(id);
+      // Its process went before it was typed: it is still held, and not for the next one.
       if (ptys.get(id) !== pty) return;
-      if (waits) queued.set(id, [...(queued.get(id) ?? []), message]);
+      if (waits) queue(id, message);
       else typeNow(id, pty, message);
     }, wait);
   };
@@ -809,12 +876,13 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** What the person is writing there themself is put aside first, else it would be sent with it. */
   const typeNow = (id: string, pty: Proc, message: Typed) => {
+    if (!put(id, message, "handed")) return;
     noteSent(id, message.text);
     typedAt.set(id, Date.now());
     askIfTaken(id);
     const draft = drafts.get(id) ?? NO_DRAFT;
     // The next one waits until this one is in: their keys would mix.
-    const hold = (took: number) => freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + took + TYPE_GAP_MS));
+    const taking = (took: number) => freeAt.set(id, Math.max(freeAt.get(id) ?? 0, Date.now() + took + TYPE_GAP_MS));
     // A dialog that came up while it was typed would take Enter for a yes. The message is not sent then, and is said to
     // be missed; what of it got into the prompt stands there as a draft.
     const enter = async () => {
@@ -823,12 +891,12 @@ export const createSessions = (deps: SessionsDeps) => {
     };
     if (!isDrafting(draft)) {
       drafts.set(id, afterSending(draft));
-      hold(typeInto(pty, message, enter));
+      taking(typeInto(pty, message, enter));
       return;
     }
     pty.write(PUT_ASIDE);
-    hold(ASIDE_MS + message.text.length / PIECE);
-    setTimeout(() => hold(typeInto(pty, message, enter)), ASIDE_MS);
+    taking(ASIDE_MS + message.text.length / PIECE);
+    setTimeout(() => taking(typeInto(pty, message, enter)), ASIDE_MS);
   };
 
   const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
@@ -864,15 +932,20 @@ export const createSessions = (deps: SessionsDeps) => {
    * Sends a message, as if typed: resumes the session with it when its process is gone, and holds it until the
    * harness is ready when the process is still starting.
    */
-  const send = (id: string, text: string, by: Author, from?: string) => {
-    deps.onSay?.(publicView(find(id)), text, by, from);
+  const send = (id: string, text: string, by: Author, from?: string) => pass(id, asTyped(id, { text, by, ...(from && { from }) }));
+
+  /** Written down now, with its first line on where mag has it, unless it was when it was said. */
+  const asTyped = (id: string, { text, by, from, id: known, put: last }: Outgoing): Typed => {
+    const own = by === "owner";
+    return known ? { text, own, id: known, n: last?.n ?? 0 } : { text, own, id: deps.onSay?.(publicView(find(id)), text, by, from), n: 1 };
+  };
+
+  const pass = (id: string, message: Typed) => {
     const pty = ptys.get(id);
-    if (!pty) return goOn(id, text);
-    if (mustWait(id)) {
-      queued.set(id, [...(queued.get(id) ?? []), { text, own: by === "owner" }]);
-      return;
-    }
-    type(id, pty, { text, own: by === "owner" });
+    if (!pty) return goOn(id, message);
+    carry(id, message);
+    if (mustWait(id)) return queue(id, message);
+    type(id, pty, message);
   };
 
   /** It is shown as starting and has no process: mag has it go on in a moment. */
@@ -996,10 +1069,12 @@ export const createSessions = (deps: SessionsDeps) => {
         ...(from.agentPick && { agentPick: from.agentPick }),
       };
       list = [...list, record];
-      deps.onSay?.(publicView(record), prompt, from.schedule ? "schedule" : from.by ? "agent" : "owner", from.by);
-      const how = wayOf(record, parent && options.fork ? { kind: "fork", from: parent.resumeId } : { kind: "new" });
-      launch(record, how, prompt, options);
+      const first = asTyped(id, { text: prompt, by: from.schedule ? "schedule" : from.by ? "agent" : "owner", ...(from.by && { from: from.by }) });
+      // Listed before it runs: a crash in between would leave its message with a session nobody sees.
       sync([id]);
+      put(id, first, "handed");
+      const how = wayOf(record, parent && options.fork ? { kind: "fork", from: parent.resumeId } : { kind: "new" });
+      launch(record, how, first, options);
       return publicView(record);
     },
 
@@ -1015,21 +1090,28 @@ export const createSessions = (deps: SessionsDeps) => {
       return list.filter(r => waitsToGoOn(r.id)).map(publicView).sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
     },
 
-    couldNotGoOn(id: string) {
-      if (waitsToGoOn(id)) update(id, r => leaveToPerson(r, "failed"));
+    couldNotGoOn(id: string, why: LeftToPerson) {
+      if (waitsToGoOn(id)) update(id, r => leaveToPerson(r, why));
     },
 
     /** With no messages its process only starts: the harness then sets the timers that repeat again. */
-    haveItGoOn(id: string, messages: readonly { readonly text: string; readonly by: Author; readonly from?: string }[]) {
+    haveItGoOn(id: string, messages: readonly Outgoing[]) {
       const { ended } = find(id);
-      if (messages.length === 0) goOn(id);
-      for (const { text, by, from } of messages) send(id, text, by, from);
+      const [first, ...rest] = messages.map(m => asTyped(id, m));
+      goOn(id, first, rest);
+      // Another mag was first to send it.
+      if (!ptys.has(id)) return;
       // `ended` stays until the harness was told: mag may be closed again before that.
       update(id, r => ({ ...r, ended, magHadItGoOnAt: now(), background: (ended?.was?.background ?? []).filter(t => t.repeats) }));
     },
 
     running(id: string): boolean {
       return ptys.has(id);
+    },
+
+    /** Whether the process that runs was handed this message, or it is held for that one. */
+    carries(id: string, message: string): boolean {
+      return ptys.has(id) && carried.get(id)?.has(message) === true;
     },
 
     /** When the session's process began; "" when it has none. What it ran before that, it runs no more. */
@@ -1076,6 +1158,13 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     send,
+
+    /** Sends a message once more that was said before: it stays the one it is in the journal. */
+    sendAgain(id: string, again: Outgoing) {
+      // At once, and not only when it is typed: pressed a second time it is on its way.
+      const message = put(id, asTyped(id, again), "held");
+      if (message) pass(id, message);
+    },
 
     /**
      * Another model or effort for the session. It is shown at once; a harness that runs takes it as a command, also in
@@ -1282,6 +1371,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /** `asking`: the session still waits for an answer mag holds, whatever else the event says. */
     hook(id: string, event: HookEvent, asking = false) {
+      unheard.delete(id);
       const known = list.find(r => r.id === id);
       // What the conversation from before /clear still had to say is not about the one that goes on.
       if (!known || (known.earlier?.includes(event.session_id) && !OPENS.has(event.hook_event_name))) return;
@@ -1335,7 +1425,10 @@ export const createSessions = (deps: SessionsDeps) => {
 
     dispose() {
       const ran = [...ptys.keys(), ...list.map(r => r.id).filter(waitsToGoOn)];
-      for (const pty of ptys.values()) pty.kill();
+      for (const [id, pty] of ptys) {
+        takeBack(id);
+        pty.kill();
+      }
       ptys.clear();
       keys.clear();
       if (ran.length === 0) return;

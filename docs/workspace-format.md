@@ -58,6 +58,19 @@ does not know as such an item is never written over. A mag up to 0.4 does not lo
 as before, shows no copies but those in `left`, and does not look into `removing` either. When it deletes a session, that session's
 folder in `copies` stays until a newer mag opens the workspace.
 
+After version 0.4.0 the journal also says where mag has a message that Claude has not confirmed, a line each time:
+`{"k":"held","id":"m1a2b3","at":"…","n":1,"mag":"…"}`, written with the message, while it waits in mag, and
+`{"k":"handed",…}` right before it goes to Claude Code. `n` is that of the message's last counted line plus 1, and a line
+with any other `n` is not counted: when two mags are about to send a message at once, `n` and `mag` (the running mag that
+wrote the line) say which was first, and the other leaves it alone. The id names a message only within its session. A
+message without such a line is from an older mag: when Claude did not confirm it, mag asks you and does not send it.
+
+An older mag reads past these lines. Version 0.4.0 and those before it say "Did not reach Claude" of a message that
+Claude may have begun on. Builds made after 0.4.0 and before these lines send it again by themselves when they open the
+workspace after a session was cut off. So before you go back to any of them, open the workspace once more in the newer
+mag, also after a crash, settle every "May not have reached Claude" with Send or Drop, and quit it while no session works
+and none has anything running behind it.
+
 `context.md` may open with front matter:
 
 ```markdown

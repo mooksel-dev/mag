@@ -22,6 +22,8 @@ export type ToolServer = {
   readonly tools: readonly Tool[];
   /** What the tool did or found, as text; throws with why it could not. */
   call(name: string, args: Args): Promise<string>;
+  /** Hears of a call that came to nothing, also for its arguments; what there is to add to the reason, "" for nothing. */
+  refused(name: string, args: Args): string;
 };
 
 const PROTOCOL = "2025-06-18";
@@ -66,12 +68,13 @@ const say = (text: string, isError = false): unknown => ({ content: [{ type: "te
 const callTool = async (server: ToolServer, name: string, args: Args): Promise<unknown> => {
   const tool = server.tools.find(t => t.name === name);
   if (!tool) return say(`mag has no tool "${name}"`, true);
+  const refuse = (why: string): unknown => say([why, server.refused(name, args)].filter(Boolean).join("\n"), true);
   const wrong = misfit(tool, args);
-  if (wrong) return say(wrong, true);
+  if (wrong) return refuse(wrong);
   try {
     return say(await server.call(name, args));
   } catch (e) {
-    return say((e as Error).message, true);
+    return refuse((e as Error).message);
   }
 };
 

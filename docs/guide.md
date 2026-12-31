@@ -160,8 +160,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   for a session only when you named it in your message, or press Create on a proposal that has it. Which model you want
   for which work, you say in your `CLAUDE.md`: that goes before what mag tells the agent.
 - **Under your message** stands what was recorded from it, in the words it was written with, and what became of it
-  since, with Change and Undo. Nothing asks you to confirm. A message that no session has looked at for a
-  decision yet stands on the topic's page, not here.
+  since, with Change and Undo. Nothing asks you to confirm. A message that is not sorted yet, also when only a part
+  of it was recorded, stands on the topic's page too.
 - **The chat reads like a talk.** A turn that is over is one line and the answer: how long it took, which sessions it
   wrote to, what it changed, how many steps; a click opens them. What it changed outside your computer (a push, a deploy, a
   record in a service) stands under that line in words, as far as the commands tell. Of the turns nobody asked for, only
@@ -188,7 +188,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   when a turn is over, such as an offer to set something up. mag looks at the screen before it types: the chat then
   shows the question, or a button to the terminal, and your message waits. One that Claude Code never took, because the
   session quit first or because its terminal took the keys for something else, stays in the chat as "Did not reach
-  Claude", with Send and Drop. One that waited when you quit mag goes in once the session goes on. Messages that Claude
+  Claude", with Send and Drop. "May not have reached Claude" is one that was on its way when mag or Claude Code ended:
+  Claude may have begun on it, so look at what is done before you press Send. mag does not send it again by itself, nor
+  what you sent after it. One that still waited in mag when you quit goes in once the session goes on. Messages that Claude
   Code took together stand in the chat as the one message it made of them. Esc or the Stop button stops the session; the
   button stands beside Send for as long as the session works. A message Claude had not begun to answer is then back in
   the box, to change and send again: Claude Code takes it out of the conversation.
@@ -305,8 +307,8 @@ Payments". It has your actions in this workspace:
   move, switch the mode, the model or the effort, close, open again, delete;
 - **schedules:** list, make, change, turn on and off, run now, delete;
 - **connectors:** list, search, add, change, sign in, remove, reload;
-- **the topic's memory:** record a decision, say that a message holds none, rewrite the state and the description, ask
-  you which of two statements holds;
+- **the topic's memory:** record a decision, say that a message holds none or no more, rewrite the state and the
+  description, ask you which of two statements holds;
 - **the chat:** draw a picture in it.
 
 Some of these tools run without asking, whatever the permission mode:

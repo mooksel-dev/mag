@@ -526,8 +526,10 @@ test("a decision goes into the topic it binds, and the answer names what else is
   const record = (args: object) => call("record_decision", { place: "mag", replaces: [], amends: [], ...args });
   const first = await record({ decision: "Postgres for the ledger", reason: "", quote: "Yes, Postgres" });
   assert.match(first.text, /^Recorded in "Pay" as \^\w{4}: Postgres for the ledger/);
-  const next = await record({ decision: "Amounts in cents", reason: "No rounding", quote: "cents everywhere", topic: "" });
+  assert.equal(memory.journal.of("me").messages[0]?.sorted, false);
+  const next = await record({ decision: "Amounts in cents", reason: "No rounding", quote: "cents everywhere", topic: "", last: true });
   assert.equal(next.failed, false);
+  assert.equal(memory.journal.of("me").messages[0]?.sorted, true);
   assert.match(readFileSync(join(topicsDir(root), "pay", "decisions.md"), "utf8"), /Postgres for the ledger/);
   assert.match(readFileSync(join(topicsDir(root), "decisions.md"), "utf8"), /Amounts in cents/);
   const third = await record({ decision: "SQLite for the ledger", reason: "", quote: "Postgres", replaces: ["nope"] });
@@ -541,6 +543,66 @@ test("a decision goes into the topic it binds, and the answer names what else is
   assert.match((await record({ decision: "Migrations by hand", reason: "Few of them", yours: true })).text, /^Recorded/);
   assert.match((await record({ decision: "x", reason: "" })).text, /wrote nothing like that/);
   assert.match(readFileSync(join(topicsDir(root), "pay", "decisions.md"), "utf8"), /Migrations by hand\.\*\* Few of them\. \(Claude, /);
+});
+
+/** A session with messages of the person that wait, and the tools it records with. */
+const recording = (...messages: readonly string[]) => {
+  const { call, memory } = setUp("default");
+  messages.forEach((text, i) => memory.journal.append("me", { k: "said", id: `m00000${i + 1}`, at: new Date(Date.UTC(2030, 0, 1, 10, i)).toISOString(), topic: "pay", by: "owner", text, uuid: `u${i + 1}` }));
+  const record = async (decision: string, quote: string, more: object = {}) => (await call("record_decision", { place: "mag", decision, reason: "", quote, replaces: [], amends: [], ...more })).text;
+  const waits = () => memory.journal.of("me").messages.filter(m => !m.sorted).map(m => m.id);
+  return { call, memory, record, waits };
+};
+const REFUSED = /A call before this one was refused, so `last` did not sort its message m000001: when everything in it is recorded, give its id to no_decision/;
+
+test("a decision that was refused, for whatever reason, keeps its message waiting until no_decision, though the last one went through", async () => {
+  for (const wrong of [{ replaces: ["nope"] }, { topic: "nowhere" }, { amends: [{ entry: "nope" }] }, { replaces: "nope" }, { size: 1 }, { message: "m000001", quote: "Oracle" }]) {
+    const { call, record, waits } = recording("Take Postgres. Prices in euros. Keep receipts for a year.");
+    await record("Postgres for the ledger", "Take Postgres");
+    assert.doesNotMatch(await record("Prices are in euros", "Prices in euros", wrong), /^Recorded/);
+    assert.match(await record("Receipts are kept for a year", "Keep receipts", { last: true }), REFUSED);
+    // Whether it came in after all only the session can say.
+    assert.match(await record("Prices are in euros", "Prices in euros", { last: true }), REFUSED);
+    assert.deepEqual(waits(), ["m000001"], JSON.stringify(wrong));
+    assert.equal((await call("no_decision", { messages: ["m000001"] })).text, "Noted.");
+    assert.deepEqual(waits(), []);
+  }
+});
+
+test("several decisions in one, refused and then told apart, end with no_decision, as the answer says", async () => {
+  const { call, record, waits } = recording("Take Postgres. Prices in euros.");
+  assert.match(await record("Postgres for the ledger; prices are in euros", "Take Postgres", { last: true }), /several decisions in one/);
+  await record("Postgres for the ledger", "Take Postgres");
+  assert.match(await record("Prices are in euros", "Prices in euros", { last: true }), REFUSED);
+  await call("no_decision", { messages: ["m000001"] });
+  assert.deepEqual(waits(), []);
+});
+
+test("a refusal holds up its own message only; one that names no message holds up the turn", async () => {
+  const wrong = { replaces: ["nope"] };
+  const { call, memory, record, waits } = recording("Take Postgres", "Prices in euros", "Keep receipts", "Open on Sunday");
+  await record("Postgres for the ledger", "Take Postgres", wrong);
+  assert.doesNotMatch(await record("Prices are in euros", "Prices in euros", { last: true }), /refused/);
+  assert.deepEqual(waits(), ["m000001", "m000003", "m000004"]);
+  await record("Oracle for the ledger", "Take Oracle");
+  assert.match(await record("Receipts are kept", "Keep receipts", { last: true }), /did not sort its message m000003/);
+  // no_decision for one message says nothing of another's refusal, but ends the one that named none.
+  await call("no_decision", { messages: ["m000003"] });
+  assert.match(await record("Postgres for the ledger", "Take Postgres", { last: true }), REFUSED);
+  await record("The shop is open on Sunday", "Open on Sunday", { last: true });
+  assert.deepEqual(waits(), ["m000001"]);
+  // The turn is over, and with it what was refused in it.
+  memory.told("me", { hook_event_name: "Stop", session_id: "x" });
+  assert.match(await record("Postgres for the ledger", "Take Postgres", { last: true }), /already/);
+  assert.deepEqual(waits(), []);
+});
+
+test("a refusal that comes after its message was sorted says that nothing will bring it up", async () => {
+  const { record, waits } = recording("Take Postgres. Prices in euros.");
+  await record("Postgres for the ledger", "Take Postgres", { last: true });
+  assert.match(await record("Prices are in euros", "Prices in euros", { replaces: ["nope"] }), /there is no decision "nope"[^\n]*\nIts message m000001 is sorted already, so mag will not bring this up: record it again when it is right\.$/);
+  assert.match(await record("Prices are in euros", "Prices in euros", { last: true }), /^Recorded/);
+  assert.deepEqual(waits(), []);
 });
 
 test("a drawing is shown once nothing is wrong with it, or when it is meant to be so", async () => {

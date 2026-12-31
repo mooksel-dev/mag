@@ -40,6 +40,7 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
   createTopic(root, "shop", "Mail");
   const live = { sessions: list };
   const talks: Record<string, readonly ChatItem[]> = {};
+  const held = new Map<string, readonly string[]>();
   const told: (readonly [string, string])[] = [];
   const handled: string[] = [];
   const clock = { minute: 0 };
@@ -60,13 +61,16 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
     } as never,
     readChat(id): Transcript {
       const items = talks[id] ?? [];
+      // A transcript keeps the line of what its chat does not show any more, until all of it is gone.
+      const lines = items.length === 0 ? [] : [...(held.get(id) ?? []), ...items.map(i => i.id)];
+      held.set(id, lines);
       return {
         stamp: `${id}:${items.length}`,
         items,
         tokens: 0,
         model: "",
         holds(line) {
-          return items.some(i => i.id === line);
+          return lines.includes(line);
         },
       };
     },

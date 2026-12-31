@@ -138,7 +138,7 @@ export type Above = {
   readonly decisionsFile: string;
 };
 
-/** A message of the person that no session has sorted yet. */
+/** A message of the person that no session has sorted to its end yet. */
 export type Waiting = {
   readonly id: string;
   readonly session: string;
@@ -271,8 +271,8 @@ export type Session = {
   readonly deaf?: true;
   /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
   readonly dialog?: true;
-  /** A message of the person's was typed there and the harness did not take it. */
-  readonly missed?: true;
+  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear). */
+  readonly missed?: "lost" | "unclear";
   /** It asked which of two statements holds, and the person has not picked. */
   readonly asksWhich?: true;
   /** The schedule it is a run of. */
@@ -420,6 +420,15 @@ export type BriefNote = {
   readonly state: "there" | "changed" | "undone";
 };
 
+/** A message that was sent and is not in the conversation. */
+export type Unsent = {
+  readonly id: string;
+  readonly text: string;
+  readonly at: string;
+  /** It was handed to Claude, whose process was gone before it said that it has it: it may have begun on it. */
+  readonly unclear?: true;
+};
+
 /** The conversation as the chat shows it, and how full its context is. */
 export type Chat = {
   /** Changes with the transcript: a reader that has this one needs nothing new. */
@@ -433,8 +442,8 @@ export type Chat = {
   readonly compactsAt?: number;
   /** What there is to say of a message, by its item. */
   readonly notes?: Readonly<Record<string, MessageNote>>;
-  /** Messages the person sent that the harness never got. */
-  readonly unsent?: readonly { readonly id: string; readonly text: string; readonly at: string }[];
+  /** Messages of the person, or of another session, that Claude does not have, or may not have. */
+  readonly unsent?: readonly Unsent[];
   /** What the session asked about statements that do not agree, by id. */
   readonly questions?: Readonly<Record<string, Disagreement>>;
 };
@@ -725,11 +734,11 @@ export type ApiChannels = {
   /** Puts an entry back that changed in the file without mag; without one: all of it was seen, and stands. */
   "elsewhere:put-back"(topic: string, entry: string): void;
   "elsewhere:seen"(topic: string): void;
-  /** Sends a message again that the harness never got. */
-  "message:resend"(id: string): void;
-  "message:drop"(id: string): void;
-  /** There is no decision in the message. */
-  "message:settle"(id: string): void;
+  /** Sends a message again that Claude does not have, or may not have. */
+  "message:resend"(session: string, id: string): void;
+  "message:drop"(session: string, id: string): void;
+  /** There is no decision in the message that is not recorded. */
+  "message:settle"(session: string, id: string): void;
   /** The text a new session of the topic gets when it starts. */
   "topic:gets"(topic: string): string;
   "topic:catalog"(topic: string): Catalog;

@@ -263,7 +263,10 @@ const openWorkspace = (root: string): Workspace => {
     },
     onSay(session, text, by, from) {
       const heard = session.status === "starting" && !sessions.running(session.id) ? "" : memory.lastSaid(session.id);
-      memory.journal.said(session.id, { topic: session.topic, by, text, answers: heard, ...(from && { from }) });
+      return memory.journal.said(session.id, { topic: session.topic, by, text, answers: heard, ...(from && { from }) });
+    },
+    onPut(id, message, k, after) {
+      return memory.journal.put(id, message, k, after);
     },
   });
   const memory = createMemory({
@@ -377,12 +380,15 @@ const withJournal = (list: readonly Session[]): readonly Session[] => {
   if (!memory) return list;
   const waits = memory.waits();
   const asksWhich = memory.asksWhich();
-  return list.map(s => ({
-    ...s,
-    ...(waits.has(s.id) && { waits: waits.get(s.id) }),
-    ...(s.status !== "closed" && memory.missed(s.id) && { missed: true as const }),
-    ...(asksWhich.has(s.id) && { asksWhich: true as const }),
-  }));
+  return list.map((s) => {
+    const missed = s.status !== "closed" && memory.missed(s.id);
+    return {
+      ...s,
+      ...(waits.has(s.id) && { waits: waits.get(s.id) }),
+      ...(missed && { missed }),
+      ...(asksWhich.has(s.id) && { asksWhich: true as const }),
+    };
+  });
 };
 
 const showList = (list: readonly Session[]) => {
@@ -510,15 +516,6 @@ const chatOf = (id: string): Chat => {
   const chat = need().memory.chat(id);
   if (!chat) throw new Error(`No session ${id}`);
   return chat;
-};
-
-const resend = (id: string) => {
-  const { memory, sessions } = need();
-  const message = memory.journal.find(id);
-  if (!message) return;
-  memory.journal.drop(id);
-  memory.wroteOn(message.session, message.text);
-  sessions.send(message.session, message.text, "owner");
 };
 
 /**
@@ -685,17 +682,17 @@ const registerIpc = () => {
   handle("elsewhere:put-back", (topic, entry) => need().memory.putBack(topic, entry));
   handle("elsewhere:seen", topic => need().memory.accept(topic));
   handle("decision:edit", (change, words, topic) => need().memory.decisions.edit(change, words, topic));
-  handle("message:resend", async (id) => {
+  handle("message:resend", async (session, id) => {
     await environment;
-    resend(id);
+    need().goOn.sendAgain(session, id);
   });
-  handle("message:drop", (id) => {
+  handle("message:drop", (session, id) => {
     const { memory, sessions } = need();
-    memory.journal.drop(id);
+    memory.journal.drop(session, id);
     // Nothing is missed there any more.
     showList(sessions.shown());
   });
-  handle("message:settle", id => need().memory.journal.sort([id]));
+  handle("message:settle", (session, id) => need().memory.journal.sort([{ session, id }]));
   handle("topic:catalog", async (topic) => {
     await environment;
     return CATALOGS.of(resolveCwd(need().root, topic));

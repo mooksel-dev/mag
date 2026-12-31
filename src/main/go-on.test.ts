@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { endedWords, goOnLine, isGoOn } from "../shared/process-end.ts";
 import { markOf } from "../shared/status.ts";
@@ -18,7 +18,7 @@ const { hookSettings, startHookServer, toolsConfig } = await import("./hook-serv
 const { createMemory } = await import("./memory.ts");
 const { openedBy } = await import("./one-mag.ts");
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
-const { conversationAt, createTranscripts } = await import("./transcript.ts");
+const { conversationAt, createTranscripts, transcriptPath } = await import("./transcript.ts");
 const { ensureWorkspace, sessionsFile } = await import("./workspace.ts");
 fixSpawnHelper();
 
@@ -87,7 +87,10 @@ const open = async (root: string, alone = true) => {
     },
     onSay(session, text, by, from) {
       said.push([session.id, text]);
-      memory.journal.said(session.id, { topic: session.topic, by, text, ...(from && { from }) });
+      return memory.journal.said(session.id, { topic: session.topic, by, text, ...(from && { from }) });
+    },
+    onPut(id, message, k, after) {
+      return memory.journal.put(id, message, k, after);
     },
   });
   const memory = createMemory({
@@ -134,10 +137,10 @@ const open = async (root: string, alone = true) => {
     quit: close,
     /** Its processes end, and nothing is written down of that. */
     crash() {
-      const file = readFileSync(sessionsFile(root), "utf8");
+      const files = [sessionsFile(root), ...sessions.list().map(s => memory.journal.fileOf(s.id))].map(file => [file, readFileSync(file, "utf8")] as const);
       const { mtime } = statSync(noteOf(root));
       close();
-      writeFileSync(sessionsFile(root), file);
+      for (const [file, text] of files) writeFileSync(file, text);
       utimesSync(noteOf(root), mtime, mtime);
     },
   };
@@ -168,6 +171,11 @@ const words = (mag: Mag, id: string): readonly string[] => {
   return createTranscripts().read(at.resumeId, at.cwd).items.flatMap(i => (i.kind === "user" ? [isGoOn(i.text) ? `(${goOnLine(i.text)})` : i.text] : []));
 };
 const CUT = "(mag was closed in the middle of this, and had it go on)";
+/** What the chat shows as not taken, and whether Claude may have begun on it. */
+const unsent = (mag: Mag, id: string) => (mag.memory.chat(id)?.unsent ?? []).map(m => [m.text, m.unclear ?? false]);
+const putOf = (mag: Mag, id: string, text: string) => mag.memory.journal.of(id).messages.find(m => m.text === text)?.put?.k;
+/** "asks": the next start shows a question of its own and takes nothing; "broken": it does not start. */
+const nextStart = (mag: Mag, mode: "ok" | "asks" | "broken") => writeFileSync(join(mag.root, "mode"), mode);
 const script = (mag: Mag, does: readonly object[]) => writeFileSync(join(mag.root, "script"), JSON.stringify(does));
 const rows = (mag: Mag): readonly StoredSession[] => JSON.parse(readFileSync(sessionsFile(mag.root), "utf8"));
 const change = (mag: Mag, id: string, patch: (row: StoredSession) => object) =>
@@ -299,6 +307,292 @@ test("a message the harness had not taken goes in after that, alone when it was 
   next.sessions.rest(id);
   assert.deepEqual(next.memory.chat(id)?.unsent, []);
   next.quit();
+});
+
+test("mag crashes before it sent a message it held: the message goes in by itself, once, and stays the one it was", async () => {
+  const first = await fresh();
+  const { id } = first.sessions.start("", "PERMIT the order");
+  await settled(first, id, "needs-you");
+  first.sessions.send(id, "And order glue", "owner");
+  const before = first.memory.journal.of(id).messages.map(m => m.id);
+
+  const next = await again(first, "crash");
+  await settled(next, id, "needs-you");
+  assert.deepEqual(unsent(next, id), []);
+  next.asks.answer(next.asks.list()[0]?.id ?? "", { kind: "allow" });
+  await until("it takes the message", () => words(next, id).length === 3 && now(next, id).status === "your-turn");
+  assert.deepEqual(words(next, id), ["PERMIT the order", CUT, "And order glue"]);
+  next.memory.refresh(id);
+  const theirs = next.memory.journal.of(id).messages.filter(m => m.by === "owner");
+  assert.deepEqual(theirs.map(m => [m.id, m.dropped, m.uuid !== undefined]), before.map(own => [own, false, true]));
+  next.quit();
+});
+
+test("mag crashes once it handed a message to Claude, which has no receipt for it: nothing goes in until the person says so, and then once", async () => {
+  const first = await fresh();
+  const giver = first.sessions.start("", "Say hi");
+  await until("it answers", () => now(first, giver.id).lastMessage !== "");
+  nextStart(first, "asks");
+  const { id } = first.sessions.start("", "Issue a refund for order 7", {}, { name: "Refund", by: giver.id });
+  await until("its process is there", () => starts(first).length === 2);
+  first.sessions.send(id, "Check receipt 8", "owner");
+  assert.deepEqual(["Issue a refund for order 7", "Check receipt 8"].map(text => putOf(first, id, text)), ["handed", "held"]);
+  const before = first.memory.journal.of(id).messages.map(m => m.id);
+
+  const next = await again(first, "crash");
+  nextStart(next, "ok");
+  await until("it is left to the person", () => now(next, id).ended?.leftToPerson === "unclear");
+  // What came after it waits too, and the one that gave the work knows.
+  assert.deepEqual([now(next, id).status, starts(next).length, unsent(next, id)], ["closed", 2, [["Issue a refund for order 7", true], ["Check receipt 8", false]]]);
+  assert.deepEqual(next.memory.journal.of(id).ends.map(e => [e.to, e.failed]), [[giver.id, true]]);
+  // Also the next time mag starts.
+  const last = await again(next, "crash");
+  await wait(300);
+  assert.deepEqual([now(last, id).status, unsent(last, id).length], ["closed", 2]);
+
+  const [refund = "", receipt = ""] = before;
+  last.goOn.sendAgain(id, refund);
+  last.goOn.sendAgain(id, refund);
+  await until("it answers", () => now(last, id).lastMessage === "Answer to: Issue a refund for order 7");
+  // The other one is still there while the session runs.
+  assert.deepEqual(unsent(last, id), [["Check receipt 8", false]]);
+  last.goOn.sendAgain(id, receipt);
+  last.goOn.sendAgain(id, receipt);
+  await until("it answers that one too", () => now(last, id).lastMessage === "Answer to: Check receipt 8");
+  assert.deepEqual(words(last, id), ["Issue a refund for order 7", "Check receipt 8"]);
+  assert.deepEqual(unsent(last, id), []);
+  assert.deepEqual(last.memory.journal.of(id).messages.map(m => [m.id, m.by, m.uuid !== undefined]), [[refund, "agent", true], [receipt, "owner", true]]);
+  last.quit();
+});
+
+test("the receipt of a message comes late: it is known to be taken, and Send does not send it a second time", async () => {
+  const first = await fresh();
+  nextStart(first, "asks");
+  const { id } = first.sessions.start("", "Issue a refund for order 7");
+  await until("its process is there", () => starts(first).length === 1);
+  const next = await again(first, "crash");
+  nextStart(next, "ok");
+  await until("it is left to the person", () => now(next, id).ended?.leftToPerson === "unclear");
+  const [refund] = next.memory.journal.of(id).messages;
+  assert.deepEqual(unsent(next, id), [["Issue a refund for order 7", true]]);
+  const at = next.sessions.where(id);
+  const file = transcriptPath(at.resumeId, at.cwd);
+  mkdirSync(dirname(file), { recursive: true });
+  const message = { role: "user", content: "Issue a refund for order 7" };
+  appendFileSync(file, `${JSON.stringify({ uuid: "late", parentUuid: null, sessionId: at.resumeId, timestamp: new Date().toISOString(), type: "user", message, origin: { kind: "human" }, promptSource: "typed" })}\n`);
+  next.goOn.sendAgain(id, refund?.id ?? "");
+  await wait(200);
+  assert.deepEqual([starts(next).length, next.memory.journal.find(refund?.id ?? "")?.uuid, unsent(next, id)], [1, "late", []]);
+  next.quit();
+});
+
+for (const how of ["quit", "crash"] as const) {
+  test(`${how}: of two equal messages typed in the middle of a turn, ${how === "quit" ? "both go in after it goes on" : "both stand in the chat of the session that goes on"}`, async () => {
+    const first = await fresh();
+    const { id } = first.sessions.start("", "LONG list of papers");
+    await until("it works", () => words(first, id).length === 1 && now(first, id).status === "working");
+    // The hook of the first message, which comes after its line in the transcript, says nothing of these.
+    await wait(300);
+    for (let i = 0; i < 2; i++) first.sessions.send(id, "Order glue", "owner");
+    await until("both are typed", () => first.memory.journal.of(id).messages.filter(m => m.put?.k === "handed").length === 3);
+    // The second one's Enter.
+    await wait(400);
+
+    const next = await again(first, how);
+    await until("it goes on", () => now(next, id).lastMessage.startsWith("Answer to: "));
+    if (how === "quit") {
+      await until("both go in", () => words(next, id).length === 4 && now(next, id).status === "your-turn");
+      assert.deepEqual([words(next, id), unsent(next, id)], [["LONG list of papers", CUT, "Order glue", "Order glue"], []]);
+    } else {
+      await settled(next, id, "your-turn");
+      assert.deepEqual([words(next, id), unsent(next, id)], [["LONG list of papers", CUT], [["Order glue", true], ["Order glue", true]]]);
+      assert.equal(next.memory.missed(id), "unclear");
+      const [, one, two] = next.memory.journal.of(id).messages.map(m => m.id);
+      next.memory.journal.drop(id, one ?? "");
+      next.goOn.sendAgain(id, two ?? "");
+      await until("the one that is sent goes in", () => now(next, id).lastMessage === "Answer to: Order glue");
+      assert.deepEqual([words(next, id).length, unsent(next, id)], [3, []]);
+    }
+    next.quit();
+  });
+}
+
+const REFUND = "Issue a refund for order 7";
+const prompted = (prompt: string) => ({ hook_event_name: "UserPromptSubmit", prompt });
+for (const [what, heard] of [
+  ["that it began on it", [prompted(REFUND)]],
+  ["that it began on it, and then on another message", [prompted(REFUND), prompted("Check receipt 8")]],
+  ["that it began on it, and then on a command", [prompted(REFUND), prompted("/help")]],
+  ["that it began on it twice", [prompted(REFUND), prompted(REFUND)]],
+  ["that its turn was over, and began on another message", [prompted(REFUND), { hook_event_name: "Stop", last_assistant_message: "Done." }, prompted("Check receipt 8")]],
+  ["a step, and not that it began", [{ hook_event_name: "PostToolUse", tool_name: "Bash" }]],
+] as const) {
+  test(`quit, with no receipt for a message: Claude had said ${what}, so it does not go in again by itself`, async () => {
+    const first = await fresh();
+    // It takes nothing itself: what is heard of it is said here.
+    nextStart(first, "asks");
+    const { id } = first.sessions.start("", REFUND);
+    await until("its process is there", () => starts(first).length === 1);
+    for (const event of [{ hook_event_name: "SessionStart", source: "startup" }, ...heard]) {
+      first.sessions.hook(id, { session_id: id, ...event });
+      first.memory.told(id, { session_id: id, ...event });
+    }
+    const next = await again(first);
+    nextStart(next, "ok");
+    await wait(300);
+    assert.deepEqual([starts(next).filter(s => s.prompt === REFUND).length, unsent(next, id)], [1, [[REFUND, true]]]);
+    next.quit();
+  });
+}
+
+test("the terminal of a session is opened at once after a crash, and mag is closed again: what may have begun still waits for the person", async () => {
+  const first = await fresh();
+  nextStart(first, "asks");
+  const { id } = first.sessions.start("", REFUND);
+  await until("its process is there", () => starts(first).length === 1);
+  const second = await again(first, "crash");
+  await until("it is left to the person", () => now(second, id).ended?.leftToPerson === "unclear");
+  second.sessions.open(id);
+  assert.deepEqual([unsent(second, id), second.memory.missed(id)], [[[REFUND, true]], "unclear"]);
+  await until("its terminal runs", () => starts(second).length === 2);
+  const third = await again(second);
+  nextStart(third, "ok");
+  await wait(300);
+  assert.deepEqual([starts(third).filter(s => s.prompt === REFUND).length, unsent(third, id)], [1, [[REFUND, true]]]);
+  third.quit();
+});
+
+test("mag crashes when it wrote a message down and had not typed it yet: it is still there beside the next process", async () => {
+  const first = await fresh();
+  const { id } = first.sessions.start("", "Say hi");
+  await settled(first, id, "your-turn");
+  first.sessions.send(id, "Order tape", "owner");
+  assert.equal(putOf(first, id, "Order tape"), "held");
+  const next = await again(first, "crash");
+  // The line on where mag had it can be missing too, when the file was cut off in the middle.
+  saidBefore(next, id, "m000001", "Order glue");
+  const left = [["Order tape", false], ["Order glue", true]];
+  assert.deepEqual([now(next, id).status, unsent(next, id)], ["closed", left]);
+  next.sessions.send(id, "Order ink", "owner");
+  await until("it answers", () => now(next, id).lastMessage === "Answer to: Order ink");
+  assert.deepEqual([unsent(next, id), next.memory.missed(id)], [left, "unclear"]);
+  next.goOn.sendAgain(id, next.memory.journal.of(id).messages.find(m => m.text === "Order tape")?.id ?? "");
+  await until("it goes in", () => now(next, id).lastMessage === "Answer to: Order tape");
+  assert.deepEqual([words(next, id), unsent(next, id)], [["Say hi", "Order ink", "Order tape"], [["Order glue", true]]]);
+  next.quit();
+});
+
+test("an older mag was cut off with a message that has no receipt: this one does not send it by itself", async () => {
+  const first = await fresh();
+  nextStart(first, "asks");
+  const { id } = first.sessions.start("", REFUND);
+  await until("its process is there", () => starts(first).length === 1);
+  first.crash();
+  const file = first.memory.journal.fileOf(id);
+  writeFileSync(file, readFileSync(file, "utf8").split("\n").filter(l => !/"k":"(held|handed)"/.test(l)).join("\n"));
+  const next = await open(first.root);
+  next.begin();
+  nextStart(next, "ok");
+  await until("it is left to the person", () => now(next, id).ended?.leftToPerson === "unclear");
+  await wait(200);
+  assert.deepEqual([starts(next).length, unsent(next, id)], [1, [[REFUND, true]]]);
+  next.quit();
+});
+
+test("a command that is a prompt is followed like any message, and one of Claude Code's own is not", async () => {
+  const first = await fresh();
+  const asks = first.sessions.start("", "PERMIT the order").id;
+  await settled(first, asks, "needs-you");
+  for (const text of ["/refund order 7", "/compact"]) first.sessions.send(asks, text, "owner");
+  const held = await again(first);
+  await settled(held, asks, "needs-you");
+  held.asks.answer(held.asks.list()[0]?.id ?? "", { kind: "allow" });
+  await until("it takes the command", () => words(held, asks).at(-1) === "/refund order 7");
+  await settled(held, asks, "your-turn");
+  assert.deepEqual([words(held, asks), unsent(held, asks)], [["PERMIT the order", CUT, "/refund order 7"], []]);
+
+  nextStart(held, "asks");
+  const { id } = held.sessions.start("", "/refund order 8");
+  await until("its process is there", () => starts(held).some(s => s.prompt === "/refund order 8"));
+  const next = await again(held, "crash");
+  await until("it is left to the person", () => now(next, id).ended?.leftToPerson === "unclear");
+  assert.deepEqual(unsent(next, id), [["/refund order 8", true]]);
+  next.quit();
+});
+
+test("two mags are open and both send the same message at one moment: it goes in once", async () => {
+  const first = await fresh();
+  const { id } = first.sessions.start("", "Say hi");
+  await until("it answers", () => now(first, id).lastMessage !== "");
+  first.sessions.rest(id);
+  const tape = first.memory.journal.said(id, { topic: "", by: "owner", text: "Order tape" });
+  const second = await open(first.root, false);
+  // Both have looked before either sends.
+  const looked = second.memory.unsent(id);
+  second.memory.unsent = () => looked;
+  first.goOn.sendAgain(id, tape);
+  second.goOn.sendAgain(id, tape);
+  await until("it answers", () => now(first, id).lastMessage === "Answer to: Order tape");
+  assert.deepEqual([second.sessions.running(id), starts(first).filter(s => s.prompt === "Order tape").length], [false, 1]);
+  second.quit();
+  first.quit();
+});
+
+test("a message is sent again in its own session: one of another session can have the same id", async () => {
+  const mag = await fresh();
+  const [orders, receipts] = ["Say hi", "Say hello"].map(text => mag.sessions.start("", text).id) as [string, string];
+  for (const [id, text] of [[orders, "Check the orders"], [receipts, "Check the receipts"]] as const) {
+    await until("it answers", () => now(mag, id).lastMessage !== "");
+    mag.sessions.rest(id);
+    saidBefore(mag, id, "m1234ab", text);
+  }
+  mag.goOn.sendAgain("m1234ab", undefined as never);
+  mag.goOn.sendAgain(receipts, "m1234ab");
+  await until("it answers", () => now(mag, receipts).lastMessage === "Answer to: Check the receipts");
+  assert.deepEqual([words(mag, orders), starts(mag).length, unsent(mag, orders)], [["Say hi"], 3, [["Check the orders", true]]]);
+  mag.quit();
+});
+
+/** As a mag wrote a message down that did not say where it had it. */
+const saidBefore = (mag: Mag, id: string, name: string, text: string) =>
+  mag.memory.journal.append(id, { k: "said", id: name, at: new Date().toISOString(), topic: "", by: "owner", text });
+
+test("what an older mag did not send stays in the chat when another of its messages is sent", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "Say hi");
+  await until("it answers", () => now(mag, id).lastMessage !== "");
+  mag.sessions.rest(id);
+  saidBefore(mag, id, "m000001", "Order tape");
+  saidBefore(mag, id, "m000002", "Order glue");
+  assert.deepEqual(unsent(mag, id), [["Order tape", true], ["Order glue", true]]);
+  mag.goOn.sendAgain(id, "m000001");
+  await until("it takes the one", () => now(mag, id).lastMessage === "Answer to: Order tape");
+  assert.deepEqual(unsent(mag, id), [["Order glue", true]]);
+  mag.quit();
+});
+
+test("of two equal messages the one Claude may have begun on keeps the other from going in by itself", async () => {
+  const first = await fresh();
+  nextStart(first, "asks");
+  const { id } = first.sessions.start("", REFUND);
+  await until("its process is there", () => starts(first).length === 1);
+  for (const event of [{ hook_event_name: "SessionStart", source: "startup" }, prompted(REFUND)]) first.sessions.hook(id, { session_id: id, ...event });
+  first.sessions.send(id, REFUND, "owner");
+  await until("the second is typed", () => first.memory.journal.of(id).messages.every(m => m.put?.k === "handed"));
+  const next = await again(first);
+  nextStart(next, "ok");
+  await until("it is left to the person", () => now(next, id).ended?.leftToPerson === "unclear");
+  assert.deepEqual([starts(next).length, unsent(next, id)], [1, [[REFUND, true], [REFUND, false]]]);
+  next.quit();
+});
+
+test("a message of a process that did not start did not reach Claude: there is no doubt about it", async () => {
+  const mag = await fresh();
+  nextStart(mag, "broken");
+  const { id } = mag.sessions.start("", "Order tape");
+  await until("it did not start", () => now(mag, id).ended?.why === "start");
+  assert.deepEqual(unsent(mag, id), [["Order tape", false]]);
+  mag.quit();
 });
 
 test("messages the harness had taken as one do not go in again", async () => {
