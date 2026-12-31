@@ -12,7 +12,7 @@ acme/                                 the workspace: your repositories, untouche
       decisions.md
       shop/
         context.md                    a project: what it is, its repos, its people; "cwd: shop"
-        state.md                      where the work stands (short; rewritten, not appended)
+        state.md                      where the work stands (rewritten, not appended; best short)
         decisions.md                  how you work here (an entry each, with an id mag gives it); what the project
                                       itself decided is in its repository, docs/decisions.md
         decisions-history.md          what was replaced or taken back, and by what
@@ -81,6 +81,12 @@ of them were told. When a session is deleted, its lines nobody was told go to th
 with `of`, the deleted one, and `asked`, the first words of the work. mag 0.4.0 and older knows no
 `message`: it reads each line with `wake` as the end of all the work that session had.
 
+When a session rewrites a state, its journal gets `{"k":"state","at":"…","topic":"…","file":"…","before":"…"}`, with what
+the file said before; `at` is the time the file has since. So mag knows whether somebody wrote there past it: then the
+file's time is a later one. What a session wrote is what the next such line has as `before`, or what the file says now.
+An Undo is `{"k":"undone","change":"state:<session>:<at>","at":"…"}`. An older mag reads past such an Undo, and wrote `at`
+a moment after the file: that counts as the same time.
+
 `context.md` may open with front matter:
 
 ```markdown
@@ -125,10 +131,13 @@ Look at what was merged last week and tell me what I should know, in five lines.
 
 Claude Code takes at most 10,000 characters from a hook, so the context goes in through several `SessionStart` hooks, a
 part from each (`CONTEXT_PARTS` in `src/main/context.ts`): what the topic is, how work goes in mag, what the topics above
-say, the topic's own decisions, and its state. What is above and the topic's decisions may take two hooks each. After a
-compaction one more part says where the rest of the talk can be looked up. No entry is cut in the middle: when the
-decisions are too many, the newest go in whole and the others by their first words, and the session is told which file
-has the rest.
+say, the topic's own decisions, its state, and what is open there: the tasks, the other sessions, the messages to sort.
+What is above, the topic's decisions and its state may take two hooks each. After a compaction one more part says where
+the rest of the talk can be looked up. No entry is cut in the middle: when the decisions are too many, the newest go in
+whole and the others by their first words, and under the list stands how many are there only so, how many not at all,
+and in which file all of them are. A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
+longer one the beginning, with the file that has the rest. A file that a `context.md` names and that cannot be read now
+is named as such.
 
 ## Joining workspaces
 

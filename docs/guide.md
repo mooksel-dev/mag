@@ -30,9 +30,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   back to the session that gave it. See [how a topic coordinates](memory.md#how-a-topic-coordinates).
 - **Context goes in through the harness's own hooks.** `SessionStart` hooks, one for each part, hand the session what
   holds for it: the topic, how work goes in mag, the rules and decisions of the topics above, the topic's own
-  decisions, and its state with what else is open. They run on startup, resume, `/clear` and compaction. After a
+  decisions, its state, and what else is open. They run on startup, resume, `/clear` and compaction. After a
   compaction they also say that the rest of the talk is not lost, and with which tool to look it up; before it, a
-  `PreCompact` hook says what the summary has to keep.
+  `PreCompact` hook says what the summary has to keep, and after it the session is asked to put that away in files.
 - **Status comes from hooks too.** `UserPromptSubmit`, `PostToolUse`, `PermissionRequest`, `Stop`, `StopFailure`,
   `Interrupt`, `Notification`, `PreCompact`, `PostCompact` and `SessionEnd` tell mag whether a session works, needs you
   (a permission, a question, a plan), ended its turn, broke off on an error or compacts its conversation.
@@ -145,7 +145,8 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **What sessions here know** is the last line of the page: the decisions, the state, the files in the topic's folder
   and what holds from the topics above. The sessions read and keep all that; you need it only to look something up, so
   it is closed until you click it, or until a hit in Find anything or a receipt leads you to a decision. A decision
-  opens to your words it rests on and the way to the message; one made since you last looked at the page says New.
+  opens to your words it rests on and the way to the message; one made since you last looked at the page says New. When a
+  file the topic keeps them in cannot be read now, the line says so.
 - **A new session** is started from the box under the page, or with `+` on the topic, which leads there. It starts with
   the model, effort and permission mode the box shows. Each topic keeps what you last picked in its box, until you pick
   Default there. What was never picked in a topic is as in the nearest topic above that has it, up to the workspace: a
