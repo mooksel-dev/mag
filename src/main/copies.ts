@@ -15,7 +15,7 @@ const COPIES_FOLDER = "copies";
 /** Where a mag up to 0.4 kept what the runs of schedules said. It is read and never written to: such a mag reads it still. */
 const RUNS_FOLDER = "left";
 
-type Copy = {
+export type Copy = {
   readonly items: readonly ChatItem[];
   /** Changes with the file. */
   readonly stamp: string;

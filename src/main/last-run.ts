@@ -4,7 +4,7 @@ import { isBeforeNext } from "../shared/schedule.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import { answerIn, itemAt } from "../shared/turns.ts";
 import type { Session } from "../shared/types.ts";
-import { opens, turnsIn, type Turn } from "./given-work.ts";
+import { opens, turnsIn } from "./given-work.ts";
 
 // What a run of a schedule came to, for the next one: the answer to its recipe, and not what it said to the person who
 // wrote there later.
@@ -14,14 +14,13 @@ export type CameTo =
   | { readonly kind: "answer" | "lost"; readonly text: string }
   | { readonly kind: "broke-off" | "going" };
 
+type Turn = ReturnType<typeof turnsIn>[number];
+
 /** Something the run had started came back, or mag had it go on: it is still at its recipe. */
-const isOfRecipe = (turn: Turn): boolean => {
-  const first = turn[0];
-  return first?.kind === "note" || (first?.kind === "user" && (first.sent === true || isWake(first.text)));
-};
+const isOfRecipe = ([first]: Turn): boolean => first.kind === "note" || (first.kind === "user" && (first.sent === true || isWake(first.text)));
 
 export const cameTo = (run: Session, items: readonly ChatItem[]): CameTo => {
-  const turns = turnsIn(items).filter(turn => turn[0] !== undefined && opens(turn[0]));
+  const turns = turnsIn(items).filter(turn => opens(turn[0]));
   if (turns.length === 0 && run.lastMessage !== "") return { kind: "lost", text: run.lastMessage };
   const next = turns.findIndex((turn, i) => i > 0 && !isOfRecipe(turn));
   const own = next < 0 ? turns : turns.slice(0, next);

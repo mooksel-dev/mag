@@ -1448,6 +1448,87 @@ test("ends: a server left running below holds nobody back, also while the person
   assert.deepEqual(told.map(([to]) => to), ["mid", "giver", "mid"]);
 });
 
+/** How often the ends of all sessions are read for one question; one that asks without end is stopped. */
+const readsOf = ({ memory }: ReturnType<typeof setUp>, ask: () => unknown): number => {
+  const { ends } = memory.journal;
+  let reads = 0;
+  memory.journal.ends = () => {
+    reads += 1;
+    if (reads > 200) throw new Error("It reads the ends more than 200 times");
+    return ends();
+  };
+  ask();
+  memory.journal.ends = ends;
+  return reads;
+};
+
+test("ends: who waits for whom is read once for each link, however many sessions stopped with work that is not done", () => {
+  const team = (size: number) => {
+    const parts = Array.from({ length: size }, (_, i) => `part${i}`);
+    const mag = setUp([GIVER, session("mid", { by: "giver" }), ...parts.map(id => session(id, { by: "mid" })), session("leaf", { by: "part0" }), session("other")]);
+    mag.say("mid", "Ship it", "agent", "giver");
+    for (const id of parts) mag.say(id, `Check ${id}`, "agent", "mid");
+    mag.say("leaf", "Read the list", "agent", "part0");
+    // As mag leaves them when it is closed: nothing runs, and nothing is done.
+    for (const s of mag.live.sessions) mag.set(s.id, { status: "closed" });
+    return mag;
+  };
+  const readsFor = (size: number): number => {
+    const mag = team(size);
+    return readsOf(mag, () => assert.equal(mag.memory.waits().size, 0));
+  };
+  assert.equal(readsFor(12) - readsFor(6), 6);
+  assert.ok(readsFor(6) <= 12);
+  // One leaf goes on, and all above it on that way wait; the turn of a session that gave nothing asks none of them.
+  const mag = team(6);
+  mag.set("leaf", { status: "working" });
+  assert.ok(readsOf(mag, () => assert.deepEqual([...mag.memory.waits()].map(([id, on]) => [id, on.map(w => w.id)]), [["giver", ["mid"]], ["mid", ["part0"]], ["part0", ["leaf"]]])) <= 16);
+  const endOfOther = (all: ReturnType<typeof setUp>): number => readsOf(all, () => all.memory.told("other", said("It is ten past nine.")));
+  assert.equal(endOfOther(team(12)), endOfOther(team(1)));
+});
+
+test("ends: who waits for whom goes through a conversation once, and through none when only the list changed", () => {
+  const ids = Array.from({ length: 8 }, (_, i) => `part${i}`);
+  const mag = setUp([GIVER, session("mid", { by: "giver" }), ...ids.map(id => session(id, { by: "mid", status: "working" }))]);
+  let looks = 0;
+  /** A step that counts how often somebody asks what it is: a dozen times when its conversation is gone through once. */
+  const step = (id: string): ChatItem => {
+    const own = { kind: "tool", id, name: "Read", summary: "", input: "", path: "", startedAt: at(2), tookMs: 0, edit: null, result: "", failed: false, done: true } as const;
+    return Object.defineProperty({ ...own }, "kind", { get() {
+      looks += 1;
+      return own.kind;
+    } });
+  };
+  mag.say("mid", "Ship it", "agent", "giver");
+  mag.clock.minute += 1;
+  for (const id of ids) mag.say(id, `Check ${id}`, "agent", "mid");
+  for (const id of ["mid", ...ids]) mag.talks[id] = [{ kind: "user", id: `u-${mag.memory.journal.of(id).messages[0]?.id}`, text: id === "mid" ? "Ship it" : `Check ${id}`, images: 0, at: at(1) }, step(`t-${id}`)];
+  const looksOf = (): number => {
+    looks = 0;
+    assert.deepEqual([...mag.memory.waits()].map(([id, on]) => [id, on.map(w => w.id)]), [["giver", ["mid"]], ["mid", ids]]);
+    return looks;
+  };
+  const first = looksOf();
+  assert.ok(first >= ids.length && first <= 16 * (ids.length + 1), `${first} looks`);
+  mag.set("giver", { lastActiveAt: at(50) });
+  assert.equal(looksOf(), 0);
+  // One conversation goes on: only that one is read again.
+  mag.talks.part0 = [...mag.talks.part0 ?? [], step("t-more")];
+  const again = looksOf();
+  assert.ok(again > 0 && again <= 2 * 16, `${again} looks`);
+});
+
+test("ends: two sessions that gave each other work do not wait in a ring once both stopped", () => {
+  const mag = setUp([session("a"), session("b"), session("c")]);
+  mag.say("a", "Write the letter", "agent", "b");
+  mag.say("b", "Check the letter", "agent", "a");
+  mag.say("a", "Check the stamp", "agent", "b");
+  assert.equal(mag.memory.waits().size, 0);
+  mag.say("c", "Buy the stamp", "agent", "a");
+  mag.set("c", { status: "working" });
+  assert.deepEqual([...mag.memory.waits()].map(([id, on]) => [id, on.map(w => w.id)]), [["b", ["a"]], ["a", ["b", "c"]]]);
+});
+
 for (const together of [true, false]) {
   test(`ends: parts of two pieces of work that end ${together ? "together" : "one after the other"} bring each piece to its end`, async () => {
     const { memory, clock, told, set, say } = setUp([GIVER, session("mid", { by: "giver" }), session("l1", { by: "mid" }), session("l2", { by: "mid" })]);

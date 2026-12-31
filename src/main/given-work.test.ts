@@ -186,7 +186,7 @@ test("what a session was told along with a step says whose the turn is too, and 
   assert.deepEqual(whose(), [[taxes, prices], false]);
   // The part it gave out before it was told that is for the work it was at then.
   const part = journal.of("helper").messages.at(-1);
-  assert.deepEqual(given.unfinished("work").filter(m => given.isPartFor("work", part, m)).map(m => m.id), [taxes]);
+  assert.deepEqual(given.unfinished("work").filter(m => given.look().isPartFor("work", part, m)).map(m => m.id), [taxes]);
   // mag was closed in the middle of that turn: what goes on with it is for both.
   const goOn = goOnText({ why: "mag", said: "", at: at(1) }, { gaveWork: true });
   says(goOn, "mag");
