@@ -19,6 +19,7 @@ import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
+import { hasSkillOrCommand } from "./folder.ts";
 import { createLeft } from "./left.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
@@ -455,7 +456,7 @@ export const createMemory = (deps: MemoryDeps) => {
       .map(disagreementOf)
       .filter(q => q.state === "open");
 
-  const isUntaken = (m: Message): boolean => !m.uuid && !m.dropped && !isOwnCommand(m.text);
+  const isUntaken = (m: Message): boolean => !m.uuid && !m.dropped && !isOwnCommand(m.text, name => hasSkillOrCommand(sessions.where(m.session).cwd, name));
 
   const lastBegan = (id: string): number => {
     const session = sessionOf(id);

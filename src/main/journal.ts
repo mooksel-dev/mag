@@ -45,16 +45,24 @@ const newId = (): string => `m${randomBytes(3).toString("hex")}`;
 export const isCommand = (text: string): boolean => /^\/[\w:-]+(\s|$)|^!/.test(text.trim());
 
 /**
- * Claude Code's own commands. It runs them itself, no turn begins, and not each of them leaves a line in the transcript.
- * Any other command is a prompt or a program: what is not in this list has its line, as a message has.
+ * Claude Code's own commands and their aliases that begin no turn: it runs them itself, and not each of them leaves a line
+ * in the transcript. Any other command is a prompt or a program: what is not in this list has its line, as a message has.
  */
 const OWN_COMMANDS: ReadonlySet<string> = new Set(
-  ("add-dir agents auto-mode-setup branch btw bug chrome clear color compact config context copy cost desktop diff doctor effort exit export "
-    + "extra-usage fast feedback fork help hooks ide install-github-app install-slack-app keybindings login logout mcp memory mobile model "
-    + "permissions plugin privacy-settings quit release-notes reload-plugins remote-control rename resume rewind sandbox skills stats status "
-    + "tasks terminal-setup theme upgrade usage vim voice").split(" "),
+  ("access add-dir advisor agents allowed-tools android app artifacts auto-mode-setup autocompact autofix-pr background bashes bg "
+    + "big-bets branch btw buddy bug cd changelog checkpoint chrome clear color compact config context continue copy cost desktop diff "
+    + "effort exit export extra-usage fast feedback focus fork heapdump help hooks ide import install-github-app install-slack-app ios "
+    + "keybindings list-agents login logout mcp memory mobile model new notifications output-style passes peers permissions plugin "
+    + "powerup privacy-settings project quit radio rate-limit-options rc release-notes reload-plugins reload-skills remote-control "
+    + "remote-env rename reset restart resume rewind sandbox scroll-speed settings setup-bedrock setup-vertex share skill-doctor skills "
+    + "stats status stickers stop tags tasks teleport terminal-setup theme tp tui undo update upgrade usage usage-credits vim voice "
+    + "web-setup workflows").split(" "),
 );
-export const isOwnCommand = (text: string): boolean => OWN_COMMANDS.has(/^\/([\w-]+)(?:\s|$)/.exec(text.trim())?.[1] ?? "");
+/** `isReplaced`: whether a skill or command of the person or the project runs under that name instead. */
+export const isOwnCommand = (text: string, isReplaced: (name: string) => boolean): boolean => {
+  const name = /^\/([\w-]+)(?:\s|$)/.exec(text.trim())?.[1] ?? "";
+  return OWN_COMMANDS.has(name) && !isReplaced(name);
+};
 
 /** "!ls" stands in the transcript as "! ls". */
 const asWritten = (words: string): string => words.replace(/^!\s*/, "! ");

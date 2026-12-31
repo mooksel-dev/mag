@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -276,6 +276,23 @@ test("a message the harness never got is offered again once the session is close
   assert.deepEqual(memory.chat("a")?.unsent?.map(m => m.text), ["lost words"]);
   memory.journal.drop("a", id);
   assert.deepEqual(memory.chat("a")?.unsent, []);
+});
+
+test("a command of Claude Code's that a skill or command of the project replaces is followed as a message is", () => {
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), "mag-claude-"));
+  try {
+    const { root, memory } = setUp([session("a", { status: "closed" })]);
+    mkdirSync(join(root, ".claude", "skills", "usage"), { recursive: true });
+    writeFileSync(join(root, ".claude", "skills", "usage", "SKILL.md"), "Count the orders of the shop.");
+    mkdirSync(join(root, ".claude", "commands"));
+    writeFileSync(join(root, ".claude", "commands", "export.md"), "Export the orders of the shop.");
+    for (const text of ["/usage", "/export", "/compact"]) memory.journal.said("a", { topic: "pay", by: "owner", text });
+    assert.deepEqual(memory.chat("a")?.unsent?.map(m => m.text), ["/usage", "/export"]);
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = before;
+  }
 });
 
 test("a message a session that runs did not take is said to be lost, also when a later one went in; one it took is not", () => {

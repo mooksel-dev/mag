@@ -377,7 +377,13 @@ test("a command is tied to the transcript's line for it, also a program typed wi
   const command = (id: string, text: string): ChatItem => ({ kind: "command", id, at: LATER, text });
   journal.reconcile("s", { topic: "a", items: [command("c1", "/refund order 7"), command("c2", "! ls shop")] });
   assert.deepEqual(journal.of("s").messages.map(m => m.uuid), ["c1", "c2"]);
-  assert.deepEqual(["/compact", "/model opus", "/refund order 7", "/shop:refund", "! ls", "compact"].map(isOwnCommand), [true, true, false, false, false, false]);
+  assert.deepEqual(["/compact", "/model opus", "/refund order 7", "/shop:refund", "! ls", "compact"].map(text => isOwnCommand(text, () => false)), [true, true, false, false, false, false]);
+});
+
+test("aliases of Claude Code's own commands are its own too; what begins a turn, or is replaced by the person's skill, is not", () => {
+  const isOwn = (text: string) => isOwnCommand(text, name => name === "usage");
+  assert.deepEqual(["/reset", "/new", "/settings", "/undo", "/checkpoint", "/cost"].map(isOwn), [true, true, true, true, true, true]);
+  assert.deepEqual(["/doctor", "/init", "/review", "/usage"].map(isOwn), [false, false, false, false]);
 });
 
 test("after a topic was moved the journal names it and its files as they are called now; every other line stays as it was", () => {

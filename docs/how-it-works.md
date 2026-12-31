@@ -131,8 +131,10 @@ From Enter in the window to the answer in the chat. The names are files under `s
    was ready, and no hook at all came since a message was handed over, Claude did not begin on it, and it is `held`
    again too (`takeBack`, `main/sessions.ts`); not in a session whose hooks do not reach mag.
    A command that is a prompt or a program (`/refund order 7`, `! ls`) is followed as a message is, by its line in the
-   transcript. One of Claude Code's own (`/compact`, `/model`; `isOwnCommand` in `main/journal.ts`) that is sent while
-   mag or Claude Code ends is not followed: not each of them leaves a line.
+   transcript. One of Claude Code's own that begins no turn (`/compact`, `/model`; `isOwnCommand` in `main/journal.ts`)
+   that is sent while mag or Claude Code ends is not followed: not each of them leaves a line. A skill or command of
+   yours or of the project with such a name runs in its place and is followed; mag knows it by its folder or file name,
+   not by a `name` in its front matter, and does not look at a plugin's or an organization's.
 5. **Hooks come back.** Claude Code posts `UserPromptSubmit` to `/event` on mag's server (`main/hook-server.ts`), with
    `x-mag-session`. The handler in `main/index.ts` gives it to `sessions.hook`, where `nextStatus`
    (`shared/status.ts`) makes the session `working`, and to `memory.told` (`main/memory.ts`), whose answer goes back as
