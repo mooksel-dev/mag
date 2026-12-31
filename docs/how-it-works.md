@@ -335,6 +335,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `journal.ts` | the journal's lines, and reading them |
 | `needs.ts` | what a session proposed and only the person's word does |
 | `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
+| `closing.ts` | what closing a session stops, and what goes on without it, in words |
 | `ends.ts`, `process-end.ts`, `nothing-needed.ts`, `news.ts` | words for work that ended, a process that ended, an answer the person does not need, decisions that changed |
 | `schedule.ts`, `when.ts` | runs and permission modes of schedules; cron lines and moments |
 | `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |

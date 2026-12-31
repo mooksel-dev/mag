@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { Connection, Connectors } from "../shared/connectors.ts";
+import { stoppedIn, stoppedNote } from "../shared/closing.ts";
 import { endedWords } from "../shared/process-end.ts";
 import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
 import { isWake } from "../shared/ends.ts";
@@ -371,7 +372,10 @@ const patiently = async (work: Promise<string>, later: string): Promise<string> 
 };
 
 export const standing = (session: Session, asks: readonly Ask[]): string => {
-  if (session.hidden) return "closed by the person";
+  if (session.hidden) {
+    const stopped = stoppedIn(session);
+    return `closed by the person${stopped ? `. ${stoppedNote(stopped)}` : ""}`;
+  }
   if (session.status === "needs-you") {
     const ask = asks.find(a => a.session === session.id);
     return `waits for the person${ask ? ` (${ask.tool})` : ""}`;

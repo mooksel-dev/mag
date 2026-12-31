@@ -1,4 +1,5 @@
 import React from "react";
+import { stoppedIn, stoppedLine } from "../../shared/closing.ts";
 import { endedWords, type Ended } from "../../shared/process-end.ts";
 import type { Session } from "../../shared/types.ts";
 import { Dot } from "./icons.tsx";
@@ -71,6 +72,12 @@ export const ClosedCard: React.FC<ClosedCardProps> = ({ session, onOpenAgain, on
       </div>
     </div>
   );
+};
+
+/** At the end of the chat of a session that was closed while it was going: what nobody finished. */
+export const StoppedNote: React.FC<{ readonly session: Session }> = ({ session }) => {
+  const stopped = stoppedIn(session);
+  return stopped ? <div className="note">{stoppedLine(stopped)}</div> : null;
 };
 
 /** Its process runs and mag hears nothing of it. */

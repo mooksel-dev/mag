@@ -141,8 +141,9 @@ to the one in bold.
 Words that are easy to mix up. "Closed" means two things in the code; the docs use it only for the first.
 
 - **closed:** You chose Close, or said so in a session. Its process ends, and it is listed only under
-  All. Its conversation, its journal and its row are kept. Open again, or a message to it, brings it back. In the code:
-  put away (`putAway`, `session:put-away`); it sets `hidden: true` and the status `closed`.
+  All. Its conversation, its journal and its row are kept, and what was going then, until it starts again. Open again,
+  or a message to it, brings it back. In the code: put away (`putAway`, `session:put-away`); it sets `hidden: true` and
+  the status `closed`; what stopped is `Session.stoppedByClose`, its words are in `src/shared/closing.ts`.
 - **hidden:** Not open: a session you closed, or one that has not run here yet. It has no mark. In the code:
   `Session.hidden`, `startsHidden`; the mark `quiet`.
 - **without a process:** The status `closed`: nothing runs, and the next message resumes the conversation

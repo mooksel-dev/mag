@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { closingWords, deletingWords, stoppedIn, stoppedLine, stoppedNote } from "./closing.ts";
+import { clock } from "./time.ts";
+import type { BackgroundTask, Session } from "./types.ts";
+
+const at = (minute: number): string => new Date(Date.UTC(2030, 2, 12, 10, minute)).toISOString();
+const row = (id: string, more: Partial<Session> = {}): Session =>
+  ({ id, topic: "refunds", name: id, createdAt: at(1), lastActiveAt: at(1), status: "your-turn", lastMessage: "", ...more });
+const task = (type: string, label: string): BackgroundTask => ({ id: label, type, label });
+const AGENTS = [task("subagent", "Check the prices"), task("subagent", "Read the list")];
+const SERVER = task("shell", "pnpm dev");
+const titleOf = (topic: string): string => ({ refunds: "Refunds" })[topic] ?? topic;
+
+test("before a session is closed: what stops, what goes on and where it reports, and what else stands under it, nothing twice", () => {
+  const waits = ["prices", "letter", "stock"].map(id => ({ id, name: id }));
+  const release = row("release", { createdAt: at(0), background: [...AGENTS, SERVER], waits });
+  const others = [
+    row("prices", { parent: "release", by: "release", status: "working" }),
+    row("letter", { parent: "release", by: "release", status: "working" }),
+    row("stock", { topic: "warehouse", status: "working" }),
+    row("page", { parent: "release" }),
+    row("mail", { parent: "release" }),
+    row("old", { parent: "release", hidden: true }),
+    row("elsewhere", { by: "release", topic: "warehouse" }),
+  ];
+  const words = (session: Session) => closingWords(session, [session, ...others], titleOf);
+  const stops = "Stops: 2 agents (“Check the prices”, “Read the list”), the command “pnpm dev”.";
+  assert.deepEqual(words(release), [stops, "3 sessions it gave work to go on; their reports will wait on the page of Refunds.", "2 more sessions under it stay open, each by itself in the tree."]);
+  assert.deepEqual(deletingWords(release, [release, ...others], titleOf), [stops, "3 sessions it gave work to go on; nobody is told what comes of it.", "2 more sessions under it stay open, each by itself in the tree."]);
+  // Nothing of its own stops, and still something changes.
+  assert.deepEqual(words({ ...release, background: [], waits: waits.slice(0, 1) }), ["1 session it gave work to goes on; its report will wait on the page of Refunds.", "3 more sessions under it stay open, each by itself in the tree."]);
+  assert.deepEqual(words({ ...release, background: [], waits: [] }), ["4 sessions under it stay open, each by itself in the tree."]);
+  assert.deepEqual(closingWords(release, [release, row("page", { parent: "release" })], titleOf).at(-1), "1 more session under it stays open, by itself in the tree.");
+  // Taken over, they stand under another one.
+  const next = row("next", { createdAt: at(5), tookOver: ["prices", "letter", "page", "mail"], continues: "release" });
+  assert.deepEqual(closingWords({ ...release, background: [], waits: [] }, [release, ...others, next], titleOf), []);
+  assert.deepEqual(closingWords(row("alone"), others, titleOf), []);
+});
+
+test("what stops is named by its kind; of many the first are, and a turn is said to be one", () => {
+  const stops = (more: Partial<Session>) => closingWords(row("a", more), [], titleOf)[0];
+  assert.equal(stops({ status: "working" }), "Stops: its turn.");
+  assert.equal(stops({ status: "needs-you", background: [AGENTS[0] ?? SERVER, { ...task("timer", "Look at the till"), next: at(9) }] }), "Stops: its turn, the agent “Check the prices”, the timer “Look at the till”.");
+  assert.equal(stops({ background: [task("workflow", "Sort"), ...[1, 2, 3, 4, 5, 6, 7].map(n => task("shell", `c${n}`))] }), "Stops: 7 commands (“c1”, “c2”, “c3”, “c4”, “c5” and 2 more), the task “Sort”.");
+});
+
+test("after it was closed the chat says what was still going, and when, until it was started again, by whichever mag", () => {
+  const closed = row("a", { hidden: true, status: "closed", began: at(1), stoppedByClose: { status: "working", background: AGENTS, at: at(5) } });
+  const stopped = stoppedIn(closed);
+  assert.equal(stopped && stoppedLine(stopped), `Still going when it was closed, ${clock(at(5))}: its turn, 2 agents (“Check the prices”, “Read the list”). What it had started in that turn mag does not know.`);
+  const server = { status: "your-turn", background: [SERVER], at: at(5) } as const;
+  assert.equal(stoppedLine(server), `Still going when it was closed, ${clock(at(5))}: the command “pnpm dev”.`);
+  // With the moment of the close, which is not that of its last answer.
+  assert.equal(stoppedNote(server), "When it was closed, at 2030-03-12 10:05 UTC, this was still going and was stopped: the command \"pnpm dev\". How far it had got is not known.");
+  // A mag up to 0.4 started it and did not take this off the row.
+  assert.equal(stoppedIn({ ...closed, began: at(6) }), null);
+  assert.equal(stoppedIn(row("b")), null);
+});
+
+test("closing says what waits for the person there and goes with it", () => {
+  const needs = [{ id: "n1", kind: "close", text: "Stock", target: "stock", at: at(1) }] as const;
+  assert.deepEqual(closingWords(row("a", { needs }), [], titleOf), ["You have not answered what it proposed: Close “Stock”? That goes with it."]);
+  assert.deepEqual(closingWords(row("a", { dialog: true }), [], titleOf), ["Claude Code asks you something in its terminal: that goes unanswered."]);
+});
+
+test("deleting one that took coordination over: its children and the reports go back to the one before it, and to nobody when that is gone", () => {
+  const release = row("release", { createdAt: at(0) });
+  const children = ["prices", "letter"].map(id => row(id, { parent: "release", by: "release" }));
+  const next = row("next", { createdAt: at(5), continues: "release", tookOver: ["prices", "letter"], tookWork: [{ session: "stock", message: "m1" }], waits: [{ id: "stock", name: "stock" }, { id: "mail", name: "mail" }] });
+  const words = (first: readonly Session[]) => deletingWords(next, [...first, ...children, next], titleOf);
+  const own = "1 session it gave work to goes on; nobody is told what comes of it.";
+  assert.deepEqual(words([release]), [own, "1 session whose work it took over goes on; that report goes back to “release”.", "2 sessions under it go back under “release”."]);
+  assert.deepEqual(words([{ ...release, hidden: true }]), [own, "1 session whose work it took over goes on; that report goes back to “release”, which is closed: it will wait on the page of Refunds.", "2 more sessions under it stay open, each by itself in the tree."]);
+  assert.deepEqual(words([]), ["2 sessions it gave work to go on; nobody is told what comes of it.", "2 more sessions under it stay open, each by itself in the tree."]);
+});

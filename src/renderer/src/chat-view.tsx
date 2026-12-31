@@ -1,6 +1,6 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { titlesTo } from "../../shared/tree.ts";
+import { findTopic, titlesTo } from "../../shared/tree.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
 import { comesBack, waitsOf } from "../../shared/status.ts";
@@ -20,7 +20,7 @@ import { Composer } from "./composer.tsx";
 import { Around, useAway } from "./around.ts";
 import { useCatalog } from "./catalog.ts";
 import { Conversation, PAGE, useChat, type Marks } from "./conversation.tsx";
-import { ClosedCard, DeafNote, EndedCard } from "./ended.tsx";
+import { ClosedCard, DeafNote, EndedCard, StoppedNote } from "./ended.tsx";
 import { ElsewhereLine, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";
 import { WhichCard } from "./which-card.tsx";
@@ -501,10 +501,11 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               </div>
             ))}
           <AskedBefore session={session} />
-          <NeedsCard session={session} />
+          <NeedsCard session={session} titleOf={topic => findTopic(props.tree, topic)?.title ?? topic} />
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />
           ))}
+          {closed ? <StoppedNote session={session} /> : null}
           {session.hidden ? <ClosedCard session={session} onOpenAgain={props.onOpenAgain} onContinue={props.onContinue} /> : null}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
         </div>

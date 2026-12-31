@@ -116,7 +116,11 @@ How mag looks and what each part does. The memory of a topic and how its session
   folder… has you choose a folder, a repository say, and the topic's sessions run there; without a name the topic
   takes the folder's. The folder may be anywhere on the disk, not only in the workspace folder.
 - **Close and Delete** are at the end of a session's menu. Close ends it and keeps everything: it is listed
-  only under All. Open again brings it back. A closed session has two more, also at the end of its chat: Continue in a
+  only under All. When something stops with it, or it gave work or has open child sessions, mag first says what: what
+  stops by name, which sessions go on and on which page their reports will wait, how many stand by themselves from then
+  on, and what there still waits for your answer. So it does under a session's proposal to close another one, and before
+  Delete, where it also says what goes back to the session whose place this one took. What was still going, and when
+  you closed it, stands at the end of the closed chat until the session starts again. Open again brings it back. A closed session has two more, also at the end of its chat: Continue in a
   new session, which starts from its last answer, and, when it gave work or has open child sessions, Take over
   coordination, which shows first what the new one takes over
   ([how a topic coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the closed session

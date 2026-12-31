@@ -321,7 +321,7 @@ export const launchArgs = (
   ...(options.mode ? ["--permission-mode", MODE_FLAGS[options.mode]] : []),
 ];
 
-/** What it loses when mag goes. */
+/** What it loses when mag goes, or when it is closed. */
 const cutOffOf = ({ status, background = [], hidden, ended }: SessionRecord): CutOff | null => {
   if (hidden || status === "closed") return null;
   // It was about to go on after the last time, and the harness had not been told yet.
@@ -603,6 +603,7 @@ export const createSessions = (deps: SessionsDeps) => {
       hidden: false,
       lastActiveAt: now(),
       ended: undefined,
+      stoppedByClose: undefined,
       ...(how.kind === "new" && {
         resumeId: fresh,
         earlier: [...(r.earlier ?? []), r.resumeId],
@@ -1226,10 +1227,20 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /** Closes the session: ends its process and hides it. The person's message opens it again. */
     putAway(id: string) {
+      const going = cutOffOf(find(id));
       if (isAtWork(id)) deps.onPutAway?.(id, doing(id));
       void end(id);
       isDone("close", id);
-      update(id, r => ({ ...r, status: "closed", background: [], unread: false, hidden: true, ended: undefined, needs: undefined }));
+      update(id, r => ({
+        ...r,
+        status: "closed",
+        background: [],
+        unread: false,
+        hidden: true,
+        ended: undefined,
+        needs: undefined,
+        ...(going && { stoppedByClose: { ...going, at: now() } }),
+      }));
     },
 
     /** Ends the session's process and leaves everything else: its row, and that it was not read. A message goes on with it. */

@@ -161,11 +161,13 @@ type SourceSession = {
   readonly name: string;
   readonly said: string;
   readonly at: string;
+  /** What was going when it was closed, in a sentence or two; "" for nothing. */
+  readonly stopped?: string;
 };
 
 /** Tells a session of the closed one it goes on from. */
 export const sourceNote = (s: SourceSession): string => {
-  const rest = `You have nothing else of that conversation. Its rest is in ${lookUp(s.session)}: look there before you ask the person for something they may have said in it, and before you say that you do not know. Its agents and its commands ended with it.`;
+  const rest = `You have nothing else of that conversation. Its rest is in ${lookUp(s.session)}: look there before you ask the person for something they may have said in it, and before you say that you do not know. ${s.stopped ? `${s.stopped} Nothing starts it again by itself: do so only when what the person asks for needs it.` : "Its agents and its commands ended with it."}`;
   const closed = `${SOURCE_HEAD}\nThe person closed the session ${inQuotes(s.name)} and goes on from it here, in this new one.`;
   if (!s.said.trim()) return `${closed} It had not said anything. ${rest}`;
   return withWords(`${closed} This is the last thing that session said, at ${momentOf(s.at)}, word for word:`, s.said, rest);

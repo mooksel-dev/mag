@@ -1,7 +1,9 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
+import { closingWords } from "../../shared/closing.ts";
 import { askedBefore, needWords, openNeeds, startsWith } from "../../shared/needs.ts";
 import type { Need, Picked, Session } from "../../shared/types.ts";
+import { Around } from "./around.ts";
 import { useCatalog } from "./catalog.ts";
 import { ModelAndEffort } from "./model-chips.tsx";
 import { reasonOf } from "./reason.ts";
@@ -17,7 +19,16 @@ const DOES: Readonly<Partial<Record<Need["kind"], readonly [string, string]>>> =
   open: ["Open it", "Not now"],
 };
 
-export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) => {
+/** What closing the session it proposes to close would stop, and what goes on. */
+const closingOf = (need: Need, sessions: readonly Session[], titleOf: (topic: string) => string): readonly string[] => {
+  const target = need.kind === "close" ? sessions.find(s => s.id === need.target) : undefined;
+  return target ? closingWords(target, sessions, titleOf) : [];
+};
+
+type NeedsCardProps = { readonly session: Session; titleOf(topic: string): string };
+
+export const NeedsCard: React.FC<NeedsCardProps> = ({ session, titleOf }) => {
+  const { sessions } = React.useContext(Around);
   const needs = openNeeds(session);
   const [busy, setBusy] = React.useState(false);
   const [told, setTold] = React.useState("");
@@ -46,6 +57,7 @@ export const NeedsCard: React.FC<{ readonly session: Session }> = ({ session }) 
             <div className="x">
               <span>{needWords(need)}</span>
               {need.about ? <small>{need.about}</small> : null}
+              {closingOf(need, sessions, titleOf).map(line => <small key={line}>{line}</small>)}
               {start?.options.model
                 ? (
                     <div className="picks">

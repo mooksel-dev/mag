@@ -2,7 +2,8 @@ import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
-import { markOf, waitsOf, waitWords } from "../../shared/status.ts";
+import { closingWords, deletingWords } from "../../shared/closing.ts";
+import { markOf } from "../../shared/status.ts";
 import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, SourceRef, StartOptions, Takes, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
@@ -376,16 +377,14 @@ export const App: React.FC = () => {
     focusComposer();
   };
 
-  /** What ending the session would stop, in a sentence; "" when nothing goes on in it. */
-  const goesOn = (target: Session): string => {
-    const behind = target.status === "working" ? [] : waitsOf(target.background ?? []);
-    if (behind.length > 0) return behind.map(wait => `${waitWords(wait, false)}.`).join(" ");
-    return target.status === "working" || target.status === "needs-you" ? "It is working." : "";
-  };
+  const titleOf = (path: string): string => findTopic(workspace.tree, path)?.title ?? path;
+
+  /** Whether ending the session would stop anything of its own. */
+  const goesOn = (target: Session): boolean => target.status === "working" || target.status === "needs-you" || (target.background ?? []).length > 0;
 
   const putAway = async (target: Session) => {
-    const what = goesOn(target);
-    if (what && !window.confirm(`Close “${target.name}”?\n\n${what} That stops. The conversation is kept.`)) return;
+    const what = closingWords(target, sessions, titleOf);
+    if (what.length > 0 && !window.confirm(`Close “${target.name}”?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
     TERMINALS.dispose(target.id);
     await api().invoke("session:put-away", target.id);
     if (place.kind === "session" && place.id === target.id) go({ kind: "topic", path: target.topic });
@@ -401,8 +400,8 @@ export const App: React.FC = () => {
   };
 
   const remove = async (target: Session) => {
-    const what = goesOn(target);
-    const stops = what ? `${what} That stops.\n\n` : "";
+    const what = deletingWords(target, sessions, titleOf);
+    const stops = what.length > 0 ? `${what.join("\n")}\n\n` : "";
     const ok = window.confirm(`Delete “${target.name}”?\n\n${stops}Its conversation goes to the Trash, and Claude Code cannot resume it either.`);
     if (!ok) return;
     TERMINALS.dispose(target.id);
@@ -556,8 +555,6 @@ export const App: React.FC = () => {
     },
   ];
 
-  const titleOf = (path: string): string => findTopic(workspace.tree, path)?.title ?? path;
-
   /** Lists a session under another topic; it can go back. */
   const moveSession = async (target: Session, topic: string) => {
     if (!canDrop({ kind: "session", id: target.id, topic: target.topic }, { at: "in", by: topic })) return;
@@ -602,7 +599,7 @@ export const App: React.FC = () => {
     const topic = findTopic(workspace.tree, path);
     if (!topic || path === "") return;
     const inside = sessions.filter(s => isWithin(path, s.topic));
-    const working = inside.filter(s => goesOn(s) !== "").length;
+    const working = inside.filter(goesOn).length;
     const subtopics = flatten(topic).length - 1;
     const timed = schedules.filter(s => isWithin(path, s.topic)).length;
     const goes = [subtopics > 0 ? many(subtopics, "subtopic") : "", inside.length > 0 ? many(inside.length, "session") : "", timed > 0 ? many(timed, "schedule") : ""].filter(Boolean);

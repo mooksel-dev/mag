@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { stoppedIn } from "../shared/closing.ts";
+import { markOf } from "../shared/status.ts";
 import type { StoredSession } from "../shared/types.ts";
 import { ownerOf } from "../shared/whose.ts";
 import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up.ts";
@@ -11,6 +13,7 @@ import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up
 
 const { home: HOME } = useStandIn("mag-continue-");
 
+const { standing } = await import("./agent-tools.ts");
 const { createGoOn } = await import("./go-on.ts");
 const { hookSettings, startHookServer, toolsConfig } = await import("./hook-server.ts");
 const { createMemory } = await import("./memory.ts");
@@ -495,6 +498,59 @@ test("mag is closed between the click and the first message: what was chosen is 
   assert.deepEqual([refsOf(later, release.id)?.children.length, refsOf(later, release.id)?.work.map(w => w.asked)], [0, ["Count the boxes"]]);
   assert.deepEqual(later.memory.journal.of(next.id).messages.map(m => m.text), ["Go on with the release"]);
   later.quit();
+});
+
+const AGENTS = [{ id: "a1", type: "subagent", description: "Check the prices" }, { id: "a2", type: "subagent", description: "Read the \"big\" list" }];
+const STOPPED = "When it was closed, at <when>, this was still going and was stopped: 2 agents (\"Check the prices\", \"Read the 'big' list\"), the command \"pnpm dev\". How far it had got is not known.";
+
+test("closed while two agents and a server of it were going: the row keeps that, a list of sessions and one that goes on from it say so, and it is gone once it starts again", async () => {
+  const mag = await fresh();
+  script(mag, [{ on: "Coordinate", say: "Both are on it.", leaves: { background_tasks: [...AGENTS, { id: "b1", type: "shell", command: "pnpm dev" }] } }]);
+  const release = mag.sessions.start("refunds", "Coordinate the release", {}, { name: "Release" });
+  await answered(mag, release.id, "Both are on it.");
+  const quiet = mag.sessions.start("refunds", "Hello", { parent: release.id }, { name: "Quiet" });
+  await until("it answers", () => now(mag, quiet.id).status === "your-turn");
+  mag.sessions.putAway(quiet.id);
+  assert.deepEqual([now(mag, quiet.id).stoppedByClose, standing(now(mag, quiet.id), [])], [undefined, "closed by the person"]);
+  // As with the button of an agent's proposal: what it proposed is done, and the row keeps the same.
+  const proposer = mag.sessions.start("refunds", "Hello there", {}, { name: "Tidy" });
+  await until("it answers", () => now(mag, proposer.id).status === "your-turn");
+  mag.sessions.setNeeds(proposer.id, () => [{ id: "n1", kind: "close", text: "Release", target: release.id, at: new Date().toISOString() }]);
+  mag.sessions.putAway(release.id);
+  assert.equal(now(mag, proposer.id).needs, undefined);
+  await wait(100);
+  assert.deepEqual([rowOf(mag, release.id)?.stoppedByClose?.background.length, now(mag, release.id).ended, markOf(now(mag, release.id))], [3, undefined, "quiet"]);
+  assert.equal(plain(standing(now(mag, release.id), []), {}), `closed by the person. ${STOPPED}`);
+
+  const plainNew = mag.sessions.start("refunds", "Something else");
+  await until("it answers", () => now(mag, plainNew.id).lastMessage !== "");
+  assert.equal(mag.given.get(plainNew.id)?.join(""), "");
+  const next = mag.sources.start({ kind: "session", session: release.id }, "Go on");
+  await until("it answers", () => now(mag, next.id).lastMessage !== "");
+  const told = `${STOPPED} Nothing starts it again by itself: do so only when what the person asks for needs it.`;
+  const partOf = (id: string): string => plain(mag.given.get(id)?.[0] ?? "", {});
+  assert.ok(partOf(next.id).endsWith(told), partOf(next.id));
+  const lead = mag.sources.start({ kind: "coordinator", session: release.id }, "Take it over", {}, { children: [], work: [] });
+  await until("it answers", () => now(mag, lead.id).lastMessage !== "");
+  assert.ok(partOf(lead.id).endsWith(told));
+
+  // Open again starts nothing yet, and what stopped is still not finished; the next message starts it.
+  mag.sessions.bringBack(release.id);
+  assert.notEqual(stoppedIn(now(mag, release.id)), null);
+  mag.sessions.send(release.id, "And now?", "owner");
+  await answered(mag, release.id, "Answer to: And now?");
+  assert.equal(rowOf(mag, release.id)?.stoppedByClose, undefined);
+  mag.quit();
+});
+
+test("closed in the middle of a turn: what that turn had started is not known, and is said to be so", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("refunds", "LONG count", {}, { name: "Count" });
+  await until("it works", () => mag.memory.lastWrote(id) !== undefined && now(mag, id).status === "working");
+  mag.sessions.putAway(id);
+  await wait(100);
+  assert.equal(plain(standing(now(mag, id), []), {}), "closed by the person. When it was closed, at <when>, this was still going and was stopped: its turn. How far it had got is not known, nor what else that turn had started.");
+  mag.quit();
 });
 
 test("only the message it was started with hands the coordination over: a later one about something else does not, as long as that one was not dropped", async () => {

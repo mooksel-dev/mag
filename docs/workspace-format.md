@@ -53,10 +53,15 @@ opens the workspace the next time; a list there that mag cannot read is left alo
 A session that goes on from another one says so in its own row, written with the row and never changed after that:
 `continues`, the id of the session whose words it starts from; `tookOver`, the ids of that one's child sessions it took
 over; and `tookWork`, the pieces of given work it took over, each `{"session":"…","message":"m1a2b3"}`, the session
-that does the work and the message that gave it. They count only once the session's first message was taken by Claude
+that does the work and the message that gave it; one that goes on from a report has `"report":"e1a2b3"` there too, the
+id of that `ended` line. They count only once the session's first message was taken by Claude
 Code. Nothing else is rewritten for it: not `parent`, `by` or `fork` in any row, nor `from` and `to` in any journal. An id
 of a session that was deleted is passed over. A mag up to 0.4 keeps these three as they are and does not follow them: it
 shows the child sessions where they stood, and tells the session that gave the work.
+
+A session that was going when it was closed keeps what it did in its row until it starts again: `stoppedByClose`, with
+the time (`at`), its `status` and what it had running (`background`). A mag up to 0.4 passes over it, and leaves it there
+when it starts the session: a row that says the session began a turn after that time (`began`) has nothing stopped.
 
 A copy of a conversation is a JSON list of the chat's items in their order, each with its `kind` and `id`: `user`,
 `assistant`, `command`, `tool`, `note`, and `left` with the `items` the conversation went back from. Of a `tool` the

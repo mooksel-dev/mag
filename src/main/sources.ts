@@ -1,3 +1,4 @@
+import { stoppedIn, stoppedNote } from "../shared/closing.ts";
 import { howOf } from "../shared/ends.ts";
 import { sameWords } from "../shared/journal.ts";
 import { isLive } from "../shared/tree.ts";
@@ -104,7 +105,8 @@ export const createSources = (deps: SourcesDeps) => {
     if (!source) return SOURCE_GONE;
     // Opened again, it may have said more since.
     const answer = memory.lastAnswer(source.id, session.createdAt);
-    return sourceNote({ session: source.id, name: source.name, said: answer?.text ?? "", at: answer?.at ?? "" });
+    const stopped = stoppedIn(source);
+    return sourceNote({ session: source.id, name: source.name, said: answer?.text ?? "", at: answer?.at ?? "", stopped: stopped ? stoppedNote(stopped) : "" });
   };
 
   const tookOverPart = (session: Session, from: StartedFrom): string => {
