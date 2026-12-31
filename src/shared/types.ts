@@ -138,7 +138,7 @@ export type Above = {
   readonly decisionsFile: string;
 };
 
-/** A message of the person that no session has sorted yet. */
+/** A message of the person that no session has sorted to its end yet. */
 export type Waiting = {
   readonly id: string;
   readonly session: string;
@@ -728,8 +728,8 @@ export type ApiChannels = {
   /** Sends a message again that the harness never got. */
   "message:resend"(id: string): void;
   "message:drop"(id: string): void;
-  /** There is no decision in the message. */
-  "message:settle"(id: string): void;
+  /** There is no decision in the message that is not recorded. */
+  "message:settle"(session: string, id: string): void;
   /** The text a new session of the topic gets when it starts. */
   "topic:gets"(topic: string): string;
   "topic:catalog"(topic: string): Catalog;

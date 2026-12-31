@@ -86,6 +86,10 @@ const partsOf = (whole: UserItem, sent: readonly Sent[]): readonly Message[] => 
   return [...(behind.get("")?.values() ?? [])];
 };
 
+/** One message: its id is unique in its session only. */
+export type MessageRef = Pick<Message, "session" | "id">;
+const isSame = (a: MessageRef, b: MessageRef): boolean => a.session === b.session && a.id === b.id;
+
 export type JournalHub = ReturnType<typeof createJournal>;
 
 export const createJournal = (root: string, now: () => Date = () => new Date()) => {
@@ -150,6 +154,20 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
       return messages().find(m => m.id === id) ?? null;
     },
 
+    /** What sessions are to call these messages by: the id, with its session behind it when another one has the same. */
+    namesOf(list: readonly MessageRef[]): readonly string[] {
+      const all = messages();
+      return list.map(({ id, session }) => (all.some(m => m.id === id && m.session !== session) ? `${id}@${session}` : id));
+    },
+
+    /** The messages a session means by such a name: its own goes first. Several only when it left out whose it is. */
+    named(name: string, by: string): readonly Message[] {
+      const [id, session] = name.split("@");
+      const all = messages().filter(m => m.id === id && (!session || m.session === session));
+      const own = all.filter(m => m.session === by);
+      return own.length > 0 ? own : all;
+    },
+
     /** Writes a message down as it is sent; returns its id. */
     said(session: string, message: Send): string {
       const id = newId();
@@ -167,10 +185,10 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
       return id;
     },
 
-    sort(ids: readonly string[]) {
+    sort(list: readonly MessageRef[]) {
       const at = now().toISOString();
       const bySession = new Map<string, readonly string[]>();
-      for (const m of messages()) if (ids.includes(m.id)) bySession.set(m.session, [...(bySession.get(m.session) ?? []), m.id]);
+      for (const m of messages()) if (!m.sorted && list.some(l => isSame(l, m))) bySession.set(m.session, [...(bySession.get(m.session) ?? []), m.id]);
       for (const [session, own] of bySession) append(session, { k: "sorted", ids: own, at });
     },
 

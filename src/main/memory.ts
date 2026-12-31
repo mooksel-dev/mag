@@ -18,7 +18,7 @@ import { BRIEF_SHARE, buildCompacted, buildContext, buildState, contextText, fit
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
-import { authorOf, createJournal, isCommand } from "./journal.ts";
+import { authorOf, createJournal, isCommand, type MessageRef } from "./journal.ts";
 import { createLeft } from "./left.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
@@ -201,24 +201,53 @@ export const createMemory = (deps: MemoryDeps) => {
   /** What a session, or the next one of a topic ("topic:pay"), is to hear with its next step, and which wakes nobody. */
   const asides = new Map<string, readonly string[]>();
   const starts = new Map<string, Start>();
+  /**
+   * The messages a session recorded something from in the turn it is on. When that turn comes to its end, their sorting
+   * is over; when it breaks off, or the conversation is compacted meanwhile, they still wait, for what was not reached.
+   */
+  const inSorting = new Map<string, readonly MessageRef[]>();
 
+  const keyOf = (m: MessageRef): string => `${m.session}|${m.id}`;
   const isWaiting = (m: Message): boolean => m.by === "owner" && !m.sorted && m.uuid !== undefined;
   const isBusy = (s: Session): boolean => s.status === "working" || s.status === "starting" || s.status === "needs-you";
 
-  /** The messages of these sessions nobody has sorted. The one a session works on right now is in good hands. */
-  const waitingIn = (list: readonly Session[]): readonly Message[] =>
-    list
+  /** The messages of these sessions nobody has sorted. One a session works on right now is in good hands. */
+  const waitingIn = (list: readonly Session[]): readonly Message[] => {
+    const inHands = new Set(sessions.list().filter(isBusy).flatMap(s => inSorting.get(s.id) ?? []).map(keyOf));
+    return list
       .flatMap((s) => {
         const all = journal.of(s.id).messages.filter(m => m.by === "owner" && m.uuid !== undefined);
         const last = isBusy(s) ? all.at(-1)?.id : undefined;
-        return all.filter(m => isWaiting(m) && m.id !== last);
+        return all.filter(m => isWaiting(m) && m.id !== last && !inHands.has(keyOf(m)));
       })
       .sort((a, b) => a.at.localeCompare(b.at));
+  };
 
   const inTopic = (topic: string): readonly Session[] => sessions.list().filter(s => s.topic === topic);
 
-  const shownKey = (m: Pick<Unsorted, "session" | "id">): string => `${m.session}|${m.id}`;
-  const asUnsorted = (m: Message, where: string): Unsorted => ({ id: m.id, session: m.session, text: m.text, answers: m.answers, where, shown: shown.get(shownKey(m)) ?? 0 });
+  /** The decisions recorded from a message, or from a part of it, for the one who looks through the rest. */
+  const recordedFrom = (m: Message): string => {
+    const { messages, changes } = journal.of(m.session);
+    const same = new Set(messages.filter(o => o.uuid === m.uuid).map(o => o.id));
+    return changes
+      .filter(c => !c.by && same.has(c.message))
+      .map(c => (c.undone ? `"${decisions.leadIn(c.text)}" (the person took it back)` : `^${c.entry} "${decisions.leadIn(c.text)}"`))
+      .join(", ");
+  };
+
+  const asUnsorted = (list: readonly Message[], whereOf: (m: Message) => string): readonly Unsorted[] => {
+    const names = journal.namesOf(list);
+    return list.map((m, i) => ({
+      id: m.id,
+      session: m.session,
+      name: names[i] ?? m.id,
+      text: m.text,
+      answers: m.answers,
+      recorded: recordedFrom(m),
+      where: whereOf(m),
+      shown: shown.get(keyOf(m)) ?? 0,
+    }));
+  };
   const hasShowsLeft = (m: Unsorted): boolean => m.shown < SHOWN_MAX;
 
   /** What waits in the session itself, however often it was brought up. */
@@ -226,14 +255,13 @@ export const createMemory = (deps: MemoryDeps) => {
     const text = sameWords(prompt);
     const own = journal.of(session.id).messages.filter(isWaiting);
     const current = [...own].reverse().find(m => sameWords(m.text) === text);
-    return own.filter(m => m !== current).map(m => asUnsorted(m, ""));
+    return asUnsorted(own.filter(m => m !== current), () => "");
   };
   const unsortedOf = (session: Session, prompt = ""): readonly Unsorted[] => waitingOf(session, prompt).filter(hasShowsLeft);
 
   /** What waits in the other sessions of its topic that do nothing now: nobody goes on there, so one that starts looks at it. */
   const unsortedBeside = (session: Session): readonly Unsorted[] =>
-    waitingIn(inTopic(session.topic).filter(s => s.id !== session.id && !isBusy(s)))
-      .map(m => asUnsorted(m, sessionOf(m.session)?.name ?? "another session"))
+    asUnsorted(waitingIn(inTopic(session.topic).filter(s => s.id !== session.id && !isBusy(s))), m => sessionOf(m.session)?.name ?? "another session")
       .filter(hasShowsLeft);
 
   /** Nothing is written while a session plans, so what waits is not brought up then: it would be shown its few times in vain. */
@@ -246,7 +274,7 @@ export const createMemory = (deps: MemoryDeps) => {
     asides.delete(`topic:${session.topic}`);
     const room = () => TOLD_MAX - parts.join("\n\n").length;
     parts.push(ends.along(session.id, room()));
-    const head = "mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`); the ids of the rest go to no_decision, all in one call.";
+    const head = "mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`), without what was recorded from it already; the ids of those with nothing, or nothing more, go to no_decision, all in one call.";
     const { lines, fitting } = fitUnsorted(unsorted, room() - head.length);
     if (lines.length > 0) parts.push([head, ...lines].join("\n"));
     countShown(fitting);
@@ -347,7 +375,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const tellAlong = (to: string, text: string) => void asides.set(to, [...(asides.get(to) ?? []), text]);
 
   const countShown = (list: readonly Unsorted[]) => {
-    for (const m of list) shown.set(shownKey(m), m.shown + 1);
+    for (const m of list) shown.set(keyOf(m), m.shown + 1);
   };
 
   /** The other open sessions in the topic and below it, as they stand. */
@@ -624,6 +652,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const fresh: Start = isSame ? known : { at: now().getTime(), conversation, ...readStart(id, relation(), isCompacted) };
       starts.set(id, fresh);
       const session = sessionOf(id);
+      if (fresh !== known) inSorting.delete(id);
       if (session && fresh !== known) news.given(id, session.topic);
       if (name !== "state" || !session) return fresh.context[name];
       // Not with the other parts: sessions that start side by side would each be given the same last show of a message.
@@ -698,7 +727,10 @@ export const createMemory = (deps: MemoryDeps) => {
       if (name === "Stop") {
         refresh(id);
         if (session.schedule) keepSaid(id);
+        // In plan mode nothing could be recorded any more: the rest comes back once the mode is over.
+        if (!isPlanning(session, event)) journal.sort(inSorting.get(id) ?? []);
       }
+      if (name === "Stop" || name === "StopFailure" || name === "Interrupt") inSorting.delete(id);
       if (name === "Stop" || name === "StopFailure") {
         // Its own agents or tasks will bring it back: that turn was not the end.
         if (isOver(event, session.background ?? [])) ends.ended(id, event.last_assistant_message ?? "", name === "StopFailure");
@@ -787,6 +819,7 @@ export const createMemory = (deps: MemoryDeps) => {
 
     /** Its process is gone, however it went. */
     closed(id: string) {
+      inSorting.delete(id);
       news.forget(id);
       ends.lost(id);
     },
@@ -838,13 +871,14 @@ export const createMemory = (deps: MemoryDeps) => {
       const text = pick === "both" ? `Both hold: “${words(first)}” and “${words(second)}”` : `This holds: “${words(pick === "first" ? first : second)}”`;
       deps.say?.(session.id, text);
       // What it settled is in the files already.
-      journal.sort(journal.of(session.id).messages.filter(m => m.text === text).map(m => m.id));
+      journal.sort(journal.of(session.id).messages.filter(m => m.text === text));
     },
 
     /** Records a decision for a session's agent; says what came of it, and what else is in force. */
     record(session: string, args: RecordArgs): string {
       const done = decisions.record(session, args);
       const { entry } = done.change;
+      if (args.by !== "claude") inSorting.set(session, [...(inSorting.get(session) ?? []), { session: done.change.session, id: done.change.message }]);
       news.wrote(session, [
         { file: done.change.file, entry },
         ...[...done.change.replaced, ...done.amended].map(r => ({ file: r.file, entry: r.id })),
@@ -950,12 +984,17 @@ export const createMemory = (deps: MemoryDeps) => {
         : `The old name "${before}" still stands in ${places.join(", ")}. Mend what is said of today: write_context, write_state, record_decision with \`entry\` or \`amends\`. What tells of the past keeps it.`;
     },
 
-    /** Nothing in these messages lasts. */
-    settle(ids: readonly string[]): string {
-      const known = new Set(journal.messages().map(m => m.id));
-      const unknown = ids.filter(id => !known.has(id));
-      journal.sort(ids.filter(id => known.has(id)));
-      return unknown.length > 0 ? `There is no message ${unknown.join(", ")}; the others are noted.` : "Noted.";
+    /** Nothing in these messages lasts, or nothing more than was recorded from them, says a session; by the names it was given. */
+    settle(names: readonly string[], by: string): string {
+      const found = names.map(name => ({ name, messages: journal.named(name, by) }));
+      journal.sort(found.flatMap(f => (f.messages.length === 1 ? f.messages : [])));
+      const unknown = found.filter(f => f.messages.length === 0).map(f => f.name);
+      const several = found.filter(f => f.messages.length > 1).map(f => f.name);
+      return [
+        ...(unknown.length > 0 ? [`There is no message ${unknown.join(", ")}.`] : []),
+        ...(several.length > 0 ? [`Several sessions have a message ${several.join(", ")}: give the whole id as mag listed it, with what stands after @.`] : []),
+        unknown.length + several.length > 0 ? "The others are noted." : "Noted.",
+      ].join(" ");
     },
 
     /** Writes where the work stands, unless the file says something the session has not seen. */

@@ -154,7 +154,7 @@ const TOOLS: readonly Tool[] = [
     name: "no_decision",
     title: "Nothing to record",
     free: true,
-    description: "Tells mag that these messages of the person settle nothing that lasts, so that it stops bringing them up. All of them in one call.",
+    description: "Tells mag that these messages of the person settle nothing that lasts, or nothing more than was recorded from them already, so that it stops bringing them up. All of them in one call.",
     input: { messages: texts("Message ids, as mag gave them") },
     required: ["messages"],
   },
@@ -649,7 +649,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       });
     },
     no_decision(args) {
-      return deps.memory.settle(list(args, "messages"));
+      return deps.memory.settle(list(args, "messages"), me.id);
     },
     write_state(args) {
       return deps.memory.writeState(me.id, topicOr(args, "topic", me.topic), str(args, "state"));

@@ -676,7 +676,7 @@ const registerIpc = () => {
     // Nothing is missed there any more.
     showList(sessions.shown());
   });
-  handle("message:settle", id => need().memory.journal.sort([id]));
+  handle("message:settle", (session, id) => need().memory.journal.sort([{ session, id }]));
   handle("topic:catalog", async (topic) => {
     await environment;
     return CATALOGS.of(resolveCwd(need().root, topic));

@@ -53,8 +53,9 @@ to the one in bold.
   `TopicFiles.backlog`; `onlyYouIn`, `TopicPage.onlyYou`.
 - **journal:** Your messages and what was recorded from them, in `.mag/journal`, one file per session, only added to. It
   stays on this computer. In the code: `src/shared/journal.ts` reads it, `src/main/journal.ts` writes it.
-- **not sorted:** A message of yours that no session has looked at yet for a decision. In the code: `Waiting`,
-  `Unsorted`; settled by `no_decision` or `message:settle`.
+- **not sorted:** A message of yours that no session has looked through yet for decisions; also one a session recorded
+  something from when it was cut off. In the code: `Waiting`, `Unsorted`; sorted by the end of the turn that recorded
+  from it (`inSorting` in `src/main/memory.ts`), by `no_decision` or by `message:settle`.
 
 ## Sessions
 

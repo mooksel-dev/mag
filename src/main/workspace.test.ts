@@ -132,7 +132,7 @@ test("no part goes over the hook's cap, whatever the files hold, and no decision
   writeFileSync(join(topics, "payments/refunds/decisions.md"), decisions("Own"));
   writeFileSync(join(topics, "payments/refunds/state.md"), "Стан справ. ".repeat(3000));
   const work = Array.from({ length: 80 }, (_, i) => `- session ${i} works on something`);
-  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, session: "x", text: "слово ".repeat(400), answers: "питання ".repeat(400), where: "x", shown: 0 }));
+  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, session: "x", name: `m${i}@${"x".repeat(36)}`, text: "слово ".repeat(400), answers: "питання ".repeat(400), recorded: "рішення ".repeat(400), where: "x", shown: 0 }));
   const context = topicContext(root, "payments/refunds", { work, unsorted: fitUnsorted(unsorted, UNSORTED_SHARE).lines });
   for (const name of CONTEXT_PARTS.filter(n => !n.startsWith("said"))) assert.ok(context[name].length > 0 && context[name].length <= PART_MAX + 200, `${name}: ${context[name].length}`);
   for (let i = 0; i < 90; i++) {

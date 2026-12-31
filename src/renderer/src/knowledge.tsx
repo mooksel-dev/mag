@@ -301,7 +301,7 @@ const ChangedElsewhere: React.FC<{ readonly topic: string; readonly change: Else
   );
 };
 
-/** Messages no session has looked at for a decision: they come back to one with its next message. */
+/** Messages no session has looked through for decisions: they come back to one with its next message. */
 const Unsorted: React.FC<{ readonly waiting: readonly Waiting[]; onSession(id: string, message?: string): void }> = (props) => {
   const { waiting } = props;
   return (
@@ -310,11 +310,11 @@ const Unsorted: React.FC<{ readonly waiting: readonly Waiting[]; onSession(id: s
       hint="You need not do anything: the next session that starts here goes through them"
     >
       {waiting.map(m => (
-        <div key={m.id} className="todo">
+        <div key={`${m.session}|${m.id}`} className="todo">
           <button className="x" title={inWords(m.text)} onClick={() => props.onSession(m.session, m.item)}>
             {firstLine(inWords(m.text), 120)}
           </button>
-          <Link title="There is no decision in it" onClick={() => void api().invoke("message:settle", m.id).then(readAgain)}>
+          <Link title="There is nothing more to record from it" onClick={() => void api().invoke("message:settle", m.session, m.id).then(readAgain)}>
             Nothing here
           </Link>
         </div>

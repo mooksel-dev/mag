@@ -269,13 +269,30 @@ test("sorted and dropped messages ask for nothing more", () => {
   const { journal } = setUp();
   const a = journal.said("s", { topic: "a", by: "owner", text: "hello" });
   const b = journal.said("s", { topic: "a", by: "owner", text: "lost" });
-  journal.sort([a]);
+  journal.sort([{ session: "s", id: a }]);
   journal.drop(b);
   assert.ok(journal.of("s").messages.every(m => m.sorted));
   assert.equal(journal.find(b)?.dropped, true);
   // Typed again, those words are another message.
   journal.reconcile("s", { topic: "a", items: [user("u1", "lost")] });
   assert.equal(journal.find(b)?.uuid, undefined);
+});
+
+test("a decision sorted its message in the journal of an older mag; now a line of its own does", () => {
+  const { root, journal } = setUp();
+  const said = { k: "said", at: START, topic: "a", by: "owner", text: "Postgres, and cents" };
+  const recorded = { k: "recorded", at: START, topic: "a", file: "decisions.md", entry: "abcd", text: "Postgres", kind: "force", quote: "Postgres", replaced: [] };
+  const lines = [
+    { ...said, id: "m000001", uuid: "u1" },
+    { ...said, id: "m000002", uuid: "u2" },
+    { ...recorded, change: "c1", message: "m000001" },
+    { ...recorded, change: "c2", message: "m000002", sorts: false },
+  ];
+  writeFileSync(join(journalDir(root), "s.jsonl"), lines.map(l => `${JSON.stringify(l)}\n`).join(""));
+  const sorted = () => journal.of("s").messages.map(m => m.sorted);
+  assert.deepEqual(sorted(), [true, false]);
+  journal.sort([{ session: "s", id: "m000002" }]);
+  assert.deepEqual(sorted(), [true, true]);
 });
 
 test("git leaves the journal alone", () => {

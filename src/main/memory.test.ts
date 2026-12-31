@@ -34,7 +34,7 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
   /** `quiet`: since when what is said in a session that runs has to be in its conversation. */
   const live = { sessions: list, quiet: "", compactsAt: 0 };
   const clock = { now: new Date(at(0)) };
-  const memory = createMemory({
+  const open = () => createMemory({
     root,
     sessions: {
       list() {
@@ -60,11 +60,12 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
       return clock.now;
     },
   });
+  const memory = open();
   clock.now = new Date(at(30));
   const file = (topic: string, name: string) => join(topicsDir(root), topic, name);
   const record = (by: string, decision: string, quote: string, more: object = {}) =>
     memory.decisions.record(by, { decision, reason: "", quote, topic: "pay", kind: "force", replaces: [], ...more });
-  return { root, memory, talks, live, clock, file, record };
+  return { root, memory, reopen: open, talks, live, clock, file, record };
 };
 
 test("a message that is not sorted comes back with the next one, three times at most, and never the one just sent", () => {
@@ -96,7 +97,7 @@ test("an unsorted message stays on the page, and the chat says nothing of it", (
   talks.a = [user("u1", "Look at the logs", 1), user("u2", "Take Postgres", 2)];
   memory.refresh("a");
   const [logs] = memory.journal.of("a").messages;
-  assert.equal(memory.settle([logs?.id ?? ""]), "Noted.");
+  assert.equal(memory.settle([logs?.id ?? ""], "a"), "Noted.");
   assert.deepEqual(memory.page("pay")?.waiting.map(w => [w.text, w.item]), [["Take Postgres", "u2"]]);
   assert.deepEqual(memory.chat("a")?.notes, {});
 });
@@ -326,7 +327,6 @@ test("what was recorded from a part of a message stands under the whole, which i
   assert.deepEqual(told(), [["u2", whole.id, "owner", ["Postgres for the ledger."], 1]]);
   record("a", "Prices are in euros", "in euros");
   assert.deepEqual(told(), [["u2", whole.id, "owner", ["Postgres for the ledger.", "Prices are in euros."], 1]]);
-  assert.deepEqual(memory.page("pay")?.waiting, []);
   assert.deepEqual(Object.values(memory.page("pay")?.origins ?? {}).map(o => o.item), ["u2", "u2"]);
 });
 
@@ -502,6 +502,177 @@ test("messages of two sessions that have the same id are two: each is shown with
     assert.deepEqual(starts.slice(0, 2).flatMap(itemsIn).slice(0, 2), ["ITEM0", "ITEM1"]);
     assert.deepEqual(starts.flatMap(itemsIn).sort(), ["ITEM0", "ITEM0", "ITEM0", "ITEM1", "ITEM1", "ITEM1"]);
   }
+});
+
+const THREE = "Take Postgres. Prices in euros. Keep receipts for a year.";
+const FIRST = { decision: "Postgres for the ledger", quote: "Take Postgres" };
+const SECOND = { decision: "Prices are in euros", quote: "Prices in euros" };
+const THIRD = { decision: "Receipts are kept for a year", quote: "Keep receipts for a year" };
+const PLAIN = { reason: "", topic: "pay", kind: "force", replaces: [] } as const;
+
+/** Session "a" was sent a message, and what it does with it. */
+const sorting = (list: readonly Session[] = [session("a")], sent = THREE) => {
+  const mag = setUp(list);
+  const { memory, talks, live, file } = mag;
+  talks.a = [user("u1", sent, 1)];
+  memory.refresh("a");
+  const event = (name: string, more: object = {}) => memory.told("a", { hook_event_name: name, session_id: "x", ...more });
+  const settles = (settled: typeof FIRST, more: object = {}, by = "a") => memory.record(by, { ...settled, ...PLAIN, ...more });
+  const waits = () => (memory.page("pay")?.waiting ?? []).map(w => w.item);
+  /** What stands in the topic's list, in short. */
+  const entries = () => readFileSync(file("pay", "decisions.md"), "utf8").match(/Postgres|euros|Receipts/g) ?? [];
+  const stands = (status: Session["status"]) => void (live.sessions = live.sessions.map(s => (s.id === "a" ? { ...s, status } : s)));
+  return { ...mag, event, settles, waits, entries, stands };
+};
+/** The line of a reminder about the message with three decisions. */
+const lineIn = (text: string): string => text.split("\n").find(l => l.startsWith("- m") && l.includes(THREE)) ?? "";
+
+test("a message is sorted once the turn that recorded from it is over, with one decision in it or three", () => {
+  for (const settled of [[FIRST], [FIRST, SECOND, THIRD]]) {
+    const { settles, event, waits, stands, memory } = sorting();
+    assert.deepEqual(waits(), ["u1"]);
+    stands("working");
+    for (const one of settled) settles(one);
+    stands("your-turn");
+    event("Stop");
+    assert.deepEqual(waits(), []);
+    assert.equal(memory.told("a", prompt("go on")), "");
+    assert.equal(memory.chat("a")?.notes?.u1?.receipts.length, settled.length);
+  }
+});
+
+test("a session cut off after the first of three decisions is shown the message again with what was recorded, also by a mag opened anew", () => {
+  for (const cutOff of ["Interrupt", "StopFailure", "closed", "quit"]) {
+    const { settles, event, waits, entries, memory, reopen } = sorting();
+    settles(FIRST);
+    if (cutOff === "closed") memory.closed("a");
+    else if (cutOff !== "quit") event(cutOff);
+    const next = cutOff === "quit" ? reopen() : memory;
+    assert.deepEqual(next.page("pay")?.waiting.map(w => w.item), ["u1"], cutOff);
+    const told = next.told("a", prompt("go on"));
+    assert.match(told, /"Take Postgres\. Prices in euros\. Keep receipts for a year\." — recorded from it already: \^\w{4} "Postgres for the ledger\."$/, cutOff);
+    assert.match(next.context("a", "said", () => "", "a", true), /a year\." — recorded from it already: \^\w{4} "Postgres/);
+    // Said once more, the first changes nothing; the rest is added, and the message is sorted with the turn.
+    for (const one of [FIRST, SECOND, THIRD]) next.record("a", { ...one, ...PLAIN });
+    next.told("a", { hook_event_name: "Stop", session_id: "x" });
+    assert.deepEqual(entries(), ["Postgres", "euros", "Receipts"]);
+    assert.deepEqual(waits(), []);
+  }
+});
+
+test("nothing more in a message that was cut off: no_decision ends its sorting, and what was recorded stays", () => {
+  const { settles, event, waits, entries, memory } = sorting();
+  settles(FIRST);
+  event("Interrupt");
+  const [, name = ""] = /^- (\S+):/.exec(lineIn(memory.told("a", prompt("go on")))) ?? [];
+  assert.equal(memory.settle([name], "a"), "Noted.");
+  assert.deepEqual(waits(), []);
+  assert.deepEqual(entries(), ["Postgres"]);
+});
+
+test("a decision that is there already from another message does not end the sorting of this one", () => {
+  const { talks, settles, event, waits, entries, memory } = sorting();
+  talks.a = [user("u0", "Take Postgres", 0), user("u1", THREE, 1)];
+  memory.refresh("a");
+  const idOf = (text: string) => memory.journal.of("a").messages.find(m => m.text === text)?.id;
+  settles(FIRST, { message: idOf("Take Postgres") });
+  event("Stop");
+  assert.match(settles(FIRST, { message: idOf(THREE) }), /It is there already/);
+  event("Interrupt");
+  assert.deepEqual(waits(), ["u1"]);
+  assert.notEqual(lineIn(memory.told("a", prompt("go on"))), "");
+  assert.deepEqual(entries(), ["Postgres"]);
+});
+
+test("while a session is at a message, nobody else is given it; a compaction in between brings it back to the session", () => {
+  const { settles, event, waits, stands, memory } = sorting([session("a"), session("b", { status: "working" }), session("new")]);
+  const start = () => memory.context("new", "state", () => "", `new-${Math.random()}`);
+  settles(FIRST, {}, "b");
+  assert.deepEqual(waits(), []);
+  assert.equal(lineIn(start()), "");
+  memory.told("b", { hook_event_name: "Interrupt", session_id: "x" });
+  assert.deepEqual(waits(), ["u1"]);
+  assert.match(lineIn(start()), /recorded from it already: \^\w{4} "Postgres/);
+  stands("working");
+  settles(SECOND);
+  assert.match(lineIn(memory.context("a", "said", () => "", "a", true)), /"Postgres for the ledger\.", \^\w{4} "Prices are in euros\."$/);
+  stands("your-turn");
+  event("Stop");
+  // The summary may have lost the rest: only a turn that saw the message again ends its sorting.
+  assert.deepEqual(waits(), ["u1"]);
+});
+
+test("what was recorded from messages Claude Code took together is named with the whole, and the rest of it waits, also after Undo", () => {
+  const { talks, clock, settles, event, waits, memory, entries } = sorting([session("a")], "Take Postgres.");
+  settles(FIRST);
+  event("Interrupt");
+  memory.journal.said("a", { topic: "pay", by: "owner", text: "Prices in euros. Keep receipts for a year." });
+  clock.now = new Date(at(40));
+  talks.a = [user("u2", THREE, 31)];
+  memory.refresh("a");
+  settles(SECOND);
+  event("Interrupt");
+  assert.deepEqual(waits(), ["u2"]);
+  assert.match(lineIn(memory.told("a", prompt("go on"))), /already: \^\w{4} "Postgres for the ledger\.", \^\w{4} "Prices are in euros\."$/);
+  memory.decisions.undo(memory.chat("a")?.notes?.u2?.receipts[0]?.change ?? "");
+  assert.deepEqual(waits(), ["u2"]);
+  assert.deepEqual(entries(), ["euros"]);
+  assert.match(lineIn(memory.told("a", prompt("go on"))), /already: "Postgres for the ledger\." \(the person took it back\), \^\w{4} "Prices/);
+  settles(THIRD);
+  event("Stop");
+  assert.deepEqual(waits(), []);
+});
+
+test("Undo and Change of a decision do not bring a sorted message back, nor end the sorting of one that waits", () => {
+  for (const [end, left] of [["Stop", []], ["Interrupt", ["u1"]]] as const) {
+    const { settles, event, waits, memory } = sorting();
+    for (const one of [FIRST, SECOND, THIRD]) settles(one);
+    event(end);
+    const [first, second] = memory.chat("a")?.notes?.u1?.receipts ?? [];
+    memory.decisions.edit(first?.change ?? "", "Postgres 17 for the ledger", "pay");
+    memory.decisions.undo(second?.change ?? "");
+    assert.deepEqual(waits(), left);
+  }
+});
+
+test("a message sorted in a part comes back once the plan is accepted or the mode is over", () => {
+  const { settles, event, waits, memory } = sorting();
+  const plan = { permission_mode: "plan" };
+  settles(FIRST);
+  // The session began to plan in the same turn, and that turn ended with the plan still open.
+  event("Stop", plan);
+  assert.deepEqual(waits(), ["u1"]);
+  assert.equal(memory.told("a", { ...prompt("go on"), ...plan }), "");
+  assert.match(lineIn(event("PostToolUse", { tool_name: "ExitPlanMode" })), /recorded from it already/);
+  assert.match(lineIn(memory.told("a", prompt("go on"))), /recorded from it already/);
+  settles(SECOND);
+  event("Stop");
+  assert.deepEqual(waits(), []);
+});
+
+test("an id two sessions have means the message the session was shown, for no_decision and for record_decision", () => {
+  const mag = setUp([session("tax"), session("payment"), session("new")]);
+  const { memory } = mag;
+  for (const [i, id] of ["tax", "payment"].entries()) {
+    memory.journal.append(id, { k: "said", id: "mabc123", at: at(i), topic: "pay", by: "owner", text: `yes, ITEM${i}`, uuid: `${id}-u1` });
+  }
+  const waits = () => memory.page("pay")?.waiting.map(w => w.session);
+  const shown = [...startOf(mag).matchAll(/^- (\S+) \(in the session/gm)].map(m => m[1] ?? "");
+  assert.deepEqual(shown, ["mabc123@tax", "mabc123@payment"]);
+  const settled = { ...PLAIN, quote: "yes" };
+  const from = () => memory.journal.changes().map(c => [c.decision, c.session]);
+  memory.record("new", { ...settled, decision: "Round up", message: "mabc123@tax" });
+  // Its own goes before another's, however it is called.
+  memory.record("payment", { ...settled, decision: "Round down", message: "mabc123" });
+  assert.deepEqual(from().sort(), [["Round down", "payment"], ["Round up", "tax"]]);
+  // Not known whose it is: nothing is guessed.
+  assert.throws(() => memory.record("new", { ...settled, decision: "Round", message: "mabc123" }), /Several sessions have a message "mabc123"/);
+  assert.match(memory.settle(["mabc123", "m000000"], "new"), /There is no message m000000\. Several sessions have a message mabc123: /);
+  assert.deepEqual(waits(), ["tax", "payment"]);
+  assert.equal(memory.settle(["mabc123@payment"], "new"), "Noted.");
+  assert.deepEqual(waits(), ["tax"]);
+  assert.equal(memory.settle(["mabc123"], "tax"), "Noted.");
+  assert.deepEqual(waits(), []);
 });
 
 test("a message from a session with a very long name is shown with its words, and holds nothing up", () => {

@@ -31,13 +31,17 @@ export type Neighbour = {
   readonly dir: string;
 };
 
-/** A message of the person nobody has looked at yet for a decision. */
+/** A message of the person nobody has looked through yet for decisions. */
 export type Unsorted = {
   /** Unique in its session only. */
   readonly id: string;
   readonly session: string;
+  /** What the session is to call it by. */
+  readonly name: string;
   readonly text: string;
   readonly answers: string;
+  /** What was recorded from it already, by a session that did not get to the end of it; "" for nothing. */
+  readonly recorded: string;
   /** The session it was sent in; "" for this one. */
   readonly where: string;
   /** How many times a session was given it already. */
@@ -156,15 +160,15 @@ const UNSORTED_MAX = 8;
 const UNSORTED_OWN = 220;
 const UNSORTED_OTHER = 600;
 /** What a line takes besides the texts and the name of the session. */
-const LINE_FRAME = 80;
+const LINE_FRAME = 120;
 const WHERE_MAX = 60;
 /** Room for the line that says how many are left. */
 const MORE_MAX = 40;
-/** A message and what it answered, together: any one line fits in UNSORTED_SHARE, so none is too long to be shown. */
-const UNSORTED_PAIR = UNSORTED_SHARE - LINE_FRAME - WHERE_MAX - MORE_MAX;
+/** A message, what it answered and what was recorded from it, together: any one line fits in UNSORTED_SHARE, so none is too long to be shown. */
+const UNSORTED_TEXTS = UNSORTED_SHARE - LINE_FRAME - WHERE_MAX - MORE_MAX;
 
-const unsortedLine = (m: Unsorted, text: number, answers = text): string =>
-  `- ${m.id}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ""}`;
+const unsortedLine = (m: Unsorted, text: number, answers: number, recorded: number): string =>
+  `- ${m.name}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ""}${m.recorded ? ` — recorded from it already: ${snip(m.recorded, recorded)}` : ""}`;
 
 /** The messages to sort, as the model is shown them: the least shown get the room, and keep the order of the list. */
 export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly lines: readonly string[]; readonly fitting: readonly Unsorted[] } => {
@@ -172,8 +176,8 @@ export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly
   let left = room - MORE_MAX;
   for (const m of [...list].sort((a, b) => a.shown - b.shown).slice(0, UNSORTED_MAX)) {
     const most = m.where ? UNSORTED_OTHER : UNSORTED_OWN;
-    const [text = 0, answers = 0] = shares([m.text, m.answers].map(t => Math.min(t.length, most)), UNSORTED_PAIR);
-    const line = unsortedLine(m, text, answers);
+    const [text = 0, answers = 0, recorded = 0] = shares([Math.min(m.text.length, most), Math.min(m.answers.length, most), Math.min(m.recorded.length, UNSORTED_OTHER)], UNSORTED_TEXTS);
+    const line = unsortedLine(m, text, answers, recorded);
     if (line.length + 1 > left) break;
     lineOf.set(m, line);
     left -= line.length + 1;
@@ -204,7 +208,7 @@ const HOW_DECISIONS_ARE_KEPT = [
   "- The person's newest word wins, and what stands in the lists is taken as true by every session: an entry of which nothing holds any more goes into `replaces`, one that loses only a clause goes into `amends`, also when it is about something else or stands in another topic. They see a receipt with Undo under their message, so recording needs no question and no mention in your answer.",
   "- A decision for this topic that goes against a rule from above names that rule in `replaces` too. It then holds only here; the person sees it and can widen it.",
   "- When two decisions cannot both hold and neither is simply their newer word (two topics, or a \"yes\" to a question of yours that rested on something untrue), ask_which_holds puts both before them.",
-  "- mag lists messages that were not sorted yet. Those that settle nothing lasting go to no_decision, together with another call or when several wait.",
+  "- mag lists messages that were not sorted yet. What was recorded from one already is named with it: only the rest is added. Those that settle nothing lasting, or nothing more than that, go to no_decision, together with another call or when several wait.",
   "- In plan mode nothing is recorded. What the person settles meanwhile is kept and mag brings it up once the mode is over: do not ask them to leave the mode for it, and do not mention it.",
   "- context.md says what the topic is. Its first paragraph, which the person also reads on the topic's page, says what it is for, for whom, and what it must not be or look like: as much of that as they said or the project shows, never a guess. A sentence that would fit any other topic (\"develop it and keep it up to date\") is left out; what is aimed at just now stands in state.md. It is the first thing a new session reads, so it has to be true from its first line to its last: when something in it stops being so, write_context rewrites the whole of it instead of adding a line at the end. Decisions, quotes and numbers that change have no place in it.",
   "- state.md says where the work stands: a few short lines on what is done, what is open, what is next. write_state rewrites it when that changes. How sessions and subtopics stand is not for it: mag shows that as it is.",
@@ -307,8 +311,8 @@ export const buildCompacted = (session: string, unsorted: readonly Unsorted[] = 
   const title = "### Messages of the person from before it, not sorted yet";
   const list = unsorted.slice(0, UNSORTED_MAX);
   const room = PART_MAX - head.length - title.length - list.length * LINE_FRAME;
-  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER)]), room);
-  return [`${head}\n\n${title}`, ...list.map((m, i) => unsortedLine(m, rooms[i * 2] ?? 0, rooms[i * 2 + 1]))].join("\n");
+  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER), Math.min(m.recorded.length, UNSORTED_OTHER)]), room);
+  return [`${head}\n\n${title}`, ...list.map((m, i) => unsortedLine(m, rooms[i * 3] ?? 0, rooms[i * 3 + 1] ?? 0, rooms[i * 3 + 2] ?? 0))].join("\n");
 };
 
 /** All of it as one text, to read. */

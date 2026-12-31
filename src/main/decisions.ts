@@ -140,18 +140,18 @@ export const createDecisions = (deps: DecisionsDeps) => {
     topicPaths(root, topic).lists.find(file => entriesOf(file).some(e => e.id === entry));
 
   /** The person's message the quote is from: this session's latest one with these words, else the latest anywhere. */
-  const quoted = (session: string, quote: string, named?: string): Message => {
+  const quoted = (session: string, quote: string, name?: string, earlier?: Recorded): Message => {
     deps.refresh?.(session);
     const all = journal.messages();
     const byTime = (a: Message, b: Message) => b.at.localeCompare(a.at);
     const own = all.filter(m => m.session === session).sort(byTime);
     const rest = all.filter(m => m.session !== session).sort(byTime);
     const holds = (m: Message) => isQuoted(quote, m.by === "owner" ? ownWords(m.text) : m.text);
-    if (named) {
-      const message = all.find(m => m.id === named);
-      if (!message) throw new Error(`There is no message "${named}". Leave "message" out: the quote finds it`);
-      if (message.by === "owner" && holds(message)) return message;
-    }
+    const named = name ? journal.named(name, session) : all.filter(m => m.id === earlier?.message && m.session === earlier.session);
+    if (name && named.length === 0) throw new Error(`There is no message "${name}". Leave "message" out: the quote finds it`);
+    if (named.length > 1) throw new Error(`Several sessions have a message "${name}": give the whole id as mag listed it, with what stands after @`);
+    const [message] = named;
+    if (message?.by === "owner" && holds(message)) return message;
     const found = [...own, ...rest].find(m => m.by === "owner" && holds(m));
     if (found) return found;
     if ([...own, ...rest].some(m => m.by !== "owner" && holds(m))) {
@@ -277,7 +277,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
     if (isSeveral(decision) && !args.entry) {
       throw new Error("Not recorded: this is several decisions in one, split by a semicolon. One call for each, so that one can change without the others; the first may carry the reason. What only explains it goes into `reason`");
     }
-    const message = args.by === "claude" ? lastIn(session) : quoted(session, args.quote, args.message ?? earlier?.message);
+    const message = args.by === "claude" ? lastIn(session) : quoted(session, args.quote, args.message, earlier);
     const target = into ?? place.file;
 
     // Everything is found before anything is written.
@@ -322,7 +322,6 @@ export const createDecisions = (deps: DecisionsDeps) => {
     const bare = (lead: string) => plain(lead).toLowerCase().replace(/[.\s]+$/, "");
     const known = entriesOf(target).find(e => e.kind === args.kind && bare(e.lead) === bare(decision));
     if (known && !earlier && binding.length === 0) {
-      if (args.by !== "claude") journal.sort([message.id]);
       const line: RecordedLine = {
         k: "recorded",
         change: `c${known.id}`,
@@ -413,7 +412,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
       decision,
       reason,
       quote: args.quote,
-      ...(args.by && { by: args.by }),
+      ...(args.by ? { by: args.by } : { sorts: false as const }),
       replaced: noted,
       ...(amended.length > 0 && { amended }),
       ...(against.length > 0 && { against }),
