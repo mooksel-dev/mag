@@ -343,11 +343,13 @@ export const createMemory = (deps: MemoryDeps) => {
 
   /**
    * The topic a session goes by, for all it reads and records: the one it last started in, also when it stands in another
-   * one since. Without a process it is the one it stands in, for it starts there. Null when that topic was deleted.
+   * one since. Without a process it is the one it stands in, for it starts there. Null when that topic was deleted, or its
+   * folder is gone past mag.
    */
   const goesBy = (session: Session): string | null => {
-    const start = starts.get(session.id);
-    return start ? start.topic : session.topic;
+    const topic = starts.get(session.id)?.topic;
+    if (topic === undefined || topic === session.topic) return session.topic;
+    return topic !== null && existsSync(topicPaths(root, topic).dir) ? topic : null;
   };
   const goingBy = (topic: string): readonly Session[] => sessions.list().filter(s => goesBy(s) === topic);
   /** The state of the topic a session goes by. */

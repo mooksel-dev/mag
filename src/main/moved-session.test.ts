@@ -232,7 +232,7 @@ test("the topic a moved session goes by is moved, renamed and deleted meanwhile:
   sessions.send(id, "By post", "owner");
   await said(mag, id, "By post");
   const results = answers(mag).slice(1).map(a => a.result);
-  assert.match(results[0] ?? "", /^Nothing was written: the topic this session started in is deleted, .* So name the one this belongs to in `topic`, by its path from list_topics$/);
+  assert.match(results[0] ?? "", /^Nothing was written: the topic this session goes by is not there any more, .* So name the one this belongs to in `topic`, by its path from list_topics$/);
   assert.equal(results[1], results[0]);
   assert.equal(results[2], results[0]);
   assert.match(results[3] ?? "", /So put the two before the person in your answer$/);
@@ -308,4 +308,24 @@ test("a moved session that waits for the usage limit goes on after it, by the ne
   await answered(mag, id);
   assert.equal(starts(mag).length, 2);
   assert.deepEqual(words(mag, id), ["Count the till", WENT_ON]);
+});
+
+test("a topic whose folder was taken away past mag is not made again by a session that goes by it", async () => {
+  const mag = await shop();
+  const id = await begin(mag);
+  const stays = await begin(mag, "Look again");
+  mag.sessions.move(id, "returns");
+  rmSync(topicDir(mag.root, "refunds"), { recursive: true });
+  assert.equal(mag.memory.goesBy(id), null);
+  const leaves = { background_tasks: [{ id: "b1", type: "shell", command: "pnpm dev" }] };
+  script(mag, { on: "By post", calls: [["write_state", { state: "Half done." }], ["write_context", { description: "Refunds." }]], leaves });
+  // One that was not moved has no other topic either.
+  mag.sessions.send(stays, "By post", "owner");
+  await said(mag, stays, "By post");
+  assert.equal(answers(mag).length, 2);
+  for (const { result } of answers(mag)) assert.match(result, /^Nothing was written: the topic this session goes by is not there any more/);
+  assert.equal(existsSync(topicDir(mag.root, "refunds")), false);
+  await mag.sessions.startAgain(id);
+  await settled(mag, id);
+  assert.equal(mag.memory.goesBy(id), "returns");
 });

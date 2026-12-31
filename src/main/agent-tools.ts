@@ -22,7 +22,7 @@ import type { Args, Tool, ToolServer } from "./mcp.ts";
 import type { Schedules } from "./schedules.ts";
 import type { Sessions } from "./sessions.ts";
 import type { MemoryHub } from "./memory.ts";
-import { createTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic } from "./workspace.ts";
+import { createTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicPaths } from "./workspace.ts";
 
 // What a session's agent can do in mag: the same as the person in its window, through the same functions. The harness
 // asks the person before a tool that changes something, as before any other tool, by the session's permission mode.
@@ -446,11 +446,11 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     return clean;
   };
   const topicOr = (args: Args, name: string, other: string): string => (args[name] === undefined ? other : topicAt(str(args, name)));
-  /** The topic a call is about that reads or records: the named one, or the one this session goes by. `instead`: what to do when that one is deleted. */
+  /** The topic a call is about that reads or records: the named one, or the one this session goes by. `instead`: what to do when that one is gone. */
   const topicFor = (args: Args, instead = "name the one this belongs to in `topic`, by its path from list_topics"): string => {
     if (args.topic !== undefined) return topicAt(str(args, "topic"));
     const topic = deps.memory.goesBy(me.id);
-    if (topic === null) throw new Error(`Nothing was written: the topic this session started in is deleted, and until the session starts again it has no other. So ${instead}`);
+    if (topic === null || !existsSync(topicPaths(root, topic).dir)) throw new Error(`Nothing was written: the topic this session goes by is not there any more, and until the session starts again it has no other. So ${instead}`);
     return topic;
   };
 
