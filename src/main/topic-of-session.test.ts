@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { openUnder } from "../shared/tree.ts";
 import type { Mag } from "./stand-in/mag.ts";
@@ -131,6 +131,31 @@ test("Undo when something is in the topic: the sessions are back, and it stays",
   // One the person put there themself stays where they put it.
   assert.deepEqual(topicsNow(mag, [lead, labels]), ["refunds", lived]);
   assert.deepEqual(trash, []);
+});
+
+test("Undo leaves the topic with whatever was put into it, also hidden; only Finder's own note of a folder counts for nothing", async () => {
+  const { mag, lead, topics, trash } = await shop();
+  for (const [file, isKept] of [[".notes/returns.md", true], [".claude/settings.json", true], [".DS_Store", false]] as const) {
+    const made = topics.make(lead, "Returns", []);
+    const path = join(topicDir(mag.root, made), file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "x");
+    assert.equal(await topics.undo(made), !isKept, file);
+    assert.equal(existsSync(path), isKept, file);
+  }
+  assert.equal(trash.length, 1);
+});
+
+test("a session that was ticked and is not under it any more when the topic is made stays where it is", async () => {
+  const { mag, lead, kids, topics } = await shop();
+  const [labels = "", boxes = "", letters = ""] = kids;
+  createTopic(mag.root, "", "Office");
+  mag.sessions.move(labels, "office");
+  mag.sessions.putAway(boxes);
+  const made = topics.make(lead, "Returns", kids);
+  assert.deepEqual(topicsNow(mag, [lead, ...kids]), [made, "office", "refunds", made]);
+  await topics.undo(made);
+  assert.deepEqual(topicsNow(mag, [lead, labels, letters]), ["refunds", "office", "refunds"]);
 });
 
 test("the request waits also while mag is closed, and is dropped when the topic has a description or the session goes elsewhere", async () => {

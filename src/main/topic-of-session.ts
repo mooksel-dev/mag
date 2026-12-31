@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { isWithin } from "../shared/tree.ts";
+import { isWithin, openUnder } from "../shared/tree.ts";
 import type { Sessions } from "./sessions.ts";
 import { createTopic, isAsMade, read, topicPaths } from "./workspace.ts";
 
@@ -29,12 +29,15 @@ export const createTopicOfSession = ({ root, sessions, onMade, deleteTopic }: To
   return {
     /** Makes the topic in the one the session stands in, and moves the session and those that go along; returns its path. */
     make(session: string, name: string, along: readonly string[], folder?: string): string {
-      const stands = sessions.list().find(s => s.id === session)?.topic;
-      if (stands === undefined) throw new Error("The session is not there any more");
+      const all = sessions.list();
+      const lead = all.find(s => s.id === session);
+      if (!lead) throw new Error("The session is not there any more");
+      const stands = lead.topic;
       // A session of a topic whose folder is gone stands under the workspace.
       const from = existsSync(topicPaths(root, stands).context) ? stands : "";
       const topic = createTopic(root, from, name, folder);
-      const going = [session, ...along.filter(id => id !== session)];
+      // As things are now: one that was moved, closed or taken over since the person ticked it stays where it is.
+      const going = [session, ...openUnder(lead, all).map(s => s.id).filter(id => along.includes(id))];
       made.set(topic, { from, sessions: going, context: read(topicPaths(root, topic).context) });
       onMade();
       for (const id of going) sessions.move(id, topic, id === session);
