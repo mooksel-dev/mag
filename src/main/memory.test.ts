@@ -763,7 +763,9 @@ test("a session starts with the rules above, what is in force, and the other ses
   const part = (id: string, name: "topic" | "above" | "decisions" | "open") => memory.context(id, name, () => "");
   assert.match(part("kid", "above"), /Everything in English\.[\s\S]*Postgres for the ledger/);
   assert.doesNotMatch(part("kid", "open"), /Other sessions/);
-  assert.match(part("a", "open"), /"Session kid" in "Refunds" · your-turn · Half done/);
+  // What another session said last, or proposes, stays in that session.
+  assert.match(part("a", "open"), /^- "Session kid" in "Refunds" · your-turn$/m);
+  assert.doesNotMatch(part("a", "open"), /Half done/);
   assert.match(part("new", "decisions"), /Postgres for the ledger/);
   assert.match(part("new", "open"), /"Session a" · your-turn/);
 });

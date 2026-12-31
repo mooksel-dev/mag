@@ -6,11 +6,12 @@ import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions
 import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side, type StateWrite } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
+import { inWords } from "../shared/pictures.ts";
 import { isSentAgents } from "../shared/status.ts";
 import { onlyYouIn } from "../shared/topic-files.ts";
-import { flatten, isWithin, movedPath } from "../shared/tree.ts";
+import { flatten, isUnder, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
-import { spokenIn } from "../shared/tail.ts";
+import { AGENT_WROTE, spokenIn } from "../shared/tail.ts";
 import { isWake } from "../shared/ends.ts";
 import type { GoesOn, LeftAtLimit } from "../shared/process-end.ts";
 import { promptsFrom } from "../shared/go-back.ts";
@@ -339,7 +340,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const isPlanning = (session: Session, event?: HookEvent): boolean => (event?.permission_mode ?? session.info?.mode) === "plan";
 
   /** What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one. */
-  const toldNow = (session: Session, unsorted: readonly Unsorted[]): string => {
+  const toldNow = (session: Session, unsorted: readonly Unsorted[], message = ""): string => {
     const along = [session.id, `topic:${session.topic}`].flatMap(to => asides.get(to) ?? []).map(text => `mag: ${text}`).join("\n");
     const changed = news.told(session.id, session.topic, TOLD_MAX - along.length - "\n\n".length);
     for (const { file, before, after } of changed.rewritten) if (seen.has(session.id, file, before)) seen.got(session.id, file, after);
@@ -347,6 +348,7 @@ export const createMemory = (deps: MemoryDeps) => {
     asides.delete(session.id);
     asides.delete(`topic:${session.topic}`);
     const room = () => TOLD_MAX - parts.join("\n\n").length;
+    if (message) parts.push(news.closest(session.id, message, room()));
     parts.push(ends.along(session.id, room()));
     const head = "mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`), without what was recorded from it already; the ids of those with nothing, or nothing more, go to no_decision, all in one call.";
     const { lines, fitting } = fitUnsorted(unsorted, room() - head.length);
@@ -375,6 +377,17 @@ export const createMemory = (deps: MemoryDeps) => {
   /** A prompt the person typed past mag, in the session's terminal. */
   const isTypedThere = (id: string, prompt: string): boolean =>
     !isFromHarness(prompt) && authorOf(prompt) === "owner" && !journal.of(id).messages.some(m => sameWords(m.text) === sameWords(prompt));
+
+  /**
+   * The words of a message that wants something of the session: the person's, or another session's that gives it work.
+   * What it quotes is not its own. "" for one of mag or of the harness, and for a report of a session under this one.
+   */
+  const askedIn = (session: Session, prompt: string): string => {
+    const message = journal.of(session.id).messages.filter(m => sameWords(m.text) === sameWords(prompt)).at(-1);
+    const from = sessionOf(message?.from ?? "");
+    if (isFromHarness(prompt) || (message?.by ?? authorOf(prompt)) === "mag" || (from && isUnder(from, session))) return "";
+    return ownWords(inWords((message?.text ?? prompt).replace(AGENT_WROTE, ""))).trim();
+  };
 
   /**
    * The person's message with these words, for what only they may order: in this session, or in one it comes from. When
@@ -524,7 +537,7 @@ export const createMemory = (deps: MemoryDeps) => {
     for (const m of list) shown.set(keyOf(m), m.shown + 1);
   };
 
-  /** The other open sessions in the topic and below it, as they stand. */
+  /** The other open sessions in the topic and below it, as they stand: what one said last or proposed would read here like something settled. */
   const workIn = (session: Session): readonly string[] =>
     sessions
       .list()
@@ -532,7 +545,7 @@ export const createMemory = (deps: MemoryDeps) => {
       .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
       .map((s) => {
         const place = s.topic === session.topic ? "" : ` in "${decisions.titleOf(s.topic)}"`;
-        return `- "${s.name}"${place} · ${deps.standing(s)}${s.lastMessage ? ` · ${s.lastMessage}` : ""}`;
+        return `- "${s.name}"${place} · ${deps.standing({ ...s, needs: [] })}`;
       });
 
   /** A state a session wrote through mag, as it says it now; null once it was written past mag, or taken back. */
@@ -1064,7 +1077,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const isWoken = isWake(event.prompt ?? "");
       if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
       refresh(id);
-      const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt));
+      const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt), isWoken ? "" : askedIn(session, event.prompt ?? ""));
       if (isWoken) return told;
       return [pasteNote(id, event.prompt ?? ""), told].filter(Boolean).join("\n\n");
     },

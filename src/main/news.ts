@@ -1,6 +1,6 @@
-import { diffEntries, readEntries, type Entry, type EntryDiff } from "../shared/decisions.ts";
+import { alike, closestTo, diffEntries, readEntries, type Entry, type EntryDiff } from "../shared/decisions.ts";
 import { givenIn, type Given } from "../shared/fit.ts";
-import { diffLines, newsText, type News } from "../shared/news.ts";
+import { closestLine, closestText, diffLines, newsText, type News } from "../shared/news.ts";
 import type { ContextInput } from "./context.ts";
 import { parseContext } from "./frontmatter.ts";
 import { cannotBeRead, chainOf, read, topicPaths } from "./workspace.ts";
@@ -40,6 +40,10 @@ const unreadableLine = (title: string, file: string): string =>
   `mag: ${file}, a file of the topic "${title}", cannot be read now. Nothing in it was taken back by that: what you have from it stays, and mag tells you what changed once it can be read again.`;
 
 const NOTHING_SAID = { text: "", given: "left out", rulesWhole: new Set<string>() } as const;
+/** How many decisions are looked at for a message, the closest first, and how much of them it brings. */
+const CLOSEST = 12;
+const CLOSEST_ROOM = 1500;
+
 const NO_DIFF: EntryDiff = { added: [], gone: [], changed: [] };
 
 /** The entries as the file has them now: of those that came or changed the session has so much, of the others what it had. */
@@ -124,6 +128,33 @@ export const createNews = (deps: NewsDeps) => {
       if (!before) return { text: "", rewritten: [] };
       const rewritten = news.flatMap(n => (n.rules && rulesWhole.has(n.file) ? [{ file: n.file, before: before.rules.get(n.file) ?? "", after: rules.get(n.file) ?? "" }] : []));
       return { text: [text, missed].filter(Boolean).join("\n\n"), rewritten };
+    },
+
+    /**
+     * The decisions closest to a message, of those the session does not have whole: each in all its words, and so only
+     * once; "" for none. One that is too long for the room is left where it stands.
+     */
+    closest(session: string, message: string, room: number): string {
+      const before = known.get(session);
+      if (!before) return "";
+      const all = [...before.entries].filter(([file]) => !before.unreadable.has(file)).flatMap(([, held]) => held);
+      if (all.every(h => h.given === "whole")) return "";
+      let left = Math.min(CLOSEST_ROOM, room - closestText([]).length);
+      const got = new Set(
+        closestTo(message, all, h => h.entry.text)
+          .slice(0, CLOSEST)
+          .filter(h => h.given !== "whole" && alike(h.entry.text, message) > 0)
+          .filter((h) => {
+            const size = closestLine(h.entry).length + 1;
+            if (size > left) return false;
+            left -= size;
+            return true;
+          }),
+      );
+      if (got.size === 0) return "";
+      const heldSince = (held: readonly Held[]) => held.map(h => (got.has(h) ? { ...h, given: "whole" as const } : h));
+      known.set(session, { ...before, entries: new Map([...before.entries].map(([file, held]) => [file, heldSince(held)])) });
+      return closestText([...got].map(h => closestLine(h.entry)));
     },
 
     /** The session itself wrote this file: what it says now is no news to it. */

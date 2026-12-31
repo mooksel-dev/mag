@@ -36,10 +36,13 @@ sessions here know", opens the decisions and the state.
   characters, whether it wrote with `write_state`, Edit, Write or a command that names the file: every session reads all
   of it, so details and what is finished belong in a file of their own that the state names. When a session rewrote it
   with `write_state`, the chat shows which lines came and went, with Undo as long as nobody wrote there since.
-- **What a session does not have is named.** mag counts as known to a session only what stood in the parts it was
-  given, what it was told since and what it wrote itself. A long list of decisions ends with how many are there by their
-  first words and how many not at all. One that was left out is told whole when it changes. A session cannot write over a
-  state or a description it has not got whole: it is shown what the file says first.
+- **What a session does not have is named.** mag counts as known to a session only what stood in the parts it was given,
+  what it was told since and what it wrote itself. A long list of decisions ends with how many are there by their first
+  words and how many not at all. One that was left out is told whole when it changes, and so are those closest to what a
+  session is asked: with your message, or with work another session gives, come up to 1,500 characters of the decisions
+  most like it that the session has not whole, each once. mag goes by the words they share, so it can miss one: the
+  whole list is a file away. A session cannot write over a state or a description it has not got whole: it is shown what
+  the file says first.
 - **A file that cannot be read is not an empty one.** When a `context.md` names a file for the decisions, the state or
   the backlog and it is not there now, as on another branch, or a file does not open, the topic's page and the
   sessions that start say "Cannot be read now" with its path. An open session is told once. Nothing in it counts as
@@ -138,7 +141,7 @@ and what you send meanwhile goes in after it.
 - **Whoever gives work out coordinates it.** A topic has no chat above its sessions: the session you asked for the whole
   thing gives parts to others, looks at what comes back, and keeps the topic's files true.
 - **Sessions know of each other.** Each starts with a list of the others that are open in its topic and below it, with
-  how they stand and what they said last.
+  how they stand, and not with what they said last or proposed: that is settled in the session itself.
 - **How the work stands is never written down.** The page and the context a session gets read it off the sessions as
   they are, so `state.md` holds only what the topic itself knows.
 - **An exception.** A decision in a topic against a rule from above holds only there. Under your message you can leave
