@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { restartingWords } from "../shared/closing.ts";
-import type { HookEvent } from "../shared/types.ts";
+import { restartingWords, stoppedIn } from "../shared/closing.ts";
+import type { HookEvent, StoredSession } from "../shared/types.ts";
 import type { Mag } from "./stand-in/mag.ts";
 import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
 
@@ -11,10 +11,10 @@ import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
 // sessions run the stand-in in real terminals, with their context and mag's tools.
 
 const { home: HOME } = useStandIn("mag-moved-");
-const { fresh, RUNNING } = await import("./stand-in/mag.ts");
+const { fresh, open, RUNNING } = await import("./stand-in/mag.ts");
 const { answered, heard, later, refused, TAKEN_MS, waitsFor, WENT_ON, words } = await import("./stand-in/limit.ts");
 const { cameTo } = await import("./last-run.ts");
-const { createTopic, moveTopic, renameTopic, topicDir, topicPaths, topicsDir } = await import("./workspace.ts");
+const { createTopic, moveTopic, renameTopic, topicDir, topicPaths, topicsDir, sessionsFile } = await import("./workspace.ts");
 
 after(() => {
   for (const mag of RUNNING) mag.quit();
@@ -445,4 +445,86 @@ test("a run that was closed, or started again, in the middle of its turn came to
     await said(mag, id, "Well?");
     assert.deepEqual(cameTo(now(mag, id), items()), { kind: "broke-off" }, stop);
   }
+});
+
+/** What the end of its chat says stopped: whether a turn of it did, and what it had running. */
+const stoppedOf = (mag: Mag, id: string) => {
+  const stopped = stoppedIn(now(mag, id));
+  return stopped && [stopped.how, stopped.status, stopped.background.map(t => t.label)];
+};
+const SERVER = { id: "b1", type: "shell", command: "pnpm dev" };
+
+test("a session that started again in the middle of its turn says what stopped until the next turn, also after mag was closed and its terminal opened", async () => {
+  const mag = await shop();
+  const id = await begin(mag);
+  mag.sessions.send(id, "LONG look", "owner");
+  await until("it works", () => now(mag, id).status === "working");
+  mag.sessions.move(id, "returns");
+  await mag.sessions.startAgain(id);
+  await settled(mag, id);
+  assert.deepEqual(stoppedOf(mag, id), ["started-again", "working", []]);
+  assert.equal(now(mag, id).ended, undefined);
+  mag.sessions.rest(id);
+  mag.sessions.open(id);
+  await settled(mag, id);
+  assert.deepEqual(stoppedOf(mag, id), ["started-again", "working", []]);
+  // Whoever begins it: this is typed in the terminal.
+  heard(mag, id, { hook_event_name: "UserPromptSubmit", prompt: "Go on" });
+  assert.equal(stoppedOf(mag, id), null);
+});
+
+test("started again with a command left running it names that, not the timer that repeats; with nothing going it names nothing", async () => {
+  const mag = await shop();
+  const id = await begin(mag);
+  const timer = { id: "c1", schedule: "*/5 * * * *", recurring: true, prompt: "Look at the till" };
+  heard(mag, id, { hook_event_name: "Stop", session_crons: [timer] } as Partial<HookEvent>);
+  mag.sessions.move(id, "returns");
+  await mag.sessions.startAgain(id);
+  await settled(mag, id);
+  assert.equal(now(mag, id).stopped, undefined);
+  heard(mag, id, { hook_event_name: "Stop", session_crons: [timer], background_tasks: [SERVER] } as Partial<HookEvent>);
+  mag.sessions.move(id, "refunds");
+  await mag.sessions.startAgain(id);
+  await settled(mag, id);
+  assert.deepEqual(stoppedOf(mag, id), ["started-again", "your-turn", ["pnpm dev"]]);
+  // Sent while its process still starts, a message ends it as well.
+  mag.sessions.rest(id);
+  mag.sessions.open(id);
+  mag.sessions.send(id, "Go on", "owner");
+  assert.equal(stoppedOf(mag, id), null);
+  await said(mag, id, "Go on");
+  assert.equal(stoppedOf(mag, id), null);
+});
+
+test("a message that went along with the start leaves nothing to say of what stopped, and a command of Claude Code's own does not", async () => {
+  const mag = await shop();
+  for (const [text, left] of [["Go on", null], ["/effort high", ["started-again", "working", []]]] as const) {
+    const id = await begin(mag, `Look at ${text.slice(1, 4)}`);
+    mag.sessions.send(id, "LONG look", "owner");
+    await until("it works", () => now(mag, id).status === "working");
+    mag.sessions.move(id, "returns");
+    const again = mag.sessions.startAgain(id);
+    mag.sessions.send(id, text, "owner");
+    await again;
+    if (left) await settled(mag, id);
+    else await said(mag, id, text);
+    assert.deepEqual(stoppedOf(mag, id), left, text);
+  }
+});
+
+test("mag closed right after a session started again in the middle of its turn still has it go on by itself", async () => {
+  const mag = await shop();
+  const id = await begin(mag);
+  mag.sessions.send(id, "LONG look", "owner");
+  await until("it works", () => now(mag, id).status === "working");
+  mag.sessions.move(id, "returns");
+  await mag.sessions.startAgain(id);
+  assert.equal(now(mag, id).status, "starting");
+  mag.quit();
+  const row = JSON.parse(readFileSync(sessionsFile(mag.root), "utf8")).find((r: StoredSession) => r.id === id);
+  assert.deepEqual([row.ended?.why, row.ended?.was?.status, row.stopped?.how], ["mag", "working", "started-again"]);
+  const later = await open(mag.root, true, undefined, undefined, true);
+  later.begin();
+  await until("it goes on", () => words(later, id).some(w => w.startsWith("(")) && now(later, id).status === "your-turn");
+  assert.equal(stoppedOf(later, id), null);
 });

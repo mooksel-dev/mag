@@ -169,6 +169,8 @@ type ChatViewProps = {
 
 /** What "Try again" says after an error: the conversation is whole, so Claude goes on from where it broke off. */
 const TRY_AGAIN = "Try again.";
+/** The same after its process was ended in the middle of something. */
+const GO_ON = "Go on from where you were stopped.";
 /** A turn shorter than this needs no clock. */
 const WORTH_SAYING_MS = 10_000;
 
@@ -329,12 +331,15 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     setSent(id, []);
     aimEdit(key, to.message, text, { kind: to.kind, files: to.files, why });
   };
+  const sendNow = (words: string) => {
+    said(words);
+    void api().invoke("session:send", id, words);
+  };
   const send = (text: string) => {
     if (aim && aim.kind !== "reply") return void sendInstead(text, aim);
     const words = aim ? replyText(aim.quote, text) : text;
     setAim(key, null);
-    said(words);
-    void api().invoke("session:send", id, words);
+    sendNow(words);
   };
   // While the session asks something, its terminal takes keys for the answer.
   const canGoBack = asks.length === 0 && !screen.ask && !isAsked && session.status !== "starting" && pending.length === 0;
@@ -343,6 +348,8 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     aimAt();
     focusComposer();
   };
+  // Not where something else has it go on: the message that waits, the end of the usage limit, the card of its end.
+  const canGoOn = (session.status === "your-turn" || closed) && !session.hidden && !isAsked && !session.goesOn && !session.ended && pending.length + unsent.length === 0;
   // When mag had the session go on, what the person said before that is still their last message.
   const lastOwn = items.filter(i => (i.kind === "user" && !isGoOn(i.text)) || i.kind === "command").at(-1);
   const talk: Talk = {
@@ -499,7 +506,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />
           ))}
-          {closed ? <StoppedNote session={session} /> : null}
+          <StoppedNote session={session} onGoOn={canGoOn ? () => sendNow(GO_ON) : undefined} />
           {session.hidden ? <ClosedCard session={session} onOpenAgain={props.onOpenAgain} onContinue={props.onContinue} /> : null}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
         </div>

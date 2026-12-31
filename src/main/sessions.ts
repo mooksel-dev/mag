@@ -571,8 +571,10 @@ export const createSessions = (deps: SessionsDeps) => {
   const withStart = (session: Session): Session => (onlyOpens(session.id) ? { ...session, onlyOpens: true } : session);
   const shown = (): readonly Session[] => list.map(asCounted).map(withDialog).map(withStart).map(asShown);
 
+  /** One whose process starts with no message for Claude has no turn yet. */
+  const hasTurn = (r: SessionRecord): boolean => AT_WORK.has(r.status) && !r.startsFrom;
   const begun = (before: SessionRecord, after: SessionRecord): SessionRecord =>
-    !AT_WORK.has(before.status) && AT_WORK.has(after.status) ? { ...after, began: now() } : after;
+    !hasTurn(before) && hasTurn(after) ? { ...after, began: now() } : after;
 
   const changed = (before: SessionRecord, after: SessionRecord): SessionRecord => {
     if (after.status === "needs-you" && before.status !== "needs-you") askedIn.set(after.id, before.status);
@@ -646,6 +648,7 @@ export const createSessions = (deps: SessionsDeps) => {
     if (held.length > 0) queued.set(id, held);
     const how = wayOf(find(id), { kind: "resume" });
     const beginsTurn = first !== undefined && !isCommand(first.text);
+    const hasWork = [...(first ? [first] : []), ...behind].some(m => isForClaude(m.text));
     // Not the id it had: the harness may still have a file by it, with nothing in it to go on from.
     const fresh = randomUUID();
     update(id, r => ({
@@ -656,8 +659,8 @@ export const createSessions = (deps: SessionsDeps) => {
       // One that waits for the usage limit is told then what stopped with its last process.
       ended: r.goesOn && !beginsTurn ? r.ended : undefined,
       ...(beginsTurn && { goesOn: undefined, leftAtLimit: undefined, refusedUntil: undefined }),
-      stoppedByClose: undefined,
-      startsFrom: first ? undefined : r.startsFrom ?? { status: "your-turn", background: [] },
+      ...(hasWork && { stopped: undefined }),
+      startsFrom: hasWork ? undefined : r.startsFrom ?? { status: "your-turn", background: [] },
       ...(how.kind === "new" && {
         goesOn: undefined,
         resumeId: fresh,
@@ -689,6 +692,8 @@ export const createSessions = (deps: SessionsDeps) => {
     const cut = cutNow(find(id), turnOf(id));
     const { status, background } = goingOn(id);
     const { startsFrom = { status: turnOf(id), background } } = find(id);
+    const going = { ...startsFrom, background: startsFrom.background.filter(t => !t.repeats) };
+    const hasStopped = AT_WORK.has(going.status) || going.background.length > 0;
     const size = sizes.get(id);
     deps.onStopped?.(id, status, { background, keeps: waiting.flatMap(m => m.id ?? []) });
     const ended = end(id);
@@ -696,7 +701,14 @@ export const createSessions = (deps: SessionsDeps) => {
     // Its terminal may be on the screen, and is not sized anew for the next process.
     if (size) sizes.set(id, size);
     // The harness sets the timers that repeat again.
-    update(id, r => ({ ...r, ...cut, status: "starting", background: background.filter(t => t.repeats), startsFrom: waiting.length > 0 ? undefined : startsFrom }));
+    update(id, r => ({
+      ...r,
+      ...cut,
+      status: "starting",
+      background: background.filter(t => t.repeats),
+      startsFrom: waiting.some(m => isForClaude(m.text)) ? undefined : startsFrom,
+      ...(hasStopped && { stopped: { ...going, at: now(), how: "started-again" } }),
+    }));
     await ended;
     const messages = startingAgain.get(id);
     startingAgain.delete(id);
@@ -1435,7 +1447,7 @@ export const createSessions = (deps: SessionsDeps) => {
         hidden: true,
         ended: undefined,
         needs: undefined,
-        ...(going && { stoppedByClose: { ...going, at: now(), ...(goesOn && { goesOnAt: goesOn.at }) } }),
+        ...(going && { stopped: { ...going, at: now(), how: "closed", ...(goesOn && { goesOnAt: goesOn.at }) } }),
       }));
       // Not before its row says so: what is said of one still at work is held back.
       deps.onPutAway?.(id, wentOn.status, { background: wentOn.background });

@@ -62,9 +62,10 @@ Code. Nothing else is rewritten for it: not `parent`, `by` or `fork` in any row,
 of a session that was deleted is passed over. A mag up to 0.4 keeps these three as they are and does not follow them: it
 shows the child sessions where they stood, and tells the session that gave the work.
 
-A session that was going when it was closed keeps what it did in its row until it starts again: `stoppedByClose`, with
-the time (`at`), its `status` and what it had running (`background`). A mag up to 0.4 passes over it, and leaves it there
-when it starts the session: a row that says the session began a turn after that time (`began`) has nothing stopped.
+A session that was going when it was closed, or when it started again in another topic, keeps what it did in its row until
+it begins a turn: `stopped`, with the time (`at`), which of the two it was (`how`: `closed` or `started-again`), its
+`status` and what it had running (`background`). A mag up to 0.4 passes over it, and leaves it there when it starts the
+session: a row that says the session began a turn after that time (`began`) has nothing stopped.
 
 A session an agent started on words of yours has `asked` in its row, `{"session":"…","message":"m1a2b3"}`: the message it
 quoted, which is one only in the session it was written in. An older mag keeps the line and shows nothing of it.

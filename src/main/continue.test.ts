@@ -381,7 +381,7 @@ test("closed while two agents and a server of it were going: the row keeps that,
   const quiet = mag.sessions.start("refunds", "Hello", { parent: release.id }, { name: "Quiet" });
   await until("it answers", () => now(mag, quiet.id).status === "your-turn");
   mag.sessions.putAway(quiet.id);
-  assert.deepEqual([now(mag, quiet.id).stoppedByClose, standing(now(mag, quiet.id), [])], [undefined, "closed by the person"]);
+  assert.deepEqual([now(mag, quiet.id).stopped, standing(now(mag, quiet.id), [])], [undefined, "closed by the person"]);
   // As with the button of an agent's proposal: what it proposed is done, and the row keeps the same.
   const proposer = mag.sessions.start("refunds", "Hello there", {}, { name: "Tidy" });
   await until("it answers", () => now(mag, proposer.id).status === "your-turn");
@@ -389,7 +389,7 @@ test("closed while two agents and a server of it were going: the row keeps that,
   mag.sessions.putAway(release.id);
   assert.equal(now(mag, proposer.id).needs, undefined);
   await wait(100);
-  assert.deepEqual([rowOf(mag, release.id)?.stoppedByClose?.background.length, now(mag, release.id).ended, markOf(now(mag, release.id))], [3, undefined, "quiet"]);
+  assert.deepEqual([rowOf(mag, release.id)?.stopped?.background.length, now(mag, release.id).ended, markOf(now(mag, release.id))], [3, undefined, "quiet"]);
   assert.equal(plain(standing(now(mag, release.id), []), {}), `closed by the person. ${STOPPED}`);
 
   const plainNew = mag.sessions.start("refunds", "Something else");
@@ -409,7 +409,7 @@ test("closed while two agents and a server of it were going: the row keeps that,
   assert.notEqual(stoppedIn(now(mag, release.id)), null);
   mag.sessions.send(release.id, "And now?", "owner");
   await answered(mag, release.id, "Answer to: And now?");
-  assert.equal(rowOf(mag, release.id)?.stoppedByClose, undefined);
+  assert.equal(rowOf(mag, release.id)?.stopped, undefined);
   mag.quit();
 });
 
@@ -477,7 +477,7 @@ test("closing one that waits for the usage limit ends that wait: the row says so
   const { at = "" } = waitsFor(mag, id) ?? {};
   mag.sessions.putAway(id);
   await wait(100);
-  assert.deepEqual([waitsFor(mag, id), rowOf(mag, id)?.stoppedByClose?.goesOnAt], [undefined, at]);
+  assert.deepEqual([waitsFor(mag, id), rowOf(mag, id)?.stopped?.goesOnAt], [undefined, at]);
   isOver(mag);
   const next = mag.sources.start({ kind: "session", session: id }, "Go on with the till");
   await until("it answers", () => now(mag, next.id).lastMessage !== "");
@@ -546,11 +546,11 @@ test("a session opened only to look at its terminal has no turn: closing it says
   mag.sessions.open(id);
   assert.deepEqual([now(mag, id).status, now(mag, id).onlyOpens], ["starting", true]);
   mag.sessions.putAway(id);
-  assert.equal(rowOf(mag, id)?.stoppedByClose, undefined);
+  assert.equal(rowOf(mag, id)?.stopped, undefined);
   mag.sessions.send(id, "And now?", "owner");
   assert.equal(now(mag, id).onlyOpens, undefined);
   mag.sessions.putAway(id);
-  assert.equal(rowOf(mag, id)?.stoppedByClose?.status, "starting");
+  assert.equal(rowOf(mag, id)?.stopped?.status, "starting");
   mag.quit();
 });
 

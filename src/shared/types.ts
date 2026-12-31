@@ -2,7 +2,7 @@ import type { Connectors, PluginOption } from "./connectors.ts";
 import type { CatalogFound, CatalogQuery } from "./plugin-catalog.ts";
 import type { ServerDraft } from "./server-draft.ts";
 import type { Entry } from "./decisions.ts";
-import type { StoppedByClose } from "./closing.ts";
+import type { Stopped } from "./closing.ts";
 import type { CutOff, Ended } from "./process-end.ts";
 import type { GoesOn, LeftAtLimit, RefusedUntil } from "./usage-limit.ts";
 import type { Author, Choice } from "./journal.ts";
@@ -364,8 +364,8 @@ export type Session = StartedFrom & {
   readonly refusedUntil?: RefusedUntil;
   /** Its process ended by itself before it was done: why, until the session goes on. */
   readonly ended?: Ended;
-  /** What was going when it was closed, until it starts again. It marks nothing: a closed session has no mark. */
-  readonly stoppedByClose?: StoppedByClose;
+  /** What was going when it was closed, or started again in another topic, until it begins a turn. It marks nothing. */
+  readonly stopped?: Stopped;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
   readonly deaf?: true;
   /** Its process starts, and nothing was said to it: it is only opened, and has no turn. */

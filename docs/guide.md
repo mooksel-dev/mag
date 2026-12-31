@@ -144,8 +144,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   change together, and until then both are those of the topic it started in. One that does nothing starts again with the
   next message, in the same conversation. One at work, or with something still running, goes on as it is: a move stops
   nothing. As long as the two topics differ, a line under its chat says so, "Still has the context of Refunds, until it
-  starts again", and Switch to Returns now starts it again at once, after it has said what that stops. A `/clear` or a
-  compaction brings the new topic too.
+  starts again", and Switch to Returns now starts it again at once, after it has said what that stops. What was still
+  going then stands at the end of its chat until its next turn, with Have it go on beside it. A `/clear` or a compaction
+  brings the new topic too.
 - **Make a topic of this…** in a session's menu is for a talk that has grown into a direction of its own. The page has
   the session's name as the topic's, and lists the sessions that go along: this one, and the open ones under it, ticked.
   The topic is made in the one the session stands in, so all that holds there holds in it too; its other sessions,
