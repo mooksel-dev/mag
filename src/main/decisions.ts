@@ -28,7 +28,7 @@ import type { Topic } from "../shared/types.ts";
 import type { JournalHub } from "./journal.ts";
 import { changeFile } from "./safe-write.ts";
 import { nameIn } from "./people.ts";
-import { chainOf, historyOf, nameProjectList, projectList, scanTopic, topicPaths } from "./workspace.ts";
+import { cannotBeRead, chainOf, historyOf, nameProjectList, projectList, scanTopic, topicPaths } from "./workspace.ts";
 
 // Records the person's decisions in the files of the topics they bind. The model says what was decided and what it
 // takes the place of; this checks that the person really wrote the words it rests on, writes the entry, keeps what was
@@ -64,8 +64,8 @@ type Outcome = {
   readonly already: boolean;
 };
 
-/** What became of a recorded decision, read from the files as they are now. */
-type Standing = "there" | "amended" | "edited" | "replaced" | "gone" | "undone";
+/** What became of a recorded decision, read from the files as they are now; "unreadable" while its file cannot be read. */
+type Standing = "there" | "amended" | "edited" | "replaced" | "gone" | "undone" | "unreadable";
 
 type DecisionsDeps = {
   readonly root: string;
@@ -109,7 +109,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
   const cache = new Map<string, Read>();
 
   const read = (file: string): Read => {
-    if (!existsSync(file)) return { stamp: "", entries: [] };
+    // One that cannot be read says nothing here; whoever tells of the file asks cannotBeRead.
+    if (cannotBeRead({ named: [file] }, file)) return { stamp: "", entries: [] };
     const info = statSync(file);
     const stamp = `${info.size}:${info.mtimeMs}`;
     const known = cache.get(file);
@@ -215,7 +216,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
       return { state: amended ? "amended" : "edited", entry };
     }
     const later = others().some(c => c.replaced.some(r => r.id === change.entry && r.file === change.file));
-    return { state: later ? "replaced" : "gone", entry: null };
+    if (later) return { state: "replaced", entry: null };
+    return { state: cannotBeRead(topicPaths(root, change.topic), change.file) ? "unreadable" : "gone", entry: null };
   };
 
   /** An amended entry still reads as it was amended. */

@@ -203,6 +203,8 @@ export type TopicPage = {
   /** What waits for a session of the topic that the person closed. */
   readonly reports: readonly Report[];
   readonly elsewhere: Elsewhere | null;
+  /** The files it keeps its decisions, its state and its backlog in that cannot be read now. */
+  readonly unreadable: readonly string[];
   /** What else stands in its folder, the latest first. */
   readonly files: readonly TopicFile[];
   readonly cwd: string;
@@ -382,8 +384,8 @@ export type Receipt = {
   readonly against: readonly { readonly title: string; readonly lead: string }[];
   /** The person has not said yet whether it holds only there or takes the rule's place. */
   readonly choice: boolean;
-  /** there: as mag wrote it. amended: a later decision changed a part of it. edited: a hand did. replaced: a later decision took its place. gone: a hand took it out. */
-  readonly state: "there" | "amended" | "edited" | "replaced" | "gone" | "undone";
+  /** there: as mag wrote it. amended: a later decision changed a part of it. edited: a hand did. replaced: a later decision took its place. gone: a hand took it out. unreadable: its file cannot be read now. */
+  readonly state: "there" | "amended" | "edited" | "replaced" | "gone" | "undone" | "unreadable";
 };
 
 /** A place in the workspace that has the words looked for; `text` is cut to them. */

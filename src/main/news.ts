@@ -1,9 +1,9 @@
 import { diffEntries, readEntries, type Entry, type EntryDiff } from "../shared/decisions.ts";
 import { givenIn, type Given } from "../shared/fit.ts";
 import { diffLines, newsText, type News } from "../shared/news.ts";
-import type { ContextTopic } from "./context.ts";
+import type { ContextInput } from "./context.ts";
 import { parseContext } from "./frontmatter.ts";
-import { chainOf, read, topicPaths } from "./workspace.ts";
+import { cannotBeRead, chainOf, read, topicPaths } from "./workspace.ts";
 
 // What each open session was told of the decisions it works by: how much of each stood in the parts of its start, and
 // what it heard since. When a file changes after that, in its topic or above, it gets the difference with the next thing
@@ -24,6 +24,8 @@ type Known = {
   readonly entries: ReadonlyMap<string, readonly Held[]>;
   /** What each topic says of itself. */
   readonly rules: ReadonlyMap<string, string>;
+  /** The files it was told cannot be read; what it has of them stays as it was. */
+  readonly unreadable: ReadonlySet<string>;
 };
 
 /** What a topic says of itself, before the session was told that and since. */
@@ -33,6 +35,9 @@ type Rewritten = { readonly file: string; readonly before: string; readonly afte
 const binding = (entries: readonly Entry[]): readonly Entry[] => entries.filter(e => e.kind !== "other");
 const isEmpty = (diff: EntryDiff): boolean => diff.added.length + diff.gone.length + diff.changed.length === 0;
 const entriesIn = (held: readonly Held[] = []): readonly Entry[] => held.map(h => h.entry);
+
+const unreadableLine = (title: string, file: string): string =>
+  `mag: ${file}, a file of the topic "${title}", cannot be read now. Nothing in it was taken back by that: what you have from it stays, and mag tells you what changed once it can be read again.`;
 
 const NOTHING_SAID = { text: "", given: "left out", rulesWhole: new Set<string>() } as const;
 const NO_DIFF: EntryDiff = { added: [], gone: [], changed: [] };
@@ -55,15 +60,16 @@ export const createNews = (deps: NewsDeps) => {
 
   return {
     /** The session begins anew, with the files as they were read for it: it has nothing of them until a part is handed over. */
-    began(session: string, chain: readonly ContextTopic[]) {
+    began(session: string, { chain, unreadable }: Pick<ContextInput, "chain" | "unreadable">) {
       known.set(session, {
+        unreadable: new Set([...unreadable, ...chain.flatMap(t => t.unreadable)]),
         entries: new Map(chain.flatMap(t => t.lists.map(({ file, text }) => [file, binding(readEntries(text)).map(entry => ({ entry, given: "left out" as const }))] as const))),
         rules: new Map(chain.map(t => [t.contextFile, t.body.trim()])),
       });
     },
 
     /** It got this part: of each decision it has what stands there. */
-    handed(session: string, part: string, chain: readonly ContextTopic[]) {
+    handed(session: string, part: string, chain: ContextInput["chain"]) {
       const before = known.get(session);
       if (!before) return;
       const entries = new Map(before.entries);
@@ -81,10 +87,15 @@ export const createNews = (deps: NewsDeps) => {
     told(session: string, topic: string, room: number): { readonly text: string; readonly rewritten: readonly Rewritten[] } {
       const before = known.get(session);
       const places = placesOf(topic);
+      const own = places.at(-1);
+      const missing = places.flatMap(({ topic: t, paths }) =>
+        [...paths.lists, ...(t === own?.topic ? [paths.state, paths.backlog] : [])].filter(file => cannotBeRead(paths, file)).map(file => ({ topic: t, file })));
+      const unreadable = new Set(missing.map(m => m.file));
+      const missed = missing.filter(m => !before?.unreadable.has(m.file)).map(m => unreadableLine(deps.titleOf(m.topic), m.file)).join("\n");
       const changes = places.flatMap(({ topic: t, paths }) =>
         paths.lists.map((file) => {
           const held = before?.entries.get(file) ?? [];
-          const entries = bindingNow(file);
+          const entries = unreadable.has(file) ? entriesIn(held) : bindingNow(file);
           return { topic: t, file, held, entries, diff: diffEntries(entriesIn(held), entries) };
         }));
       const rules = new Map(places.map(p => [p.paths.context, rulesOf(p.paths.context)]));
@@ -102,16 +113,17 @@ export const createNews = (deps: NewsDeps) => {
         const isOther = before?.rules.has(paths.context) && other.came.length + other.gone.length > 0;
         return [...lists, ...(isOther ? [{ title, file: paths.context, diff: NO_DIFF, by: {}, rules: other }] : [])];
       });
-      const said = newsText(news, room);
-      if (before && news.length > 0 && !said) return { text: "", rewritten: [] };
+      const said = news.length > 0 ? newsText(news, room - missed.length) : NOTHING_SAID;
+      if (before && (!said || missed.length > room)) return { text: "", rewritten: [] };
       const { text, given, rulesWhole } = said ?? NOTHING_SAID;
       known.set(session, {
         entries: new Map(changes.map(c => [c.file, heldNow(c.held, c.entries, c.diff, before ? given : "left out")])),
         rules,
+        unreadable,
       });
-      if (!before || news.length === 0) return { text: "", rewritten: [] };
+      if (!before) return { text: "", rewritten: [] };
       const rewritten = news.flatMap(n => (n.rules && rulesWhole.has(n.file) ? [{ file: n.file, before: before.rules.get(n.file) ?? "", after: rules.get(n.file) ?? "" }] : []));
-      return { text, rewritten };
+      return { text: [text, missed].filter(Boolean).join("\n\n"), rewritten };
     },
 
     /** The session itself wrote this file: what it says now is no news to it. */
@@ -119,11 +131,11 @@ export const createNews = (deps: NewsDeps) => {
       const before = known.get(session);
       if (!before) return;
       const entries = new Map([...before.entries].map(([file, held]) => {
-        if (!isOwn(file)) return [file, held] as const;
+        if (!isOwn(file) || cannotBeRead({ named: [file] }, file)) return [file, held] as const;
         const next = bindingNow(file);
         return [file, heldNow(held, next, diffEntries(entriesIn(held), next), "whole")] as const;
       }));
-      known.set(session, { entries, rules: new Map([...before.rules].map(([file, text]) => [file, isOwn(file) ? rulesOf(file) : text])) });
+      known.set(session, { ...before, entries, rules: new Map([...before.rules].map(([file, text]) => [file, isOwn(file) ? rulesOf(file) : text])) });
     },
 
     /** The session itself wrote these entries, or took them out: that is no news to it. */
@@ -147,7 +159,9 @@ export const createNews = (deps: NewsDeps) => {
      */
     moved(fileNow: (file: string) => string) {
       const renamed = <T>(old: ReadonlyMap<string, T>): ReadonlyMap<string, T> => new Map([...old].map(([file, held]) => [fileNow(file), held]));
-      for (const [session, before] of known) known.set(session, { entries: renamed(before.entries), rules: renamed(before.rules) });
+      for (const [session, before] of known) {
+        known.set(session, { entries: renamed(before.entries), rules: renamed(before.rules), unreadable: new Set([...before.unreadable].map(fileNow)) });
+      }
     },
 
     /** Its process ended: it will be told everything again. */

@@ -17,6 +17,7 @@ const LATER: Readonly<Record<Exclude<Receipt["state"], "there">, string>> = {
   replaced: "replaced later",
   gone: "not in the file any more",
   undone: "taken back",
+  unreadable: "its file cannot be read now",
 };
 
 type LeadProps = { readonly title?: string; readonly open?: boolean; onOpen(): void; readonly children: React.ReactNode };
@@ -67,7 +68,7 @@ const ReceiptView: React.FC<ReceiptViewProps> = (props) => {
   }
   const stands = receipt.state === "there" || receipt.state === "amended" || receipt.state === "edited";
   return (
-    <div className={`receipt ${stands ? "" : "past"}`}>
+    <div className={`receipt ${stands || receipt.state === "unreadable" ? "" : "past"}`}>
       <p>
         <b>{DONE[receipt.kind]}</b>
         {receipt.mine ? <span className="in" title="Claude decided this itself; your word goes before it">by Claude</span> : null}

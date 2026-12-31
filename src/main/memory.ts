@@ -29,7 +29,7 @@ import { createSeen } from "./seen.ts";
 import { createStateLength } from "./state-length.ts";
 import type { Sessions } from "./sessions.ts";
 import { findTranscript, readWhole, transcriptPath, type Shown, type Transcript } from "./transcript.ts";
-import { chainOf, CONTEXT_FILE, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read, readContextInput, resolveCwd, scanTopic, STATE_FILE, topicPaths, writtenAt } from "./workspace.ts";
+import { cannotBeRead, chainOf, CONTEXT_FILE, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read, readContextInput, resolveCwd, scanTopic, STATE_FILE, topicPaths, writtenAt } from "./workspace.ts";
 
 // The topic's memory: its files, the journal of the person's words, and what every session is told of them. Any
 // session under a topic can end or be replaced; what matters is here and not in it.
@@ -707,6 +707,8 @@ export const createMemory = (deps: MemoryDeps) => {
     const files = filesOf(root, topic);
     const reports = ends.reports(topic);
     const backlogs = flatten(scanTopic(root, topic)).map(t => ({ topic: t.path, file: topicPaths(root, t.path).backlog }));
+    const unreadable = [...paths.lists, paths.state, paths.backlog].filter(file => cannotBeRead(paths, file));
+    const textIn = (file: string): string => (cannotBeRead({ named: [file] }, file) ? "" : read(file));
     const next = [
       ...[paths, ...above.map(a => a.paths)].flatMap(p => [p.context, p.state, ...p.lists]).map(mark),
       ...backlogs.map(b => mark(b.file)),
@@ -714,6 +716,7 @@ export const createMemory = (deps: MemoryDeps) => {
       ...questions.map(q => `${q.id}:${q.sides.map(s => s.text.length).join()}`),
       files.map(f => `${f.path}:${f.at}`).join(),
       reports.map(r => `${r.id}:${r.session}:${r.name}:${r.toName}`).join(),
+      unreadable.join(),
       elsewhere ? `${elsewhere.since}:${[...elsewhere.added, ...elsewhere.gone, ...elsewhere.changed.map(c => c.after)].map(e => e.id).join()}` : "",
     ].join("|");
     if (stamp === next) return null;
@@ -729,12 +732,12 @@ export const createMemory = (deps: MemoryDeps) => {
       dir: paths.dir,
       brief: bodyOf(paths.context),
       briefFile: paths.context,
-      state: read(paths.state).trim(),
+      state: textIn(paths.state).trim(),
       stateFile: paths.state,
       stateAt: writtenAt(paths.state),
-      onlyYou: backlogs.flatMap(b => onlyYouIn(read(b.file)).map(text => ({ topic: b.topic, text }))),
+      onlyYou: backlogs.flatMap(b => onlyYouIn(textIn(b.file)).map(text => ({ topic: b.topic, text }))),
       decisions: own,
-      decisionsFiles: paths.lists.filter(file => read(file).trim() !== ""),
+      decisionsFiles: paths.lists.filter(file => textIn(file).trim() !== ""),
       origins: Object.fromEntries(origins),
       historyFiles: paths.lists.map(historyOf).filter(file => existsSync(file)),
       above: above
@@ -752,6 +755,7 @@ export const createMemory = (deps: MemoryDeps) => {
       questions,
       reports,
       elsewhere,
+      unreadable,
       files,
       cwd: resolveCwd(root, topic),
     };
@@ -891,7 +895,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const start: Start = isSame ? known : { at: now().getTime(), conversation, handed: {}, ...readStart(session, relation(), isCompacted) };
       if (start !== known) {
         seen.forget(id);
-        news.began(id, start.input.chain);
+        news.began(id, start.input);
         stateLength.began(id, start.input.stateFile);
       }
       const given = start.handed[name];
@@ -1217,7 +1221,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const written = writtenAt(topicPaths(root, topic).context);
       const since = journal
         .changes()
-        .filter(c => c.topic === topic && !c.undone && c.at > written && c.kind !== "leaning")
+        .filter(c => c.topic === topic && !c.undone && c.at > written && c.kind !== "leaning" && decisions.standingOf(c).state !== "unreadable")
         .sort((a, b) => a.at.localeCompare(b.at));
       const last = since.at(-1);
       if (!last || staleTold.get(topic) === last.change) return "";

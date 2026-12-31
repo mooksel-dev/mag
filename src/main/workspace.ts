@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
@@ -190,6 +190,8 @@ type TopicPaths = {
   /** What was replaced, beside the decisions. */
   readonly history: string;
   readonly backlog: string;
+  /** Those of these files that its context.md names: they are meant to be there. */
+  readonly named: readonly string[];
 };
 
 /** What was replaced in a list stands beside it. */
@@ -211,25 +213,44 @@ const mayKeepAt = (root: string, cwd: string, file: string): boolean =>
 export const topicPaths = (root: string, topic: string): TopicPaths => {
   const dir = dirOf(root, topic);
   const { meta } = parseContext(read(join(dir, CONTEXT_FILE)));
-  const at = (key: string, own: string): string => {
+  const namedAt = (key: string): string | null => {
     const named = expandHome(meta[key] ?? "");
-    if (named === "") return join(dir, own);
+    if (named === "") return null;
     const file = isAbsolute(named) ? resolve(named) : resolve(root, named);
-    return mayKeepAt(root, resolveCwd(root, topic), file) ? file : join(dir, own);
+    return mayKeepAt(root, resolveCwd(root, topic), file) ? file : null;
   };
-  const decisions = at("decisions", DECISIONS_FILE);
+  const [namedDecisions, namedState, namedBacklog] = ["decisions", "state", "backlog"].map(namedAt);
+  const decisions = namedDecisions ?? join(dir, DECISIONS_FILE);
   const ownDecisions = join(dir, DECISIONS_FILE);
   return {
     dir,
     context: join(dir, CONTEXT_FILE),
-    state: at("state", STATE_FILE),
+    state: namedState ?? join(dir, STATE_FILE),
     decisions,
     ownDecisions,
     lists: [...new Set([decisions, ownDecisions])],
     history: historyOf(decisions),
-    backlog: at("backlog", BACKLOG_FILE),
+    backlog: namedBacklog ?? join(dir, BACKLOG_FILE),
+    named: [namedDecisions, namedState, namedBacklog].filter(file => typeof file === "string"),
   };
 };
+
+/**
+ * Whether a file of the topic says something nobody can read now: it is there and does not open, or its context.md
+ * names it and it is not there, as on another branch of its repository. A file of the topic's own that is not there is
+ * not written yet.
+ */
+export const cannotBeRead = ({ named }: Pick<TopicPaths, "named">, file: string): boolean => {
+  try {
+    accessSync(file, constants.R_OK);
+    return false;
+  } catch {
+    return named.includes(file) || existsSync(file);
+  }
+};
+
+/** What a file of the topic says, "" for one that is not written yet; null for one that cannot be read now. */
+const readOf = (paths: TopicPaths, file: string): string | null => (cannotBeRead(paths, file) ? null : read(file));
 
 export const readTopicFiles = (root: string, topic: string): TopicFiles => {
   const paths = topicPaths(root, topic);
@@ -289,7 +310,8 @@ export const readContextInput = (root: string, topic: string): Omit<ContextInput
   const chain: readonly ContextTopic[] = chainOf(topic).map((t) => {
     const paths = topicPaths(root, t);
     const doc = parseContext(read(paths.context));
-    const lists = paths.lists.map(file => ({ file, text: read(file) }));
+    const all = paths.lists.map(file => ({ file, text: readOf(paths, file) }));
+    const lists = all.flatMap(({ file, text }) => (text === null ? [] : [{ file, text }]));
     return {
       title: doc.meta.title || nameOf(root, t),
       dir: paths.dir,
@@ -298,19 +320,23 @@ export const readContextInput = (root: string, topic: string): Omit<ContextInput
       decisions: listsText(lists),
       decisionsFile: lists.filter(l => l.text.trim() !== "").map(l => l.file).join(" and ") || paths.decisions,
       lists,
+      unreadable: all.filter(l => l.text === null).map(l => l.file),
     };
   });
   const self = findTopic(tree, topic);
   const parentPath = parentOf(topic);
   const parent = parentPath === null ? null : findTopic(tree, parentPath);
   const paths = topicPaths(root, topic);
+  const state = readOf(paths, paths.state);
+  const backlog = readOf(paths, paths.backlog);
   return {
     chain,
     project: projectList(root, topic)?.file ?? "",
-    state: read(paths.state),
+    state: state ?? "",
     stateFile: paths.state,
-    backlog: read(paths.backlog),
+    backlog: backlog ?? "",
     backlogFile: paths.backlog,
+    unreadable: [...(state === null ? [paths.state] : []), ...(backlog === null ? [paths.backlog] : [])],
     children: (self?.children ?? []).map(c => asNeighbour(root, c)),
     siblings: (parent?.children ?? []).filter(c => c.path !== topic).map(c => asNeighbour(root, c)),
   };

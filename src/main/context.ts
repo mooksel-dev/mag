@@ -25,6 +25,8 @@ export type ContextTopic = {
   readonly decisionsFile: string;
   /** The lists the decisions are from, each as its file says. */
   readonly lists: readonly { readonly file: string; readonly text: string }[];
+  /** The lists that cannot be read now. */
+  readonly unreadable: readonly string[];
 };
 
 export type Neighbour = {
@@ -64,6 +66,8 @@ export type ContextInput = {
   readonly stateWritten?: string;
   readonly backlog: string;
   readonly backlogFile: string;
+  /** Whichever of the state and the backlog cannot be read now. */
+  readonly unreadable: readonly string[];
   readonly children: readonly Neighbour[];
   readonly siblings: readonly Neighbour[];
   /** What this session is to the one it was started from. */
@@ -267,13 +271,21 @@ const HOW_DECISIONS_ARE_KEPT = [
 const howPlaced = (project: string): string =>
   `- A decision is kept where it is needed. What somebody has to know who opens the repository without mag (what the product does, how it is built, what it must not do) has the place "project": it goes into ${project}, and whoever does that work commits the file with it; mag commits nothing. Everyone who can read the repository reads it, so nothing private goes there. How the person works here (when to ask them, what to open, what they do themself) has the place "mag".`;
 
+const UNREADABLE = "cannot be read now";
+/** In the place of what a file says: that it is not known is another thing than that nothing is there. */
+const unreadableLine = (file: string): string => `${UNREADABLE[0]?.toUpperCase()}${UNREADABLE.slice(1)}: ${file}. What stands there is not given here.`;
+
 const opening = (input: ContextInput, topic: ContextTopic): string => {
   const path = input.chain.map(p => p.title).join(" › ");
+  const hasLists = topic.decisions.trim() !== "";
+  const standing = input.unreadable.includes(input.stateFile) ? `; ${UNREADABLE}` : input.state.trim() ? "" : "; not written yet";
   const files = [
     `${topic.contextFile} (what it is)`,
-    `${input.stateFile} (where the work stands${input.state.trim() ? "" : "; not written yet"})`,
-    `${topic.decisionsFile} (what was decided${topic.decisions.trim() ? "" : "; nothing yet"})`,
+    `${input.stateFile} (where the work stands${standing})`,
+    ...(hasLists || topic.unreadable.length === 0 ? [`${topic.decisionsFile} (what was decided${hasLists ? "" : "; nothing yet"})`] : []),
+    ...topic.unreadable.map(file => `${file} (what was decided; ${UNREADABLE})`),
     ...(input.backlog.trim() ? [`${input.backlogFile} (open tasks; ticked off and added to as the work goes)`] : []),
+    ...(input.unreadable.includes(input.backlogFile) ? [`${input.backlogFile} (open tasks; ${UNREADABLE})`] : []),
   ];
   return `You are in the topic "${path}" of a mag workspace. Its files: ${files.join(", ")}.`;
 };
@@ -285,16 +297,17 @@ export const aboveHeading = (topic: Pick<ContextTopic, "title">): string => `## 
 /** Rules and decisions of the topics above, the closest one with the most room. */
 const aboveText = (above: readonly ContextTopic[], room: number): string => {
   const parts = above
-    .map(t => ({ t, body: t.body.trim(), decisions: t.decisions.trim() }))
-    .filter(p => p.body !== "" || p.decisions !== "");
+    .map(t => ({ t, body: t.body.trim(), decisions: t.decisions.trim(), unreadable: t.unreadable.map(unreadableLine) }))
+    .filter(p => p.body !== "" || p.decisions !== "" || p.unreadable.length > 0);
   const sizes = parts.flatMap(p => [p.body.length, p.decisions === "" ? 0 : fitDecisions(p.decisions, Number.MAX_SAFE_INTEGER, "").length]);
-  const given = shares(sizes, room - parts.length * 80);
+  const given = shares(sizes, room - parts.length * 80 - parts.flatMap(p => p.unreadable).join("\n").length);
   return parts
     .map((p, i) =>
       [
         aboveHeading(p.t),
         ...(p.body ? [fitProse(p.body, given[i * 2] ?? 0, p.t.contextFile)] : []),
-        ...(p.decisions ? ["### Decisions", fitDecisions(p.decisions, given[i * 2 + 1] ?? 0, p.t.decisionsFile)] : []),
+        ...(p.decisions || p.unreadable.length > 0 ? ["### Decisions", ...p.unreadable] : []),
+        ...(p.decisions ? [fitDecisions(p.decisions, given[i * 2 + 1] ?? 0, p.t.decisionsFile)] : []),
       ].join("\n"))
     .join("\n\n");
 };
@@ -306,7 +319,7 @@ const topicOf = (input: ContextInput): ContextTopic => input.chain[input.chain.l
 /** The parts "state": where the topic's work stands, as somebody wrote it down. */
 const statePart = (input: ContextInput, page: number): string => {
   const { state, stateFile } = input;
-  const pages = inPages(PART_MAX, STATE_PAGES, room => fitProse(state, room, stateFile), wholeInPages);
+  const pages = input.unreadable.includes(stateFile) ? [unreadableLine(stateFile)] : inPages(PART_MAX, STATE_PAGES, room => fitProse(state, room, stateFile), wholeInPages);
   if (!pages[page]) return "";
   const written = page === 0 && input.stateWritten ? `${input.stateWritten}\n\n` : "";
   return `## The topic "${topicOf(input).title}" now\n\n${pageTitle("### Where the work stands", page + 1, pages.length)}\n${written}${pages[page]}`;
@@ -314,7 +327,7 @@ const statePart = (input: ContextInput, page: number): string => {
 
 /** The part "open": what is to be done in the topic, who works in it and what waits to be sorted. */
 export const buildOpen = (input: ContextInput): string => {
-  const backlog = input.backlog.trim();
+  const backlog = input.unreadable.includes(input.backlogFile) ? unreadableLine(input.backlogFile) : input.backlog.trim();
   const open = [
     backlog ? `### Open tasks\n${fitProse(backlog, BACKLOG_SHARE, input.backlogFile)}` : "",
     input.work?.length ? `### Other sessions in it now (list_sessions and read_session have more)\n${fitProse(input.work.join("\n"), WORK_SHARE, "list_sessions")}` : "",
@@ -335,7 +348,9 @@ export const buildContext = (input: ContextInput): Context => {
     neighbours ? `### Nearby topics (their files have the rest)\n${fitProse(neighbours, NEIGHBOURS_SHARE, `${topic.dir} and beside it`)}` : "",
   ];
   const above = inPages(PART_MAX, 2, room => aboveText(input.chain.slice(0, -1), room));
-  const own = topic.decisions.trim() ? inPages(PART_MAX, 2, room => fitDecisions(topic.decisions, room, topic.decisionsFile)) : [];
+  const missing = topic.unreadable.map(unreadableLine).join("\n");
+  const listed = topic.decisions.trim() ? inPages(PART_MAX, 2, room => fitDecisions(topic.decisions, room, topic.decisionsFile)) : [];
+  const own = missing ? [[missing, listed[0]].filter(Boolean).join("\n\n"), ...listed.slice(1)] : listed;
 
   const ownPart = (page: number): string =>
     own[page] ? `${pageTitle(`## Decisions of the topic "${name}"`, page + 1, own.length)}\n${own[page]}` : "";

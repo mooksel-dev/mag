@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -199,6 +199,81 @@ test("news: what is told by its first words says so, and what there is no room f
   memory.tellAlong("work", "x".repeat(9690));
   assert.doesNotMatch(memory.told("work", TOOL), /One more parcel/);
   assert.match(memory.told("work", TOOL), /now holds: \*\*One more parcel\.\*\*/);
+});
+
+/** A topic whose lists, state and tasks stand in its repository. */
+const inRepository = (mag: ReturnType<typeof setUp>): string => {
+  const docs = join(mag.root, "till", "docs");
+  mkdirSync(docs, { recursive: true });
+  writeFileSync(mag.file("shop/pay", "context.md"), "---\ntitle: Pay\ndecisions: till/docs/decisions.md\nstate: till/docs/state.md\nbacklog: till/docs/backlog.md\n---\nPayments.\n");
+  writeFileSync(join(docs, "decisions.md"), rules(3));
+  writeFileSync(join(docs, "state.md"), "The till is half done.\n");
+  writeFileSync(join(docs, "backlog.md"), "- [ ] Print the labels\n");
+  return docs;
+};
+
+test("a repository's files that disappear while a session is open are told once, none of their decisions as gone, and what changed once they are back", () => {
+  const mag = setUp([session("work"), session("kid", { topic: "shop/pay/labels" })]);
+  const { memory, start, root } = mag;
+  createTopic(root, "shop/pay", "Labels");
+  const docs = inRepository(mag);
+  const decision = memory.decisions.own("shop/pay")[0];
+  assert.equal(decision?.id, "a000");
+  memory.page("shop/pay");
+  for (const id of ["work", "kid"]) start(id);
+  renameSync(docs, `${docs}.away`);
+  const told = memory.told("work", TOOL);
+  for (const name of ["decisions.md", "state.md", "backlog.md"]) assert.ok(told.includes(`mag: ${join(docs, name)}, a file of the topic "Pay", cannot be read now. Nothing in it was taken back`), told);
+  assert.doesNotMatch(told, /no longer holds|changed while/);
+  assert.equal(memory.told("work", TOOL), "");
+  // Below it only the decisions hold.
+  assert.deepEqual(memory.told("kid", TOOL).match(/[a-z]+\.md, a file/g), ["decisions.md, a file"]);
+  const page = memory.page("shop/pay");
+  assert.deepEqual([page?.unreadable, page?.elsewhere, page?.state], [["decisions.md", "state.md", "backlog.md"].map(name => join(docs, name)), null, ""]);
+  // Back, with one that reads otherwise: only that is news, and only that the page shows as changed without mag.
+  writeFileSync(join(`${docs}.away`, "decisions.md"), rules(3).replace(ruleOf(1), () => ruleOf(1, "The scales are new")));
+  renameSync(`${docs}.away`, docs);
+  const back = memory.told("work", TOOL);
+  assert.deepEqual(back.match(/^- .*?Rule \d/gm), ["- reads now: **Rule 1"]);
+  assert.equal(memory.told("work", TOOL), "");
+  const now = memory.page("shop/pay", page?.stamp);
+  assert.deepEqual([now?.unreadable, now?.elsewhere?.gone.length, now?.elsewhere?.changed.length, now?.state], [[], 0, 1, "The till is half done."]);
+});
+
+test("a session that starts while a file its topic names cannot be read is told so, and not that nothing is there", () => {
+  const mag = setUp([session("work"), session("kid", { topic: "shop/pay/labels" })]);
+  const { memory, start, root, record, talks } = mag;
+  createTopic(root, "shop/pay", "Labels");
+  const docs = inRepository(mag);
+  talks.work = [{ kind: "user", id: "u1", text: "It is so: Cents", images: 0, at: at(1) }];
+  record("work", "Cents");
+  assert.equal(memory.chat("work")?.notes?.u1?.receipts[0]?.state, "there");
+  renameSync(docs, `${docs}.away`);
+  const { topic, decisions, state, open } = start("work");
+  const line = (name: string) => `Cannot be read now: ${join(docs, name)}. What stands there is not given here.`;
+  assert.ok(topic.includes(`${join(docs, "decisions.md")} (what was decided; cannot be read now)`) && topic.includes(`${join(docs, "state.md")} (where the work stands; cannot be read now)`), topic);
+  assert.doesNotMatch(topic, /nothing yet|not written yet/);
+  assert.ok(decisions.endsWith(line("decisions.md")) && state.endsWith(line("state.md")) && open.includes(line("backlog.md")));
+  assert.ok(start("kid").above.includes(`### Decisions\n${line("decisions.md")}`));
+  // It was told already.
+  assert.equal(memory.told("work", TOOL), "");
+  // What the journal has of it is given as nothing in force, nor as gone.
+  assert.equal(memory.behind("shop/pay"), "");
+  assert.equal(memory.chat("work")?.notes?.u1?.receipts[0]?.state, "unreadable");
+  renameSync(`${docs}.away`, docs);
+  assert.deepEqual(memory.told("work", TOOL).match(/^- now holds: \*\*(Rule \d|Cents)/gm)?.length, 4);
+});
+
+test("a file of the topic's own that is there and does not open is not called empty; one that is not there is not written yet", { skip: process.getuid?.() === 0 }, () => {
+  const mag = setUp([session("work")]);
+  const own = mag.file("shop/pay");
+  assert.match(mag.start("work").topic, /decisions\.md \(what was decided; nothing yet\)/);
+  writeFileSync(own, rules(3));
+  chmodSync(own, 0);
+  mag.clock.minute += 1;
+  assert.match(mag.start("work").decisions, /Cannot be read now/);
+  assert.deepEqual(mag.memory.page("shop/pay")?.unreadable, [own]);
+  chmodSync(own, 0o600);
 });
 
 test("ends: work an agent gave wakes the idle session once for all that end together, and only what is over", async () => {
