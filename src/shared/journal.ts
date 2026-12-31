@@ -195,7 +195,7 @@ export type Journal = {
   readonly briefs: readonly Brief[];
   readonly ends: readonly End[];
   readonly questions: readonly Question[];
-  /** The messages of other sessions' agents the harness took, and whose work did not end for good, in the order it took them: an end takes out the one it is for, unless something still runs. */
+  /** The messages of other sessions' agents the harness took, and whose work has no end yet, in the order it took them. No end is written while something is left that brings the session back by itself. */
   readonly open: ReadonlySet<string>;
 };
 
@@ -228,7 +228,7 @@ export const readJournal = (session: string, source: string): Journal => {
     if (known) messages.set(id, { ...known, ...more });
   };
   const open = new Set<string>();
-  /** The harness's ids of what ended for good: when mag finds only later what a message was made of, that does not open it again. */
+  /** The harness's ids of what came to its end: when mag finds only later what a message was made of, that does not open it again. */
   const over = new Set<string>();
   /** The message written down as the harness has it, by its id there; "" for one that has only parts so far. */
   const found = new Map<string, string>();
@@ -293,7 +293,7 @@ export const readJournal = (session: string, source: string): Journal => {
       case "ended": {
         const { k: _k, ...end } = line;
         ends.set(line.id, { ...end, session: line.of ?? session, book: session, given: false });
-        if (!line.wake || line.of || line.by === "owner" || (line.message && line.still)) break;
+        if (!line.wake || line.of || line.by === "owner") break;
         // One that names no work is of a mag that kept them by the session: it stood for all of them.
         for (const id of line.message ? [line.message] : [...open]) close(id);
         break;

@@ -113,10 +113,18 @@ export type EndNote = { readonly name: string; readonly session: string; readonl
 /** A message with which mag itself begins a turn. The answer to it may be that nothing is needed. */
 export const isWake = (text: string): boolean => text.includes(ENDS_MARK) || isGoOn(text);
 
+const LINES = /^- "(.+?)" \(session ([\w-]+)(?:, in ".*?")?(?:, asked (?:"(.*?)"|by (the person)))?\) (finished its turn|stopped before it was done)(?:, but still has "(.+)" going)?:$/gm;
+
+/** What a line of such a message is about: the work, by its first words, or a turn of the person's own in that session. */
+export type Told = { readonly session: string; readonly asked: string; readonly isPersons: boolean };
+
+export const toldIn = (text: string): readonly Told[] =>
+  text.includes(ENDS_MARK) ? [...text.matchAll(LINES)].map(([, , session = "", asked = "", person]): Told => ({ session, asked, isPersons: person !== undefined })) : [];
+
 /** The sessions such a message is about; null when it is another message. */
 export const endsIn = (text: string): readonly EndNote[] | null =>
   text.includes(ENDS_MARK) || text.includes(ALONG_MARK)
-    ? [...text.matchAll(/^- "(.+?)" \(session ([\w-]+)(?:, in ".*?")?(?:, asked (?:".*?"|by the person))?\) (finished its turn|stopped before it was done)(?:, but still has "(.+)" going)?:$/gm)].map(
-        ([, name = "", session = "", how = "", still = ""]): EndNote => ({ name, session, failed: how !== "finished its turn", still }),
+    ? [...text.matchAll(LINES)].map(
+        ([, name = "", session = "", , , how = "", still = ""]): EndNote => ({ name, session, failed: how !== "finished its turn", still }),
       )
     : null;

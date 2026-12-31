@@ -98,21 +98,24 @@ and what you send meanwhile goes in after it.
   works by it gets the difference with its next tool result, or with your next message when it is idle: the lines that
   changed, not the whole file, and never what it changed itself. Nobody is woken for that.
 - **Work comes back by itself.** When a session is done with work another one gave it, mag tells the one that gave it,
-  with its last words and the first words of what it was asked, whatever you wrote there meanwhile. Every piece of work
-  has a report of its own: two given to one session come back as two, also when one turn answered both. A turn belongs
-  to what began it or was taken in its middle: given work, something that work had left running, or a session below it
-  that is done. A turn you began is yours. Work that left something running is not done: its session is told so, and
-  again after the next turn. A report waits while you write in that session, and not while it is at other given work.
-  Ends within twenty seconds go together, in one turn. That session writes to you when what you asked for is ready,
-  when you have to decide, or when something does not agree; otherwise it says nothing, and only a line names the work
-  that finished. When a session it started ends its work with a question, you answer there, and what comes of that
-  wakes it once, told as asked by you. What else you ask for in a session it started wakes nobody, nor does work you
-  stopped or a turn of yours that broke off: it learns of them with your next message there, in a short line beside the
-  reports. In a session it did not start, what you ask for reaches nobody. A session you closed is not woken: the report stands on its topic's page, under
-  Unread, leads to where it was said, and is told once you write to that session again. One you deleted is told
-  nothing, and what a deleted session had not told goes to the one that gave it the work. A session you began yourself
-  has only you to tell, with its mark. What you have typed in a terminal and not sent is put aside for that moment and
-  comes back. Ends that came while mag was closed are found when it opens.
+  with its last words and the first words of what it was asked, whatever you wrote there meanwhile. Every piece of
+  work has a report of its own: two given to one session come back as two, also when one turn answered both. A turn
+  belongs to what began it or was taken in its middle: given work, something that work had left running, or a session
+  below it that is done, which is for the work that part was given for. A turn you began is yours. A session is done
+  with its work once nothing is left that brings it back by itself: an agent it sent, or a session it gave a part to.
+  A command, a monitor or a timer may run for good, so it holds no report back; the report names it, and when it ends
+  after all, its turn is reported too. A report waits while you write in that session, and not while it is at other
+  given work. Ends within twenty seconds go together, in one turn. That session writes to you when what you asked for
+  is ready, when you have to decide, or when something does not agree; otherwise it says nothing, and only a line
+  names the work that finished. When a session it started ends its work with a question, you answer there, and what
+  comes of that wakes it once, told as asked by you. What else you ask for in a session it started wakes nobody, nor
+  does work you stopped or a turn of yours that broke off: it learns of them with your next message there, in a short
+  line beside the reports. In a session it did not start, what you ask for reaches nobody. A session you closed is not
+  woken: the report stands on its topic's page, under Unread, leads to where it was said, and is told once you write
+  to that session again. One you deleted is told nothing, and what a deleted session had not told goes to the one that
+  gave it the work. A session you began yourself has only you to tell, with its mark. What you have typed in a
+  terminal and not sent is put aside for that moment and comes back. Ends that came while mag was closed are found
+  when it opens.
 - **Whoever gives work out coordinates it.** A topic has no chat above its sessions: the session you asked for the whole
   thing gives parts to others, looks at what comes back, and keeps the topic's files true.
 - **Sessions know of each other.** Each starts with a list of the others that are open in its topic and below it, with

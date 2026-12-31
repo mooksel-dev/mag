@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { keptItems } from "../shared/conversation-copy.ts";
+import { wakeText } from "../shared/ends.ts";
 import { goOnText } from "../shared/process-end.ts";
 import { transcriptReader } from "../shared/transcript.ts";
 import type { BackgroundTask, Session } from "../shared/types.ts";
@@ -42,6 +43,7 @@ const setUp = () => {
   const said = (text: string, by: "owner" | "agent" | "mag", from?: string): string => journal.said("work", { topic: "shop", by, text, ...(from && { from }) });
   return {
     given,
+    journal,
     only,
     said,
     user,
@@ -106,6 +108,29 @@ test("what comes back belongs to the turn that started it, whatever was given or
   // The harness deleted the transcript: mag's copy says the same.
   only.copy = true;
   assert.deepEqual(whose(), [[prices], true]);
+});
+
+test("word of a part that ended is for the work it was given for, by the time it was given", () => {
+  const { says, whose, journal } = setUp();
+  const gives = (text: string) => journal.said("helper", { topic: "shop", by: "agent", from: "work", text });
+  const woke = (...parts: readonly string[]): string =>
+    wakeText(parts.map((asked, i) => ({ name: "Helper", place: "", asked, end: { id: `e${i}`, at: at(1), session: "helper", book: "helper", to: "work", wake: true, failed: false, text: "Read.", given: false } })));
+  const prices = says("Check the prices", "agent", { from: "lead" });
+  gives("Read the \"price\" list");
+  const taxes = says("Check the taxes", "agent", { from: "lead" });
+  gives("Read the tax list");
+  says("Look at the till", "owner");
+  gives("Count the coins");
+  says(woke("Read the \"price\" list"), "mag");
+  assert.deepEqual(whose(), [[prices], false]);
+  says(woke("Read the tax list", "Read the \"price\" list"), "mag");
+  assert.deepEqual(whose(), [[taxes, prices], false]);
+  // Given in the person's own turn, it is no given work's.
+  says(woke("Count the coins"), "mag");
+  assert.deepEqual(whose(), [[], false]);
+  // Nothing says what this one was.
+  says(woke("Something else"), "mag");
+  assert.deepEqual(whose(), [[taxes], false]);
 });
 
 test("mag, a report from below, or a timer goes on with the unfinished work taken last", () => {

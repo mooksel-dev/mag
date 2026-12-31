@@ -433,7 +433,7 @@ test("after a topic was moved the journal names it and its files as they are cal
   assert.equal(readFileSync(journal.fileOf("s2"), "utf8"), other);
 });
 
-test("an end takes out only the work it names, and none while something still runs; one of an older mag takes out all", () => {
+test("an end takes out only the work it names, also when a command was left running; one of an older mag takes out all", () => {
   const said = (id: string) => ({ k: "said", id, at: "2030-01-01T10:00:00.000Z", topic: "", by: "agent", from: "lead", text: id });
   const taken = (id: string, uuid = `u-${id}`) => ({ k: "taken", id, uuid });
   const ended = (more: object) => ({ k: "ended", id: `e${JSON.stringify(more).length}`, at: "2030-01-01T10:01:00.000Z", to: "lead", wake: true, failed: false, text: "", ...more });
@@ -441,7 +441,7 @@ test("an end takes out only the work it names, and none while something still ru
   const two = [said("prices"), said("taxes"), taken("prices"), taken("taxes")];
   assert.deepEqual(open(...two), ["prices", "taxes"]);
   assert.deepEqual(open(...two, ended({ message: "prices" })), ["taxes"]);
-  assert.deepEqual(open(...two, ended({ message: "prices", still: "CI" })), ["prices", "taxes"]);
+  assert.deepEqual(open(...two, ended({ message: "prices", still: "CI" })), ["taxes"]);
   assert.deepEqual(open(...two, ended({ message: "prices", wake: false })), ["prices", "taxes"]);
   assert.deepEqual(open(...two, ended({ still: "CI" })), []);
   // Taken as one, they are two pieces of work and the whole is none, whichever was written down first.

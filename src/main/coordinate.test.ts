@@ -1117,3 +1117,108 @@ test("ends: a first report goes out at once when its session is at another piece
   await wait(GATHER * 3);
   assert.equal(told.length, 2);
 });
+
+const SERVER = [{ id: "b1", type: "shell", label: "Shop server" }];
+
+test("ends: a server left running below holds nobody back, also while the person talks there", async () => {
+  const { memory, clock, told, set, say } = setUp([GIVER, session("mid", { by: "giver" }), session("leaf", { by: "mid" })]);
+  say("mid", "Ship it", "agent", "giver");
+  clock.minute += 1;
+  say("leaf", "Build the page", "agent", "mid");
+  set("leaf", { background: SERVER });
+  memory.told("leaf", said("Built, the server runs."));
+  await wait(GATHER * 3);
+  clock.minute += 1;
+  set("leaf", { status: "working" });
+  say("leaf", "Which port is it?");
+  assert.equal(memory.waits().size, 0);
+  memory.told("mid", said("Shipped."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["mid", "giver"]);
+  assert.match(told[1]?.[1] ?? "", /but still has "Session leaf" going:\n {2}Shipped\./);
+  // What came of the talk below is no news of the work: the giver does not hear the same twice.
+  set("leaf", { status: "your-turn" });
+  memory.told("leaf", said("Port 80."));
+  await wait(GATHER * 3);
+  memory.told("mid", said("Nothing needed."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["mid", "giver", "mid"]);
+});
+
+for (const together of [true, false]) {
+  test(`ends: parts of two pieces of work that end ${together ? "together" : "one after the other"} bring each piece to its end`, async () => {
+    const { memory, clock, told, set, say } = setUp([GIVER, session("mid", { by: "giver" }), session("l1", { by: "mid" }), session("l2", { by: "mid" })]);
+    for (const [work, leaf, part] of [["Check the prices", "l1", "Read the price list"], ["Check the taxes", "l2", "Read the tax list"]] as const) {
+      say("mid", work, "agent", "giver");
+      clock.minute += 1;
+      say(leaf, part, "agent", "mid");
+      set(leaf, { status: "working" });
+      memory.told("mid", said("Sent someone."));
+      clock.minute += 1;
+    }
+    assert.deepEqual([...memory.waits().get("mid") ?? []].map(s => s.id), ["l1", "l2"]);
+    const answers = together ? ["Both are right."] : ["The prices are right.", "The taxes are right."];
+    for (const leaf of ["l1", "l2"]) {
+      set(leaf, { status: "your-turn" });
+      memory.told(leaf, said("Read."));
+      if (together && leaf === "l1") continue;
+      await wait(GATHER * 3);
+      memory.told("mid", said(answers[leaf === "l1" ? 0 : answers.length - 1] ?? ""));
+      await wait(GATHER * 3);
+    }
+    const reports = told.filter(([to]) => to === "giver").map(([, text]) => text).join("\n");
+    assert.match(reports, new RegExp(`asked "Check the prices"\\) finished its turn:\n {2}${answers[0]}`));
+    assert.match(reports, new RegExp(`asked "Check the taxes"\\) finished its turn:\n {2}${answers.at(-1)}`));
+    assert.equal(memory.journal.of("mid").ends.length, 2);
+  });
+}
+
+test("ends: a turn of the person's that was told of an ended part and is then interrupted says so of the work", async () => {
+  const { memory, clock, told, set, say } = setUp([GIVER, session("mid", { by: "giver" }), session("leaf", { by: "mid" })]);
+  say("mid", "Ship it", "agent", "giver");
+  clock.minute += 1;
+  say("leaf", "Build the page", "agent", "mid");
+  set("leaf", { status: "working" });
+  memory.told("mid", said("Sent someone."));
+  clock.minute += 1;
+  set("leaf", { status: "your-turn" });
+  set("mid", { status: "working" });
+  say("mid", "How is it going?");
+  memory.told("leaf", said("Built."));
+  assert.match(memory.told("mid", TOOL), /Built\./);
+  set("mid", { status: "your-turn" });
+  memory.told("mid", event("Interrupt"));
+  await wait(GATHER * 3);
+  assert.equal(told.length, 0);
+  assert.match(memory.told("giver", TOOL), /asked "Ship it"\) stopped before it was done:\n {2}It was interrupted\./);
+});
+
+test("ends: a process that ends in the person's own turn wakes nobody for work that was reported, and says that its server went too", async () => {
+  const { memory, clock, told, set, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  const dies = (background: Session["background"]) => {
+    set("a", { status: "working" });
+    memory.told("a", event("UserPromptSubmit", { prompt: "Which port is it?" }));
+    set("a", { status: "closed", background });
+    memory.died("a", "working");
+  };
+  say("a", "Build the page", "agent", "giver");
+  set("a", { background: SERVER });
+  memory.told("a", said("Built, the server runs."));
+  await wait(GATHER * 3);
+  clock.minute += 1;
+  say("a", "Which port is it?");
+  dies([]);
+  await wait(GATHER * 3);
+  assert.equal(told.length, 1);
+  assert.match(memory.told("giver", TOOL), /asked "Build the page"\) stopped before it was done:\n {2}Its process ended/);
+  // Work that waited for an agent of the session is cut off with it.
+  say("a", "Count the stock", "agent", "giver");
+  set("a", { background: [{ id: "x", type: "subagent", label: "Counts" }] });
+  memory.told("a", said("An agent counts."));
+  clock.minute += 1;
+  say("a", "Which port is it?");
+  dies([]);
+  await wait(GATHER * 3);
+  assert.equal(told.length, 2);
+  assert.match(told[1]?.[1] ?? "", /asked "Count the stock"\) stopped before it was done/);
+});
