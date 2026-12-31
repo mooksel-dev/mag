@@ -12,7 +12,7 @@ import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import type { Author, Message, PutLine } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
 import { movedPath } from "../shared/tree.ts";
-import type { AgentPick, AskedIn, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
+import type { AgentPick, AskedIn, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartedFrom, StartOptions, StoredSession } from "../shared/types.ts";
 import { hasDialog } from "../shared/screen-ask.ts";
 import { goBackIn } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
@@ -67,6 +67,8 @@ type SessionsDeps = {
    * this mag knows it. Returns the count of this one, or false when another mag has the message: it is not sent then.
    */
   onPut?(id: string, message: string, k: PutLine["k"], after: number): number | false;
+  /** Whether the harness took the first message of this session: what it took over counts from then on. */
+  tookFirst?(id: string): boolean;
   /** The text of the message that was stopped at this time before its answer began, which is no longer in the conversation; "" for none. */
   takenBack?(id: string, at: number): string;
   /** What was said from this message on, the latest first and it last; nothing when one cannot go back to it. */
@@ -297,6 +299,8 @@ export type StartedBy = {
   readonly proposal?: string;
   readonly agentPick?: AgentPick;
   readonly asked?: AskedIn;
+  /** The person had it go on from another session, or take the place of one. */
+  readonly source?: StartedFrom;
 };
 
 /** How a session's process starts: new, on with its own conversation, or with a copy of its parent's. */
@@ -322,7 +326,7 @@ export const launchArgs = (
   ...(options.mode ? ["--permission-mode", MODE_FLAGS[options.mode]] : []),
 ];
 
-/** What it loses when mag goes. */
+/** What it loses when mag goes, or when it is closed. */
 const cutOffOf = ({ status, background = [], hidden, ended }: SessionRecord): CutOff | null => {
   if (hidden || status === "closed") return null;
   // It was about to go on after the last time, and the harness had not been told yet.
@@ -526,13 +530,20 @@ export const createSessions = (deps: SessionsDeps) => {
     }
   };
 
+  /** Its row, without what it took over as long as that does not count. */
+  const asCounted = (record: SessionRecord): Session => {
+    const { tookOver, tookWork, ...session } = publicView(record);
+    if (!tookOver && !tookWork) return session;
+    return deps.tookFirst?.(record.id) ? { ...session, ...(tookOver && { tookOver }), ...(tookWork && { tookWork }) } : session;
+  };
+
   /** The sessions as the person sees them. */
   const asShown = (session: Session): Session => {
     const since = compacting.get(session.id);
     return since ? { ...session, compacting: since } : session;
   };
   const withDialog = (session: Session): Session => (dialogs.has(session.id) && ptys.has(session.id) ? { ...session, dialog: true } : session);
-  const shown = (): readonly Session[] => list.map(publicView).map(withDialog).map(asShown);
+  const shown = (): readonly Session[] => list.map(asCounted).map(withDialog).map(asShown);
 
   const begun = (before: SessionRecord, after: SessionRecord): SessionRecord =>
     !AT_WORK.has(before.status) && AT_WORK.has(after.status) ? { ...after, began: now() } : after;
@@ -615,6 +626,7 @@ export const createSessions = (deps: SessionsDeps) => {
       // One that waits for the usage limit is told then what stopped with its last process.
       ended: r.goesOn && !beginsTurn ? r.ended : undefined,
       ...(beginsTurn && { goesOn: undefined, leftAtLimit: undefined }),
+      stoppedByClose: undefined,
       ...(how.kind === "new" && {
         goesOn: undefined,
         resumeId: fresh,
@@ -1093,7 +1105,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   return {
     list(): readonly Session[] {
-      return list.map(publicView).map(withDialog);
+      return list.map(asCounted).map(withDialog);
     },
     shown,
 
@@ -1108,12 +1120,13 @@ export const createSessions = (deps: SessionsDeps) => {
      * A new session, started by its first message. A child runs in its parent's topic and, when no other is picked for
      * it, in its folder; a fork takes the parent's conversation with it (the parent may be working: the harness copies
      * what is there). What is not picked for it is as the session it is started from has it: the one whose agent
-     * started it, else its parent. Started from none (a topic's page, a schedule), it is the harness's own default.
+     * started it, else its parent, else the one it goes on from. Started from none (a topic's page, a schedule), it is
+     * the harness's own default.
      */
     start(topicPath: string, prompt: string, picked: StartOptions = {}, from: StartedBy = {}): Session {
       const id = randomUUID();
       const parent = picked.parent ? find(picked.parent) : null;
-      const startedFrom = list.find(r => r.id === from.by) ?? parent;
+      const startedFrom = list.find(r => r.id === from.by) ?? parent ?? list.find(r => r.id === from.source?.continues);
       const named = Object.fromEntries(Object.entries(picked).filter(([, value]) => value !== undefined && value !== "")) as StartOptions;
       const options: StartOptions = { ...(startedFrom && passesOn(startedFrom, startedFrom.id === from.by)), ...named };
       const topic = parent?.topic ?? topicPath;
@@ -1144,6 +1157,7 @@ export const createSessions = (deps: SessionsDeps) => {
         ...(from.proposal && { proposal: from.proposal }),
         ...(from.agentPick && { agentPick: from.agentPick }),
         ...(from.asked && { asked: from.asked }),
+        ...from.source,
       };
       list = [...list, record];
       const first = asTyped(id, { text: prompt, by: from.schedule ? "schedule" : from.by ? "agent" : "owner", ...(from.by && { from: from.by }) });
@@ -1153,6 +1167,12 @@ export const createSessions = (deps: SessionsDeps) => {
       const how = wayOf(record, parent && options.fork ? { kind: "fork", from: parent.resumeId } : { kind: "new" });
       launch(record, how, first, options);
       return publicView(record);
+    },
+
+    /** What the row says it starts from, also while that does not count yet: it is told of it before its first message. */
+    startedFrom(id: string): StartedFrom {
+      const { continues, tookOver, tookWork } = find(id);
+      return { continues, tookOver, tookWork };
     },
 
     /** Makes sure the session's process runs (to show its terminal): resumes it if it is gone. */
@@ -1314,11 +1334,22 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /** Closes the session: ends its process and hides it. The person's message opens it again. */
     putAway(id: string) {
+      const { goesOn } = find(id);
+      const going = cutOffOf(find(id)) ?? (goesOn && { status: "your-turn", background: [] });
       goesOnNoMore(id);
       if (isAtWork(id)) deps.onPutAway?.(id, doing(id));
       void end(id);
       isDone("close", id);
-      update(id, r => ({ ...r, status: "closed", background: [], unread: false, hidden: true, ended: undefined, needs: undefined }));
+      update(id, r => ({
+        ...r,
+        status: "closed",
+        background: [],
+        unread: false,
+        hidden: true,
+        ended: undefined,
+        needs: undefined,
+        ...(going && { stoppedByClose: { ...going, at: now(), ...(goesOn && { goesOnAt: goesOn.at }) } }),
+      }));
     },
 
     /** Ends the session's process and leaves everything else: its row, and that it was not read. A message goes on with it. */

@@ -7,6 +7,7 @@ import { firstLine, isTimer, markOf, waitWords } from "../../shared/status.ts";
 import { clock, shortClock } from "../../shared/time.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { titlesTo } from "../../shared/tree.ts";
+import { rolesOf } from "../../shared/roles.ts";
 import type { BackgroundTask, Schedule, Session, Topic } from "../../shared/types.ts";
 import { AgentRow, AgentsContext, type SessionAgents } from "./agents.tsx";
 import { howOf, type FileHow } from "./file-acts.ts";
@@ -102,8 +103,22 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
     ...(running.length === 0 ? ["no commands or timers left running"] : []),
     ...(schedules.length === 0 ? [`no schedules in ${topic.at(-1)?.title ?? ""}`] : []),
   ].join(", ");
+  const roles = rolesOf(session, props.sessions);
   return (
     <>
+      {roles.length > 0
+        ? (
+            <Section title="Where it comes from">
+              {roles.map(role => (
+                <button key={`${role.is} ${role.session}`} className="prow role" disabled={!role.session} title={role.title} onClick={() => props.onSession(role.session)}>
+                  <span className="k">{role.is}</span>
+                  <span className="x">{role.name || "a session that was deleted"}</span>
+                  {role.note ? <span className="m">{role.note}</span> : null}
+                </button>
+              ))}
+            </Section>
+          )
+        : null}
       {open.length + closed.length > 0 ? <Sessions open={open} closed={closed} onSession={props.onSession} /> : null}
       {agents.calls.length > 0 ? <Agents agents={agents} /> : null}
       {running.length > 0

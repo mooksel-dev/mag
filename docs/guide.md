@@ -81,7 +81,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   row of their own: the latest run is listed with their number, as "+2". An open session that is there only because a
   listed one stands under it is dimmer. A session that would leave the list stays while you have it open or the pointer
   is over the tree. All lists every session, the closed ones dimmer, with the time since they were last used. In each of
-  them a session whose parent was closed, deleted or moved to another topic stands by itself.
+  them a session whose parent was closed, deleted or moved to another topic stands by itself, until a new session takes it
+  over.
 - **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them
   into its row, and mag remembers that on this computer. Nothing else changes: they go on, and what you have not read
   stays unread. The row then says how many sessions it hides. Beside that stands the most important of what they have,
@@ -110,13 +111,21 @@ How mag looks and what each part does. The memory of a topic and how its session
   something else instead, the proposal goes, and Claude is told.
 - **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
   decisions, a topic's state, backlog and files, and what you or Claude said in any session. It leads to the very place.
-  Any form of a word will do. `+` and `⋯` show on a row under the pointer; a right-click opens the same menu.
+  Any form of a word will do; a version number (`1.2.3`, `v1.2.3`) finds that version and no other. `+` and `⋯` show on a row under the pointer; a right-click opens the same menu.
 - **A new topic** is made with `+` at the top of the tree, or New subtopic in a topic's menu: a page with a name to
   type and two buttons. Create makes it as it is: its sessions run where those of the topic above do. Create in a
   folder… has you choose a folder, a repository say, and the topic's sessions run there; without a name the topic
   takes the folder's. The folder may be anywhere on the disk, not only in the workspace folder.
 - **Close and Delete** are at the end of a session's menu. Close ends it and keeps everything: it is listed
-  only under All. Open again brings it back.
+  only under All. When something stops with it, or it gave work or has open child sessions, mag first says what: what
+  stops by name, which sessions go on and on which page their reports will wait, how many stand by themselves from then
+  on, and what there still waits for your answer. So it does under a session's proposal to close another one, and before
+  Delete, where it also says what goes back to the session whose place this one took. What was still going, and when
+  you closed it, stands at the end of the closed chat until the session starts again. Open again brings it back. A closed session has two more, also at the end of its chat: Continue in a
+  new session, which starts from its last answer, and, when it gave work or has open child sessions, Take over
+  coordination, which shows first what the new one takes over
+  ([how a topic coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the closed session
+  named above it; × there makes it a plain new session.
   Delete takes it out of mag and moves its transcript and mag's copies of it to the Trash; its child sessions stay.
 - **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
   workspace's name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The
@@ -135,8 +144,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   you answer. Only you can do is a line that opens to what is to be done outside mag (sign a contract, ask a
   customer), as a session wrote it down for you; a click on one puts it in the box. Unread is what you have not read
   yet, with what came of it under the name, and each report for a session of the topic you closed: a click leads to
-  where it was said, and that session is told with your next message there. Going on is what works now, and after it the sessions that wait, and not
-  for you, with what for. Needs you, Unread and Going on are about the topics under this one too, with the topic's
+  where it was said, and that session is told with your next message there. Under it are Continue in a new session,
+  which starts from the report, and Dismiss, for one you do not need: it leaves the page and nobody is told. Going on
+  is what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Unread and Going on are about the topics under this one too, with the topic's
   name before the session's. Each subtopic is a line that says how many of its sessions need you, broke off, are
   unread or work, and how much there only you can do; the quiet ones come last. Then come the topic's other sessions,
   a line each with what the session said last, and those you closed behind a line; the workspace's page has instead
@@ -261,8 +271,10 @@ How mag looks and what each part does. The memory of a topic and how its session
   puts the file into the text as `@path`, Esc closes it. Claude Code reads that file with your message. The files are
   those git knows of in the folder, without what it ignores; a folder that is no git checkout has none, and there you
   type the path.
-- **The panel of a session** stands on the right of its chat and says what the session has. Sessions from here are those
-  started from it, and those it gave work to while they are at it: the ones that need you first, what is done and what
+- **The panel of a session** stands on the right of its chat and says what the session has. Where it comes from
+  names, each apart, the session it stands under, the one whose agent started it, the one that waits for its work, the
+  one it continues and what it took over. Sessions from here are those started from it or taken over by it, and those
+  it gave work to while they are at it: the ones that need you first, what is done and what
   you closed behind a line. Agents are those at work, and in a line how the others ended. Still running is what it left
   behind: a command, a timer with its next time. Then come the schedules of its topic, the files and pull requests that
   came out, your messages, and what a session of the topic gets. What there is none of is said in one line at the end. A

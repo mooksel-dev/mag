@@ -24,8 +24,8 @@ export type End = {
   /** The first words of that work, when its message went with a deleted session. */
   readonly asked?: string;
   readonly given: boolean;
-  /** When it was told, and with what: the message or the call beside which it stood, by its id. A mag before did not write the second. */
-  readonly told?: { readonly at: string; readonly with?: string };
+  /** When it was told, to whom, and with what, as the line `given` has it. */
+  readonly told?: { readonly at: string; readonly to?: string; readonly with?: string };
   /** What the session was called and where it was, for when it is deleted before anyone was told. */
   readonly name?: string;
   readonly topic?: string;
@@ -79,7 +79,7 @@ const indented = (text: string, max: number): string => {
   return cut.split("\n").map(l => `  ${l}`.trimEnd()).join("\n");
 };
 
-const howOf = (end: End): string =>
+export const howOf = (end: End): string =>
   end.failed ? "stopped before it was done" : `finished its turn${end.still ? `, but still has "${end.still}" going` : ""}`;
 
 /** What the person did there is no report of given work, and says so. */

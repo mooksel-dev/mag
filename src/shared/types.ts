@@ -2,6 +2,7 @@ import type { Connectors, PluginOption } from "./connectors.ts";
 import type { CatalogFound, CatalogQuery } from "./plugin-catalog.ts";
 import type { ServerDraft } from "./server-draft.ts";
 import type { Entry } from "./decisions.ts";
+import type { StoppedByClose } from "./closing.ts";
 import type { Ended, GoesOn, LeftAtLimit } from "./process-end.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { AgentChat, AgentsNow } from "./agents.ts";
@@ -256,10 +257,74 @@ export type Need = {
 /** What the person said to one of them: the word of its button; "" leaves it. `picked`: the session starts with these instead. */
 export type NeedAnswer = { readonly need: string; readonly words: string; readonly picked?: Picked };
 
+/** A piece of given work: the session that does it, and the message that gave it. */
+export type WorkRef = { readonly session: string; readonly message: string };
+
+/** Such a piece as a new session took it over; `report`: the one of its ends the session was started from, by its id. */
+export type TakenWork = WorkRef & { readonly report?: string };
+
+/** What a new session starts from, written with its row and never changed after that. */
+export type StartedFrom = {
+  /** The session whose words it goes on from: one the person had closed, or the one that wrote the report. */
+  readonly continues?: string;
+  /** The open child sessions of that one the person had it take over; there, if empty too, when it took its place. */
+  readonly tookOver?: readonly string[];
+  /** The unfinished given work it took over: its end is told here. */
+  readonly tookWork?: readonly TakenWork[];
+};
+
+/** What the person has a new session go on from: a session they closed, a report that waits for one, or the place of a coordinator they closed. */
+export type SourceRef =
+  | { readonly kind: "session" | "coordinator"; readonly session: string }
+  | { readonly kind: "report"; readonly report: string };
+
+/** Given work of a closed session that is owed to it: unfinished, or `isReported` and nobody was told. */
+export type OwedWork = WorkRef & {
+  /** The session that does it, by its name, and the topic it is in. */
+  readonly name: string;
+  readonly topic: string;
+  readonly asked: string;
+  readonly at: string;
+  readonly isReported: boolean;
+};
+
+/** A report a session was told: where it stands. `session` is "" for one that was deleted. */
+export type ToldReport = {
+  readonly id: string;
+  readonly session: string;
+  readonly item: string;
+  readonly name: string;
+  readonly asked: string;
+  readonly at: string;
+};
+
+/** What a new session would go on from, for the person to see before anything is sent. */
+export type Source = {
+  readonly kind: SourceRef["kind"];
+  /** The session whose words it goes on from; the id of one that was deleted stays with its report. */
+  readonly session: string;
+  readonly name: string;
+  /** What it said last, or the report; "" when it said nothing. With when that was, and the answer in its chat. */
+  readonly said: string;
+  readonly at: string;
+  readonly item: string;
+  /** Where the new session is started, and the folder it runs in when that is not the topic's. */
+  readonly topic: string;
+  readonly cwd: string;
+  /** Of a coordinator: its open child sessions in this topic, what is owed to it, and the reports it already got, the newest first. */
+  readonly children: readonly string[];
+  readonly work: readonly OwedWork[];
+  readonly reports: readonly ToldReport[];
+};
+
+/** What of a coordinator the person has the new session take over, as they saw it. */
+export type Takes = { readonly children: readonly string[]; readonly work: readonly WorkRef[] };
+
 /** The model (by its full name, where that is known) and effort an agent gave a session it started, and why, in its words. */
 export type AgentPick = { readonly model: string; readonly effort: string; readonly why: string };
 
-export type Session = {
+/** `tookOver` and `tookWork` are there once its first message was taken: they count from then on. */
+export type Session = StartedFrom & {
   /** The harness's own session id: mag passes it with --session-id and resumes with --resume. */
   readonly id: string;
   readonly topic: string;
@@ -293,6 +358,8 @@ export type Session = {
   readonly leftAtLimit?: LeftAtLimit;
   /** Its process ended by itself before it was done: why, until the session goes on. */
   readonly ended?: Ended;
+  /** What was going when it was closed, until it starts again. It marks nothing: a closed session has no mark. */
+  readonly stoppedByClose?: StoppedByClose;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
   readonly deaf?: true;
   /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
@@ -813,6 +880,12 @@ export type ApiChannels = {
   "theme:set"(choice: ThemeChoice): void;
   "session:list"(): readonly Session[];
   "session:start"(topic: string, prompt: string, options?: StartOptions): Session;
+  /** What a new session would go on from; null when that is gone: deleted, open again, or told already. Changes nothing. */
+  "source:read"(from: SourceRef): Source | null;
+  /** Starts a session that goes on from it, by this first message; the same one when it was asked for twice. */
+  "session:continue"(from: SourceRef, prompt: string, options?: StartOptions, takes?: Takes): Session;
+  /** The person does not need this report: it counts as told. */
+  "report:dismiss"(id: string): void;
   /** Where the session runs, and where one started in its topic now would. */
   "session:folder"(id: string): SessionFolder;
   "session:open"(id: string): Session;

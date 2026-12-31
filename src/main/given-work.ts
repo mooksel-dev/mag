@@ -5,9 +5,9 @@ import { isAfterLimit, isGoOn } from "../shared/process-end.ts";
 import { firstLine } from "../shared/status.ts";
 import { AGENT_WROTE } from "../shared/tail.ts";
 import { isTaskNotice, noticeCall, type ChatItem } from "../shared/transcript.ts";
-import { isUnder } from "../shared/tree.ts";
 import { itemAt } from "../shared/turns.ts";
 import type { BackgroundTask, Session } from "../shared/types.ts";
+import { isUnder, workTakerOf } from "../shared/whose.ts";
 import type { JournalHub } from "./journal.ts";
 
 // Whose a turn is. Work that another session gave can go on over many turns, with turns of the person in between, and
@@ -25,7 +25,7 @@ export type Whose = {
 
 type GivenWorkDeps = {
   readonly journal: JournalHub;
-  sessionOf(id: string): Session | undefined;
+  list(): readonly Session[];
   isDeleted(id: string): boolean;
   /** The whole conversation of a session. */
   itemsOf(id: string): readonly ChatItem[];
@@ -72,23 +72,33 @@ export const firstWords = (work: Message): string => firstLine(work.text.replace
 export type GivenWork = ReturnType<typeof createGivenWork>;
 
 export const createGivenWork = (deps: GivenWorkDeps) => {
-  const { journal, sessionOf, itemsOf } = deps;
+  const { journal, itemsOf } = deps;
+  const sessionOf = (id: string): Session | undefined => deps.list().find(s => s.id === id);
   /** What the harness said the turn of each session began with. */
   const prompts = new Map<string, string>();
   /** The messages each session had when its last turn ended. */
   const before = new Map<string, ReadonlySet<string>>();
 
+  /** The session that took this work over from the one that gave it. */
+  const takerOf = (m: Message): string | undefined => workTakerOf({ session: m.session, message: m.id }, deps.list());
+
+  /** Whose the work is now; a mag up to 0.4 did not always write down who gave it, and then it is the one that began the session. */
+  const giverOf = (m: Message): string | undefined => takerOf(m) ?? m.from ?? sessionOf(m.session)?.by;
+
   /** Written by a session under this one: a report, not work it was given. Else the two would wake each other in turn. */
   const isReport = (m: Message): boolean => {
     const from = m.by === "agent" ? sessionOf(m.from ?? "") : undefined;
     const to = sessionOf(m.session);
-    return from !== undefined && to !== undefined && isUnder(from, to);
+    return from !== undefined && to !== undefined && isUnder(from, to.id, deps.list());
   };
 
   const isWork = (m: Message): boolean => m.by === "agent" && !m.dropped && !m.joined && !isReport(m);
 
-  /** Its giver is deleted. The turn is still not the person's, but nobody waits for it. */
-  const isNobodys = (m: Message): boolean => m.from !== undefined && !sessionOf(m.from) && deps.isDeleted(m.from);
+  /** Its giver is deleted, and nobody took it over. The turn is still not the person's, but nobody waits for it. */
+  const isNobodys = (m: Message): boolean => {
+    const giver = m.from === undefined ? undefined : giverOf(m);
+    return giver !== undefined && !sessionOf(giver) && deps.isDeleted(giver);
+  };
 
   /** A command the harness ran by itself ends no turn, so it would never be done. */
   const beginsNoTurn = (m: Message): boolean => m.quiet === true && itemsOf(m.session).some(i => i.id === m.uuid && i.kind === "command" && !i.prompt);
@@ -135,11 +145,14 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     return during >= 0 ? during : turns.length - 1;
   };
 
+  /** Not the one the end is `to`: that one may have been taken over before it was told. */
+  const wasTold = ({ told, to }: End, id: string): boolean => told !== undefined && (told.to ?? to) === id;
+
   const talkOf = (id: string): Talk => {
     const turns = turnsIn(itemsOf(id));
     const told = new Map<number, readonly End[]>();
     for (const end of journal.ends()) {
-      if (end.to !== id || !end.wake || !end.told) continue;
+      if (!end.told || !end.wake || !wasTold(end, id)) continue;
       const at = turnOfTold(id, turns, end.told);
       told.set(at, [...(told.get(at) ?? []), end]);
     }
@@ -157,9 +170,20 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     return word ? [word].filter(isWork) : null;
   };
 
-  /** The part of its work that a session gave to another one: this message, or the last one by then where an older mag named none. */
+  /** A part of the work of a session, given to another one: this message, or where an older mag named none, the last one by then that it gave or took over. */
   const partOf = (giver: string, session: string, message: string | undefined, until: string): Message | undefined =>
-    journal.of(session).messages.filter(m => m.by === "agent" && m.from === giver && !m.joined && (message ? m.id === message : m.at <= until)).at(-1);
+    journal.of(session).messages
+      .filter(m => m.by === "agent" && !m.joined && (message ? m.id === message : (m.from === giver || takerOf(m) === giver) && m.at <= until))
+      .at(-1);
+
+  /** The person had the session take over a part that another one gave: it is for none of the work it was given itself. */
+  const isTakenOver = (id: string, part: Message): boolean => part.from !== undefined && part.from !== id;
+
+  /** The given work a part was for; none for the person's own turns, null when nothing says it. `before`: as in worksAt. */
+  const worksOfPart = (talk: Talk, part: Message | undefined, before?: number): readonly Message[] | null => {
+    if (!part) return null;
+    return isTakenOver(talk.id, part) ? [] : worksAt(talk, part.at, before);
+  };
 
   /** Nothing says what a part was given for: only when there is one piece of work it can be is it that, so that nobody hears of another's. */
   const onlyOne = (id: string): readonly Message[] => (unfinished(id).length === 1 ? unfinished(id) : []);
@@ -167,19 +191,17 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
   /** The work a part was given for that came to this end, of which a session was told in the turn `at`. */
   const worksOfEnd = (talk: Talk, end: End, at = talk.turns.length): readonly Message[] => {
     const part = partOf(talk.id, end.session, end.message, end.at);
-    if (!part) return onlyOne(talk.id);
     const began = itemAt(talk.turns[at]?.[0]);
     // What this very turn gave out is of what the turn is for already.
-    return began !== "" && part.at >= began ? [] : worksAt(talk, part.at, at) ?? onlyOne(talk.id);
+    return part && began !== "" && part.at >= began ? [] : worksOfPart(talk, part, at) ?? onlyOne(talk.id);
   };
 
   /** A report of a session below is of the parts that one was at as it wrote. */
   const worksOfReport = (talk: Talk, report: Message, at: number): readonly Message[] => {
     const from = report.from ?? "";
-    const own = (worksAt(talkOf(from), report.at) ?? []).filter(m => m.from === talk.id);
+    const own = (worksAt(talkOf(from), report.at) ?? []).filter(m => m.from === talk.id || takerOf(m) === talk.id);
     const last = partOf(talk.id, from, undefined, report.at);
-    const parts = own.length > 0 || !last ? own : [last];
-    return parts.length > 0 ? parts.flatMap(part => worksAt(talk, part.at, at) ?? takenLast(talk.id, report.at)) : takenLast(talk.id, report.at);
+    return (own.length > 0 ? own : [last]).flatMap(part => worksOfPart(talk, part, at) ?? takenLast(talk.id, report.at));
   };
 
   /** `text` is a message of mag's that begins the turn `at`, or stands in it; `told`: the ends the session was told of then. */
@@ -245,24 +267,26 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     if (first && isReport(first)) return { works: once([...works, ...worksOfReport(talk, first, turns.length)]), isPersons: false };
     const isUnasked = prompt === undefined ? first === undefined : isWake(prompt);
     if (!isUnasked && first?.by !== "mag") return { works, isPersons: first === undefined || isPersonsOwn(first) };
-    const told = journal.ends().filter(e => e.to === id && e.wake && first && e.told?.with === first.id);
+    const told = journal.ends().filter(e => wasTold(e, id) && e.wake && first && e.told?.with === first.id);
     return { works: once([...works, ...worksOfWord(talk, turns.length, prompt ?? first?.text ?? "", told, "")]), isPersons: false };
   };
 
   return {
     isWork,
     isReport,
+    giverOf,
     unfinished,
     promised,
 
-    /** The given work a session was at, at a moment; none for the person's own turn, null when nothing says it. */
-    worksAt(id: string, moment: string): readonly Message[] | null {
-      return worksAt(talkOf(id), moment);
+    /** The part of its work that came to this end. */
+    partOfEnd(giver: string, end: End): Message | undefined {
+      return partOf(giver, end.session, end.message, end.at);
     },
 
-    /** When a session gave the part that came to this end; "" when nothing says it. */
-    givenAt(end: End): string {
-      return partOf(end.to, end.session, end.message, end.at)?.at ?? "";
+    /** Whether a part a session waits for is for this work of it, or for the person's own turns; so too when nothing says it. */
+    isPartFor(giver: string, part: Message | undefined, work: Message | null): boolean {
+      const works = worksOfPart(talkOf(giver), part);
+      return works === null || (work ? works.some(m => m.id === work.id) : works.length === 0);
     },
 
     /** The work of a session that these ends of parts are for. */

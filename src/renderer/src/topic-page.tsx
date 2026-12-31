@@ -13,7 +13,7 @@ import { FileActsContext } from "./file-acts.ts";
 import { ClockIcon, Dot, PersonIcon, SessionDot, TopicIcon } from "./icons.tsx";
 import { Knowledge } from "./knowledge.tsx";
 import { Folded, FoldedSection, Link, Rows, Section } from "./page-parts.tsx";
-import { useReadAgain } from "./read-again.ts";
+import { readAgain, useReadAgain } from "./read-again.ts";
 
 // The topic's page, to come back to the work: what needs the person, what is new, what goes on, and where to begin the
 // next thing. All of it is read as it is now, from the files and the sessions; an empty part is not shown. What the topic
@@ -86,6 +86,8 @@ type TopicSectionsProps = {
   onNewSchedule(): void;
   /** Puts words into the box a session is started from. */
   onWrite(text: string): void;
+  /** The next session written here goes on from a report. */
+  onContinue(report: string): void;
 };
 
 export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
@@ -162,7 +164,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
         {unread.length + page.reports.length > 0
           ? (
               <Section title="Unread">
-                <Rows shown={NEWS_SHOWN}>{[...page.reports.map(r => <ReportRow key={r.id} report={r} onOpen={props.onSession} />), ...unread.map(s => row(s))]}</Rows>
+                <Rows shown={NEWS_SHOWN}>{[...page.reports.map(r => <ReportRow key={r.id} report={r} onOpen={props.onSession} onContinue={() => props.onContinue(r.id)} />), ...unread.map(s => row(s))]}</Rows>
               </Section>
             )
           : null}
@@ -285,20 +287,32 @@ const AskedRow: React.FC<AskedRowProps> = (props) => {
   );
 };
 
-/** A report nobody was told, since the person closed the session it is for: it leads to where it was said. */
-const ReportRow: React.FC<{ readonly report: Report; onOpen(session: string, item?: string): void }> = ({ report, onOpen }) => (
-  <button
-    className="prow unread"
-    title={[report.asked, report.said, `“${report.toName}” is told of it with your next message there.`].filter(Boolean).join("\n\n")}
-    onClick={() => (report.session ? onOpen(report.session, report.item || undefined) : onOpen(report.to))}
-  >
-    <Dot mark="unread" />
-    <span className="x">
-      {report.name}
-      <span className="came">{`For “${report.toName}”, which you closed: ${saidLine(report.said, 200)}`}</span>
-    </span>
-    <span className="m">{shortClock(report.at)}</span>
-  </button>
+type ReportRowProps = {
+  readonly report: Report;
+  onOpen(session: string, item?: string): void;
+  onContinue(): void;
+};
+
+/** A report nobody was told, since the person closed the session it is for: it leads to where it was said, and a new session can go on from it. */
+const ReportRow: React.FC<ReportRowProps> = ({ report, onOpen, onContinue }) => (
+  <div className="report">
+    <button
+      className="prow unread"
+      title={[report.asked, report.said, `“${report.toName}” is told of it with your next message there.`].filter(Boolean).join("\n\n")}
+      onClick={() => (report.session ? onOpen(report.session, report.item || undefined) : onOpen(report.to))}
+    >
+      <Dot mark="unread" />
+      <span className="x">
+        {report.name}
+        <span className="came">{`For “${report.toName}”, which you closed: ${saidLine(report.said, 200)}`}</span>
+      </span>
+      <span className="m">{shortClock(report.at)}</span>
+    </button>
+    <div className="acts">
+      <Link title="A new session that starts from this report" onClick={onContinue}>Continue in a new session</Link>
+      <Link title={`You do not need it: it leaves this page, and “${report.toName}” is not told of it`} onClick={() => void api().invoke("report:dismiss", report.id).then(readAgain)}>Dismiss</Link>
+    </div>
+  </div>
 );
 
 type SessionRowProps = {
@@ -316,7 +330,7 @@ type SessionRowProps = {
  * A session: its name, and what it said last, or why it waits for the person; what it asks is in its chat. That stands
  * beside the name, and under it where it is news to them: there it has the room to be read.
  */
-const SessionRow: React.FC<SessionRowProps> = (props) => {
+export const SessionRow: React.FC<SessionRowProps> = (props) => {
   const { session } = props;
   const mark = markOf(session);
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");

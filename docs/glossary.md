@@ -92,7 +92,16 @@ to the one in bold.
 - **report:** What a turn for given work ended with, on its way to the session that gave it. In the code: an `End` with
   `wake` and the `message` it answers, written as the journal's line `ended` and told once `given` names it;
   `waitingIn` in `src/shared/ends.ts`, `src/main/ends.ts`; `Report` for one that waits for a session you closed.
-- **panel of a session:** What a session has, on the right of its chat: sessions, agents, what still runs, what came
+- **continue:** To have a new session go on from a closed one, or from a report that waits for one. It starts with that
+  one's last answer, or the report, and is no child of it. Not the same as open again, which goes on with the same
+  conversation, nor as going on by itself. In the code: `StartedFrom.continues`; `Source`, `SourceRef`;
+  `src/main/sources.ts`, `src/renderer/src/sources.tsx`.
+- **take over:** To put a new session in the place of a closed one that gave work out: its open child sessions in that
+  topic stand under the new one, and the given work you tick reports to it. It counts once the new session's first
+  message was taken. In the code: `StartedFrom.tookOver`, `StartedFrom.tookWork`; the kind `coordinator` of a source.
+- **whose it is:** A session is the one's that took it over last, else the one's it was started from; given work is the
+  one's that took it over last, else the one's that gave it. In the code: `src/shared/whose.ts`, which every reader asks.
+- **panel of a session:** What a session has, on the right of its chat: where it comes from, sessions, agents, what still runs, what came
   out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's conversation.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
@@ -140,8 +149,9 @@ to the one in bold.
 Words that are easy to mix up. "Closed" means two things in the code; the docs use it only for the first.
 
 - **closed:** You chose Close, or said so in a session. Its process ends, and it is listed only under
-  All. Its conversation, its journal and its row are kept. Open again, or a message to it, brings it back. In the code:
-  put away (`putAway`, `session:put-away`); it sets `hidden: true` and the status `closed`.
+  All. Its conversation, its journal and its row are kept, and what was going then, until it starts again. Open again,
+  or a message to it, brings it back. In the code: put away (`putAway`, `session:put-away`); it sets `hidden: true` and
+  the status `closed`; what stopped is `Session.stoppedByClose`, its words are in `src/shared/closing.ts`.
 - **hidden:** Not open: a session you closed, or one that has not run here yet. It has no mark. In the code:
   `Session.hidden`, `startsHidden`; the mark `quiet`.
 - **without a process:** The status `closed`: nothing runs, and the next message resumes the conversation

@@ -40,6 +40,7 @@ import { answerPage, PAGE_LIMIT, showPage } from "./pages.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
 import { setMenu } from "./menu.ts";
 import { createSchedules, type Schedules } from "./schedules.ts";
+import { createSources, type Sources } from "./sources.ts";
 import { chooseClaude, claudeBin, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from "./sessions.ts";
 import { readSettings, saveSettings, takeOver, type Settings } from "./settings.ts";
 import { createAgents } from "./agents.ts";
@@ -118,6 +119,7 @@ type State = {
   readonly root: string;
   readonly sessions: Sessions;
   readonly memory: MemoryHub;
+  readonly sources: Sources;
   readonly find: Find;
   readonly removals: Removals;
   readonly connectors: ConnectorsHub;
@@ -258,6 +260,10 @@ const openWorkspace = (root: string): Workspace => {
       memory.deleted(id);
       find.forget(id);
     },
+    tookFirst(id) {
+      // The list is shown once before there is a memory.
+      return current?.memory.tookFirst(id) ?? false;
+    },
     takenBack(id, at) {
       return memory.takenBack(id, at);
     },
@@ -292,9 +298,19 @@ const openWorkspace = (root: string): Workspace => {
     onHandled(id) {
       return sessions.seen(id);
     },
+    onTookOver() {
+      return showList(sessions.shown());
+    },
     needs: sessions.setNeeds,
     atLimit: sessions.atLimit,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
+  });
+  const sources = createSources({
+    sessions,
+    memory,
+    cwdOf(topic) {
+      return resolveCwd(root, topic);
+    },
   });
   const find = createFind({
     root,
@@ -377,7 +393,7 @@ const openWorkspace = (root: string): Workspace => {
       return !isOpenElsewhere(root);
     },
   });
-  current = { root, sessions, memory, find, removals, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
+  current = { root, sessions, memory, sources, find, removals, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
   memory.copyAll().catch(unexpected);
   removals.finish().catch(unexpected);
@@ -777,6 +793,12 @@ const registerIpc = () => {
     await environment;
     return need().sessions.start(topic, prompt, options);
   });
+  handle("source:read", from => need().sources.read(from));
+  handle("session:continue", async (from, prompt, options, takes) => {
+    await environment;
+    return need().sources.start(from, prompt, options, takes);
+  });
+  handle("report:dismiss", id => need().sources.dismiss(id));
   handle("session:folder", (id) => {
     const { root, sessions } = need();
     const topic = sessions.list().find(s => s.id === id)?.topic ?? "";
@@ -1046,6 +1068,7 @@ const start = async () => {
       if (!state.sessions.list().some(s => s.id === magId)) return "";
       // The parts come side by side, and each is about the conversation that starts with them.
       state.sessions.follow(magId, event);
+      if (part === "source" || part === "took-over") return state.sources.part(magId, part, event);
       return state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === "compact");
     },
     event(magId, event) {

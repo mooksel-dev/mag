@@ -31,12 +31,22 @@ test("of a file the paragraph or the item with most of the words is shown", () =
   assert.equal(passage(text, stems("order paper")), "- order the paper for maps");
 });
 
-test("what a fork took over from its parent is found once, in the parent", () => {
+test("a version is one word, written with or without v, and no other version has it", () => {
+  for (const query of ["1.2.3", "v1.2.3", "V1.2.3"]) {
+    for (const text of ["The shop app 1.2.3 is out", "Out in v1.2.3.", "(V1.2.3-beta)"]) assert.ok(holds(text, stems(query)), `${query} in ${text}`);
+    for (const text of ["v1.2.4", "1.2.30", "11.2.3", "0.1.2.3", "1.2.3.4", "v1", "1 2 3"]) assert.ok(!holds(text, stems(query)), `${query} in ${text}`);
+  }
+  assert.ok(!holds("v1.2.3", stems("1.2")));
+  assert.deepEqual(marked("v1.2.4, then v1.2.3", stems("1.2.3")).filter(p => p.hit).map(p => p.text), ["v1.2.3"]);
+  assert.match(snippet(`v1.2.30 ${"before ".repeat(60)}the till runs 1.2.3 now`, stems("v1.2.3")), /^….*runs 1\.2\.3 now$/);
+});
+
+test("what a fork took over from its parent is found once, in the parent; the same words said anew are each found", () => {
   const said = [
-    { text: "one", at: "2026-12-02", fork: true, in: "fork" },
-    { text: "one", at: "2026-12-01", fork: false, in: "parent" },
-    { text: "two", at: "2026-12-03", fork: true, in: "fork" },
+    { id: "a", at: "2026-12-02", fork: true, in: "fork" },
+    { id: "a", at: "2026-12-01", fork: false, in: "parent" },
+    { id: "b", at: "2026-12-03", fork: true, in: "fork" },
   ];
-  assert.deepEqual(latest(said, 5).map(s => `${s.text} ${s.in}`), ["two fork", "one parent"]);
+  assert.deepEqual(latest(said, 5).map(s => `${s.id} ${s.in}`), ["b fork", "a parent"]);
   assert.equal(latest(said, 1).length, 1);
 });

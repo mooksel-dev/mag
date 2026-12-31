@@ -4,6 +4,7 @@
 // hook, so each part comes through a hook of its own; nothing is ever cut in the middle of an entry (shared/fit.ts).
 
 import { fitDecisions, fitProse, inPages, shares, wholeInPages } from "../shared/fit.ts";
+import { momentOf } from "../shared/time.ts";
 import type { Schedule } from "../shared/types.ts";
 import { whenLabel } from "../shared/when.ts";
 
@@ -14,6 +15,10 @@ export const PART_MAX = 9300;
 export const CONTEXT_PARTS = ["topic", "ways", "above", "above-2", "decisions", "decisions-2", "state", "state-2", "open", "said"] as const;
 export type ContextName = (typeof CONTEXT_PARTS)[number];
 export type Context = Readonly<Record<ContextName, string>>;
+
+/** What a session that goes on from another one is given besides, in hooks of their own too: that one's words, and what it takes over. */
+export const SOURCE_PARTS = ["source", "took-over"] as const;
+export type SourcePart = (typeof SOURCE_PARTS)[number];
 
 /** A topic on the way down to this one. */
 export type ContextTopic = {
@@ -140,6 +145,94 @@ export const lostNote = (session: string): string =>
 /** Tells a session that another one's agent started it, and that its first message is not the person's. */
 export const startedByNote = (by: string): string =>
   `This session was started by the agent of the session "${by}", which wrote its first message; the person did not.`;
+
+const inQuotes = (text: string): string => `"${text.replace(/"/g, "'")}"`;
+
+/** So much of what the source said goes in word for word. */
+export const SOURCE_MAX = 8000;
+
+/** The words of a source between what is said about them: as many as fit, up to SOURCE_MAX. */
+const withWords = (before: string, said: string, after: string): string => {
+  const [open, close, cut] = ["\n\n<said>\n", "\n</said>\n\n", " … (read_session has the rest)"];
+  const room = Math.min(SOURCE_MAX, PART_MAX - before.length - after.length - open.length - close.length - cut.length);
+  const text = said.length > room ? `${said.slice(0, room).replace(/\s+\S*$/, "")}${cut}` : said;
+  return `${before}${open}${text}${close}${after}`;
+};
+
+const SOURCE_HEAD = "## What this session goes on from";
+
+/** For a session whose source was deleted before it was told of it. */
+export const SOURCE_GONE = `${SOURCE_HEAD}\nThe session this one was to go on from was deleted, and nothing of it is left to give you. When the person refers to it, say that you do not have it.`;
+
+type SourceSession = {
+  readonly session: string;
+  readonly name: string;
+  readonly said: string;
+  readonly at: string;
+  /** What was going when it was closed, in a sentence or two; "" for nothing. */
+  readonly stopped?: string;
+};
+
+/** Tells a session of the closed one it goes on from. */
+export const sourceNote = (s: SourceSession): string => {
+  const rest = `You have nothing else of that conversation. Its rest is in ${lookUp(s.session)}: look there before you ask the person for something they may have said in it, and before you say that you do not know. ${s.stopped ? `${s.stopped} Nothing starts it again by itself: do so only when what the person asks for needs it.` : "Its agents and its commands ended with it."}`;
+  const closed = `${SOURCE_HEAD}\nThe person closed the session ${inQuotes(s.name)} and goes on from it here, in this new one.`;
+  if (!s.said.trim()) return `${closed} It had not said anything. ${rest}`;
+  return withWords(`${closed} This is the last thing that session said, at ${momentOf(s.at)}, word for word:`, s.said, rest);
+};
+
+type SourceReport = SourceSession & {
+  /** The topic it is in, when that is another one; and whether the session was deleted. */
+  readonly place: string;
+  readonly isDeleted: boolean;
+  readonly asked: string;
+  /** "finished its turn", as shared/ends.ts says it. */
+  readonly how: string;
+  /** Whom it was for. */
+  readonly toName: string;
+};
+
+/** Tells a session of the report it goes on from. */
+export const reportNote = (r: SourceReport): string => {
+  const who = `The session ${inQuotes(r.name)} (session ${r.session}${r.place ? `, in ${inQuotes(r.place)}` : ""}${r.isDeleted ? ", deleted since" : ""})`;
+  const before = `${SOURCE_HEAD}\nA report, from which the person goes on here, in this new session. ${who} wrote it for ${r.toName ? `the session ${inQuotes(r.toName)}, which the person had closed` : "a session that is gone"}. ${r.asked ? `It was asked ${inQuotes(r.asked)}. ` : ""}At ${momentOf(r.at)} it ${r.how}, and said, word for word:`;
+  const rest = r.isDeleted ? "Nothing else is left of its conversation." : `When more comes of it, mag tells you here. The rest of its conversation is in ${lookUp(r.session)}.`;
+  return withWords(before, r.said, `That work is this session's now. ${rest}`);
+};
+
+type TakenOver = {
+  readonly name: string;
+  readonly session: string;
+  readonly children: readonly { readonly session: string; readonly name: string; readonly standing: string; readonly said: string }[];
+  readonly work: readonly { readonly session: string; readonly name: string; readonly place: string; readonly asked: string; readonly standing: string }[];
+  readonly reports: readonly { readonly session: string; readonly name: string; readonly asked: string; readonly at: string }[];
+  /** Some of what is owed to that one was left with it. */
+  readonly isPart: boolean;
+};
+
+const SECTION_MAX = 2600;
+/** A part of a list, as many lines as there is room for. */
+const listed = (title: string, lines: readonly string[]): readonly string[] => {
+  if (lines.length === 0) return [];
+  let room = SECTION_MAX;
+  const fitting = lines.filter(line => (room -= line.length + 1) >= 0);
+  const more = lines.length - fitting.length;
+  return [[`### ${title}`, ...fitting, ...(more > 0 ? [`(and ${more} more: list_sessions has the sessions)`] : [])].join("\n")];
+};
+
+/** Tells a session whose place it takes, and what of that one's is its own from now on. */
+export const tookOverNote = (t: TakenOver): string =>
+  [
+    `## What this session took over\nThe person had this session take the place of ${inQuotes(t.name)} (session ${t.session}), which they had closed: you coordinate what is listed here from now on.`,
+    ...listed("Its child sessions, under this one now", t.children.map(c => `- ${inQuotes(c.name)} (session ${c.session}) · ${c.standing}${c.said ? ` · ${c.said}` : ""}`)),
+    ...listed("Work it gave that is owed to this session now", t.work.map(w => `- ${inQuotes(w.name)} (session ${w.session}${w.place ? `, in ${inQuotes(w.place)}` : ""}), asked ${inQuotes(w.asked)} · ${w.standing}`)),
+    ...listed("Reports it already got", t.reports.map(r => `- ${inQuotes(r.name)}${r.session ? ` (session ${r.session})` : " (deleted)"}, asked ${inQuotes(r.asked)}, ${momentOf(r.at)}`)),
+    [
+      ...(t.work.length > 0 ? ["Do not give that work out again: mag tells you here when it is done."] : []),
+      ...(t.reports.length > 0 ? ["What the reports say is in their sessions: read_session with the id."] : []),
+      ...(t.isPart ? [`Other work it gave still reports to ${inQuotes(t.name)}, as the person left it: it is not yours.`] : []),
+    ].join(" "),
+  ].filter(Boolean).join("\n\n");
 
 type RunBefore = { readonly at: string; readonly said: string; readonly session: string; readonly transcript: string | null };
 

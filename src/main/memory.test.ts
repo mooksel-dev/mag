@@ -45,6 +45,9 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
       where(id: string) {
         return { resumeId: id, cwd: root, earlier: earlier[id] ?? [] };
       },
+      startedFrom() {
+        return {};
+      },
       quietSince() {
         return live.quiet;
       },

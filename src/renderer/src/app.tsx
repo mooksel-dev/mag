@@ -2,8 +2,9 @@ import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
-import { markOf, waitsOf, waitWords } from "../../shared/status.ts";
-import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
+import { closingWords, deletingWords } from "../../shared/closing.ts";
+import { markOf } from "../../shared/status.ts";
+import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, SourceRef, StartOptions, Takes, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
 import { ConnectorsPage } from "./connectors-page.tsx";
@@ -18,10 +19,11 @@ import { CopiesTold } from "./copies-told.tsx";
 import { ChosenScreen, FirstScreen, OneOfMany } from "./first-screen.tsx";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
-import { movedPlace, topicOf, type Place } from "./place.ts";
+import { keptPlace, movedPlace, topicOf, type Place } from "./place.ts";
 import { SchedulePage } from "./schedule-page.tsx";
 import { SessionView, type View } from "./session-view.tsx";
 import { Sidebar, type RowKind } from "./sidebar.tsx";
+import { canTakeOver } from "./sources.tsx";
 import { createTerminals } from "./terminals.ts";
 import { NewTopicPage, TopicView } from "./topic-view.tsx";
 import { Viewer, type Doc } from "./viewer.tsx";
@@ -198,6 +200,11 @@ export const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const keep = (to: Place) => {
+    const kept = keptPlace(to);
+    if (kept) localStorage.setItem(PLACE_KEY, JSON.stringify(kept));
+  };
+
   const go = (to: Place, message?: string) => {
     setDoc(null);
     setAgents([]);
@@ -206,7 +213,7 @@ export const App: React.FC = () => {
     // What is gone to is in the chat: the terminal would not show it.
     if (message && to.kind === "session") setView("chat");
     setPlace(to);
-    if (to.kind === "topic" || to.kind === "session") localStorage.setItem(PLACE_KEY, JSON.stringify(to));
+    keep(to);
   };
 
   const session = place.kind === "session" ? sessions.find(s => s.id === place.id) ?? null : null;
@@ -350,22 +357,34 @@ export const App: React.FC = () => {
     go({ kind: "session", id: next.id });
   };
 
-  /** Where a session of the topic is started: its page, ready to be written in. */
-  const startIn = (topic: string) => {
-    go({ kind: "topic", path: topic });
+  /** Starts a session that goes on from another one; says whether it did. */
+  const continueFrom = async (from: SourceRef, text: string, options: StartOptions, takes: Takes): Promise<boolean> => {
+    try {
+      const next = await api().invoke("session:continue", from, text, options, takes);
+      setStarted({ id: next.id, text });
+      chooseView("chat");
+      go({ kind: "session", id: next.id });
+      return true;
+    } catch (error) {
+      setToast({ text: reasonOf(error) });
+      return false;
+    }
+  };
+
+  /** Where a session of the topic is started: its page, ready to be written in; with what it goes on from, when that is another one. */
+  const startIn = (topic: string, source?: SourceRef) => {
+    go({ kind: "topic", path: topic, ...(source && { source }) });
     focusComposer();
   };
 
-  /** What ending the session would stop, in a sentence; "" when nothing goes on in it. */
-  const goesOn = (target: Session): string => {
-    const behind = target.status === "working" ? [] : waitsOf(target.background ?? [], [], target.goesOn);
-    if (behind.length > 0) return behind.map(wait => `${waitWords(wait, false)}.`).join(" ");
-    return target.status === "working" || target.status === "needs-you" ? "It is working." : "";
-  };
+  const titleOf = (path: string): string => findTopic(workspace.tree, path)?.title ?? path;
+
+  /** Whether ending the session would stop anything of its own. */
+  const goesOn = (target: Session): boolean => target.status === "working" || target.status === "needs-you" || target.goesOn !== undefined || (target.background ?? []).length > 0;
 
   const putAway = async (target: Session) => {
-    const what = goesOn(target);
-    if (what && !window.confirm(`Close “${target.name}”?\n\n${what} That stops. The conversation is kept.`)) return;
+    const what = closingWords(target, sessions, titleOf);
+    if (what.length > 0 && !window.confirm(`Close “${target.name}”?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
     TERMINALS.dispose(target.id);
     await api().invoke("session:put-away", target.id);
     if (place.kind === "session" && place.id === target.id) go({ kind: "topic", path: target.topic });
@@ -381,8 +400,8 @@ export const App: React.FC = () => {
   };
 
   const remove = async (target: Session) => {
-    const what = goesOn(target);
-    const stops = what ? `${what} That stops.\n\n` : "";
+    const what = deletingWords(target, sessions, titleOf);
+    const stops = what.length > 0 ? `${what.join("\n")}\n\n` : "";
     const ok = window.confirm(`Delete “${target.name}”?\n\n${stops}Its conversation goes to the Trash, and Claude Code cannot resume it either.`);
     if (!ok) return;
     TERMINALS.dispose(target.id);
@@ -397,7 +416,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const sessionItems = (target: Session): readonly MenuItem[] => [
+  const sessionItems = (target: Session, coordinates: boolean): readonly MenuItem[] => [
     ...(target.schedule && schedules.some(s => s.id === target.schedule)
       ? ([{
           label: "Go to its schedule",
@@ -446,19 +465,35 @@ export const App: React.FC = () => {
       },
     },
     "line",
-    target.hidden
-      ? {
-          label: "Open again",
-          onPick() {
-            api().invoke("session:bring-back", target.id);
+    ...(target.hidden
+      ? [
+          {
+            label: "Open again",
+            onPick() {
+              api().invoke("session:bring-back", target.id);
+            },
           },
-        }
-      : {
+          {
+            label: "Continue in a new session",
+            onPick() {
+              startIn(target.topic, { kind: "session", session: target.id });
+            },
+          },
+          ...(coordinates
+            ? [{
+                label: "Take over coordination",
+                onPick() {
+                  startIn(target.topic, { kind: "coordinator", session: target.id });
+                },
+              }]
+            : []),
+        ]
+      : [{
           label: "Close",
           onPick() {
             putAway(target);
           },
-        },
+        }]),
     {
       label: "Delete…",
       danger: true,
@@ -520,8 +555,6 @@ export const App: React.FC = () => {
     },
   ];
 
-  const titleOf = (path: string): string => findTopic(workspace.tree, path)?.title ?? path;
-
   /** Lists a session under another topic; it can go back. */
   const moveSession = async (target: Session, topic: string) => {
     if (!canDrop({ kind: "session", id: target.id, topic: target.topic }, { at: "in", by: topic })) return;
@@ -549,7 +582,7 @@ export const App: React.FC = () => {
       setMoved({ from: path, to });
       const next = movedPlace(place, path, to);
       setPlace(next);
-      if (next.kind === "topic" || next.kind === "session") localStorage.setItem(PLACE_KEY, JSON.stringify(next));
+      keep(next);
       setToast({ text: `“${title}” is in ${titleOf(parentAt(spot))} now` });
     } catch (e) {
       setToast({ text: `“${title}” is not moved: ${reasonOf(e)}` });
@@ -566,7 +599,7 @@ export const App: React.FC = () => {
     const topic = findTopic(workspace.tree, path);
     if (!topic || path === "") return;
     const inside = sessions.filter(s => isWithin(path, s.topic));
-    const working = inside.filter(s => goesOn(s) !== "").length;
+    const working = inside.filter(goesOn).length;
     const subtopics = flatten(topic).length - 1;
     const timed = schedules.filter(s => isWithin(path, s.topic)).length;
     const goes = [subtopics > 0 ? many(subtopics, "subtopic") : "", inside.length > 0 ? many(inside.length, "session") : "", timed > 0 ? many(timed, "schedule") : ""].filter(Boolean);
@@ -653,7 +686,7 @@ export const App: React.FC = () => {
         return schedule ? scheduleItems(schedule, await api().invoke("file:place", schedule.file)) : null;
       }
       const target = sessions.find(s => s.id === id);
-      return target ? sessionItems(target) : null;
+      return target ? sessionItems(target, await canTakeOver(target)) : null;
     };
     const items = await itemsOf();
     if (items) setMenu({ key: `${kind}:${id}`, x, y, items });
@@ -728,6 +761,8 @@ export const App: React.FC = () => {
                   asks={asks.filter(a => a.session === session.id)}
                   first={started?.id === session.id ? started.text : null}
                   onStop={() => void stop(session.id)}
+                  onOpenAgain={() => void api().invoke("session:bring-back", session.id)}
+                  onContinue={kind => startIn(session.topic, { kind, session: session.id })}
                   goTo={found}
                   view={view}
                   terminals={TERMINALS}
@@ -827,6 +862,12 @@ export const App: React.FC = () => {
                           onMenu={(x, y) => openMenu("topic", here.path, x, y)}
                           onDoc={setDoc}
                           onStart={(text, options) => void start(here.path, text, options)}
+                          source={place.kind === "topic" ? place.source ?? null : null}
+                          onSource={(source) => {
+                            setPlace({ kind: "topic", path: here.path, ...(source && { source }) });
+                            focusComposer();
+                          }}
+                          onContinue={continueFrom}
                         />
                       )}
         </main>
