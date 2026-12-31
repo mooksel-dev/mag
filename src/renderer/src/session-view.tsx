@@ -2,6 +2,7 @@ import React from "react";
 import { callThatAsked } from "../../shared/turns.ts";
 import { api } from "../../preload/api.ts";
 import { markAsked } from "../../shared/transcript.ts";
+import { markCutOff } from "../../shared/turns.ts";
 import type { Ask, Schedule, Session, Topic } from "../../shared/types.ts";
 import { useSessionAgents, type AgentRef } from "./agents.tsx";
 import { ChatView, type Target } from "./chat-view.tsx";
@@ -63,7 +64,8 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
   const id = session.id;
   const running = session.status !== "closed";
   const read = useChat(id, running, session.status);
-  const chat = React.useMemo(() => ({ ...read, items: markAsked(read.items, props.asks) }), [read, props.asks]);
+  const isInTurn = session.status === "working" || session.status === "needs-you";
+  const chat = React.useMemo(() => ({ ...read, items: markAsked(markCutOff(read.items, isInTurn), props.asks) }), [read, isInTurn, props.asks]);
   const host = React.useRef<HTMLDivElement>(null);
   const agents = useSessionAgents(session, chat.items, props.onAgent);
   const [panel, setPanel] = React.useState(isPanelOn);

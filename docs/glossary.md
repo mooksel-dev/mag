@@ -39,7 +39,8 @@ to the one in bold.
   decisions, the state, what is open, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in
   `src/main/context.ts`.
 - **goes by:** Said of a session and the topic it reads and records by: the one it last started in. It stands in the topic
-  it is listed under, which is another one after a move, until it starts again. In the code: `memory.goesBy`,
+  it is listed under, which is another one after a move, until it starts again. The window says "Still has the context of
+  Refunds, until it starts again". In the code: `memory.goesBy`,
   `Session.goesBy` while the two differ; `startAgain` in `src/main/sessions.ts`.
 - **seen, told:** What mag knows a session to have. Seen: a state or a description, as the session got it whole or wrote
   it; it writes over a file only while that says the same. Told: of each decision in its topic and above, whether it got

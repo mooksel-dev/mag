@@ -143,51 +143,32 @@ export const useElsewhere = (session: string, topic: string): SessionFolder | nu
   return read && read.session === session && read.folder.path !== read.folder.topics ? read.folder : null;
 };
 
-/** The line under a chat whose session runs somewhere else than its topic's sessions do now. */
-export const ElsewhereLine: React.FC<{ readonly folder: SessionFolder }> = ({ folder }) => (
-  <div className="gline">
-    <span />
-    <span title={fromHome(folder.path)}>
-      Runs in
-      {" "}
-      {folderLabel(folder.root, folder.path)}
-      ; a new session of its topic runs in
-      {" "}
-      {folderLabel(folder.root, folder.topics)}
-    </span>
-  </div>
-);
-
-type GoesByLineProps = {
+type UnderChatProps = {
   readonly session: Session;
   readonly tree: Topic;
-  /** Has it go by the topic it stands in now. */
+  /** Where it runs, when that is somewhere else than its topic's sessions do now. */
+  readonly elsewhere: SessionFolder | null;
+  /** Gives it the context of the topic it stands in now. */
   onStartAgain(): void;
 };
 
-/** The line under the chat of a session that was moved and still reads and records by the topic it started in; none once it started again. */
-export const GoesByLine: React.FC<GoesByLineProps> = ({ session, tree, onStartAgain }) => {
+/** Under the chat: that a session which was moved still has the context of the topic it started in, and that it runs in another folder than its topic's do. */
+export const UnderChat: React.FC<UnderChatProps> = ({ session, tree, elsewhere, onStartAgain }) => {
   const { goesBy } = session;
-  if (!goesBy) return null;
+  if (!goesBy && !elsewhere) return null;
   return (
-    <div className="gline">
-      <span title="What it reads and what it records when it names no topic">
-        Goes by
-        {" "}
-        {goesBy.topic === null ? "a topic that was deleted" : titleOf(tree, goesBy.topic)}
-        {goesBy.isIdle ? " until the next message" : " until it starts again · "}
-        {goesBy.isIdle
-          ? null
-          : (
-              <button className="link" type="button" onClick={onStartAgain}>
-                Go by
-                {" "}
-                {titleOf(tree, session.topic)}
-                {" "}
-                now
-              </button>
-            )}
+    <div className="gline wraps">
+      <span title={goesBy ? "What it reads, and where it records what it names no topic for" : undefined}>
+        {goesBy ? `Still has the context of ${goesBy.topic === null ? "a topic that was deleted" : titleOf(tree, goesBy.topic)}, until ${goesBy.isIdle ? "the next message" : "it starts again · "}` : null}
+        {goesBy && !goesBy.isIdle ? <button className="link" type="button" onClick={onStartAgain}>{`Switch to ${titleOf(tree, session.topic)} now`}</button> : null}
       </span>
+      {elsewhere
+        ? (
+            <span title={fromHome(elsewhere.path)}>
+              {`Runs in ${folderLabel(elsewhere.root, elsewhere.path)}; a new session of its topic runs in ${folderLabel(elsewhere.root, elsewhere.topics)}`}
+            </span>
+          )
+        : null}
     </div>
   );
 };

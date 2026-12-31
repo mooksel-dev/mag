@@ -76,6 +76,7 @@ const answered = (mag: Mag, id: string, text: string) => until(`it answers "${te
 const plain = (text: string, names: Readonly<Record<string, string>>): string =>
   Object.entries(names).reduce((all, [id, name]) => all.replaceAll(id, name), text).replace(/\d{4}-\d\d-\d\d \d\d:\d\d UTC/g, "<when>");
 const agentGives = (mag: Mag, from: string, to: string, text: string) => mag.sessions.send(to, text, "agent", from);
+const NOTHING = { children: [], work: [] };
 const refsOf = (mag: Mag, from: string) => mag.sources.read({ kind: "coordinator", session: from });
 const waiting = (mag: Mag, topic: string) => (mag.memory.page(topic)?.reports ?? []).map(r => [r.toName, r.asked]);
 
@@ -96,6 +97,7 @@ test("from a closed session: its last words, word for word, in a part of their o
   assert.deepEqual([readFileSync(sessionsFile(mag.root), "utf8"), readFileSync(mag.memory.journal.fileOf(id), "utf8")], before);
 
   // What it runs with is what the box said, and nothing more.
+  const shown = mag.sources.gets({ kind: "session", session: id }, NOTHING);
   const next = mag.sources.start({ kind: "session", session: id }, "Now the letter", { model: "opus", effort: "high", mode: "auto" });
   // A second click, also by another way.
   assert.equal(mag.sources.start({ kind: "session", session: id }, "Now the letter ").id, next.id);
@@ -103,6 +105,8 @@ test("from a closed session: its last words, word for word, in a part of their o
   assert.deepEqual(mag.memory.journal.of(next.id).messages.map(m => [m.by, m.text]), [["owner", "Now the letter"]]);
   assert.deepEqual([next.topic, next.parent, next.by, next.continues, next.tookOver], ["refunds", undefined, undefined, id, undefined]);
   assert.deepEqual(starts(mag).at(-1)?.args.filter(a => ["opus", "high", "auto"].includes(a)), ["opus", "high", "auto"]);
+  // The person could read it before, word for word.
+  assert.deepEqual(mag.given.get(next.id), [shown]);
   assert.deepEqual(mag.given.get(next.id)?.map(text => plain(text, { [id]: "<rules>" })), [
     `## What this session goes on from
 The person closed the session "Refund rules" and goes on from it here, in this new one. This is the last thing that session said, at <when>, word for word:
@@ -172,6 +176,7 @@ test("from a report: it is given with the work it answers, leaves the page, and 
   const [report] = mag.memory.page("refunds")?.reports ?? [];
   const from = { kind: "report", report: report?.id ?? "" } as const;
   assert.deepEqual([mag.sources.read(from)?.session, mag.sources.read(from)?.said, mag.sources.read(from)?.topic], [stock.id, "Forty boxes.\nTwo are open.", "refunds"]);
+  const shown = mag.sources.gets(from, NOTHING);
 
   nextStart(mag, "broken");
   const next = mag.sources.start(from, "Order more");
@@ -183,6 +188,7 @@ test("from a report: it is given with the work it answers, leaves the page, and 
   mag.goOn.sendAgain(next.id, mag.memory.journal.of(next.id).messages[0]?.id ?? "");
   await answered(mag, next.id, "Answer to: Order more");
   assert.equal(next.topic, "refunds");
+  assert.deepEqual([mag.given.get(next.id), mag.sources.gets(from, NOTHING)], [[shown], ""]);
   assert.deepEqual(mag.given.get(next.id)?.map(text => plain(text, { [stock.id]: "<stock>" })), [
     `## What this session goes on from
 A report, from which the person goes on here, in this new session. The session "Stock by size" (session <stock>, in "Warehouse") wrote it for the session "Release", which the person had closed. It was asked "Count the stock by size". At <when> it finished its turn, but still has "scan" going, and said, word for word:
@@ -322,9 +328,12 @@ for (const [ticked, ticks] of Object.entries(TICKS)) {
 test("one that takes the place of a coordinator is given its last words, its children, what is owed and what it was told already", async () => {
   const { mag, release, children, stock, bags } = await coordinator();
   const from = { kind: "coordinator", session: release.id } as const;
-  const next = mag.sources.start(from, "Go on with the release", {}, { children: refsOf(mag, release.id)?.children ?? [], work: [{ session: stock.id, message: bags }] });
+  const takes = { children: refsOf(mag, release.id)?.children ?? [], work: [{ session: stock.id, message: bags }] };
+  const shown = mag.sources.gets(from, takes);
+  const next = mag.sources.start(from, "Go on with the release", {}, takes);
   await until("it answers", () => now(mag, next.id).lastMessage !== "");
   const names = Object.fromEntries([[release.id, "<release>"], [stock.id, "<stock>"], ...children.map(s => [s.id, `<${s.name.toLowerCase()}>`])]);
+  assert.equal(mag.given.get(next.id)?.join("\n\n"), shown);
   const [words = "", took = ""] = (mag.given.get(next.id) ?? []).map(text => plain(text, names));
   assert.match(words, /^## What this session goes on from\nThe person closed the session "Release" and goes on from it here[\s\S]*<said>\nThe prices are done, the rest is on its way\.\n<\/said>/);
   assert.equal(took, `## What this session took over

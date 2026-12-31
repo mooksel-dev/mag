@@ -215,7 +215,7 @@ What no event says, and what mag shows then:
 | No hook reaches mag, though Claude Code runs | its terminal has a footer, or its transcript grows, and no `SessionStart` came | `deaf`: a note in the chat says that nothing of what it does reaches mag |
 | Claude Code opens something of its own in its terminal (a question, a menu) | the screen (`hasDialog`) | `dialog`: the yellow dot; what is sent waits |
 | A message was typed and never taken | twenty quiet seconds and no such line in the transcript, nor one it is a part of | `missed`: the yellow dot, "Did not reach Claude" |
-| A message was handed over and never confirmed, and the process is gone | no such line in the transcript; in the journal `handed`, or nothing on where an older mag had it | "May not have reached Claude", also beside the next process, and `missed` there |
+| A message was handed over and never confirmed, and the process is gone | no such line in the transcript; in the journal `handed`, or nothing on where an older mag had it | "May not have reached Claude", also beside the next process, and `missed`, so the yellow dot, until you press Send or Drop or close the session |
 | The process ends in the middle of a turn | the pseudo-terminal's exit | the red `!` and why |
 | An agent the session sent ends, fails or is stopped | the transcript and the agent's files, not a hook: `SubagentStop` does not come for one that was stopped | its own row in the chat |
 | A command left running ends in a turn that is then stopped | the task notification that began that turn | it is off the list |
@@ -431,7 +431,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `viewer.tsx`, `session-panel.tsx` | a file beside the chat; the panel of a session |
 | `file-acts.ts` | what a click on a file does, wherever the file stands, and the words of its menu |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace, and what a chosen folder becomes; a newer mag |
-| `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it; "Goes by …" under the chat of a moved session |
+| `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it; "Still has the context of …" under the chat of a moved session |
 | `claude-pick.tsx`, `helper-why.tsx` | which `claude` sessions run; why its key helper fails |
 | `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), code in its colours (`highlight.ts`), panes, tokens |
 | the rest | small parts: menus, popovers, icons, the theme, stored view state |

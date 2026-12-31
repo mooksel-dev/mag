@@ -6,7 +6,7 @@ import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
 import { goOnLine, goOnText } from "./process-end.ts";
 import { parseTranscript, type ChatItem, type ChatTool } from "./transcript.ts";
-import { callThatAsked, didOf, hasNews, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
+import { callThatAsked, didOf, hasNews, holds, knownDids, markCutOff, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
 import type { BackgroundTask, SessionStatus } from "./types.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
@@ -252,4 +252,14 @@ test("two decisions put before the person stand as their question, and as a step
   assert.deepEqual(shapes([user("ask", 0), which(""), said("done", 2)]), ["ask", "tools:w", "done"]);
   // Asked already: the question stands where it was put first.
   assert.deepEqual(shapes([user("ask", 0), which("The person is asked about these two already."), said("done", 2)]), ["ask", "done"]);
+});
+
+test("a call without a result is still at work only in the turn that goes on: one of a turn before, or of a process that is gone, was cut off", () => {
+  const open = { done: false };
+  const items = [user("print", 1), tool("old", 2, "AskUserQuestion", open), user("go on", 5), tool("read", 6), tool("new", 7, "Bash", open)];
+  const cutOff = (isInTurn: boolean) => markCutOff(items, isInTurn).flatMap(i => (i.kind === "tool" && i.cutOff ? [i.id] : []));
+  assert.deepEqual(cutOff(true), ["old"]);
+  assert.deepEqual(cutOff(false), ["old", "new"]);
+  const whole = items.slice(3, 4);
+  assert.equal(markCutOff(whole, false), whole);
 });

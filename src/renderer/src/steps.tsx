@@ -17,12 +17,24 @@ const SHOWN_MS = 100;
 
 const WORDED: ReadonlySet<string> = new Set(["Agent", "Task", "AskUserQuestion", "ExitPlanMode", DRAW_TOOL, "Skill", "Monitor", "TaskStop", "TaskOutput", "ToolSearch"]);
 
+const ASKS: ReadonlySet<string> = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
 /** mag sent the drawing back to be mended before anyone saw it: nothing the person has to know as a failure. */
 const isSentBack = (tool: ChatTool): boolean => tool.failed && tool.name === DRAW_TOOL;
 
 /** The step is told in words (what an agent or a command is for), not in code. */
 const isWords = (tool: ChatTool): boolean =>
   WORDED.has(tool.name) || tool.name.startsWith("mcp__mag__") || (tool.name === "Bash" && !tool.input.trimStart().startsWith(tool.summary.replace(/…$/, "")));
+
+/** What stands at the end of its line: how it went, or how long it took. */
+const outcomeOf = (tool: ChatTool): string => {
+  if (isSentBack(tool)) return "sent back";
+  if (tool.failed) return "failed";
+  if (tool.asked) return "waits for you";
+  if (tool.cutOff) return ASKS.has(tool.name) ? "not answered" : "cut off";
+  if (!tool.done) return "running";
+  return tool.tookMs >= SHOWN_MS ? took(tool.tookMs) : "";
+};
 
 const lines = (text: string): number => (text ? text.split("\n").length : 0);
 
@@ -41,7 +53,7 @@ const Step: React.FC<{ readonly tool: ChatTool }> = (props) => {
         <span className="chev">
           <ChevronIcon />
         </span>
-        <span className="v">{toolVerb(tool)}</span>
+        <span className="v">{toolVerb({ ...tool, done: tool.done || tool.cutOff === true })}</span>
         <span className={`what ${isWords(tool) ? "words" : ""}`}>{withNames(tool.summary, nameOf)}</span>
         {added > 0
           ? (
@@ -59,7 +71,7 @@ const Step: React.FC<{ readonly tool: ChatTool }> = (props) => {
               </span>
             )
           : null}
-        <span className={`dur ${tool.asked ? "asks" : ""}`}>{isSentBack(tool) ? "sent back" : tool.failed ? "failed" : tool.asked ? "waits for you" : !tool.done ? "running" : tool.tookMs >= SHOWN_MS ? took(tool.tookMs) : ""}</span>
+        <span className={`dur ${tool.asked ? "asks" : ""}`}>{outcomeOf(tool)}</span>
       </button>
       {open && edit
         ? (
@@ -97,7 +109,7 @@ const Step: React.FC<{ readonly tool: ChatTool }> = (props) => {
 /** Tool calls in a row: quieter than speech; a long finished run is one line until it is opened. */
 export const Steps: React.FC<{ readonly tools: readonly ChatTool[]; /** Listed, however many. */ readonly all?: boolean }> = (props) => {
   const [open, setOpen] = React.useState(false);
-  const running = props.tools.some(t => !t.done);
+  const running = props.tools.some(t => !t.done && !t.cutOff);
   const short = props.all === true || props.tools.length <= LISTED;
   const shown = open || short ? props.tools : running ? props.tools.slice(-LATEST) : [];
   return (

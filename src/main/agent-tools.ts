@@ -386,6 +386,7 @@ export const standing = (session: Session, asks: readonly Ask[]): string => {
   }
   if (session.dialog) return "waits for the person: Claude Code has something open in its terminal";
   if (session.status === "working" || session.status === "starting") return "working";
+  if (session.missed) return `waits for the person: a message sent there ${session.missed === "lost" ? "did not reach Claude" : "may not have reached Claude"}`;
   if (session.goesOn) return `stopped at the usage limit ${untilAbout(session.goesOn.at)}; then it goes on by itself`;
   if (session.ended) return `stopped: ${endedWords(session.ended).title}`;
   if (session.failed) return "stopped on an error";
@@ -440,6 +441,8 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   const { root, sessions, schedules, connectors } = deps;
   const own = (): PermissionMode => sessions.modeOf(me.id);
 
+  const standingOf = (session: Session): string => standing({ ...session, missed: deps.memory.missed(session.id) || undefined }, deps.asks());
+
   const topicAt = (path: string): string => {
     const clean = path.replace(/^\/+|\/+$/g, "");
     if (!flatten(scanTopic(root)).some(t => t.path === clean)) throw new Error(`There is no topic "${path}": list_topics has them`);
@@ -480,7 +483,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     return sessionAt(id);
   };
   const notWorking = (session: Session): Session => {
-    if (isGoing(session)) throw new Error(`"${session.name}" is ${standing(session, deps.asks())}: interrupt it first, if the person wants that`);
+    if (isGoing(session)) throw new Error(`"${session.name}" is ${standingOf(session)}: interrupt it first, if the person wants that`);
     return session;
   };
 
@@ -498,7 +501,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     const runs = [s.info?.model && modelLabel(s.info.model), s.info?.effort].filter(Boolean).join(" ");
     const owner = ownerOf(s, all);
     const notes = [runs, s.id === me.id ? "this session" : "", s.schedule ? `run of ${s.schedule}` : "", owner ? `child of ${owner}` : ""].filter(Boolean);
-    return `- ${s.id} · ${s.topic || "(workspace)"} · "${s.name}" · ${standing(s, deps.asks())} · ${s.lastActiveAt}${notes.length > 0 ? ` · ${notes.join(", ")}` : ""}${s.lastMessage ? `\n  ${s.lastMessage}` : ""}`;
+    return `- ${s.id} · ${s.topic || "(workspace)"} · "${s.name}" · ${standingOf(s)} · ${s.lastActiveAt}${notes.length > 0 ? ` · ${notes.join(", ")}` : ""}${s.lastMessage ? `\n  ${s.lastMessage}` : ""}`;
   };
 
   const scheduleText = (s: Schedule): string => {
@@ -511,7 +514,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       ...(s.held ? ["  held: its permissions changed since the person turned it on; it has to be turned on again"] : []),
       ...(times.length > 0 ? [`  next: ${times.join(", ")}`] : []),
       ...(s.note ? [`  last time: ${s.note}`] : []),
-      ...runs.map(r => `  run ${r.id} · ${r.createdAt} · ${standing(r, deps.asks())}${r.lastMessage ? ` · ${r.lastMessage}` : ""}`),
+      ...runs.map(r => `  run ${r.id} · ${r.createdAt} · ${standingOf(r)}${r.lastMessage ? ` · ${r.lastMessage}` : ""}`),
       `  file: ${s.file}`,
     ].join("\n");
   };

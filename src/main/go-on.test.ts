@@ -14,6 +14,7 @@ import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up
 const { home: HOME, bin: BIN, program: STAND } = useStandIn("mag-go-on-");
 
 const { again, fresh: freshIn, GATHER_MS, noteOf, open, RUNNING } = await import("./stand-in/mag.ts");
+const { standing } = await import("./agent-tools.ts");
 const { createTranscripts, transcriptPath } = await import("./transcript.ts");
 const { sessionsFile } = await import("./workspace.ts");
 const fresh = (): Promise<Mag> => freshIn(HOME);
@@ -202,6 +203,9 @@ test("mag crashes once it handed a message to Claude, which has no receipt for i
   // What came after it waits too, and the one that gave the work knows.
   assert.deepEqual([now(next, id).status, starts(next).length, unsent(next, id)], ["closed", 2, [["Issue a refund for order 7", true], ["Check receipt 8", false]]]);
   assert.deepEqual(next.memory.journal.of(id).ends.map(e => [e.to, e.failed]), [[giver.id, true]]);
+  // Every list says the same of it: it waits for the person, who sends that message or drops it. It is no session that stopped.
+  const missed = next.memory.missed(id) || undefined;
+  assert.deepEqual([missed, markOf({ ...now(next, id), missed }), standing({ ...now(next, id), missed }, [])], ["unclear", "needs", "waits for the person: a message sent there may not have reached Claude"]);
   // Also the next time mag starts.
   const last = await again(next, "crash");
   await wait(300);
@@ -443,12 +447,29 @@ test("of two equal messages the one Claude may have begun on keeps the other fro
   next.quit();
 });
 
+test("mag crashed as a session that was done was handed a message: it waits for the person, until they close it", async () => {
+  const first = await fresh();
+  const { id } = first.sessions.start("", "Say hi");
+  await settled(first, id, "your-turn");
+  first.sessions.rest(id);
+  await settled(first, id, "closed");
+  assert.equal(first.memory.missed(id), "");
+  const message = first.memory.journal.said(id, { topic: "", by: "owner", text: "Order tape" });
+  first.memory.journal.put(id, message, "handed");
+  assert.deepEqual([unsent(first, id), first.memory.missed(id)], [[["Order tape", true]], "unclear"]);
+  first.sessions.putAway(id);
+  assert.deepEqual([unsent(first, id), first.memory.missed(id)], [[["Order tape", true]], ""]);
+  first.quit();
+});
+
 test("a message of a process that did not start did not reach Claude: there is no doubt about it", async () => {
   const mag = await fresh();
   nextStart(mag, "broken");
   const { id } = mag.sessions.start("", "Order tape");
   await until("it did not start", () => now(mag, id).ended?.why === "start");
   assert.deepEqual(unsent(mag, id), [["Order tape", false]]);
+  // Why it did not start says more than that its message was lost with it.
+  assert.equal(mag.memory.missed(id), "");
   mag.quit();
 });
 

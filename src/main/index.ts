@@ -303,7 +303,7 @@ const openWorkspace = (root: string): Workspace => {
       return info ? compactsAt(info, sessions.where(id).cwd, sessionEnv(process.env, {})) : 0;
     },
     standing(session) {
-      return standing(session, ASKS.list());
+      return standing({ ...session, missed: memory.missed(session.id) || undefined }, ASKS.list());
     },
     tell(id, text) {
       return sessions.send(id, text, "mag");
@@ -441,7 +441,7 @@ const withMemory = (list: readonly Session[]): readonly Session[] => {
   const waits = memory.waits();
   const asksWhich = memory.asksWhich();
   return list.map((s) => {
-    const missed = s.status !== "closed" && memory.missed(s.id);
+    const missed = memory.missed(s.id);
     const goesBy = memory.goesBy(s.id);
     return {
       ...s,
@@ -839,6 +839,7 @@ const registerIpc = () => {
     return need().sessions.start(topic, prompt, options);
   });
   handle("source:read", from => need().sources.read(from));
+  handle("source:gets", (from, takes) => need().sources.gets(from, takes));
   handle("session:continue", async (from, prompt, options, takes) => {
     await environment;
     return need().sources.start(from, prompt, options, takes);

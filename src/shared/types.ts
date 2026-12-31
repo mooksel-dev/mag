@@ -371,7 +371,7 @@ export type Session = StartedFrom & {
   readonly onlyOpens?: true;
   /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
   readonly dialog?: true;
-  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear). */
+  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear): it stands there with Send and Drop. */
   readonly missed?: "lost" | "unclear";
   /** It asked which of two statements holds, and the person has not picked. */
   readonly asksWhich?: true;
@@ -905,6 +905,8 @@ export type ApiChannels = {
   "session:start"(topic: string, prompt: string, options?: StartOptions): Session;
   /** What a new session would go on from; null when that is gone: deleted, open again, or told already. Changes nothing. */
   "source:read"(from: SourceRef): Source | null;
+  /** What a session that goes on from it is told of it at its start, word for word; "" when it is gone. */
+  "source:gets"(from: SourceRef, takes: Takes): string;
   /** Starts a session that goes on from it, by this first message; the same one when it was asked for twice. */
   "session:continue"(from: SourceRef, prompt: string, options?: StartOptions, takes?: Takes): Session;
   /** The person does not need this report: it counts as told. */

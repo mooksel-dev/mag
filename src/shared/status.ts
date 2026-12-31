@@ -116,22 +116,23 @@ const OPEN_ENDED: ReadonlySet<string> = new Set(["shell", "monitor", TIMER]);
 /** Whether something of the session's own will bring it back by itself: an agent it started, say. */
 export const comesBack = (background: readonly BackgroundTask[]): boolean => background.some(t => !OPEN_ENDED.has(t.type));
 
+type Name = {
+  readonly text: string;
+  /** The session the name is of. */
+  readonly session?: string;
+};
+
 /** One thing a session waits for once its turn is over, in words. */
 export type Wait = {
+  readonly kind: "limit" | "sessions" | "work" | "commands" | "timer";
   /** "Waits for 2 sessions it gave work to:": the names come after it, when there are any. */
   readonly lead: string;
   /** The same in a word or two, where a row has room for little more than the names: "Waits for". */
   readonly brief: string;
-  /** What it waits for, by name; `session`: the session the name is of. */
-  readonly names: readonly { readonly text: string; readonly session?: string }[];
-  /** What becomes of the session after that. */
-  readonly then: string;
+  readonly names: readonly Name[];
 };
 
 const some = (count: number, one: string, many: string): string => (count === 1 ? one : `${count} ${many}`);
-
-/** The first of several to end brings the session back, while the others go on. */
-const after = (count: number, ends: string): string => `When ${count === 1 ? "that" : "one"} ${ends}, it goes on by itself.`;
 
 /**
  * What a session waits for once its turn is over, and not from the person: the end of the usage limit that broke that
@@ -144,32 +145,46 @@ export const waitsOf = (background: readonly BackgroundTask[], sessions: Session
   const named = (tasks: readonly BackgroundTask[]) => tasks.map(t => ({ text: t.label }));
   const all: readonly Wait[] = [
     {
+      kind: "sessions",
       lead: `Waits for ${some(sessions.length, "a session", "sessions")} it gave work to:`,
       brief: "Waits for",
       names: sessions.map(s => ({ text: s.name, session: s.id })),
-      then: after(sessions.length, "is done"),
     },
-    { lead: "Waits for work it started:", brief: "Waits for", names: named(ending), then: after(ending.length, "is done") },
-    {
-      lead: `Still runs ${some(commands.length, "a command", "commands")} it started:`,
-      brief: "Still runs",
-      names: named(commands),
-      then: after(commands.length, "ends"),
-    },
-    ...background.filter(isTimer).map((t) => {
+    { kind: "work", lead: "Waits for work it started:", brief: "Waits for", names: named(ending) },
+    { kind: "commands", lead: `Still runs ${some(commands.length, "a command", "commands")} it started:`, brief: "Still runs", names: named(commands) },
+    ...background.filter(isTimer).map((t): Wait => {
       const when = t.next ? ` for ${clock(t.next)}` : "";
-      return { lead: `Has a timer${when}:`, brief: `Timer${when}:`, names: named([t]), then: "Then it goes on by itself." };
+      return { kind: "timer", lead: `Has a timer${when}:`, brief: `Timer${when}:`, names: named([t]) };
     }),
   ];
   const limit = goesOn && `Waits for the usage limit, ${untilAbout(goesOn.at)}`;
-  return [...(limit ? [{ lead: limit, brief: limit, names: [], then: "Then it goes on by itself." }] : []), ...all.filter(wait => wait.names.length > 0)];
+  return [...(limit ? [{ kind: "limit", lead: limit, brief: limit, names: [] } as const] : []), ...all.filter(wait => wait.names.length > 0)];
 };
 
-/** A wait in words: whole, with what becomes of the session after it, or in the few words a row has room for. */
-export const waitWords = (wait: Wait, whole = true): string => {
-  const names = wait.names.length > 0 ? ` ${wait.names.map(n => `“${n.text}”`).join(", ")}` : "";
-  return whole ? `${wait.lead}${names}. ${wait.then}` : `${wait.brief}${names}`;
+/** What brings the session back. The first of several to end does, while the others go on; but nothing before the usage limit is over. */
+const whatNext = (waits: readonly Wait[]): string => {
+  const [{ kind, names }] = waits;
+  if (waits.every(wait => wait.kind === "timer")) return "Then";
+  if (kind === "limit") return waits.length === 1 ? "Then" : "When the limit is over,";
+  if (waits.length > 1) return "When one of these is over,";
+  return `When ${names.length === 1 ? "that" : "one"} ${kind === "commands" ? "ends" : "is done"},`;
 };
+
+/** All that a session waits for as one sentence, and what becomes of it then: in pieces, so that a name can lead to its session. */
+export const waitPieces = (waits: readonly Wait[]): readonly Name[] => {
+  if (waits.length === 0) return [];
+  const said = waits.flatMap(({ lead, names }, at) => [
+    { text: at === 0 ? lead : `; ${lead.charAt(0).toLowerCase()}${lead.slice(1)}` },
+    ...names.flatMap((name, i) => [{ text: i === 0 ? " " : ", " }, name.session ? name : { text: `“${name.text}”` }]),
+  ]);
+  return [...said, { text: `. ${whatNext(waits)} it goes on by itself.` }];
+};
+
+/** The same where nothing can be clicked; "" when it waits for nothing. */
+export const waitsLine = (waits: readonly Wait[]): string => waitPieces(waits).map(({ text, session }) => (session ? `“${text}”` : text)).join("");
+
+/** One of them in the few words a row has room for. */
+export const briefWait = ({ brief, names }: Wait): string => [brief, names.map(n => `“${n.text}”`).join(", ")].filter(Boolean).join(" ");
 
 /**
  * Whether there is something new to read, after an event: what a turn ended with is an answer also while agents the

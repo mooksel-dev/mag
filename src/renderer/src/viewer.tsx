@@ -5,7 +5,7 @@ import { api } from "../../preload/api.ts";
 import { hits, stems } from "../../shared/find.ts";
 import { linkedFrom, toldBy } from "../../shared/page.ts";
 import { sizeOf } from "../../shared/pictures.ts";
-import type { FileView, Workspace } from "../../shared/types.ts";
+import type { FileView, SourceRef, Takes, Workspace } from "../../shared/types.ts";
 import { COPY_WORDS, FileActsContext, howOf, openWords, showWords } from "./file-acts.ts";
 import { CloseIcon, DotsIcon, FileIcon, OutIcon, TopicIcon } from "./icons.tsx";
 import { codePart } from "./mermaid.tsx";
@@ -14,7 +14,16 @@ import { codePart } from "./mermaid.tsx";
 export type Doc =
   /** `find`: the words it was found by, to bring their place into sight. */
   | { readonly kind: "file"; readonly path: string; readonly session?: string; readonly topic?: string; readonly find?: string }
-  | { readonly kind: "gets"; readonly topic: string };
+  | { readonly kind: "gets"; readonly topic: string; readonly source?: GetsOf };
+
+/** What a session goes on from, and what of it it takes over. */
+export type GetsOf = { readonly from: SourceRef; readonly takes: Takes };
+
+/** All that a new session of the topic starts with, word for word. */
+export const readGets = async (topic: string, source?: GetsOf): Promise<string> => {
+  const texts = await Promise.all([api().invoke("topic:gets", topic), source ? api().invoke("source:gets", source.from, source.takes) : ""]);
+  return texts.filter(Boolean).join("\n\n");
+};
 
 const PARTS = { code: codePart };
 
@@ -133,7 +142,7 @@ export const Viewer: React.FC<ViewerProps> = (props) => {
     const load = async () => {
       const next: FileView
         = doc.kind === "gets"
-          ? { path: "", name: "What a new session gets", kind: "text", text: await api().invoke("topic:gets", doc.topic), size: 0, changed: 0, opensIn: "" }
+          ? { path: "", name: "What a new session gets", kind: "text", text: await readGets(doc.topic, doc.source), size: 0, changed: 0, opensIn: "" }
           : await api().invoke("file:read", doc.path, { session: doc.session, topic: doc.topic });
       if (live) setFile(next);
     };

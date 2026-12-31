@@ -98,6 +98,13 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
 export const begins = (item: ChatItem): boolean =>
   (item.kind === "user" && !item.midTurn) || item.kind === "command" || item.kind === "left" || (item.kind === "note" && item.task === true && !item.midTurn);
 
+/** Marks the calls that nothing works on any more: all without a result but those of the turn that goes on, if one does. */
+export const markCutOff = (items: readonly ChatItem[], isInTurn: boolean): readonly ChatItem[] => {
+  const turn = isInTurn ? items.reduce((last, item, at) => (begins(item) ? at : last), 0) : items.length;
+  const isCutOff = (item: ChatItem, at: number): boolean => item.kind === "tool" && !item.done && at < turn;
+  return items.some(isCutOff) ? items.map((item, at) => (item.kind === "tool" && isCutOff(item, at) ? { ...item, cutOff: true } : item)) : items;
+};
+
 /**
  * Without the harness's notes of what was lost, beside a message of mag that has the session go on and names what stopped:
  * a command has no name in them, so they read as the same said twice. They come right before that message, in the middle

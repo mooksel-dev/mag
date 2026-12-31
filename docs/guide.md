@@ -92,12 +92,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   on the folded row above them.
 - **Marks:** every open session has one. A yellow dot needs you: the session stands still until you answer (a
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes
-  to start or close, which of two decisions holds), or it did not get a message of yours. A green ring
+  to start or close, which of two decisions holds), or it did not get a message of yours, or may not have got it, and
+  you send that one again or drop it. A green ring
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
   you have not read, and stands inside the green ring while an agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
   for is done. That is work it gave to another session, a command it left running, a timer it set, or the end of the
   usage limit that broke its turn off; the mark under
-  the pointer and the end of its chat say which, in the same words, and its row on the topic's page in fewer. A clock
+  the pointer and the end of its chat say which, in one sentence and in the same words, and its row on the topic's page in fewer. A clock
   is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has going. A check
   is done. A session without a mark is closed, or has not run here yet. "N need you" and ⌘J go
   through the ones that need you.
@@ -135,11 +136,11 @@ How mag looks and what each part does. The memory of a topic and how its session
   moved topic keeps its folder's name, with a number when the name is taken there, and what the topics above it say
   now holds for it: its open sessions are told. Topics nobody put in an order stand by their folder's name, and a new
   one comes after those that have a place. Sessions are not put in an order by hand.
-- **A session you move starts again to go by its new topic.** What it reads and what it records change together, and
-  until then both are those of the topic it started in. One that does nothing starts again with the next message, in the
+- **A session you move has to start again to get the context of its new topic.** What it reads and what it records change
+  together, and until then both are those of the topic it started in. One that does nothing starts again with the next message, in the
   same conversation. One at work, or with something still running, goes on as it is: a move stops nothing. As long as the
-  two topics differ, a line under its chat says so, "Goes by Refunds until it starts again", and Go by Returns now starts
-  it again at once, after it has said what that stops. A `/clear` or a compaction brings the new topic too.
+  two topics differ, a line under its chat says so, "Still has the context of Refunds, until it starts again", and Switch
+  to Returns now starts it again at once, after it has said what that stops. A `/clear` or a compaction brings the new topic too.
 - **Make a topic of this…** in a session's menu is for a talk that has grown into a direction of its own. The page has
   the session's name as the topic's, and lists the sessions that go along: this one, and the open ones under it, ticked.
   The topic is made in the one the session stands in, so all that holds there holds in it too; its other sessions,
@@ -151,14 +152,14 @@ How mag looks and what each part does. The memory of a topic and how its session
   at work stop) and its schedules. The folder goes to the Trash, from where you can put it back by hand; the sessions
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
 - **A topic's page** is for coming back to the work: what needs you, what is new, what goes on. It is one column, and
-  what stands in one part is not listed again in another. Needs you has a line for each session that waits for you or
-  broke off, and for each question about two decisions that cannot both hold: a click leads into the session, where
-  you answer. Only you can do is a line that opens to what is to be done outside mag (sign a contract, ask a
+  what stands in one part is not listed again in another. Needs you has a line for each session that waits for you, and
+  for each question about two decisions that cannot both hold: a click leads into the session, where you answer. Stopped
+  has those that broke off or were cut off, with the red `!`. Only you can do is a line that opens to what is to be done outside mag (sign a contract, ask a
   customer), as a session wrote it down for you; a click on one puts it in the box. Unread is what you have not read
   yet, with what came of it under the name, and each report for a session of the topic you closed: a click leads to
   where it was said, and that session is told with your next message there. Under it are Continue in a new session,
   which starts from the report, and Dismiss, for one you do not need: it leaves the page and nobody is told. Going on
-  is what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Unread and Going on are about the topics under this one too, with the topic's
+  is what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Stopped, Unread and Going on are about the topics under this one too, with the topic's
   name before the session's. Each subtopic is a line that says how many of its sessions need you, broke off, are
   unread or work, and how much there only you can do; the quiet ones come last. Then come the topic's other sessions,
   a line each with what the session said last, and those you closed behind a line; the workspace's page has instead

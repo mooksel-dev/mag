@@ -970,9 +970,16 @@ export const createMemory = (deps: MemoryDeps) => {
     asksWhich(): ReadonlySet<string> {
       return new Set(journal.questions().filter(q => !q.pick && disagreementOf(q).state === "open").map(q => q.session));
     },
-    /** Whether a session that runs did not take something that was said there, or may have; "" when it took all. */
+    /**
+     * Whether something that was said there did not reach Claude, or may have: it waits for the person, with Send and Drop.
+     * Nothing waits in a session they closed; and one whose process ended or did not start says that instead of what
+     * was lost with it.
+     */
     missed(id: string): NonNullable<Session["missed"]> | "" {
+      const session = sessionOf(id);
+      if (!session || session.hidden) return "";
       const unsent = unsentIn(id);
+      if (session.status === "closed" && session.ended && !unsent.some(isUnclear)) return "";
       return unsent.some(isUnclear) ? "unclear" : unsent.length > 0 ? "lost" : "";
     },
     /** When the person last wrote in a session: a command to Claude Code, and a message they took back, are no writing. */
