@@ -132,10 +132,10 @@ export const createEnds = (deps: EndsDeps) => {
   };
 
   /** Written down in each journal that has them: of a session that is deleted meanwhile, that is another one. */
-  const give = (names: readonly string[]) => {
+  const give = (names: readonly string[], to: string, beside = "") => {
     const told = journal.ends().filter(e => names.includes(endName(e)) && !e.given);
     for (const book of new Set(told.map(e => e.book))) {
-      journal.append(book, { k: "given", ids: told.filter(e => e.book === book).map(e => e.id), at: deps.now().toISOString() });
+      journal.append(book, { k: "given", ids: told.filter(e => e.book === book).map(e => e.id), at: deps.now().toISOString(), to, ...(beside && { with: beside }) });
     }
   };
 
@@ -368,7 +368,7 @@ export const createEnds = (deps: EndsDeps) => {
 
     /** The person needs no word of this report: it counts as told. */
     dismiss(report: string) {
-      give([report]);
+      give([report], "");
     },
 
     askedOf,
@@ -392,7 +392,8 @@ export const createEnds = (deps: EndsDeps) => {
     tookOver(id: string) {
       const session = sessionOf(id);
       const report = session && reportAtStart(session);
-      if (report) give([endName(report)]);
+      // It stood at the start of the conversation, beside the message that began it.
+      if (report) give([endName(report)], id, journal.of(id).messages.find(m => m.by === "owner" && m.uuid !== undefined)?.id);
       look(id);
     },
 
@@ -411,7 +412,8 @@ export const createEnds = (deps: EndsDeps) => {
       const same = sent.filter(t => words.includes(t.text));
       // The harness may keep a long one a little differently.
       const got = same.length === 0 && prompt.includes(ENDS_MARK) ? sent.slice(0, 1) : same;
-      give(got.flatMap(t => t.ends));
+      const wakes = journal.of(id).messages.filter(m => m.by === "mag");
+      for (const one of got) give(one.ends, id, wakes.filter(m => sameWords(m.text) === one.text).at(-1)?.id);
       telling.set(id, sent.filter(t => !got.includes(t)));
     },
 
@@ -490,13 +492,13 @@ export const createEnds = (deps: EndsDeps) => {
       for (const to of givers) look(to);
     },
 
-    /** What a session that does something now is told along with it; "" for nothing. */
-    along(id: string, room: number): string {
+    /** What a session that does something now is told along with it; "" for nothing. `beside`: the id of the message or the call it does it with. */
+    along(id: string, room: number, beside: string): string {
       const to = sessionOf(id);
       // What there is no room for comes with the next step.
       const ends = to ? some(waitingFor(id), Math.min(ENDS_AT_ONCE, Math.floor(room / END_ROOM))) : [];
       if (!to || ends.length === 0) return "";
-      give(ends.map(endName));
+      give(ends.map(endName), id, beside);
       toldInTurn.set(id, [...(toldInTurn.get(id) ?? []), ...ends.filter(e => e.wake)]);
       return alongText(asLines(ends, to), room);
     },

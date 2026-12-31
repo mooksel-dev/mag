@@ -7,7 +7,6 @@
 // the moment it does. The call that sent it carries that.
 
 import { DRAW_TOOL } from "./drawing.ts";
-import { toldAlong, type Told } from "./ends.ts";
 import { newsNote } from "./news.ts";
 import { serverTitle } from "./outside-steps.ts";
 
@@ -52,10 +51,7 @@ export type AgentRun = {
   readonly ms?: number;
 };
 
-/** What mag told the session with this step of parts of its work that ended, and when. The chat does not show it: it says whose the turn is. */
-type WithTold = { readonly told?: readonly (Told & { readonly at: string })[] };
-
-export type ChatItem = WithTold & (
+export type ChatItem =
   | {
     readonly kind: "user";
     readonly id: string;
@@ -95,8 +91,7 @@ export type ChatItem = WithTold & (
   /** What stood here until the conversation went back to this place: out of the session's sight, and kept to look at. */
   | { readonly kind: "left"; readonly id: string; readonly at: string; readonly items: readonly ChatItem[] }
   | ChatCommand
-  | ChatTool
-);
+  | ChatTool;
 
 /** A slash command the person ran ("/model opus"), or one for the shell ("! git status"). */
 export type ChatCommand = {
@@ -176,6 +171,8 @@ type Line = {
   };
 };
 
+/** How the answer begins of a tool of mag that wrote nothing, for the file says something else than the session knows. A long one comes as no error. */
+export const NOT_WRITTEN = "Not written:";
 const RESULT_LIMIT = 4000;
 const INPUT_LIMIT = 4000;
 
@@ -619,12 +616,7 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
     }
     // What a hook of mag's told the model: news of decisions show, in a line.
     if (line.type === "attachment" && line.attachment?.type === "hook_additional_context") {
-      const said = [line.attachment.content].flat().map(text).join("\n");
-      const told = toldAlong(said).map(t => ({ ...t, at }));
-      const step = items.map(item => !isAside(item)).lastIndexOf(true);
-      const beside = items[step];
-      if (told.length > 0 && beside) items[step] = { ...beside, told: [...(beside.told ?? []), ...told] };
-      const note = newsNote(said);
+      const note = newsNote([line.attachment.content].flat().map(text).join("\n"));
       if (note !== null) items.push({ kind: "note", id, text: note, at });
       return;
     }
@@ -673,11 +665,13 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
         if (block.type !== "tool_result") continue;
         const index = tools.get(block.tool_use_id ?? "");
         if (index === undefined) continue;
-        const written = Date.parse((items[index] as ChatTool).startedAt);
+        const tool = items[index] as ChatTool;
+        const written = Date.parse(tool.startedAt);
+        const result = resultText(block.content);
         const started = Math.max(written, wholeAt.get(answerOf.get(block.tool_use_id ?? "") ?? "") ?? 0);
         set(index, {
-          result: cut(resultText(block.content), RESULT_LIMIT),
-          failed: block.is_error === true,
+          result: cut(result, RESULT_LIMIT),
+          failed: block.is_error === true || (tool.name.startsWith("mcp__mag__write_") && result.startsWith(NOT_WRITTEN)),
           done: true,
           tookMs: Math.max(0, Date.parse(at) - started) || 0,
         });

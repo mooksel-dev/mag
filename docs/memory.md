@@ -33,13 +33,16 @@ sessions here know", opens the decisions and the state.
 - **The state says how old it is.** Each session that starts is given `state.md` whole, up to about 18,600 characters,
   with when it was written, by which session while nobody wrote there past mag, and how many sessions of the topic
   ended a turn since. A session may make it as long as it wants, and hears once what that costs when it goes over 4,800
-  characters, whether it wrote with `write_state`, Edit, Write or a command that names the file: every session reads all
+  characters, whether it wrote with `write_state`, Edit, Write or a command it ran meanwhile: every session reads all
   of it, so details and what is finished belong in a file of their own that the state names. When a session rewrote it
   with `write_state`, the chat shows which lines came and went, with Undo as long as nobody wrote there since.
-- **What a session does not have is named.** mag counts as known to a session only what stood in the parts it was
-  given, what it was told since and what it wrote itself. A long list of decisions ends with how many are there by their
-  first words and how many not at all. One that was left out is told whole when it changes. A session cannot write over a
-  state or a description it has not got whole: it is shown what the file says first.
+- **What a session does not have is named.** mag counts as known to a session only what stood in the parts it was given,
+  what it was told since and what it wrote itself. A long list of decisions ends with how many are there by their first
+  words and how many not at all. One that was left out is told whole when it changes, and so are those closest to what a
+  session is asked: with your message, or with work another session gives, come up to 1,500 characters of the decisions
+  most like it that the session has not whole, each once. mag goes by the words they share, so it can miss one: the
+  whole list is a file away. A session cannot write over a state or a description it has not got whole: it is shown what
+  the file says first.
 - **A file that cannot be read is not an empty one.** When a `context.md` names a file for the decisions, the state or
   the backlog and it is not there now, as on another branch, or a file does not open, the topic's page and the
   sessions that start say "Cannot be read now" with its path. An open session is told once. Nothing in it counts as
@@ -55,8 +58,8 @@ sessions here know", opens the decisions and the state.
   under the topic's decisions until somebody sorts it. One that settles several things is sorted once the
   session says that nothing more is in it: until then it comes back with what is recorded already, and the session adds
   the rest, also when it was cut off in between. Only a time it was really put before a session counts; when more wait
-  than there is room for, those that came up least go first. In plan mode Claude writes nothing: what you settle there
-  comes back once the plan is accepted or the mode is over.
+  than there is room for, those that came up least go first. In plan mode Claude writes nothing, and mag's own tools for
+  the memory refuse: what you settle there comes back once the plan is accepted or the mode is over.
 - **What mag does not judge:** whether a sentence is a decision, and which ones it makes untrue, is the model's call. It
   can miss one or word it wrongly; that is what Change, Undo and the file itself are for.
 - **Your edits stand.** Write in the files whatever you like, in any shape: mag reads headings, lists and paragraphs as
@@ -125,7 +128,7 @@ and what you send meanwhile goes in after it.
   A command, a monitor or a timer may run for good, so it holds no report back; the report names it, and when it ends
   after all, its turn is reported too. A session the usage limit broke off is still at its work as long as it is to go on
   by itself; that it stopped is reported only when it does not. One that waits for the limit is not woken by work it gave out: what
-  ended comes along when it goes on, or with your next message there. A report waits while you write in that session, and not while it is at other
+  ended comes along when it goes on, or with your next message there, and wakes it as soon as it waits no more. A report waits while you write in that session, and not while it is at other
   given work. Ends within twenty seconds go together, in one turn. That session writes to you when what you asked for
   is ready, when you have to decide, or when something does not agree; otherwise it says nothing, and only a line
   names the work that finished. What you ask for in a session it started wakes nobody, also when you answer a question
@@ -152,7 +155,7 @@ and what you send meanwhile goes in after it.
   leave, or a start that fails, changes nothing. Opening the closed one again takes nothing back. Its agents and
   commands are not started again. If you delete the new session, what it took over goes back.
 - **Sessions know of each other.** Each starts with a list of the others that are open in its topic and below it, with
-  how they stand and what they said last.
+  how they stand, and not with what they said last or proposed: that is settled in the session itself.
 - **How the work stands is never written down.** The page and the context a session gets read it off the sessions as
   they are, so `state.md` holds only what the topic itself knows.
 - **An exception.** A decision in a topic against a rule from above holds only there. Under your message you can leave

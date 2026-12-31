@@ -92,8 +92,11 @@ When a turn of a session comes to its end and another session has to know, the j
 gets a line: `{"k":"ended","id":"e1a2b3","at":"…","to":"…","wake":true,"failed":false,"text":"…","message":"m1a2b3",…}`.
 `to` is the session that is told, `message` the given work the turn was for, a line for each when it answered several;
 `still` names what was left running: when that ends, the work gets one more such line. A turn of your own has no
-`message` and `"wake":false`. `{"k":"given","ids":["e1a2b3"],"at":"…"}` says which
-of the ends in this journal were told: an id names an end only within its journal. When a session is deleted, its lines nobody was told go to the journal of the session they are for,
+`message` and `"wake":false`. `{"k":"given","ids":["e1a2b3"],"at":"…","to":"…","with":"…"}` says
+which of the ends in this journal were told: an id names an end only within its journal. `to` is the session that was
+told, which may have taken the work over from the one the end names; it is empty when you needed no word of the report.
+`with` is what it was told that beside, by its id: a message in the journal of that session, or a call in its transcript.
+So a later look at that turn finds which work it was for. When a session is deleted, its lines nobody was told go to the journal of the session they are for,
 with `of`, the deleted one, and `asked`, the first words of the work. mag 0.4.0 and older knows no
 `message`: it reads each line with `wake` as the end of all the work that session had.
 
@@ -154,7 +157,8 @@ the rest of the talk can be looked up. A session that goes on from another one g
 answer of that one, or the report, word for word up to 8,000 characters, and, when it took its place, the child
 sessions, the given work and the reports. No entry is cut in the middle: when the decisions are too many, the newest go in
 whole and the others by their first words, and under the list stands how many are there only so, how many not at all,
-and in which file all of them are. A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
+and in which file all of them are. The decisions closest to a message, which the session has not whole, come with that
+message (`UserPromptSubmit`). A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
 longer one the beginning, with the file that has the rest. A file that a `context.md` names and that cannot be read now
 is named as such.
 

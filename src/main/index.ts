@@ -6,7 +6,7 @@ import { rankFiles } from "../shared/at-files.ts";
 import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
 import { isPage, PAGE_SCHEME } from "../shared/page.ts";
 import { needWords, startsWith } from "../shared/needs.ts";
-import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
+import { badgeOf, cutOffByQuit, onlyWaitsForLimit } from "../shared/quit.ts";
 import { isBeforeNext, isGoing, runName, runsOf, wasBrokenOff } from "../shared/schedule.ts";
 import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
@@ -1009,7 +1009,8 @@ const UPDATES = createUpdates(
 /** Goes on with the version that was downloaded; what would stop with mag is asked first, as before quitting. */
 const askToRestart = async () => {
   if (UPDATES.state().kind !== "ready") return;
-  const cutOff = current ? cutOffByQuit(current.sessions.shown(), [], "mag is back") : "";
+  // mag is back in a moment: the end of the usage limit is not missed by that.
+  const cutOff = current ? cutOffByQuit(current.sessions.shown().filter(s => !onlyWaitsForLimit(s)), [], "mag is back") : "";
   if (cutOff) {
     const question = { type: "question" as const, message: "Restart mag to update it?", detail: `${cutOff} The update also goes in by itself when you quit mag.`, buttons: ["Later", "Restart"], defaultId: 0, cancelId: 0 };
     const { response } = await (window ? dialog.showMessageBox(window, question) : dialog.showMessageBox(question));

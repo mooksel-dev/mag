@@ -129,12 +129,21 @@ export type BriefLine = {
 export type KeptLine = { readonly k: "kept"; readonly change: string; readonly at: string };
 
 /** The session's turn came to its end, and who has to know. */
-export type EndedLine = Omit<End, "session" | "book" | "given"> & {
+export type EndedLine = Omit<End, "session" | "book" | "given" | "told"> & {
   readonly k: "ended";
   /** The session that ended, when that one was deleted and the end is written down with the one it is for. */
   readonly of?: string;
 };
-export type GivenLine = { readonly k: "given"; readonly ids: readonly string[]; readonly at: string };
+/** These ends were told. A line of before the last two, or of a mag up to 0.4, is of the session the ends are `to`. */
+export type GivenLine = {
+  readonly k: "given";
+  readonly ids: readonly string[];
+  readonly at: string;
+  /** The session that was told, which may have taken the work over; "" when the person needed no word of them. */
+  readonly to?: string;
+  /** The message of that session, or its call, that they stood beside, by its id there. */
+  readonly with?: string;
+};
 
 /** One of two statements that cannot both hold: an entry of a topic, or something found to be so. */
 export type Side = {
@@ -321,7 +330,7 @@ export const readJournal = (session: string, source: string): Journal => {
       case "given":
         for (const id of line.ids) {
           const known = ends.get(id);
-          if (known) ends.set(id, { ...known, given: true });
+          if (known) ends.set(id, { ...known, given: true, told: { at: line.at, ...(line.to !== undefined && { to: line.to }), ...(line.with && { with: line.with }) } });
         }
         break;
       case "question": {

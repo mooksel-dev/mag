@@ -636,6 +636,8 @@ export type HookEvent = {
   readonly permission_mode?: string;
   readonly context_window?: { readonly context_window_size?: number };
   readonly tool_name?: string;
+  /** The call's id, as the transcript has it. */
+  readonly tool_use_id?: string;
   readonly tool_input?: Record<string, unknown>;
   readonly permission_suggestions?: readonly unknown[];
   /** The timers set in the session (its cron jobs), told at the end of a turn. */
