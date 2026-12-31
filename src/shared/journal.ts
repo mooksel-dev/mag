@@ -29,6 +29,14 @@ export type SaidLine = {
 /** The harness took a message mag had sent: by itself, or as a part of another one, and then this is the id of that one. */
 export type TakenLine = { readonly k: "taken"; readonly id: string; readonly uuid: string; readonly answers?: string };
 
+/**
+ * Where mag has a message that is not taken yet. "held": Claude does not have it, and mag may send it. "handed": it goes
+ * to Claude, written down before its first key; until it is taken, nobody knows whether Claude began on it. The last of
+ * these lines counts. `n` counts them for the message: of two mags that go on from the same line each writes the next
+ * one, the first in the file counts, and the other mag leaves the message alone. `by` tells the two apart.
+ */
+export type PutLine = { readonly k: "held" | "handed"; readonly id: string; readonly at: string; readonly n: number; readonly by: string };
+
 /** The session looked at these messages: nothing in them lasts. */
 export type SortedLine = { readonly k: "sorted"; readonly ids: readonly string[]; readonly at: string };
 
@@ -136,6 +144,7 @@ export type AnsweredLine = { readonly k: "answered"; readonly id: string; readon
 export type JournalLine =
   | SaidLine
   | TakenLine
+  | PutLine
   | SortedLine
   | DroppedLine
   | RecordedLine
@@ -153,7 +162,12 @@ export type Message = Omit<SaidLine, "k"> & {
   readonly answers: string;
   readonly sorted: boolean;
   readonly dropped: boolean;
+  /** Nothing for one that was not sent yet, or by a mag up to 0.4. */
+  readonly put?: Omit<PutLine, "id">;
 };
+
+/** When it was last held or handed over, or else said. */
+export const putAt = (message: Message): string => message.put?.at ?? message.at;
 
 export type Recorded = Omit<RecordedLine, "k"> & { readonly session: string; readonly undone: boolean; readonly kept?: boolean };
 
@@ -220,6 +234,10 @@ export const readJournal = (session: string, source: string): Journal => {
       case "taken":
         take(line.uuid);
         patch(line.id, { uuid: line.uuid, ...(line.answers !== undefined && { answers: line.answers }) });
+        break;
+      case "held":
+      case "handed":
+        if (line.n === (messages.get(line.id)?.put?.n ?? 0) + 1) patch(line.id, { put: { k: line.k, at: line.at, n: line.n, by: line.by } });
         break;
       case "sorted":
         for (const id of line.ids) patch(id, { sorted: true });

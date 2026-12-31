@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions.ts";
-import { isQuoted, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from "../shared/journal.ts";
+import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
 import { isOver, isSentAgents } from "../shared/status.ts";
@@ -32,7 +32,7 @@ import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read,
 
 type MemoryDeps = {
   readonly root: string;
-  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince">;
+  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince" | "running" | "carries">;
   /** A conversation by the harness's id. */
   readChat(resumeId: string, cwd: string): Chat;
   /** How many tokens the session's chat has when the harness sums it up; 0 when it does not, or that is not known. */
@@ -424,20 +424,32 @@ export const createMemory = (deps: MemoryDeps) => {
     return Date.parse(session?.began ?? session?.createdAt ?? "");
   };
 
+  const untaken = (id: string): readonly Message[] => {
+    refresh(id);
+    return journal.of(id).messages.filter(m => m.by !== "mag" && isUntaken(m) && Date.parse(putAt(m)) >= lastBegan(id) - EARLY_MS);
+  };
+
   /**
-   * What the person said that the harness never got: all of it once the process is gone, and while it runs, what was
-   * typed there and did not become a message.
+   * What was said to the session, by the person or another session, and is not in its conversation: all of it once the
+   * process is gone. While one runs, what a process before it was given or mag held then, and what was typed into this
+   * one and did not become a message.
    */
   const unsentIn = (id: string): readonly Message[] => {
     const isClosed = sessionOf(id)?.status === "closed";
     const since = isClosed ? "" : sessions.quietSince(id);
-    const isDue = (m: Message): boolean => isClosed || Date.parse(m.at) >= Date.parse(since) - EARLY_MS;
-    const missing = (): readonly Message[] => journal.of(id).messages.filter(m => m.by === "owner" && isUntaken(m) && isDue(m));
-    if ((!isClosed && !since) || missing().length === 0) return [];
+    const isDue = (m: Message): boolean => isClosed || isLeftBehind(m) || Date.parse(putAt(m)) >= Date.parse(since) - EARLY_MS;
+    const missing = (): readonly Message[] => journal.of(id).messages.filter(m => m.by !== "mag" && isUntaken(m) && isDue(m));
+    if (missing().length === 0) return [];
     // The transcript has the last word.
     refresh(id);
     return missing();
   };
+
+  /** Whether it was handed to, or held for, a process before the one that runs. */
+  const isLeftBehind = ({ id, session, put }: Message): boolean => put !== undefined && sessions.running(session) && !sessions.carries(session, id);
+
+  /** Claude may have begun on it before its process was gone. */
+  const isUnclear = (m: Message): boolean => m.put?.k === "handed" && (sessionOf(m.session)?.status === "closed" || isLeftBehind(m));
 
   const chat = (id: string, stamp?: string): Chat | null => {
     const unsent = unsentIn(id);
@@ -467,7 +479,7 @@ export const createMemory = (deps: MemoryDeps) => {
       compactsAt,
       notes: Object.fromEntries(notes),
       questions: Object.fromEntries(questions.map(q => [q.id, disagreementOf(q)])),
-      unsent: unsent.map(({ id: own, text, at }) => ({ id: own, text, at })),
+      unsent: unsent.map(m => ({ id: m.id, text: m.text, at: m.at, ...(isUnclear(m) && { unclear: true as const }) })),
     };
   };
 
@@ -620,11 +632,10 @@ export const createMemory = (deps: MemoryDeps) => {
       return contextText(topicContext(root, topic));
     },
 
-    /** What was sent to the session since it began its last turn and the harness never took: not mag's own. */
-    untaken(id: string): readonly Message[] {
-      refresh(id);
-      return journal.of(id).messages.filter(m => m.by !== "mag" && isUntaken(m) && Date.parse(m.at) >= lastBegan(id) - EARLY_MS);
-    },
+    /** What was sent to the session since it began its last turn and is not in its conversation: not mag's own. */
+    untaken,
+
+    unsent: unsentIn,
 
     /** Whether the conversation has anything of the session's last turn. */
     hasBegun(id: string): boolean {
@@ -643,7 +654,7 @@ export const createMemory = (deps: MemoryDeps) => {
       refresh(id);
       const messages = journal.of(id).messages.filter(m => m.uuid === item.id);
       // Sent again it is a message of its own; left out, the person did not say it.
-      for (const message of messages) journal.drop(message.id);
+      for (const message of messages) journal.drop(id, message.id);
       const isTheirs = messages.length === 0 || messages.some(m => m.by === "owner");
       back.set(id, { item: item.id, text: item.text, own: !item.sent && isTheirs });
       return item.text;
@@ -666,7 +677,7 @@ export const createMemory = (deps: MemoryDeps) => {
       refresh(id);
       const items = talk(id);
       const gone = new Set(items.slice(Math.max(0, items.findIndex(i => i.id === message))).map(i => i.id));
-      for (const m of journal.of(id).messages) if (m.uuid && gone.has(m.uuid) && !m.dropped) journal.drop(m.id);
+      for (const m of journal.of(id).messages) if (m.uuid && gone.has(m.uuid) && !m.dropped) journal.drop(id, m.id);
       wentBack.set(id, message);
     },
 

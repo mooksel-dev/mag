@@ -53,6 +53,65 @@ test("a long message the harness kept a little differently is still the one mag 
   assert.equal(journal.of("s").messages.find(m => m.id === id)?.uuid, "u1");
 });
 
+for (const [which, sentAgain] of [["first", 0], ["second", 1]] as const) {
+  test(`of two equal messages mag held, the ${which} is sent: the receipt is its own, and the other one is still held`, () => {
+    const { root, journal } = setUp();
+    const ids = [0, 1].map(() => {
+      const id = journal.said("s", { topic: "a", by: "owner", text: "Order glue" });
+      journal.put("s", id, "held");
+      return id;
+    });
+    createJournal(root, () => new Date(LATER)).put("s", ids[sentAgain] ?? "", "handed");
+    journal.reconcile("s", { topic: "a", items: [user("u1", "Order glue")] });
+    const uuids = () => journal.of("s").messages.map(m => m.uuid);
+    assert.deepEqual(uuids(), sentAgain === 0 ? ["u1", undefined] : [undefined, "u1"]);
+    // What mag took for held and Claude had after all has its receipt too.
+    journal.reconcile("s", { topic: "a", items: [user("u1", "Order glue"), user("u2", "Order glue")] });
+    assert.deepEqual(uuids(), sentAgain === 0 ? ["u1", "u2"] : ["u2", "u1"]);
+  });
+}
+
+test("what the harness took together is made up of what was handed to it, before what mag still holds", () => {
+  const { journal } = setUp();
+  const [cart, totals, heldTotals] = ["Fix the cart", "and the totals", "and the totals"].map(text => journal.said("s", { topic: "a", by: "owner", text }));
+  for (const id of [cart, totals]) journal.put("s", id ?? "", "handed");
+  journal.put("s", heldTotals ?? "", "held");
+  journal.reconcile("s", { topic: "a", items: [user("u1", "Fix the cartand the totals")] });
+  assert.deepEqual([cart, totals, heldTotals].map(id => journal.find(id ?? "")?.uuid), ["u1", "u1", undefined]);
+});
+
+test("a journal of before mag wrote down where it had a message reads as it did, and the last such line counts", () => {
+  const { journal } = setUp();
+  const id = journal.said("s", { topic: "a", by: "owner", text: "Order glue" });
+  assert.equal(journal.find(id)?.put, undefined);
+  journal.put("s", id, "held");
+  journal.put("s", id, "handed");
+  const { put } = journal.of("s").messages[0] ?? {};
+  assert.deepEqual([put?.k, put?.at, put?.n], ["handed", START, 2]);
+});
+
+test("two mags go on from the same line of a message: the first one has it, and the other leaves it alone", () => {
+  const { root, journal } = setUp();
+  const other = createJournal(root);
+  const id = journal.said("s", { topic: "a", by: "owner", text: "Order glue" });
+  assert.deepEqual([journal.put("s", id, "held", 0), other.put("s", id, "held", 0)], [1, false]);
+  // Nor does it get the message later by what it knew.
+  assert.deepEqual([journal.put("s", id, "handed", 1), other.put("s", id, "held", 0), other.put("s", id, "handed", 1)], [2, false, false]);
+  // The person has it sent once more from there, by what stands there now.
+  assert.equal(other.put("s", id, "held", 2), 3);
+  assert.equal(journal.put("s", id, "held", 2), false);
+  assert.deepEqual([journal, other].map(j => j.of("s").messages[0]?.put?.n), [3, 3]);
+});
+
+test("a message is dropped in its own session: one of another session can have the same id", () => {
+  const { journal } = setUp();
+  for (const session of ["orders", "receipts"]) journal.append(session, { k: "said", id: "m1234ab", at: START, topic: "", by: "owner", text: `Check ${session}` });
+  journal.drop("receipts", "m1234ab");
+  // What a window of before names a message by says no session: nothing is touched.
+  journal.drop("m1234ab", undefined as never);
+  assert.deepEqual(journal.messages().map(m => [m.session, m.dropped]), [["orders", false], ["receipts", true]]);
+});
+
 test("words typed past mag are found in the transcript, once, with what they answered", () => {
   const { root, journal } = setUp();
   const held = { topic: "a", items: [user("u1", "first"), said("a1", "Postgres?"), user("u2", "yes")] };
@@ -270,7 +329,7 @@ test("sorted and dropped messages ask for nothing more", () => {
   const a = journal.said("s", { topic: "a", by: "owner", text: "hello" });
   const b = journal.said("s", { topic: "a", by: "owner", text: "lost" });
   journal.sort([a]);
-  journal.drop(b);
+  journal.drop("s", b);
   assert.ok(journal.of("s").messages.every(m => m.sorted));
   assert.equal(journal.find(b)?.dropped, true);
   // Typed again, those words are another message.

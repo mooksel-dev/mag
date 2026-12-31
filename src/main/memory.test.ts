@@ -31,7 +31,7 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
   createTopic(root, "pay", "Refunds");
   const talks: Record<string, readonly ChatItem[]> = {};
   /** `quiet`: since when what is said in a session that runs has to be in its conversation. */
-  const live = { sessions: list, quiet: "", compactsAt: 0 };
+  const live = { sessions: list, quiet: "", runs: false, carries: [] as readonly string[], compactsAt: 0 };
   const clock = { now: new Date(at(0)) };
   const memory = createMemory({
     root,
@@ -44,6 +44,12 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
       },
       quietSince() {
         return live.quiet;
+      },
+      running() {
+        return live.runs;
+      },
+      carries(_: string, message: string) {
+        return live.carries.includes(message);
       },
     } as never,
     readChat(id): Chat {
@@ -266,7 +272,7 @@ test("a message the harness never got is offered again once the session is close
   assert.deepEqual(memory.chat("a")?.unsent, []);
   live.sessions = [session("a", { status: "closed" })];
   assert.deepEqual(memory.chat("a")?.unsent?.map(m => m.text), ["lost words"]);
-  memory.journal.drop(id);
+  memory.journal.drop("a", id);
   assert.deepEqual(memory.chat("a")?.unsent, []);
 });
 
@@ -283,7 +289,39 @@ test("a message a session that runs did not take is said to be lost, also when a
   live.quiet = at(35);
   assert.equal(memory.missed("a"), true);
   assert.deepEqual(memory.chat("a", stamp)?.unsent?.map(m => m.text), ["swallowed"]);
-  memory.journal.drop(lost);
+  memory.journal.drop("a", lost);
+  assert.equal(memory.missed("a"), false);
+});
+
+test("what a process before was handed, or mag held for it, is still shown while the next one runs, until its receipt comes or it is dropped", () => {
+  const { memory, live, clock, talks } = setUp([session("a")]);
+  const say = (text: string, by: "owner" | "agent" | "mag", k: "held" | "handed") => {
+    const id = memory.journal.said("a", { topic: "pay", by, text });
+    memory.journal.put("a", id, k);
+    return id;
+  };
+  const refund = say("Refund order 7", "owner", "handed");
+  const receipt = say("Check receipt 8", "agent", "held");
+  say("mag: it was closed", "mag", "handed");
+  live.runs = true;
+  live.carries = [refund, receipt];
+  assert.deepEqual(memory.chat("a")?.unsent, []);
+  // The next process, however soon it came after that one.
+  live.carries = [];
+  assert.deepEqual(memory.chat("a")?.unsent?.map(m => [m.text, m.unclear ?? false]), [["Refund order 7", true], ["Check receipt 8", false]]);
+  assert.equal(memory.missed("a"), true);
+  // The transcript had it after all: the message is the one it was.
+  talks.a = [user("u1", "Refund order 7", 31)];
+  assert.deepEqual(memory.chat("a")?.unsent?.map(m => m.text), ["Check receipt 8"]);
+  assert.deepEqual(memory.journal.of("a").messages.map(m => [m.id === refund, m.uuid]), [[true, "u1"], [false, undefined], [false, undefined]]);
+  // Sent again, it is on its way to the process that runs.
+  clock.now = new Date(at(36));
+  memory.journal.put("a", receipt, "handed");
+  live.carries = [receipt];
+  assert.deepEqual(memory.chat("a")?.unsent, []);
+  live.quiet = at(35);
+  assert.deepEqual(memory.chat("a")?.unsent?.map(m => [m.text, m.unclear ?? false]), [["Check receipt 8", false]]);
+  memory.journal.drop("a", receipt);
   assert.equal(memory.missed("a"), false);
 });
 

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { alike } from "../shared/decisions.ts";
 import type { End } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
-import { cardOf, EMPTY_JOURNAL, messageOf, readJournal, sameWords, withMoved, type Author, type Brief, type Journal, type JournalLine, type Message, type Moved, type Question, type Recorded, type SaidLine } from "../shared/journal.ts";
+import { cardOf, EMPTY_JOURNAL, messageOf, putAt, readJournal, sameWords, withMoved, type Author, type Brief, type Journal, type JournalLine, type Message, type Moved, type PutLine, type Question, type Recorded, type SaidLine } from "../shared/journal.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import { changeFile } from "./safe-write.ts";
 import { journalDir } from "./workspace.ts";
@@ -59,7 +59,10 @@ type UserItem = Extract<ChatItem, { readonly kind: "user" }>;
 type Sent = { readonly message: Message; readonly words: string };
 
 const asSent = (message: Message): Sent => ({ message, words: sameWords(message.text) });
-const inOrder = (sent: readonly Sent[]): readonly Sent[] => [...sent].sort((a, b) => a.message.at.localeCompare(b.message.at));
+const inOrder = (sent: readonly Sent[]): readonly Sent[] => [...sent].sort((a, b) => putAt(a.message).localeCompare(putAt(b.message)));
+
+/** mag has it, as far as it knows: what the harness took is looked for among the others first. */
+const isHeld = ({ message }: Sent): boolean => !message.uuid && message.put?.k === "held";
 
 /**
  * The messages the harness took together as this one; none when it was sent just so. What is left standing in the
@@ -94,6 +97,8 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
   if (!existsSync(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), "*\n");
   if (!existsSync(join(dir, BEGAN_FILE))) writeFileSync(join(dir, BEGAN_FILE), now().toISOString());
   const began = readFileSync(join(dir, BEGAN_FILE), "utf8").trim();
+  /** This mag, among those that write to the journal. */
+  const by = randomBytes(4).toString("hex");
 
   type Known = { readonly stamp: string; readonly journal: Journal };
   const cache = new Map<string, Known>();
@@ -112,6 +117,7 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
     return next;
   };
   const of = (session: string): Journal => known(session).journal;
+  const putOf = (session: string, id: string): Message["put"] => of(session).messages.find(m => m.id === id)?.put;
 
   const append = (session: string, ...lines: readonly JournalLine[]) => {
     if (lines.length === 0) return;
@@ -174,9 +180,19 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
       for (const [session, own] of bySession) append(session, { k: "sorted", ids: own, at });
     },
 
-    drop(id: string) {
-      const message = messages().find(m => m.id === id);
-      if (message) append(message.session, { k: "dropped", id, at: now().toISOString() });
+    /**
+     * Writes down where mag has a message. `after`: the count of the line this follows from; false when another mag was
+     * first to go on from that one.
+     */
+    put(session: string, id: string, k: PutLine["k"], after: number = putOf(session, id)?.n ?? 0): number | false {
+      append(session, { k, id, at: now().toISOString(), n: after + 1, by });
+      const put = putOf(session, id);
+      return put?.n === after + 1 && put.by === by && after + 1;
+    },
+
+    /** An id is only sure within its session. */
+    drop(session: string, id: string) {
+      if (of(session).messages.some(m => m.id === id)) append(session, { k: "dropped", id, at: now().toISOString() });
     },
 
     /**
@@ -196,8 +212,9 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
       const lines: JournalLine[] = [];
       let answers = "";
       let asked = 0;
+      const handedOver = (): readonly Sent[] => sent.filter(s => !isHeld(s));
       const waiting = (isSame: (words: string) => boolean): Message | undefined =>
-        sent.find(({ message, words }) => !message.uuid && !message.dropped && isSame(words))?.message;
+        [...handedOver(), ...sent].find(({ message, words }) => !message.uuid && !message.dropped && isSame(words))?.message;
       const take = (message: Message, uuid: string) => {
         sent = sent.map(s => (s.message === message ? { ...s, message: { ...message, uuid } } : s));
         lines.push({ k: "taken", id: message.id, uuid, ...(message.answers === "" && answers && { answers }) });
@@ -238,7 +255,8 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
         if (held.since && Date.parse(at) < Date.parse(held.since) - EARLY_MS) continue;
         if (item.kind === "user") {
           asked += 1;
-          const parts = partsOf(item, sent);
+          const ofHandedOver = partsOf(item, handedOver());
+          const parts = ofHandedOver.length > 0 ? ofHandedOver : partsOf(item, sent);
           if (parts.length > 0) {
             takeTogether(item, parts);
             continue;

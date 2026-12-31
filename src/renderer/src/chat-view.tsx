@@ -376,7 +376,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const resend = (message: { readonly id: string; readonly text: string }) => {
     follow();
     setSent(id, [...pending, { text: message.text, known: known() }]);
-    void api().invoke("message:resend", message.id);
+    void api().invoke("message:resend", id, message.id);
   };
   const command = (text: string) => {
     follow();
@@ -436,7 +436,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
             <div key={m.id} className="msg-user unsent">
               <Sent text={m.text} />
               <small>
-                Did not reach Claude
+                {m.unclear ? "May not have reached Claude" : "Did not reach Claude"}
                 {closed
                   ? null
                   : (
@@ -447,7 +447,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
                 <button className="link" onClick={() => resend(m)}>
                   Send
                 </button>
-                <button className="link" onClick={() => void api().invoke("message:drop", m.id).then(readAgain)}>
+                <button className="link" onClick={() => void api().invoke("message:drop", id, m.id).then(readAgain)}>
                   Drop
                 </button>
               </small>

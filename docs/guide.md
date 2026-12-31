@@ -188,7 +188,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   when a turn is over, such as an offer to set something up. mag looks at the screen before it types: the chat then
   shows the question, or a button to the terminal, and your message waits. One that Claude Code never took, because the
   session quit first or because its terminal took the keys for something else, stays in the chat as "Did not reach
-  Claude", with Send and Drop. One that waited when you quit mag goes in once the session goes on. Messages that Claude
+  Claude", with Send and Drop. "May not have reached Claude" is one that was on its way when mag or Claude Code ended:
+  Claude may have begun on it, so look at what is done before you press Send. mag does not send it again by itself, nor
+  what you sent after it. One that still waited in mag when you quit goes in once the session goes on. Messages that Claude
   Code took together stand in the chat as the one message it made of them. Esc or the Stop button stops the session; the
   button stands beside Send for as long as the session works. A message Claude had not begun to answer is then back in
   the box, to change and send again: Claude Code takes it out of the conversation.
