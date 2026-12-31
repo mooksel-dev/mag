@@ -162,15 +162,6 @@ export const createEnds = (deps: EndsDeps) => {
     );
   };
 
-  /**
-   * Whether the session that began this one has still to hear what came of its work there: that ended for good, maybe
-   * with a question to the person, who answers it in this session. The first turn after it that ends well tells that.
-   */
-  const owesAnswer = (session: Session): boolean => {
-    const last = journal.of(session.id).ends.filter(e => e.session === session.id && e.to === session.by && e.wake && (e.by === "owner" || e.message !== undefined)).at(-1);
-    return last?.message !== undefined;
-  };
-
   type NoteMore = {
     readonly quiet?: boolean;
     readonly isGoing?: boolean;
@@ -187,7 +178,7 @@ export const createEnds = (deps: EndsDeps) => {
   const note = (session: Session, work: Message | null, text: string, failed: boolean, { quiet = false, isReported = false, isGoing = false, still = "", isPersons = false }: NoteMore = {}) => {
     const to = receiverOf(session, work);
     if (!to || (quiet && !work)) return;
-    const wake = work ? !isReported && (!quiet || given.unfinished(to).length > 0) : !failed && owesAnswer(session);
+    const wake = work !== null && !isReported && (!quiet || given.unfinished(to).length > 0);
     // What is written down of a deleted session goes with it, so this stands with the one it is for.
     journal.append(isGoing ? to : session.id, {
       ...(isGoing && { of: session.id }),
@@ -199,12 +190,12 @@ export const createEnds = (deps: EndsDeps) => {
       failed,
       text: text.slice(0, TEXT_MAX),
       ...(still && { still }),
-      ...(work ? { message: work.id } : { by: "owner" as const }),
+      ...(work && { message: work.id }),
       ...(work && isGoing && { asked: firstWords(work) }),
       name: session.name,
       topic: session.topic,
     });
-    if (wake && work && !isPersons && listens(sessionOf(to))) deps.onHandled(session.id);
+    if (wake && !isPersons && listens(sessionOf(to))) deps.onHandled(session.id);
     look(to);
   };
 

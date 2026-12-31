@@ -1,4 +1,4 @@
-import { ASKED_MAX, isWake, toldIn, type End, type Told } from "../shared/ends.ts";
+import { ASKED_MAX, isWake, toldIn, type End } from "../shared/ends.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { isAfterLimit, isGoOn } from "../shared/process-end.ts";
@@ -133,10 +133,6 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     return named.at(-1);
   };
 
-  /** Whether the giver was woken by this, and not only told of it beside something else. */
-  const isWaking = (giver: string, text: string, { session, isPersons }: Told): boolean =>
-    !isPersons || journal.of(session).ends.some(e => e.to === giver && e.wake && e.by === "owner" && text.includes(firstLine(e.text)));
-
   /** What mag, or a report, says of parts that ended is for the work they were given for. */
   const worksOfParts = (id: string, turns: readonly Turn[], parts: readonly (Message | undefined)[], until?: string): readonly Message[] =>
     parts.flatMap(part => (part ? worksAt(id, turns, part.at) : null) ?? takenLast(id, until));
@@ -145,7 +141,7 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
   const worksOfWord = (id: string, turns: readonly Turn[], text: string, said: readonly Message[], until: string): readonly Message[] => {
     const report = said.find(isReport);
     if (report) return worksOfParts(id, turns, [partOf(id, report.from ?? "", {}, report.at)], until);
-    const told = toldIn(text).filter(t => isWaking(id, text, t));
+    const told = toldIn(text).filter(t => !t.isPersons);
     if (told.length > 0) return worksOfParts(id, turns, told.map(t => partOf(id, t.session, t, until || "~")), until);
     // Nothing came between that turn and this one: what it was for, this one is for.
     const before = isAfterLimit(text) && turns.length > 0 ? worksIn(id, turns, turns.length - 1) : [];
