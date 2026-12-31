@@ -379,7 +379,7 @@ test("Claude never takes the message: it is left to the person, also when mag is
   assert.equal(now(next, id).ended?.why, "mag");
   // Its own menu takes the keys, and no hook says so.
   next.sessions.write(id, "/rewind\r");
-  await wait(300);
+  await until("the menu is there", () => next.sessions.snapshot(id).includes("(current)"));
   next.sessions.goOnAfterLimit(id, limitOverText(now(next, id).ended));
   await until("it was silent for too long", () => why(next, id) === "failed");
   assert.deepEqual([now(next, id).status, now(next, id).ended], ["your-turn", undefined]);
