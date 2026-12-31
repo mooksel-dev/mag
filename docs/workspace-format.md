@@ -84,11 +84,12 @@ of them were told. When a session is deleted, its lines nobody was told go to th
 with `of`, the deleted one, and `asked`, the first words of the work. mag 0.4.0 and older knows no
 `message`: it reads each line with `wake` as the end of all the work that session had.
 
-When a session rewrites a state, its journal gets `{"k":"state","at":"…","topic":"…","file":"…","before":"…"}`, with what
-the file said before; `at` is the time the file has since. So mag knows whether somebody wrote there past it: then the
-file's time is a later one. What a session wrote is what the next such line has as `before`, or what the file says now.
-An Undo is `{"k":"undone","change":"state:<session>:<at>","at":"…"}`. An older mag reads past such an Undo, and wrote `at`
-a moment after the file: that counts as the same time.
+When a session rewrites a state, its journal gets `{"k":"state","at":"…","topic":"…","file":"…","before":"…","wrote":"…"}`,
+with what the file said before and the fingerprint (SHA-1) of what the session wrote; `at` is the time the file has
+since. An Undo is offered only while the file says the very text with that fingerprint. The lines that came and went
+are shown as long as that text is still found, in the file or as the `before` of another such line. The Undo is
+`{"k":"undone","change":"state:<session>:<at>","at":"…"}`. An older mag reads past `wrote` and past such an Undo. Its own
+lines have no `wrote`, so a state it wrote cannot be undone, and it wrote `at` a moment after the file.
 
 `context.md` may open with front matter:
 

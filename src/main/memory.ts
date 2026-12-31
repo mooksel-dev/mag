@@ -461,30 +461,28 @@ export const createMemory = (deps: MemoryDeps) => {
     state: b.undone ? "undone" : read(b.file) === b.after ? "there" : "changed",
   });
 
+  const isAsWritten = (write: StateWrite, text: string): boolean => write.wrote === hash(text);
   /**
-   * What the file says since a session wrote its state: what the next one to write there found, or what it says now
-   * while nobody else wrote; null when that is not known. `all`: every state that was written, in any session.
+   * What a session wrote as the state: what the file says now, or what one that wrote there later found, when that is
+   * still the very text; null when nobody has it any more. `all`: every state that was written, in any session.
    */
-  const stateAfter = (write: StateWrite, all: readonly StateWrite[]): string | null => {
-    const next = all.filter(s => s.file === write.file && s.at > write.at).reduce<StateWrite | null>((a, b) => (a && a.at < b.at ? a : b), null);
-    if (next) return next.before;
-    return lastWrite(write.file, all)?.change === write.change ? read(write.file) : null;
-  };
+  const stateAfter = (write: StateWrite, all: readonly StateWrite[]): string | null =>
+    [read(write.file), ...all.filter(s => s.file === write.file).map(s => s.before)].find(text => isAsWritten(write, text)) ?? null;
   const stateNotes = (states: readonly StateWrite[]): readonly (BriefNote & Pick<StateWrite, "message">)[] => {
     if (states.length === 0) return [];
     const all = journal.states();
     const titles = new Map([...new Set(states.map(s => s.topic))].map(topic => [topic, decisions.titleOf(topic)]));
-    return states.map(({ change, message, topic, file, before, undone }, i) => {
-      const after = stateAfter(states[i] as StateWrite, all);
+    return states.map((write) => {
+      const after = stateAfter(write, all);
       return {
-        change,
-        message,
+        change: write.change,
+        message: write.message,
         what: "state",
-        topic,
-        title: titles.get(topic) ?? "",
-        file,
-        ...(after === null ? { came: [], gone: [] } : diffLines(before, after)),
-        state: undone ? "undone" : after !== null && read(file) === after ? "there" : "changed",
+        topic: write.topic,
+        title: titles.get(write.topic) ?? "",
+        file: write.file,
+        ...(after === null ? { came: [], gone: [] } : diffLines(write.before, after)),
+        state: write.undone ? "undone" : isAsWritten(write, read(write.file)) ? "there" : "changed",
       };
     });
   };
@@ -507,9 +505,9 @@ export const createMemory = (deps: MemoryDeps) => {
       });
 
   /** A state a session wrote through mag, as it says it now; null once it was written past mag, or taken back. */
-  const lastWrite = (file: string, all = journal.states()): StateWrite | null => {
-    const last = all.filter(s => s.file === file).reduce<StateWrite | null>((a, b) => (a && a.at > b.at ? a : b), null);
-    if (!last || last.undone) return null;
+  const lastWrite = (file: string): StateWrite | null => {
+    const last = journal.states().filter(s => s.file === file).reduce<StateWrite | null>((a, b) => (a && a.at > b.at ? a : b), null);
+    if (!last || last.undone || (last.wrote !== undefined && !isAsWritten(last, read(file)))) return null;
     const late = Date.parse(last.at) - Date.parse(writtenAt(file));
     return late >= 0 && late < STATE_LINE_MS ? last : null;
   };
@@ -1320,7 +1318,7 @@ export const createMemory = (deps: MemoryDeps) => {
       seen.got(session, file, next);
       if (next === before) return "It says that already.";
       refresh(session);
-      journal.append(session, { k: "state", at: writtenAt(file), topic, file, before });
+      journal.append(session, { k: "state", at: writtenAt(file), topic, file, before, wrote: hash(next) });
       return [`Written: ${file}. The person sees what changed, with Undo.`, stateLength.wrote(session, file, next)].filter(Boolean).join("\n");
     },
   };

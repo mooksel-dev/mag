@@ -103,7 +103,15 @@ export type RecordedLine = {
 export type UndoneLine = { readonly k: "undone"; readonly change: string; readonly at: string };
 
 /** A session rewrote where a topic stands, at the time its file then has: what the file said before it. */
-export type StateLine = { readonly k: "state"; readonly at: string; readonly topic: string; readonly file: string; readonly before: string };
+export type StateLine = {
+  readonly k: "state";
+  readonly at: string;
+  readonly topic: string;
+  readonly file: string;
+  readonly before: string;
+  /** The fingerprint of what it wrote; not in a line of a mag that had no receipts for it. */
+  readonly wrote?: string;
+};
 
 /** A session rewrote what a topic says of itself: the whole file before it and since. */
 export type BriefLine = {

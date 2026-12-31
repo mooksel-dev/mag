@@ -706,6 +706,52 @@ test("a state a session wrote has a receipt under the message, with what came an
   assert.throws(() => memory.undoContext(memory.chat("a")?.notes?.u1?.briefs[0]?.change ?? ""), /changed again since/);
 });
 
+test("Undo of an older state never takes away what a hand wrote in between, also when it stands there again", async () => {
+  for (const isReopened of [false, true]) {
+    const mag = setUp([session("a"), session("b")]);
+    const file = mag.file("pay", "state.md");
+    writeFileSync(file, "- Base.\n");
+    let { memory } = mag;
+    const reopen = () => {
+      if (isReopened) memory = mag.reopen();
+    };
+    const write = async (id: string, words: string): Promise<string> => {
+      mag.talks[id] = [user(`u-${id}`, "Go on", 1)];
+      memory.refresh(id);
+      await pause();
+      assert.throws(() => memory.writeState(id, "pay", words), /It says now/);
+      memory.writeState(id, "pay", words);
+      reopen();
+      return memory.chat(id)?.notes?.[`u-${id}`]?.briefs[0]?.change ?? "";
+    };
+    const receipt = (id: string) => memory.chat(id)?.notes?.[`u-${id}`]?.briefs[0];
+    const first = await write("a", "- By a.");
+    writeFileSync(file, "- By hand.\n");
+    const second = await write("b", "- By b.");
+    // What the hand wrote is not told as the session's.
+    assert.deepEqual([receipt("a")?.came, receipt("a")?.state], [[], "changed"]);
+    memory.undoContext(second);
+    reopen();
+    assert.equal(readFileSync(file, "utf8"), "- By hand.\n");
+    assert.equal(receipt("a")?.state, "changed");
+    assert.throws(() => memory.undoContext(first), /changed again since/);
+    assert.equal(readFileSync(file, "utf8"), "- By hand.\n");
+  }
+  // The same for a hand's text under the time of the one before.
+  const mag = setUp([session("a")]);
+  const file = mag.file("pay", "state.md");
+  mag.talks.a = [user("u1", "Go on", 1)];
+  mag.memory.refresh("a");
+  mag.memory.writeState("a", "pay", "- By a.");
+  const { mtime } = statSync(file);
+  writeFileSync(file, "- By hand.\n");
+  utimesSync(file, mtime, mtime);
+  const receipt = mag.memory.chat("a")?.notes?.u1?.briefs[0];
+  assert.equal(receipt?.state, "changed");
+  assert.throws(() => mag.memory.undoContext(receipt?.change ?? ""), /changed again since/);
+  assert.doesNotMatch(startOf(mag, "state", false, "a"), /by this session/);
+});
+
 test("a session starts with the rules above, what is in force, and the other sessions of its topic", () => {
   const { memory, talks, file, record } = setUp([session("a"), session("new"), session("kid", { topic: "pay/refunds", lastMessage: "Half done" })]);
   writeFileSync(file("", "context.md"), "---\ntitle: Shop\n---\nEverything in English.\n");
