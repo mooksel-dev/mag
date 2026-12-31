@@ -13,6 +13,7 @@ import {
   flatten,
   isOpen,
   movedKeys,
+  olderRunWith,
   parentOf,
   pathsTo,
   signalOf,
@@ -61,7 +62,11 @@ const STICKY_DEPTH = 3;
 
 const AND_MORE = "and every one that works, needs you, broke off or was not read";
 
-/** Day and Last 15 are two tries at the same thing, to be compared: one of them goes, here and in `Filter`. */
+/**
+ * Day and Last 15 are two tries at the same thing, to be compared: one of them goes, here, in `Filter` and in the guide.
+ * With Last 15 goes a chain no compiler points at: `lastWritten` and `LAST_SHOWN` in tree.ts, `Session.wrote` in
+ * types.ts, its line in `withJournal` in main/index.ts, and `lastWrote` in main/memory.ts with its test.
+ */
 const FILTERS: readonly { readonly filter: Filter; readonly label: string; readonly title: string }[] = [
   { filter: "day", label: "Day", title: `Sessions that were active in the last 24 hours, ${AND_MORE}` },
   { filter: "last", label: "Last 15", title: `The 15 sessions you wrote in last, ${AND_MORE}` },
@@ -136,7 +141,13 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     keep: props.place.kind === "child" ? props.place.parent : sessionId,
     held: over ? held.current : [],
   });
-  held.current = tree.picked;
+  held.current = tree.listed;
+
+  const pickFilter = (next: Filter) => {
+    // Another list: what this one held is not a part of it.
+    held.current = [];
+    setFilter(next);
+  };
 
   const placeKey = JSON.stringify(props.place);
   // The topics down to where the person goes are always open, and it is in sight. A folded session stays so: the row on
@@ -268,7 +279,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
       <div className="side-bar">
         <div className="seg">
           {FILTERS.map(f => (
-            <button key={f.filter} className={filter === f.filter ? "on" : ""} aria-pressed={filter === f.filter} title={f.title} onClick={() => setFilter(f.filter)}>
+            <button key={f.filter} className={filter === f.filter ? "on" : ""} aria-pressed={filter === f.filter} title={f.title} onClick={() => pickFilter(f.filter)}>
               {f.label}
             </button>
           ))}
@@ -615,9 +626,6 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   const inside = !selected && ((!node.open && pathsTo(props.here).includes(path)) || (props.place.kind === "schedule" && props.here === path));
   const marks = countMarks(node.inside);
   const needing = node.inside.find(s => markOf(s) === "needs");
-  /** The run a mark is there for, when no session the topic counts has it: nothing else in the tree leads to that run. */
-  const olderRun = (mark: Mark): Session | undefined =>
-    node.live.some(s => markOf(s) === mark) ? undefined : node.inside.find(s => markOf(s) === mark);
   const goTo = (session: Session) => props.onPlace({ kind: "session", id: session.id });
   const menu = (x: number, y: number) => props.onMenu("topic", path, x, y);
   const classes = [
@@ -698,7 +706,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
                   {needing ? <LeadingDot mark="needs" title="Go to the one that needs you" onGo={() => goTo(needing)} /> : null}
                   {marks.needs > 1 ? <b>{marks.needs}</b> : null}
                   {(["failed", "unread"] as const).map((mark) => {
-                    const run = olderRun(mark);
+                    const run = olderRunWith(mark, node);
                     if (run) return <LeadingDot key={mark} mark={mark} title={`${MARK_TITLES[mark]}: an older run of a schedule. Go to it`} onGo={() => goTo(run)} />;
                     return marks[mark] > 0 ? <Dot key={mark} mark={mark} /> : null;
                   })}

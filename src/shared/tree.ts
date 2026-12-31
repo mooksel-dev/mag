@@ -47,8 +47,8 @@ type Tree = {
   readonly rows: readonly SessionRow[];
   readonly rest: number;
   readonly nodes: readonly TopicNode[];
-  /** The open sessions the filter lists, by id; none for "all", which leaves no open one out. */
-  readonly picked: readonly string[];
+  /** The open sessions that have a row, by id, also those under a fold: what stays listed while the pointer is over the list. */
+  readonly listed: readonly string[];
 };
 
 export type TreeInput = {
@@ -229,6 +229,13 @@ export const signalOf = (sessions: readonly Session[]): { readonly mark: Mark; r
   return null;
 };
 
+/**
+ * The older run of a schedule that a mark of a folded topic is there for: none when a session the topic counts has it
+ * too, for that one has a row once the topic is open.
+ */
+export const olderRunWith = (mark: Mark, node: Pick<TopicNode, "live" | "inside">): Session | undefined =>
+  node.live.some(s => markOf(s) === mark) ? undefined : node.inside.find(s => markOf(s) === mark);
+
 const newestFirst = (a: Session, b: Session): number => b.lastActiveAt.localeCompare(a.lastActiveAt);
 
 /**
@@ -272,9 +279,7 @@ export const buildTree = (input: TreeInput): Tree => {
       .slice(0, LAST_SHOWN),
   );
   const isPicked = (s: Session): boolean =>
-    s.id === input.keep
-    || input.held.includes(s.id)
-    || hasSignal(s)
+    hasSignal(s)
     || (input.filter === "day" ? Date.parse(s.lastActiveAt) > input.now - DAY_MS : lastWritten.has(s));
 
   /** The closed ones of these to list, and how many are left; `key` is what the person opened to see them all. */
@@ -285,37 +290,43 @@ export const buildTree = (input: TreeInput): Tree => {
     return { listed, rest: away.length - listed.length };
   };
 
-  /** The runs that can have a row: of each schedule the latest, and each that works, asks, or was written in. */
-  const runsIn = (path: string): ReadonlyMap<Session, SessionRow["run"]> =>
-    new Map(
-      input.schedules
-        .filter(s => s.topic === path)
-        .flatMap((schedule) => {
-          const live = runsOf(schedule, sessions).filter(r => isLive(r) || (r.id === input.keep && !r.talked));
-          const latest = live.find(isLive);
-          const isShown = (r: Session): boolean => current.has(r) || r.id === input.keep || input.held.includes(r.id);
-          const more = live.filter(r => !isShown(r) && ["unread", "failed"].includes(markOf(r))).length;
-          return live.filter(isShown).map((r): readonly [Session, SessionRow["run"]] => [r, { schedule, more: r === latest ? more : 0 }]);
-        }),
-    );
-
-  /** The open sessions of a topic: those the filter picks, and the ones that are only the way down to them. */
-  const openRows = (path: string, mine: readonly Session[]): readonly SessionRow[] => {
-    const runs = runsIn(path);
-    const open = [...mine.filter(s => plain.has(s) && isLive(s)), ...runs.keys()];
-    const withRun = (row: SessionRow): SessionRow => (runs.has(row.session) ? { ...row, run: runs.get(row.session) } : row);
-    const picked = input.filter === "all" ? open : open.filter(s => isPicked(s) || (runs.get(s)?.more ?? 0) > 0);
-    const way = parentsAbove(picked, mine.filter(isLive));
-    const listed = [...open.filter(s => picked.includes(s) || way.has(s)), ...[...way].filter(s => !open.includes(s))];
-    return nested(listed).map(row => withRun(way.has(row.session) ? { ...row, isWay: true } : row));
+  /**
+   * The rows of a topic's open sessions: those the filter asks for, those that are held, and the way down to them. An
+   * older run has one only while it works, asks, was written in or is on screen; else the latest run says how many of them
+   * nobody read, and has a row for that.
+   */
+  const openRows = (path: string): readonly SessionRow[] => {
+    const open = sessions.filter(s => s.topic === path && isLive(s));
+    const scheduled = input.schedules
+      .filter(s => s.topic === path)
+      .map(schedule => ({ schedule, runs: runsOf(schedule, sessions).filter(r => isLive(r) || (r.id === input.keep && !r.talked)) }));
+    const inOrder = [...open.filter(s => plain.has(s)), ...scheduled.flatMap(s => s.runs)];
+    const isAsked = (s: Session): boolean => s.id === input.keep || (current.has(s) && (input.filter === "all" || isPicked(s)));
+    const picked = inOrder.filter(s => isAsked(s) || input.held.includes(s.id));
+    const withRow = new Set([...picked, ...parentsAbove(picked, open)]);
+    const runs = new Map<Session, SessionRow["run"]>();
+    for (const { schedule, runs: all } of scheduled) {
+      const latest = all.find(isLive);
+      const more = all.filter(r => !withRow.has(r) && ["unread", "failed"].includes(markOf(r))).length;
+      for (const run of all) runs.set(run, { schedule, more: run === latest ? more : 0 });
+      if (latest && more > 0) withRow.add(latest);
+    }
+    const openById = byId(open);
+    const parents = new Set([...withRow].map(s => parentAmong(s, openById)));
+    const isWay = (s: Session): boolean => parents.has(s) && !isAsked(s) && !runs.get(s)?.more;
+    return nested(inOrder.filter(s => withRow.has(s))).map(row => ({
+      ...row,
+      ...(runs.has(row.session) && { run: runs.get(row.session) }),
+      ...(isWay(row.session) && { isWay: true }),
+    }));
   };
+  const openRowsOf = new Map([...known].map(path => [path, openRows(path)]));
 
   const own = (path: string): Pick<Tree, "rows" | "rest"> => {
-    const mine = sessions.filter(s => s.topic === path);
-    const { listed, rest } = awayOf(mine.filter(s => work.has(s)), path);
+    const { listed, rest } = awayOf(sessions.filter(s => s.topic === path && work.has(s)), path);
     return {
       rows: [
-        ...foldRows(openRows(path, mine), input.foldedSessions, input.keep),
+        ...foldRows(openRowsOf.get(path) ?? [], input.foldedSessions, input.keep),
         ...listed.map((session): SessionRow => ({ session, depth: 0 })),
       ],
       rest,
@@ -348,7 +359,7 @@ export const buildTree = (input: TreeInput): Tree => {
   return {
     ...top,
     nodes: input.root.children.map(t => node(t, 0)),
-    picked: input.filter === "all" ? [] : sessions.filter(s => isLive(s) && (current.has(s) || input.held.includes(s.id)) && isPicked(s)).map(s => s.id),
+    listed: [...openRowsOf.values()].flat().map(r => r.session).filter(isLive).map(s => s.id),
   };
 };
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findTargets } from "./search.ts";
-import { buildTree, canDrop, countMarks, flatten, mayMove, movedKeys, movedBy, movedPath, nested, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
+import { buildTree, canDrop, countMarks, flatten, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 const topic = (path: string, ...children: readonly Topic[]): Topic => ({
@@ -177,6 +177,20 @@ test("a folded topic has the mark of every kind that is in it, also of an older 
   // The click leads to the older run: on screen it has a row.
   const open = buildTree(input({ sessions: [failed, latest], schedules: [daily], keep: "run 1" })).nodes.find(n => n.topic.path === "life");
   assert.ok(open?.rows.some(r => r.session.id === "run 1"));
+});
+
+test("the mark of a folded topic leads to an older run only when no session the topic counts has it", () => {
+  const daily = schedule("life/schedules/daily.md");
+  const run = (day: number, patch: Partial<Session> = {}) => session(`run ${day}`, "life", { schedule: daily.id, createdAt: `2026-11-0${day}T09:00:00Z`, ...patch });
+  const leads = (...sessions: readonly Session[]) => {
+    const life = buildTree(input({ sessions, schedules: [daily], folded: { life: true } })).nodes.find(n => n.topic.path === "life");
+    return life && (["failed", "unread"] as const).map(mark => olderRunWith(mark, life)?.id);
+  };
+  const older = [run(1), run(2, { failed: true }), run(3, { unread: true })];
+  assert.deepEqual(leads(...older, run(4)), ["run 2", "run 3"]);
+  assert.deepEqual(leads(...older, run(4, { unread: true })), ["run 2", undefined]);
+  assert.deepEqual(leads(...older, run(4), session("plain", "life", { failed: true })), [undefined, "run 3"]);
+  assert.deepEqual(leads(run(1), run(4)), [undefined, undefined]);
 });
 
 test("a topic goes under any topic but itself, those in it, and the one it is under already", () => {
@@ -372,7 +386,59 @@ test("a row the filter lets go of stays while it is on screen or the pointer is 
   assert.deepEqual(ids(shopRows({ sessions })), ["other"]);
   assert.deepEqual(ids(shopRows({ sessions, keep: "read" })), ["read", "other"]);
   assert.deepEqual(ids(shopRows({ sessions, held: ["read"] })), ["read", "other"]);
-  const { picked } = buildTree(input({ root: SHOP, now: NOW, sessions, held: ["read"] }));
-  assert.deepEqual(picked, ["read", "other"]);
   assert.deepEqual(ids(shopRows({ sessions: [session("read", "shop", { ...OLD, hidden: true }), sessions[1]], held: ["read"] })), ["other"]);
+});
+
+const STOCK = schedule("shop/schedules/stock.md");
+const stockRun = (n: number, patch: Partial<Session> = {}) => session(`run ${n}`, "shop", { ...OLD, schedule: STOCK.id, createdAt: hoursAgo(200 - n), ...patch });
+const stockTree = (sessions: readonly Session[], patch: Partial<TreeInput> = {}) => {
+  const tree = buildTree(input({ root: SHOP, now: NOW, sessions, schedules: [STOCK], ...patch }));
+  return { listed: tree.listed, rows: tree.nodes[0].rows };
+};
+
+test("no row goes from under the pointer: every open session that has a row is held, however it came by it", () => {
+  const latest = stockRun(9);
+  const unread = stockRun(5, { unread: true });
+  const opened = { ...unread, unread: false };
+  for (const filter of ["day", "last"] as const) {
+    const before = stockTree([unread, latest], { filter });
+    assert.deepEqual(before.rows.map(r => [r.session.id, r.run?.more]), [["run 9", 1]]);
+    const during = stockTree([opened, latest], { filter, keep: "run 5", held: before.listed });
+    assert.deepEqual(ids(during.rows), ["run 9", "run 5"]);
+    const after = stockTree([opened, latest], { filter, held: during.listed });
+    assert.deepEqual(ids(after.rows), ["run 9", "run 5"]);
+    assert.deepEqual(ids(stockTree([opened, latest], { filter }).rows), []);
+  }
+  // All lists every open session but the older runs: one that was on screen stays too.
+  const all = stockTree([opened, latest], { filter: "all", keep: "run 5" });
+  assert.deepEqual(ids(stockTree([opened, latest], { filter: "all", held: all.listed }).rows), ["run 9", "run 5"]);
+  assert.deepEqual(ids(stockTree([opened, latest], { filter: "all" }).rows), ["run 9"]);
+});
+
+test("a held way down stays muted while a child is under it, and stays when the child goes", () => {
+  const plan = session("plan", "shop", OLD);
+  const fix = session("fix", "shop", { ...DONE, parent: "plan" });
+  const { listed } = stockTree([plan, fix]);
+  assert.deepEqual(listed, ["plan", "fix"]);
+  const held = stockTree([plan, { ...fix, ...OLD }], { held: listed }).rows;
+  assert.deepEqual(held.map(r => [r.session.id, r.isWay]), [["plan", true], ["fix", undefined]]);
+  assert.deepEqual(ids(stockTree([plan, { ...fix, hidden: true }], { held: listed }).rows), ["plan"]);
+});
+
+test("what is under a fold is held too, by the session and by the topic", () => {
+  assert.equal(stockTree(RELEASE, { foldedSessions: { release: true } }).listed.length, RELEASE.length);
+  assert.equal(stockTree(RELEASE, { folded: { shop: true } }).listed.length, RELEASE.length);
+});
+
+test("an older run that is the way down to a child is a row of its schedule, and is not counted at the latest", () => {
+  const sessions = [stockRun(3, { unread: true }), stockRun(5, { unread: true }), stockRun(9), session("order more", "shop", { ...DONE, parent: "run 5", createdAt: hoursAgo(3) })];
+  for (const filter of ["day", "all"] as const) {
+    assert.deepEqual(stockTree(sessions, { filter }).rows.map(r => [r.session.id, r.depth, r.run?.schedule.id, r.run?.more, r.isWay]), [
+      ["run 9", 0, STOCK.id, 1, undefined],
+      ["run 5", 0, STOCK.id, 0, true],
+      ["order more", 1, undefined, undefined, undefined],
+    ]);
+  }
+  // With no other one unread there is nothing for the latest to say.
+  assert.deepEqual(ids(stockTree(sessions.slice(1)).rows), ["run 5", "order more"]);
 });
