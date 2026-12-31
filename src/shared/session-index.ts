@@ -15,6 +15,9 @@ const PR_URL = /https:\/\/[\w.-]+\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/g;
 
 const isTool = (item: ChatItem): item is ChatTool => item.kind === "tool";
 
+/** What a command that makes a pull request has in it. */
+export const PR_COMMAND = "gh pr create";
+
 /** What the session made, the latest first, each once. */
 export const outcomes = (items: readonly ChatItem[]): readonly Outcome[] => {
   // Also what came out of a part the conversation went back from: that is still there.

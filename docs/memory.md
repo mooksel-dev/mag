@@ -82,8 +82,9 @@ said in it. You do nothing for it. mag copies every session's conversations from
 in the background, the one silent longest first, and says so once, on the workspace's page.
 
 - **What is kept:** your messages, the answers, the commands you ran yourself, what you answered to a question or a
-  plan, the notes on the way (a compaction with Claude Code's summary, a stop, a failure, a task that ended), and one
-  line for each step: which tool, on which file, what for, and whether it worked. **Not kept:** what a step was given and
+  plan, also when two decisions exclude each other, the notes on the way (a compaction with Claude Code's summary, a stop, a failure, a task that ended), and one
+  line for each step: which tool, on which file, what for, and whether it worked. Of a step that made a pull request its
+  address is kept too, so that it still stands under "Came out". **Not kept:** what else a step was given and
   what came back from it, edits, drawings, pictures pasted in the terminal, and the conversations of agents a session
   sent. Such a copy is small: the talk of a transcript of 20 MB takes about 100 KB.
 - **Where:** in `.mag/journal/copies`, on this computer only. git ignores it, and only your account can read it. What was

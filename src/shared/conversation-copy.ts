@@ -1,25 +1,34 @@
+import { outcomes, PR_COMMAND } from "./session-index.ts";
 import { TALK } from "./turns.ts";
 import type { ChatItem, ChatTool } from "./transcript.ts";
 
 // What mag keeps of a conversation, for when the harness has deleted its transcript: the items of the chat, made small.
 // Everything said is there; of what was done only that it was done, so nothing a tool was given or gave back is in a
-// copy, except what the person was asked and answered.
+// copy, except what the person was asked and answered, and the addresses of the pull requests a step made: what came out
+// of the work is what the person comes back for.
 
 const baseName = (path: string): string => path.split("/").filter(Boolean).pop() ?? "";
 
+/** What a copy has of what a step was given and gave back. Of one that made pull requests, only as much as `outcomes` finds them by. */
+const keptWords = (tool: ChatTool): Pick<ChatTool, "input" | "result"> => {
+  if (TALK.has(tool.name)) return { input: tool.input, result: tool.result };
+  const made = outcomes([tool]).flatMap(o => (o.kind === "pr" ? [o.url] : [])).reverse();
+  return made.length > 0 ? { input: PR_COMMAND, result: made.join("\n") } : { input: "", result: "" };
+};
+
 const keptTool = (tool: ChatTool): ChatTool => {
-  const isAnswered = TALK.has(tool.name);
+  const { input, result } = keptWords(tool);
   return {
     kind: "tool",
     id: tool.id,
     name: tool.name,
-    summary: isAnswered ? tool.summary : tool.description ?? baseName(tool.path),
-    input: isAnswered ? tool.input : "",
+    summary: TALK.has(tool.name) ? tool.summary : tool.description ?? baseName(tool.path),
+    input,
     path: tool.path,
     startedAt: tool.startedAt,
     tookMs: tool.tookMs,
     edit: null,
-    result: isAnswered ? tool.result : "",
+    result,
     failed: tool.failed,
     done: tool.done,
     ...(tool.agent && { agent: tool.agent }),
@@ -90,8 +99,11 @@ export const withLost = (now: readonly ChatItem[], copy: readonly ChatItem[], ho
   const left = new Set(inside(copy.filter(item => item.kind === "left")).map(item => item.id));
   const done = new Map(inside(copy).flatMap(item => (item.kind === "tool" && item.done ? [[item.id, item] as const] : [])));
   const finished = (item: ChatItem): ChatItem => {
-    const known = item.kind === "tool" && !item.done ? done.get(item.id) : undefined;
-    if (known) return { ...item, done: true, failed: known.failed, tookMs: known.tookMs, result: known.result, ...(known.agent && { agent: known.agent }) } as ChatTool;
+    if (item.kind === "tool") {
+      const known = item.done ? undefined : done.get(item.id);
+      if (!known) return item;
+      return { ...item, input: item.input || known.input, done: true, failed: known.failed, tookMs: known.tookMs, result: known.result, ...(known.agent && { agent: known.agent }) };
+    }
     if (item.kind !== "left") return item;
     const items = item.items.map(finished);
     return items.some((inner, i) => inner !== item.items[i]) ? { ...item, items } : item;
