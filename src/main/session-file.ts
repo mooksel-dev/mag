@@ -59,6 +59,14 @@ export const writeList = (root: string, list: SessionList<Row>) => {
   renameSync(draft, file);
 };
 
+/** Marks a session as deleted, in the file alone. Throws when the file does not say so afterwards. */
+export const markDeleted = (root: string, id: string) => {
+  const { rows, deleted, broken } = readList<Row>(root);
+  if (broken) throw new Error(`the list of sessions cannot be read: ${broken}`);
+  writeList(root, { rows: rows.filter(row => row.id !== id), deleted: new Set([...deleted, id]) });
+  if (!isDeletedNow(root, id)) throw new Error("another program wrote the list of sessions at the same moment");
+};
+
 /** The list to write: this mag's rows where it changed them, the file's everywhere else. */
 export const rowsToWrite = <T extends Row>(file: readonly T[], mine: readonly T[], changed: ReadonlySet<string>): readonly T[] => {
   const own = new Map(mine.map(r => [r.id, r]));

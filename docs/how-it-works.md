@@ -275,6 +275,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `outside.ts` | decisions that changed in a file without mag |
 | `people.ts` | whose decision it is, in a repository several people commit to |
 | `copies.ts` | mag's copies of conversations, for when Claude Code has deleted its transcripts |
+| `removals.ts` | what goes to the Trash with a deleted session, also when that was broken off |
 | `safe-write.ts` | changing a file that others write to at the same time |
 | `transcript.ts` | finding and reading Claude Code's transcripts |
 | `chat-watch.ts` | telling the window when the files a chat is read from change |

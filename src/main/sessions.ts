@@ -19,7 +19,8 @@ import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
 import { isCommand } from "./journal.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
 import { screenAfter, type Size } from "./screen.ts";
-import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
+import { forgetRemoval, noteRemoval } from "./removals.ts";
+import { asSeen, markDeleted, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
 import { commandOf } from "./login-shell.ts";
 
 // The sessions of a workspace. Each is the harness's own interactive session (claude) in a pseudo-terminal; mag keeps
@@ -931,6 +932,18 @@ export const createSessions = (deps: SessionsDeps) => {
     };
   };
 
+  /** The file changed: takes what another mag wrote, and puts back what its older copy left out of this one's. */
+  const reread = () => {
+    const file = readList<SessionRecord>(deps.root).rows;
+    if (file.length !== seen.size || file.some(r => seen.get(r.id) !== JSON.stringify(r))) sync();
+  };
+
+  /** Whether a session has this conversation, or had it, as the list says at this moment. */
+  const goesOn = (conversation: string): boolean => {
+    reread();
+    return list.some(r => r.resumeId === conversation || r.earlier?.includes(conversation));
+  };
+
   // Written down at once: the next time mag starts it could not tell any more.
   if (deps.alone) sync(list.filter(r => r.ended?.leftToPerson || waitsToGoOn(r.id)).map(r => r.id));
 
@@ -940,11 +953,7 @@ export const createSessions = (deps: SessionsDeps) => {
     },
     shown,
 
-    /** The file changed: takes what another mag wrote, and puts back what its older copy left out of this one's. */
-    reread() {
-      const file = readList<SessionRecord>(deps.root).rows;
-      if (file.length !== seen.size || file.some(r => seen.get(r.id) !== JSON.stringify(r))) sync();
-    },
+    reread,
 
     /**
      * A new session, started by its first message. A child runs in its parent's topic and, when no other is picked for
@@ -1117,24 +1126,33 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     /**
-     * Deletes the session. The list says so first: from then on no mag shows, finds or copies anything of it, also when
-     * the rest is broken off. Then its process ends, and `discard` does away with its conversations once nothing writes
-     * to them; one that another session here goes on with stays.
+     * Deletes the session. The list says so before anything goes: from then on no mag shows, finds or copies anything of
+     * it, also when the rest is broken off. Then its process ends, and `discard` does away with its conversations once
+     * nothing writes to them; one that another session here goes on with stays.
      */
     async remove(id: string, discard: (resumeId: string, cwd: string) => Promise<void>) {
       const record = find(id);
       const cwd = folderOf(record);
+      const conversations = [record.resumeId, ...(record.earlier ?? [])];
+      try {
+        // Before the mark, which does not name them: broken off right after it, the rest could not be found.
+        noteRemoval(deps.root, id, conversations);
+        markDeleted(deps.root, id);
+      } catch (error) {
+        // Nothing has changed here yet, and nothing of it may go: it is not deleted.
+        forgetRemoval(deps.root, id);
+        throw new Error(`"${record.name}" is not deleted: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
       deps.onRemove?.(id, doing(id));
       deleted = new Set([...deleted, id]);
       sync();
       isDone("close", id);
       isDone("open", id);
       await ending.get(id);
-      for (const own of [record.resumeId, ...(record.earlier ?? [])]) {
-        const shared = list.some(r => r.resumeId === own || r.earlier?.includes(own));
-        if (!shared) await discard(own, cwd);
-      }
+      for (const own of conversations) if (!goesOn(own)) await discard(own, cwd);
     },
+
+    goesOn,
 
     /** The ids of those that were deleted. */
     deleted(): readonly string[] {

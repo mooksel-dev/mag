@@ -73,9 +73,10 @@ test("a copy that changed is read again, also by another program and at the same
   writeFileSync(file, readFileSync(file, "utf8").replaceAll("paper", "glues"));
   assert.deepEqual(ids(), ["glues"]);
   // Of the same length, and with its time set back.
-  const { mtime } = statSync(file);
+  utimesSync(file, 5, 5);
+  assert.deepEqual(ids(), ["glues"]);
   writeFileSync(file, readFileSync(file, "utf8").replaceAll("glues", "cards"));
-  utimesSync(file, mtime, mtime);
+  utimesSync(file, 5, 5);
   assert.deepEqual(ids(), ["cards"]);
   rmSync(file);
   assert.deepEqual(ids(), []);
@@ -139,8 +140,13 @@ test("a write that was broken off leaves the copy as it was", () => {
 });
 
 test("nothing is written for a session that is deleted, also when another mag did it a moment ago", () => {
-  const { copies, root, ids } = setUp();
+  const { copies, root, ids, file } = setUp();
+  copies.keep("s", "talk", shown("ink"));
   writeFileSync(sessionsFile(root), JSON.stringify([{ id: "s", deleted: true }]));
+  // What was there is on its way to the Trash as it was.
+  copies.keep("s", "talk", shown("ink", "paper"));
+  assert.deepEqual(ids(), ["ink"]);
+  rmSync(join(file, ".."), { recursive: true });
   copies.keep("s", "talk", shown("paper"));
   assert.deepEqual([copies.folderOf("s"), ids(), copies.read("s", "talk").trouble], [null, [], ""]);
   // A conversation it shared goes on in the copies of the other.

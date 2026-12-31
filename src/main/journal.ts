@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { alike } from "../shared/decisions.ts";
 import type { End } from "../shared/ends.ts";
@@ -120,7 +120,10 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
     const file = fileOf(session);
     // A line cut off by a crash must not swallow the next one.
     const torn = existsSync(file) && statSync(file).size > 0 && !readFileSync(file, "utf8").endsWith("\n");
-    appendFileSync(file, `${torn ? "\n" : ""}${lines.map(l => JSON.stringify(l)).join("\n")}\n`);
+    const added = `${torn ? "\n" : ""}${lines.map(l => JSON.stringify(l)).join("\n")}\n`;
+    appendFileSync(file, added);
+    // Deleted while this was on its way: the journal is in the Trash already, and this is all there is of another one.
+    if (isDeletedNow(root, session) && existsSync(file) && readFileSync(file, "utf8") === added) rmSync(file);
   };
 
   const sessions = (): readonly string[] =>

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { nextCopy, parseCopy } from "../shared/conversation-copy.ts";
 import type { ChatItem } from "../shared/transcript.ts";
@@ -101,6 +101,7 @@ export const createCopies = (root: string) => {
       const before = inFile(session, conversation);
       if (before.trouble) return;
       const file = pathOf(session, conversation);
+      let isNew = false;
       try {
         // They may have come here with a copy of the workspace, which made them for everyone.
         for (const folder of [dir, folderOf(session)]) allow(folder, 0o700);
@@ -110,11 +111,17 @@ export const createCopies = (root: string) => {
           (text) => {
             const items = text === "" ? before.items : parseCopy(text);
             if (!items) throw new Error("another program has just written something else there");
+            isNew = text === "";
             const next = nextCopy(shown.items, items, shown.holds);
             return next.length === 0 || isDeletedNow(root, session) ? null : JSON.stringify(next);
           },
           { isPrivate: true },
         );
+        // Deleted while this was on its way. One that was there before goes to the Trash with its folder.
+        if (isNew && isThere(file) && isDeletedNow(root, session)) {
+          rmSync(file);
+          if (readdirSync(folderOf(session)).length === 0) rmdirSync(folderOf(session));
+        }
       } catch (error) {
         unwritten.set(session, conversation, `mag could not write its copy of this conversation: ${wordsOf(error)}`);
       }

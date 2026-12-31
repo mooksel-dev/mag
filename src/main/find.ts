@@ -20,14 +20,16 @@ const FILE_LIMIT = 500_000;
 
 /** A line that may have something said in it. A quote inside a text is written \" there, so none of these is one. */
 const isTalk = (line: Buffer): boolean =>
-  line.includes("\"type\":\"last-prompt\"") || line.includes("\"type\":\"assistant\"") ? line.includes("\"type\":\"text\"") : (line.includes("\"type\":\"user\"") || line.includes("\"queued_command\"")) && !line.includes("\"tool_result\"");
+  line.includes("\"type\":\"assistant\"") ? line.includes("\"type\":\"text\"") : (line.includes("\"type\":\"user\"") || line.includes("\"queued_command\"")) && !line.includes("\"tool_result\"");
 
 /** What a conversation goes back to is the end of a turn, and the harness's lines there are short; a long one is what a tool printed. */
-const PLACE_MAX = 1 << 16;
+const PLACE_MAX = 1 << 13;
 
 const takeTalk = (reader: ReturnType<typeof transcriptReader>, line: Buffer): void => {
-  if (isTalk(line)) reader.line(line.toString("utf8"));
-  else if (line.length <= PLACE_MAX && line.includes("\"uuid\"")) reader.place(line.toString("utf8"));
+  if (isTalk(line)) return reader.line(line.toString("utf8"));
+  if (line.length > PLACE_MAX) return;
+  if (line.includes("\"type\":\"last-prompt\"")) reader.line(line.toString("utf8"));
+  else if (line.includes("\"uuid\"")) reader.place(line.toString("utf8"));
 };
 
 /** What was said in one conversation, good for as long as its transcript and mag's copy are as they were. */

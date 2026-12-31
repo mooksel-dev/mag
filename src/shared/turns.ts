@@ -81,10 +81,10 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
     if (item.name === WHICH_TOOL && item.done && !item.failed) {
       const question = questionOf(item);
       if (question) rows.push({ kind: "which", id: item.id, question, at: item.startedAt });
-    } else if (isStart(item)) {
+    } else if (isStart(item) && (startedIn(item) || proposalOf(item))) {
       const session = startedIn(item);
       const proposal = proposalOf(item);
-      if (session || proposal) rows.push({ kind: "started", id: item.id, name: item.summary, session, proposal, at: item.startedAt });
+      rows.push({ kind: "started", id: item.id, name: item.summary, session, proposal, at: item.startedAt });
     } else if (isDrawn(item)) rows.push({ kind: "drawing", id: item.id, tool: item });
     else if (last?.kind === "tools") rows[rows.length - 1] = { ...last, tools: [...last.tools, item] };
     else rows.push({ kind: "tools", id: item.id, tools: [item] });

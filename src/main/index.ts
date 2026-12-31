@@ -35,6 +35,7 @@ import { answerMcp } from "./mcp.ts";
 import { createFind, type Find } from "./find.ts";
 import { createMemory, type MemoryHub } from "./memory.ts";
 import { openedBy } from "./one-mag.ts";
+import { createRemovals, type Removals } from "./removals.ts";
 import { answerPage, PAGE_LIMIT, showPage } from "./pages.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
 import { setMenu } from "./menu.ts";
@@ -44,7 +45,7 @@ import { readSettings, saveSettings, takeOver, type Settings } from "./settings.
 import { createAgents } from "./agents.ts";
 import { folderFacts } from "./folder.ts";
 import { createChatWatch } from "./chat-watch.ts";
-import { agentsFolder, conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
+import { agentsFolder, conversationAt, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
 import { createUpdates, updateWords } from "./updates.ts";
 import {
   createTopic,
@@ -118,6 +119,7 @@ type State = {
   readonly sessions: Sessions;
   readonly memory: MemoryHub;
   readonly find: Find;
+  readonly removals: Removals;
   readonly connectors: ConnectorsHub;
   readonly schedules: Schedules;
   readonly clock: NodeJS.Timeout;
@@ -297,6 +299,15 @@ const openWorkspace = (root: string): Workspace => {
     copyOf: memory.copies.read,
     decisionsOf: memory.decisions.own,
   });
+  const removals = createRemovals({
+    root,
+    sessions,
+    memory,
+    discard(path) {
+      return shell.trashItem(path);
+    },
+    failed: unexpected,
+  });
   const connectors = createConnectors({
     bin: claudeBin,
     root,
@@ -348,11 +359,10 @@ const openWorkspace = (root: string): Workspace => {
     schedules.tick();
   }, SCHEDULES_TICK_MS);
   const goOn = createGoOn({ sessions, memory, failed: unexpected });
-  current = { root, sessions, memory, find, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
+  current = { root, sessions, memory, find, removals, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
   memory.copyAll().catch(unexpected);
-  // Of a deletion that was broken off.
-  Promise.all(sessions.deleted().map(id => discardOwn(memory, id))).catch(unexpected);
+  removals.finish().catch(unexpected);
   void environment.then(() => current?.goOn === goOn && goOn.start());
   savePrefs({ root });
   app.dock?.setBadge(badgeOf(withJournal(sessions.shown())));
@@ -431,31 +441,7 @@ const runsBefore = (state: State, schedule: Schedule, run: Session) =>
       return { at: s.createdAt, said: s.lastMessage, session: s.id, transcript: findTranscript(at.resumeId, at.cwd) };
     });
 
-/** To the Trash; one that somebody took there first is where it should be. */
-const discardFile = async (file: string) => {
-  try {
-    await shell.trashItem(file);
-  } catch (error) {
-    if (existsSync(file)) throw error;
-  }
-};
-
-/** What mag wrote down of a session that is deleted: its copies and its journal. */
-const discardOwn = async (memory: MemoryHub, id: string) => {
-  for (const file of memory.ownFiles(id)) await discardFile(file);
-};
-
-const deleteSession = async (id: string) => {
-  const { sessions, memory } = need();
-  try {
-    await sessions.remove(id, async (resumeId) => {
-      const kept = memory.copies.runFileOf(resumeId);
-      for (const file of [...conversationFiles(resumeId), ...(kept ? [kept] : [])]) await discardFile(file);
-    });
-  } finally {
-    await discardOwn(memory, id);
-  }
-};
+const deleteSession = (id: string): Promise<void> => need().removals.remove(id);
 
 const runSchedule = (id: string): Session => {
   const { sessions, schedules } = need();

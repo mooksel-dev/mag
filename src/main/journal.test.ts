@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { isQuoted } from "../shared/journal.ts";
 import type { ChatItem, ChatTool } from "../shared/transcript.ts";
 import { createJournal, isCommand } from "./journal.ts";
-import { ensureWorkspace, journalDir } from "./workspace.ts";
+import { ensureWorkspace, journalDir, sessionsFile } from "./workspace.ts";
 
 const START = "2026-12-24T10:00:00.000Z";
 const LATER = "2026-12-24T11:00:00.000Z";
@@ -340,4 +340,16 @@ test("after a topic was moved the journal names it and its files as they are cal
   assert.deepEqual(now.questions.map(q => [q.topic, q.sides[0].topic, q.sides[0].file]), [["life/shop", "life/shop", join(root, "shop/docs/decisions.md")]]);
   assert.equal(readFileSync(journal.fileOf("s1"), "utf8").endsWith("{\"k\":\"said\",\"topic\":\"shop"), true);
   assert.equal(readFileSync(journal.fileOf("s2"), "utf8"), other);
+});
+
+test("nothing is added to the journal of a session that is deleted, also when another mag did it a moment ago", () => {
+  const { root, journal } = setUp();
+  journal.said("s", { topic: "", by: "owner", text: "Order paper" });
+  writeFileSync(sessionsFile(root), JSON.stringify([{ id: "s", deleted: true }]));
+  const before = readFileSync(journal.fileOf("s"), "utf8");
+  journal.said("s", { topic: "", by: "owner", text: "Order ink" });
+  assert.equal(readFileSync(journal.fileOf("s"), "utf8"), before);
+  rmSync(journal.fileOf("s"));
+  journal.said("s", { topic: "", by: "owner", text: "Order ink" });
+  assert.equal(existsSync(journal.fileOf("s")), false);
 });

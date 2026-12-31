@@ -35,7 +35,7 @@ const CONTEXT_FILE = "context.md";
 /** What a context.md names from the workspace folder. */
 const NAMED = ["cwd", "decisions", "state", "backlog"] as const;
 /** Beside the journal: files that are copied as they are, each under a name nothing else has. */
-const KEPT_BESIDE = ["pictures", "left", "copies"] as const;
+const KEPT_BESIDE = ["pictures", "left", "copies", "removing"] as const;
 
 const isInside = (folder: string, path: string): boolean => path === folder || path.startsWith(`${folder}${sep}`);
 

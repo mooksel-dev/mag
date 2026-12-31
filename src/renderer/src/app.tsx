@@ -394,7 +394,8 @@ export const App: React.FC = () => {
       await api().invoke("session:delete", target.id);
       setToast({ text: `“${target.name}” is deleted` });
     } catch {
-      setToast({ text: `“${target.name}” is not deleted: its conversation could not go to the Trash` });
+      const isThere = (await api().invoke("session:list")).some(s => s.id === target.id);
+      setToast({ text: isThere ? `“${target.name}” is not deleted: mag could not write that down` : `“${target.name}” is deleted, but not all of it could go to the Trash: mag tries again when it opens` });
     }
   };
 

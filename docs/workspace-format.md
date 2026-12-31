@@ -26,6 +26,7 @@ acme/                                 the workspace: your repositories, untouche
       pictures/                       the pictures you put to your messages
       copies/                         mag's copies of conversations, for when Claude Code has deleted its transcripts
         <session>/<conversation>.json one file per conversation the session had; only your account can read it
+      removing/                       for a session that is being deleted: which conversations go with it
       left/                           what a mag up to 0.4 kept of the runs of schedules; still read, not written any more
     sessions.json                     mag's list of sessions (ids, topics, folders, statuses); for this computer
 ```
@@ -44,17 +45,18 @@ you move them.
 Deleting a topic in mag moves its folder to the Trash and deletes the sessions in it.
 
 Two mags can be open on one workspace: each writes to `sessions.json` only the sessions it changed, and shows what the
-other one changed. A deleted session leaves its id there, marked, so that no older copy of the list brings it back. The
-mark is written before anything of the session goes to the Trash. When that is broken off, the next mag to open the
-workspace sees by the mark what is still there of it, its copies and its journal, and puts them there.
+other one changed. A deleted session leaves its id there, marked, so that no older copy of the list brings it back. Nothing
+of the session goes to the Trash before the file has the mark. The mark names none of its conversations, so they stand in
+`journal/removing/<session>.json` until all of it is in the Trash. A deletion that was broken off is finished when mag
+opens the workspace the next time; a list there that mag cannot read is left alone, and `errors.log` says so.
 
 A copy of a conversation is a JSON list of the chat's items in their order, each with its `kind` and `id`: `user`,
 `assistant`, `command`, `tool`, `note`, and `left` with the `items` the conversation went back from. Of a `tool` the
 `input` and `result` are empty, but for a question or a plan you answered: empty means not kept. mag changes a copy only
 to what the transcript shows now, together with what the transcript has lost since. A file with anything in it that mag
 does not know as such an item is never written over. A mag up to 0.4 does not look into `copies`: it opens the workspace
-as before, shows no copies but those in `left`, and when it deletes a session, that session's folder in `copies` stays
-until a newer mag opens the workspace.
+as before, shows no copies but those in `left`, and does not look into `removing` either. When it deletes a session, that session's
+folder in `copies` stays until a newer mag opens the workspace.
 
 `context.md` may open with front matter:
 
