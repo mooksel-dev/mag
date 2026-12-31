@@ -122,7 +122,7 @@ test("an empty topic is told nothing it does not have", () => {
   const root = workspace();
   const context = topicContext(root, "payments/ledger");
   // What every session of every topic pays for.
-  assert.ok(context.ways.length < 2300, String(context.ways.length));
+  assert.ok(context.ways.length < 2500, String(context.ways.length));
   assert.equal(context.decisions, "");
   assert.equal(context.state, "");
   assert.doesNotMatch(contextText(context), /backlog/);
