@@ -157,7 +157,8 @@ the rest of the talk can be looked up. A session that goes on from another one g
 answer of that one, or the report, word for word up to 8,000 characters, and, when it took its place, the child
 sessions, the given work and the reports. No entry is cut in the middle: when the decisions are too many, the newest go in
 whole and the others by their first words, and under the list stands how many are there only so, how many not at all,
-and in which file all of them are. A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
+and in which file all of them are. The decisions closest to a message, which the session has not whole, come with that
+message (`UserPromptSubmit`). A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
 longer one the beginning, with the file that has the rest. A file that a `context.md` names and that cannot be read now
 is named as such.
 

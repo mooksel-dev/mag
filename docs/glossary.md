@@ -37,7 +37,7 @@ to the one in bold.
   `src/main/context.ts`.
 - **seen, told:** What mag knows a session to have. Seen: a state or a description, as the session got it whole or wrote
   it; it writes over a file only while that says the same. Told: of each decision in its topic and above, whether it got
-  all its words, only the first ones, or nothing. Both begin anew with each start. In the code: `src/main/seen.ts`;
+  all its words, only the first ones, or nothing, at its start, as news or with a message close to it. Both begin anew with each start. In the code: `src/main/seen.ts`;
   `Given` in `src/shared/fit.ts`, `src/main/news.ts`.
 - **state:** `state.md`: where the topic's work stands, in a few lines, rewritten and not added to. Not the status of a
   session. In the code: `TopicFiles.state`; the tool is `write_state`; one that was written is a `StateWrite`.

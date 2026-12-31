@@ -190,6 +190,75 @@ test("news: of 300 decisions one that was left out is no news, and is told whole
   assert.match(memory.told("work", TOOL), /Rule 299 of [^*]+\*\* (The scales are new\. ){6}/);
 });
 
+const CLOSEST = "mag: decisions closest to this message, in full:";
+const EXCEPTION = "- **A refund over 100 euros waits for the word of the person.** Except a parcel the carrier confirmed as lost: that one is refunded at once. (2020-01-01) ^lost";
+
+test("with a message come the decisions closest to it in full, of those the session has not whole, once each", () => {
+  const { memory, start, file, say, clock } = setUp([GIVER, session("work", { by: "giver" })]);
+  writeFileSync(file("shop"), "- **Refunds go back the way the money came.** ^back\n");
+  writeFileSync(file("shop/pay"), rules(300).replace("# Decisions\n", `# Decisions\n\n${EXCEPTION}\n`));
+  const given = start("work");
+  assert.doesNotMatch(Object.values(given).join("\n"), /confirmed as lost/);
+  const ask = (text: string, more: Partial<HookEvent> = {}): string => {
+    clock.minute += 1;
+    say("work", text);
+    return memory.told("work", event("UserPromptSubmit", { prompt: text, ...more }));
+  };
+  const LOST = "Order 2214 is lost, the carrier confirmed it. Refund 140 euros.";
+  const first = ask(LOST);
+  assert.ok(first.startsWith(`${CLOSEST}\n${EXCEPTION}`), first);
+  assert.ok(first.length < CLOSEST.length + 1500 + 1);
+  // It has the one from above whole, and now this one too.
+  assert.doesNotMatch(first, /\^back/);
+  const again = ask(LOST);
+  assert.doesNotMatch(again, /\^lost/);
+  // Every one that comes is whole, and none comes twice.
+  const seen = [first, again, ...Array.from({ length: 6 }, () => ask("Weigh the parcels by the rules for the couriers", { permission_mode: "plan" }))].join("\n").match(/^- .*\^[abc]\d{3}$/gm) ?? [];
+  assert.ok(seen.length > 3);
+  assert.equal(new Set(seen).size, seen.length);
+  assert.ok(seen.every(line => rules(300).split("\n").includes(line)));
+  // After it came whole, a change of it is news like any other.
+  writeFileSync(file("shop/pay"), readFileSync(file("shop/pay"), "utf8").replace("at once.", "within a day."));
+  const news = ask(LOST);
+  assert.match(news, /- reads now: .*refunded within a day\. \(2020-01-01\) \^lost/);
+  assert.equal(news.match(/\^lost/g)?.length, 1);
+});
+
+test("nothing is added to a message when the lists were given whole, when no decision is like it, nor to what mag or the harness sends", () => {
+  const { memory, start, file, say, clock } = setUp([GIVER, session("work", { by: "giver" }), session("part", { by: "work" })]);
+  writeFileSync(file("shop/pay"), `${EXCEPTION}\n${rules(3)}`);
+  start("work");
+  const LOST = "The parcel is lost, the carrier confirmed it: refund it.";
+  assert.equal(memory.told("work", event("UserPromptSubmit", { prompt: LOST })), "");
+  writeFileSync(file("shop/pay"), rules(300).replace("# Decisions\n", `# Decisions\n\n${EXCEPTION}\n`));
+  clock.minute += 1;
+  start("work");
+  const told = (prompt: string): string => memory.told("work", event("UserPromptSubmit", { prompt }));
+  assert.doesNotMatch(told("Доброго ранку"), /closest/);
+  assert.doesNotMatch(told(`<task-notification>\n<summary>${LOST}</summary>\n</task-notification>`), /closest/);
+  const byAgent = `[Written by the agent of the session "Part", not by the person]\n\n${LOST}`;
+  // A session under it reports, and one above it gives it work.
+  memory.journal.said("work", { topic: "shop/pay", by: "agent", text: byAgent, from: "part" });
+  assert.doesNotMatch(told(byAgent), /closest/);
+  memory.journal.said("work", { topic: "shop/pay", by: "mag", text: `mag: ${LOST}` });
+  assert.doesNotMatch(told(`mag: ${LOST}`), /closest/);
+  // What it only quotes asks for nothing.
+  say("work", `> ${LOST}\n\nДякую`);
+  assert.doesNotMatch(told(`> ${LOST}\n\nДякую`), /closest/);
+  const given = byAgent.replace("Part", "Shop");
+  say("work", given, "agent", "giver");
+  assert.match(told(given), /closest to this message, in full:\n- \*\*A refund over 100/);
+});
+
+test("an option that was turned down comes as one, and the news go first", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  writeFileSync(file("shop/pay"), `${rules(300)}\n## Dropped\n\n- **A refund by itself for every late parcel.** Most of them arrive after all. (2020-01-01) ^late\n`);
+  start("work");
+  writeFileSync(file("shop/pay"), `${readFileSync(file("shop/pay"), "utf8").replace(ruleOf(0), () => ruleOf(0, "The scales are new"))}`);
+  const told = memory.told("work", event("UserPromptSubmit", { prompt: "Why not refund every late parcel by itself?" }));
+  assert.match(told, /^mag: what holds for this topic changed[\s\S]*The scales are new[\s\S]*\n\nmag: decisions closest to this message, in full:\n- turned down: \*\*A refund by itself/);
+});
+
 test("news: a command that names the list wrote nothing there as far as mag knows: what changed is told with its result", () => {
   const { memory, start, file } = setUp([session("work")]);
   writeFileSync(file("shop/pay"), rules(3));

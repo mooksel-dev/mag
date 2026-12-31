@@ -170,6 +170,7 @@ const TOOLS: readonly Tool[] = [
     name: "write_state",
     title: "Write where the work stands",
     free: true,
+    long: true,
     description: "Rewrites the topic's state.md: what is done, what is open, what is next, in a few short lines that a new session can start from. The whole text goes in; what it leaves out is gone from it. Decisions do not belong here, nor how other sessions and subtopics stand: mag shows that as it is at the moment. mag refuses it when the file changed since you last saw it, and shows you what it says.",
     input: { state: text("The whole new text, markdown"), topic: text("Left out: this topic") },
     required: ["state"],
@@ -178,6 +179,7 @@ const TOOLS: readonly Tool[] = [
     name: "write_context",
     title: "Write what the topic is",
     free: true,
+    long: true,
     description: "Rewrites the topic's context.md: what it is, and in the first paragraph what it is for, for whom, and what it must not be or look like. Every new session here and in the subtopics reads it first, so all of it has to be true now. The whole text goes in, without the front matter; what it leaves out is gone. Not for decisions, quotes of the person, or where the work stands and what is aimed at just now: those have files of their own. The person sees what changed, with Undo, so it needs no question. mag refuses it when the file says something you have not seen, and shows you what.",
     input: {
       description: text("The whole new text, markdown"),
@@ -428,6 +430,10 @@ const connectionLine = (c: Connection, state: Connectors): string => {
   const wants = [...c.keys.map(k => `needs ${k} in the environment`), ...c.errors, state.failures[c.key] ?? ""].filter(Boolean);
   return `- ${c.key} · ${c.title} · ${c.origin}${c.on ? "" : " · off"}${servers.length > 0 ? ` · ${servers.join("; ")}` : ""}${wants.length > 0 ? ` · ${wants.join("; ")}` : ""}`;
 };
+
+/** What keeps the topic's memory: in plan mode nothing is written. */
+const KEEPS: ReadonlySet<string> = new Set(["record_decision", "no_decision", "write_state", "write_context"]);
+const WHILE_PLANNING = "Nothing was written or sorted, for this session is in plan mode: the message stays to be sorted, and the same call goes through once the mode is over.";
 
 /** mag's tools for the agent of the session `me`. */
 export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
@@ -875,10 +881,12 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     async call(name, args) {
       const tool = run[name];
       if (!tool) throw new Error(`mag has no tool "${name}"`);
+      if (KEEPS.has(name) && deps.memory.plans(me.id)) throw new Error(WHILE_PLANNING);
       return tool(args);
     },
     refused(name, args) {
-      if (name !== "record_decision" || args.yours === true) return "";
+      // A call that only came too early leaves nothing behind: the same one sorts its message later.
+      if (name !== "record_decision" || args.yours === true || deps.memory.plans(me.id)) return "";
       const message = maybe(args, "message");
       const entry = maybe(args, "entry")?.replace(/^\^/, "");
       return deps.memory.refuse(me.id, { quote: str(args, "quote"), ...(message && { message }), ...(entry && { entry }) });
