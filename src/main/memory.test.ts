@@ -511,6 +511,22 @@ test("the state is not written over what the session has not seen", () => {
   assert.equal(readFileSync(file("pay", "state.md"), "utf8"), "By hand. Refunds next.\n");
 });
 
+test("a rewritten state stands under the message that led to it, not under one Claude does not have yet", () => {
+  for (const put of ["held", "handed"] as const) {
+    const { memory, talks } = setUp([session("a")]);
+    talks.a = [user("u1", "Bring the state up to date", 1)];
+    memory.refresh("a");
+    const next = memory.journal.said("a", { topic: "pay", by: "owner", text: "And count the till" });
+    memory.journal.put("a", next, "held");
+    if (put === "handed") memory.journal.put("a", next, "handed");
+    memory.writeState("a", "pay", "The till is done.");
+    const shown = () => Object.entries(memory.chat("a")?.notes ?? {}).map(([item, note]) => [item, note.briefs.map(b => b.what)]);
+    assert.deepEqual(shown(), [["u1", ["state"]]], put);
+    memory.journal.drop("a", next);
+    assert.deepEqual(shown(), [["u1", ["state"]]], put);
+  }
+});
+
 /** A call of the harness's own tool that wrote to a file, and what comes with its result. */
 const wrote = ({ memory }: ReturnType<typeof setUp>, id: string, tool: "Edit" | "Write" | "MultiEdit" | "Bash", input: Record<string, unknown>): string =>
   memory.told(id, { hook_event_name: "PostToolUse", session_id: "x", tool_name: tool, tool_input: input });

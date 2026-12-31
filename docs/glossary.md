@@ -112,7 +112,7 @@ to the one in bold.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
 - **copy of a conversation:** What mag keeps of a transcript, in `.mag/journal/copies`: all that was said, and a line for
-  each step. It is read when Claude Code has deleted the transcript, and no session goes on from it. In the code:
+  each step, with the addresses of the pull requests it made. It is read when Claude Code has deleted the transcript, and no session goes on from it. In the code:
   `createCopies` in `src/main/copies.ts`, `keptItems`, `withLost` in `src/shared/conversation-copy.ts`.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
 - **status:** Where a session stands, as its hooks say: `starting`, `working`, `needs-you`, `your-turn`, `closed`. In

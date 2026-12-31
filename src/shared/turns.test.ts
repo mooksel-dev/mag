@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { keptItems } from "./conversation-copy.ts";
 import { wakeText } from "./ends.ts";
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
@@ -241,4 +242,14 @@ test("where a conversation is read from is said in the open, also between steps;
   const from: ChatItem = { kind: "note", id: "copy", text: "From mag's copy", source: "copy" };
   assert.deepEqual(shapes([user("ask", 0), tool("a", 1), tool("b", 2), from, tool("c", 3), tool("d", 4), said("done", 5)]), ["ask", "work(tools:a)", "copy", "work(tools:c)", "done"]);
   assert.deepEqual(shapes([user("ask", 0), tool("start", 1, "mcp__mag__start_session"), said("done", 2)]), ["ask", "tools:start", "done"]);
+});
+
+test("two decisions put before the person stand as their question, and as a step in a copy that has no result of it", () => {
+  const which = (result: string, more: Partial<ChatTool> = {}) => tool("w", 1, "mcp__mag__ask_which_holds", { result, ...more });
+  const asked = which("The person sees both, as q0a1b2c. Their pick changes the files.");
+  assert.deepEqual(shapes([user("ask", 0), asked, said("done", 2)]), ["ask", "which:w", "done"]);
+  assert.deepEqual(shapes([user("ask", 0), tool("a", 1), ...keptItems([asked]), said("done", 2)]), ["ask", "tools:a", "which:w", "done"]);
+  assert.deepEqual(shapes([user("ask", 0), which(""), said("done", 2)]), ["ask", "tools:w", "done"]);
+  // Asked already: the question stands where it was put first.
+  assert.deepEqual(shapes([user("ask", 0), which("The person is asked about these two already."), said("done", 2)]), ["ask", "done"]);
 });

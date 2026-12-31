@@ -310,7 +310,8 @@ export const readJournal = (session: string, source: string): Journal => {
       case "state": {
         const { k: _k, ...state } = line;
         const change = `state:${session}:${line.at}`;
-        const message = [...messages.values()].filter(m => !m.dropped).at(-1)?.id ?? "";
+        // One that Claude does not have yet did not lead to it.
+        const message = [...messages.values()].filter(m => !m.dropped && m.uuid !== undefined).at(-1)?.id ?? "";
         states.set(change, { ...state, session, change, message, undone: false });
         break;
       }

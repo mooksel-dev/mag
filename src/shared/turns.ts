@@ -26,8 +26,10 @@ export type Row =
 /** What these did shows under the message it is about; the call itself says nothing more. */
 const SILENT: ReadonlySet<string> = new Set(["mcp__mag__record_decision", "mcp__mag__no_decision"]);
 
+const WHICH_TOOL = "mcp__mag__ask_which_holds";
+
 /** The person answered these, so they are a part of the talk. */
-export const TALK: ReadonlySet<string> = new Set(["AskUserQuestion", "ExitPlanMode"]);
+export const TALK: ReadonlySet<string> = new Set(["AskUserQuestion", "ExitPlanMode", WHICH_TOOL]);
 
 /** Keeping of notes: what was said before such a call is still the answer. */
 const KEEPING: ReadonlySet<string> = new Set([
@@ -35,7 +37,7 @@ const KEEPING: ReadonlySet<string> = new Set([
   "mcp__mag__write_state",
   "mcp__mag__write_context",
   "mcp__mag__needs_person",
-  "mcp__mag__ask_which_holds",
+  WHICH_TOOL,
   "TodoWrite",
   "TaskCreate",
   "TaskUpdate",
@@ -44,7 +46,6 @@ const KEEPING: ReadonlySet<string> = new Set([
 /** What was said on the way and is longer than this was said to the person, not to oneself. */
 const LONG_SAID = 500;
 
-const WHICH_TOOL = "mcp__mag__ask_which_holds";
 /** The question a call of that tool put to the person; "" when they were asked already. */
 const questionOf = (tool: ChatTool): string => /\bas (q[0-9a-f]{6})\b/.exec(tool.result)?.[1] ?? "";
 
@@ -78,7 +79,8 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
       continue;
     }
     if (SILENT.has(item.name)) continue;
-    if (item.name === WHICH_TOOL && item.done && !item.failed) {
+    // A copy of an earlier mag has the call without what came back.
+    if (isDone(item, WHICH_TOOL) && item.result !== "") {
       const question = questionOf(item);
       if (question) rows.push({ kind: "which", id: item.id, question, at: item.startedAt });
     } else if (isStart(item) && (startedIn(item) || proposalOf(item))) {
@@ -132,7 +134,7 @@ const endOf = (item: ChatItem): number => {
 };
 
 /** A call that is itself for the person: something drawn, a question, a session started or proposed. */
-const isForPerson = (tool: ChatTool): boolean => isDrawn(tool) || isStart(tool) || TALK.has(tool.name) || tool.name === WHICH_TOOL;
+const isForPerson = (tool: ChatTool): boolean => isDrawn(tool) || isStart(tool) || TALK.has(tool.name);
 
 /** What of a finished turn is said to the person; the rest of it is work. */
 const isShown = (item: ChatItem, i: number, answer: number): boolean => {

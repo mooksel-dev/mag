@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keptItems, nextCopy, parseCopy, withLost } from "./conversation-copy.ts";
 import { cardOf } from "./journal.ts";
-import { myMessages } from "./session-index.ts";
+import { myMessages, outcomes } from "./session-index.ts";
 import { spokenIn } from "./tail.ts";
 import { parseTranscript, type ChatItem } from "./transcript.ts";
 
@@ -192,4 +192,23 @@ test("what the copy knows of a going back or of an answer holds when the end of 
 test("a chat of which nothing is lost is the reader's own, not a copy of it", () => {
   const now = [said("a"), back("b", "c"), said("d")];
   assert.equal(withLost(now, keptItems(now), lines("a", "b", "c", "d")), now);
+});
+
+test("the pull requests a step made stand in a copy by their addresses, with nothing else of the command or its output", () => {
+  const url = "https://github.com/shop/web/pull/";
+  const made = step("t1", "Bash", { command: `cd web && gh  pr create --title Prices --body "${SECRET}"`, description: "Open the pull request" }, `${SECRET}\n${url}7\nand ${url}8\nand ${url}7`);
+  const all = [
+    ...made,
+    ...step("t2", "Bash", { command: "gh pr list" }, `${url}1`),
+    ...step("t3", "Write", { file_path: "/shop/prices.md", content: SECRET }),
+  ];
+  const now = parseTranscript(all.join("\n"));
+  const items = keptItems(now);
+  assert.ok(!JSON.stringify(items).includes(SECRET));
+  assert.deepEqual(items.map(i => i.kind === "tool" && [i.summary, i.input, i.result]), [["Open the pull request", "gh pr create", `${url}8\n${url}7`], ["", "", ""], ["prices.md", "", ""]]);
+  assert.deepEqual(outcomes(items), outcomes(now));
+  assert.deepEqual(outcomes(items).map(o => o.name), ["prices.md", "shop/web#7", "shop/web#8"]);
+  // The transcript lost the line with the result.
+  const half = parseTranscript(made[0] ?? "");
+  for (const next of [nextCopy(half, items, lines("t1")), withLost(half, items, lines("t1"))]) assert.deepEqual(outcomes(next), outcomes(now));
 });

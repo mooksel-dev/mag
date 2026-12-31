@@ -77,7 +77,8 @@ said last is no answer for the next run. An older mag keeps the line and takes n
 
 A copy of a conversation is a JSON list of the chat's items in their order, each with its `kind` and `id`: `user`,
 `assistant`, `command`, `tool`, `note`, and `left` with the `items` the conversation went back from. Of a `tool` the
-`input` and `result` are empty, but for a question or a plan you answered: empty means not kept. mag changes a copy only
+`input` and `result` are empty, but for a question or a plan you answered: empty means not kept. Of a step that made pull
+requests the `result` is their addresses, a line each, and the `input` only `gh pr create`. mag changes a copy only
 to what the transcript shows now, together with what the transcript has lost since. A file with anything in it that mag
 does not know as such an item is never written over. A mag up to 0.4 does not look into `copies`: it opens the workspace
 as before, shows no copies but those in `left`, and does not look into `removing` either. When it deletes a session, that session's
