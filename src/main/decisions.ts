@@ -28,7 +28,7 @@ import type { Topic } from "../shared/types.ts";
 import type { JournalHub } from "./journal.ts";
 import { changeFile } from "./safe-write.ts";
 import { nameIn } from "./people.ts";
-import { cannotBeRead, chainOf, historyOf, nameProjectList, projectList, scanTopic, topicPaths } from "./workspace.ts";
+import { cannotBeRead, chainOf, historyOf, mustBeWritable, nameProjectList, projectList, scanTopic, topicPaths } from "./workspace.ts";
 
 // Records the person's decisions in the files of the topics they bind. The model says what was decided and what it
 // takes the place of; this checks that the person really wrote the words it rests on, writes the entry, keeps what was
@@ -285,6 +285,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
     }
     const message = args.by === "claude" ? lastIn(session) : quoted(session, args.quote, args.message, earlier);
     const target = into ?? place.file;
+    mustBeWritable(topicPaths(root, args.topic), target);
 
     // Everything is found before anything is written.
     const all = places(args.topic);

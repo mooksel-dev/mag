@@ -43,7 +43,8 @@ sessions here know", opens the decisions and the state.
 - **A file that cannot be read is not an empty one.** When a `context.md` names a file for the decisions, the state or
   the backlog and it is not there now, as on another branch, or a file does not open, the topic's page and the
   sessions that start say "Cannot be read now" with its path. An open session is told once. Nothing in it counts as
-  gone, and once it is back, the sessions hear what changed in it.
+  gone, and once it is back, the sessions hear what changed in it. While its folder is not there, no session writes the
+  state or a decision there: mag refuses with the path, instead of making a new folder in the place of one that is away.
 - **A complaint is no decision.** When you say what is wrong or missing, the session is told to record what you want
   to be so in the end, and a way to it only when you named that way yourself. A way it worked out from your complaint is
   its proposal until you take it up.

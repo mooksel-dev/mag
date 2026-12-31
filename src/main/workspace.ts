@@ -41,8 +41,14 @@ export const ensureWorkspace = (root: string) => {
   if (!existsSync(join(dir, CONTEXT_FILE))) writeFileSync(join(dir, CONTEXT_FILE), contextTemplate(basename(root)));
 };
 
-/** What a file says; "" for none. */
-export const read = (file: string): string => (existsSync(file) ? readFileSync(file, "utf8") : "");
+/** What a file says; "" for none, and for one that does not open: cannotBeRead tells the two apart. */
+export const read = (file: string): string => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+};
 
 export const writtenAt = (file: string): string => (existsSync(file) ? statSync(file).mtime.toISOString() : "");
 
@@ -236,17 +242,34 @@ export const topicPaths = (root: string, topic: string): TopicPaths => {
 };
 
 /**
- * Whether a file of the topic says something nobody can read now: it is there and does not open, or its context.md
- * names it and it is not there, as on another branch of its repository. A file of the topic's own that is not there is
- * not written yet.
+ * Whether a file of the topic says something nobody can read now: it is there and does not open, or a folder stands in
+ * its place, or its context.md names it and it is not there, as on another branch of its repository. A file of the
+ * topic's own that is not there is not written yet.
  */
 export const cannotBeRead = ({ named }: Pick<TopicPaths, "named">, file: string): boolean => {
+  const info = statSync(file, { throwIfNoEntry: false });
+  if (!info) return named.includes(file);
+  if (!info.isFile()) return true;
   try {
     accessSync(file, constants.R_OK);
     return false;
   } catch {
-    return named.includes(file) || existsSync(file);
+    return true;
   }
+};
+
+/**
+ * Throws when a file of the topic must not be written now: it is there and cannot be read, or its context.md names it in
+ * a folder that is not there. That one may only be away, and one made in its place would hide what it holds.
+ */
+export const mustBeWritable = (paths: Pick<TopicPaths, "named">, file: string) => {
+  const isAway = paths.named.includes(file) && !existsSync(dirname(file));
+  if (!isAway && !cannotBeRead({ named: [] }, file)) return;
+  throw new Error(
+    isAway
+      ? `Nothing was written: ${file} cannot be read now, for its folder is not there. It may only be away, so mag does not make it anew. Tell the person; when the topic is to keep the file there from now on, make the folder first`
+      : `Nothing was written: ${file} cannot be read now, so what it says would be lost. Tell the person`,
+  );
 };
 
 /** What a file of the topic says, "" for one that is not written yet; null for one that cannot be read now. */

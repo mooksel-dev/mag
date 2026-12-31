@@ -276,6 +276,40 @@ test("a session that starts while a file its topic names cannot be read is told 
   assert.deepEqual(memory.told("work", TOOL).match(/^- now holds: \*\*(Rule \d|Cents)/gm)?.length, 4);
 });
 
+test("a folder where a topic names a file breaks nothing: it is said that the file cannot be read, and nothing is written there", () => {
+  for (const name of ["decisions.md", "state.md", "backlog.md"]) {
+    const mag = setUp([session("work"), session("new")]);
+    const docs = inRepository(mag);
+    const path = join(docs, name);
+    mag.memory.page("shop/pay");
+    mag.start("work");
+    rmSync(path);
+    mkdirSync(path);
+    const page = mag.memory.page("shop/pay");
+    assert.deepEqual([page?.unreadable, page?.elsewhere], [[path], null]);
+    assert.ok(mag.memory.told("work", TOOL).includes(path));
+    assert.equal(mag.memory.told("work", TOOL), "");
+    assert.ok(Object.values(mag.start("new")).some(part => part.includes(`Cannot be read now: ${path}`)));
+    if (name === "state.md") assert.throws(() => mag.memory.writeState("work", "shop/pay", "Done."), /cannot be read now, so what it says would be lost/);
+    // A decision elsewhere looks at the lines of the state too.
+    if (name !== "decisions.md") assert.match(mag.record("work", "Cents"), /^Recorded/);
+  }
+});
+
+test("a session makes no folder anew that a topic names and that is not there: it is told the path instead", () => {
+  const mag = setUp([session("work")]);
+  const docs = inRepository(mag);
+  mag.start("work");
+  renameSync(docs, `${docs}.away`);
+  assert.throws(() => mag.memory.writeState("work", "shop/pay", "Done."), (e: Error) => e.message.includes(join(docs, "state.md")) && e.message.includes("its folder is not there"));
+  assert.throws(() => mag.record("work", "Cents"), (e: Error) => e.message.includes(join(docs, "decisions.md")) && e.message.includes("its folder is not there"));
+  assert.equal(existsSync(docs), false);
+  // Back again, nothing stands in the way.
+  renameSync(`${docs}.away`, docs);
+  assert.match(mag.memory.writeState("work", "shop/pay", "Done."), /^Written/);
+  assert.match(mag.record("work", "Cents"), /^Recorded/);
+});
+
 test("a file of the topic's own that is there and does not open is not called empty; one that is not there is not written yet", { skip: process.getuid?.() === 0 }, () => {
   const mag = setUp([session("work")]);
   const own = mag.file("shop/pay");
