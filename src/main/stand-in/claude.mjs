@@ -80,6 +80,40 @@ const callTool = async (name, input) => {
   await fire("PostToolUse", { tool_name: `mcp__mag__${name}`, tool_input: input, tool_response: result });
   appendFileSync(join(home, "tools"), `${JSON.stringify({ session: process.env.MAG_SESSION, name, result })}\n`);
 };
+/**
+ * The usage limit, while the file "limit" is there: every turn is refused, or those with the words `on`. `until`: when it
+ * is over, in seconds, in both places of the line or in the one `only` names; without it the line says no time. `steps`:
+ * what the turn did before, a step that is done or one without its result. `lateMs`: the line comes so long after the
+ * event; `silent`: it never comes.
+ */
+const limitFor = (order) => {
+  const limit = existsSync(join(home, "limit")) ? JSON.parse(readFileSync(join(home, "limit"), "utf8")) : null;
+  return limit && order.includes(limit.on ?? "") ? limit : null;
+};
+const refuse = async ({ until, only, steps = [], lateMs = 0, silent }) => {
+  for (const step of steps) {
+    const use = `toolu_${randomUUID()}`;
+    line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "tool_use", id: use, name: "Bash", input: { command: "count the till" } }], usage: { input_tokens: 10 } } });
+    if (step === "done") line({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: use, content: "12" }] } });
+  }
+  open = null;
+  const text = "You've hit your weekly limit";
+  const write = () => line({
+    type: "assistant",
+    isApiErrorMessage: true,
+    error: "rate_limit",
+    apiErrorStatus: 429,
+    apiError: "usage_limit_reached",
+    ...(until && only !== "params" && { quotaLimits: { resetsAt: until } }),
+    ...(until && only !== "quota" && { apiErrorParams: { rate_limit_info: { resetsAt: until, rateLimitType: "seven_day", status: "rejected" } } }),
+    message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text }] },
+  });
+  if (!lateMs && !silent) write();
+  await fire("StopFailure", { error: "rate_limit", last_assistant_message: text });
+  if (!lateMs || silent) return;
+  await sleep(lateMs);
+  write();
+};
 let typed = "";
 /** The message that has no answer yet, and the line it follows. */
 let open = null;
@@ -166,6 +200,8 @@ const turn = async (text) => {
   await fire("UserPromptSubmit", { prompt: text });
   // In the middle of its work it falls over by itself.
   if (order.includes("CRASH")) process.exit(3);
+  const limit = limitFor(order);
+  if (limit) return refuse(limit);
   // The API refused: the harness writes its own words in the place of an answer, and the turn is over.
   if (order.includes("OVERLOAD")) {
     open = null;
@@ -198,6 +234,11 @@ const turn = async (text) => {
   drawDialog();
 };
 
+/** What the footer says of the permission mode, in the order Shift+Tab goes through them; the file "footer" names the first. */
+const FOOTERS = ["auto mode on", "manual mode on", "accept edits on", "plan mode on"];
+let footer = existsSync(join(home, "footer")) ? readFileSync(join(home, "footer"), "utf8").trim() : FOOTERS[0];
+const drawFooter = () => process.stdout.write(`\x1b[?2004h❯ \r\n  ${footer} (shift+tab to cycle)`);
+
 process.stdin.setRawMode?.(true);
 let aside = "";
 /** Its turns, one after the other. As in the harness, a message typed during one waits for its end, and a command does not. */
@@ -205,6 +246,10 @@ let turns = Promise.resolve();
 process.stdin.on("data", async (data) => {
   if (menu) return menuKey(data.toString("utf8"));
   if (dialog) return dialogKey(data.toString("utf8"));
+  if (data.toString("utf8") === "\x1b[Z") {
+    footer = FOOTERS[(FOOTERS.indexOf(footer) + 1) % FOOTERS.length];
+    return drawFooter();
+  }
   // eslint-disable-next-line no-control-regex
   for (const c of data.toString("utf8").replace(/\x1b\[20[01]~/g, "")) {
     // Stopped before it is answered, the message is out of the conversation and in the prompt again.
@@ -254,5 +299,5 @@ if (mode === "asks") {
   process.stdout.write("\x1b[?25l Do you trust this folder?\r\n ❯ 1. Yes\r\n   2. No\r\n\r\n Enter\x1b[1Cto\x1b[1Cconfirm\r\n");
   await sleep(600_000);
 }
-process.stdout.write("\x1b[?2004h❯ \r\n  auto mode on (shift+tab to cycle)");
+drawFooter();
 turns = fire("SessionStart", { source: from ? "resume" : "startup" }).then(() => prompt && turn(prompt));

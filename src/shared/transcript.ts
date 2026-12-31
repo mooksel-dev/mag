@@ -79,6 +79,8 @@ export type ChatItem =
     readonly stopped?: true;
     /** Claude could not answer: the harness's words for why. */
     readonly failed?: true;
+    /** It was the usage limit: until when, by the harness's estimate; "" when it does not say. */
+    readonly limit?: { readonly until: string };
     /** What was before it is out of the session's sight: a line across the chat. */
     readonly cut?: true;
     /** Of a compaction: what Claude Code wrote of the talk before it. Nobody said it. */
@@ -145,6 +147,11 @@ type Line = {
   readonly isCompactSummary?: boolean;
   /** An answer that is none: the request failed, and the text says why. */
   readonly isApiErrorMessage?: boolean;
+  /** Of such a line: the kind of error, the status of the answer, and of a usage limit when it is over, in seconds. */
+  readonly error?: unknown;
+  readonly apiErrorStatus?: unknown;
+  readonly quotaLimits?: { readonly resetsAt?: unknown } | null;
+  readonly apiErrorParams?: { readonly rate_limit_info?: { readonly resetsAt?: unknown } | null } | null;
   /** Who put a user line there, when it was not the person. */
   readonly origin?: { readonly kind?: string };
   /** How it came: "typed", "queued", "sdk", "system". */
@@ -422,6 +429,20 @@ const INTERRUPTED = /^\[Request interrupted by user/;
 /** What the harness puts in Claude's place when nothing was asked of it: nobody said it. */
 const FILLER = "No response requested.";
 
+/** The harness's word for the usage limit, in its hook and in its transcript. */
+export const USAGE_LIMIT = "rate_limit";
+const TOO_MANY = 429;
+/** The last moment a date can name. */
+const LAST_MS = 8.64e15;
+
+/** What a line says of the usage limit; nothing for one that is about anything else. */
+const limitIn = (line: Line): { readonly limit?: { readonly until: string } } => {
+  if (line.error !== USAGE_LIMIT || line.apiErrorStatus !== TOO_MANY) return {};
+  const seconds = numberIn(line.quotaLimits?.resetsAt) ?? numberIn(line.apiErrorParams?.rate_limit_info?.resetsAt);
+  const isTime = seconds !== undefined && seconds > 0 && seconds * 1000 <= LAST_MS;
+  return { limit: { until: isTime ? new Date(seconds * 1000).toISOString() : "" } };
+};
+
 /** The chat in a transcript's text; lines it cannot read are skipped. */
 export const parseTranscript = (source: string): readonly ChatItem[] => readTranscript(source).items;
 
@@ -682,7 +703,7 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
     }
     content.forEach((block, i) => {
       if (block.type === "text" && text(block.text).trim()) {
-        if (line.isApiErrorMessage) items.push({ kind: "note", id: `${id}:${i}`, text: text(block.text).trim(), at, failed: true });
+        if (line.isApiErrorMessage) items.push({ kind: "note", id: `${id}:${i}`, text: text(block.text).trim(), at, failed: true, ...limitIn(line) });
         else if (line.message?.model !== "<synthetic>" || text(block.text).trim() !== FILLER) items.push({ kind: "assistant", id: `${id}:${i}`, text: text(block.text), at });
       } else if (block.type === "tool_use") {
         const name = block.name ?? "Tool";

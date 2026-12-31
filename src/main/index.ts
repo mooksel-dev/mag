@@ -290,6 +290,7 @@ const openWorkspace = (root: string): Workspace => {
       return sessions.seen(id);
     },
     needs: sessions.setNeeds,
+    atLimit: sessions.atLimit,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
   });
   const find = createFind({

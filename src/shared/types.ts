@@ -2,7 +2,7 @@ import type { Connectors, PluginOption } from "./connectors.ts";
 import type { CatalogFound, CatalogQuery } from "./plugin-catalog.ts";
 import type { ServerDraft } from "./server-draft.ts";
 import type { Entry } from "./decisions.ts";
-import type { Ended } from "./process-end.ts";
+import type { Ended, GoesOn, LeftAtLimit } from "./process-end.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { AgentChat, AgentsNow } from "./agents.ts";
 import type { Spot } from "./tree.ts";
@@ -285,6 +285,10 @@ export type Session = {
   readonly looked?: string;
   /** Its last turn broke off on an error. */
   readonly failed?: boolean;
+  /** That error was the usage limit, and mag has it go on by itself once that is over, unless something else decides first. */
+  readonly goesOn?: GoesOn;
+  /** It was the usage limit, and it does not go on by itself: why. */
+  readonly leftAtLimit?: LeftAtLimit;
   /** Its process ended by itself before it was done: why, until the session goes on. */
   readonly ended?: Ended;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
@@ -529,6 +533,8 @@ export type HookEvent = {
   readonly source?: string;
   /** Who began a compaction: "manual" is /compact, "auto" the harness, mostly in the background of a turn. */
   readonly trigger?: string;
+  /** The kind of error a turn broke off on. */
+  readonly error?: string;
   /** Why a session ended: "clear" and "resume" go on in another conversation. */
   readonly reason?: string;
   /** The prompt that was sent. */

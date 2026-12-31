@@ -12,8 +12,9 @@ import { flatten, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
 import { spokenIn } from "../shared/tail.ts";
 import { isWake } from "../shared/ends.ts";
+import type { GoesOn, LeftAtLimit } from "../shared/process-end.ts";
 import { promptsFrom } from "../shared/go-back.ts";
-import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
+import { isFromHarness, takenBackAt, USAGE_LIMIT, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
 import { BRIEF_SHARE, buildCompacted, buildContext, buildState, contextText, fitUnsorted, STATE_SHARE, UNSORTED_SHARE, type Context, type ContextInput, type ContextName, type Unsorted } from "./context.ts";
 import { createCopies } from "./copies.ts";
@@ -22,6 +23,7 @@ import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { hasSkillOrCommand } from "./folder.ts";
+import { afterLimit } from "./go-on.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
@@ -52,6 +54,8 @@ type MemoryDeps = {
   onHandled?(session: string): void;
   /** Changes what a session proposed to the person. */
   needs?(session: string, next: (needs: readonly Need[]) => readonly Need[]): void;
+  /** The usage limit broke off the session's turn: writes down what becomes of it. Says whether it goes on by itself. */
+  atLimit?(session: string, then: Pick<GoesOn, "at" | "after"> | LeftAtLimit): boolean;
   readonly gatherMs?: number;
 };
 
@@ -78,6 +82,9 @@ const WHOLE_TURN = "";
 const CATCH_UP_GAP_MS = 30;
 /** In a turn that goes on, a conversation is copied this often at most: mag may be cut off before the turn ends. */
 const COPY_EVERY_MS = 10 * 60_000;
+/** The harness may write the line of a refusal a moment after its hook: how often it is looked for, and how long between. */
+const LIMIT_LOOKS = 6;
+const LIMIT_LOOK_MS = 400;
 /** How many entries a new decision is held against at once, how many of them from topics beside, and how much of each. */
 const CLOSEST = 10;
 const CLOSEST_BESIDE = 2;
@@ -385,6 +392,19 @@ export const createMemory = (deps: MemoryDeps) => {
     const at = sessions.where(id);
     copiedAt.set(id, now().getTime());
     copy(id, at.resumeId, deps.readChat(at.resumeId, at.cwd));
+  };
+
+  /** The sessions whose turn broke off on the usage limit and whose transcript has no line of it yet: the next look. */
+  const limitLooks = new Map<string, NodeJS.Timeout>();
+
+  /** The usage limit broke off the session's last turn: its transcript says until when. */
+  const atLimit = (id: string, looks = LIMIT_LOOKS) => {
+    clearTimeout(limitLooks.get(id));
+    limitLooks.delete(id);
+    if (!sessionOf(id)) return;
+    const then = afterLimit(talk(id), now());
+    if (then === null && looks > 0) limitLooks.set(id, setTimeout(() => atLimit(id, looks - 1), LIMIT_LOOK_MS));
+    else deps.atLimit?.(id, then ?? "no-time");
   };
 
   /** The workspace is closed: what is still being read is not written to it any more. */
@@ -853,13 +873,18 @@ export const createMemory = (deps: MemoryDeps) => {
       const session = sessionOf(id);
       if (!session || isSentAgents(event)) return "";
       const name = event.hook_event_name;
-      if (name === "UserPromptSubmit") ends.began(id, event.prompt ?? "");
+      if (name === "UserPromptSubmit") {
+        clearTimeout(limitLooks.get(id));
+        limitLooks.delete(id);
+        ends.began(id, event.prompt ?? "");
+      }
       if (name === "Stop" || name === "StopFailure" || name === "Interrupt") {
         // Whose the turn was stands in the transcript, however it ended.
         refresh(id);
         refused.delete(id);
         copyNow(id);
       }
+      if (name === "StopFailure" && event.error === USAGE_LIMIT) atLimit(id);
       if (name === "Stop" || name === "StopFailure") ends.ended(id, event.last_assistant_message ?? "", name === "StopFailure");
       if (name === "Interrupt") ends.interrupted(id);
       if (name === "Stop" || name === "StopFailure" || name === "Interrupt") ends.look(id);
@@ -963,6 +988,8 @@ export const createMemory = (deps: MemoryDeps) => {
     },
 
     dispose() {
+      // What a look would still find is written down now.
+      for (const id of [...limitLooks.keys()]) atLimit(id, 0);
       isDisposed = true;
       return ends.dispose();
     },

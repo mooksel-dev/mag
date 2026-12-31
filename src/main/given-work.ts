@@ -31,8 +31,8 @@ type GivenWorkDeps = {
   itemsOf(id: string): readonly ChatItem[];
 };
 
-/** A command the harness runs by itself is no turn. */
-const opens = (item: ChatItem): boolean =>
+/** Whether an item begins a turn. A command the harness runs by itself is none. */
+export const opens = (item: ChatItem): boolean =>
   (item.kind === "user" && !item.midTurn) || (item.kind === "command" && item.prompt === true) || (item.kind === "note" && item.task === true && !item.midTurn);
 
 const turnsIn = (items: readonly ChatItem[]): readonly Turn[] => {
