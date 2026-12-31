@@ -1008,3 +1008,16 @@ test("ends: work of two sessions given in turns, and in one turn, comes back to 
   await wait(GATHER * 3);
   assert.deepEqual(told.map(([to, text]) => [to, /asked "(\w+)"/.exec(text)?.[1]]).sort(), [["giver", "Shelves"], ["lead", "Till"]]);
 });
+
+test("ends: a report whose giver was deleted meanwhile goes to nobody else, and stays where it was said", async () => {
+  const { memory, deleted, told, handled, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  say("a", "Check the prices", "agent", "giver");
+  memory.told("a", said("Prices."));
+  assert.match(memory.told("giver", TOOL), /Prices\./);
+  say("a", "Check the taxes", "agent", "gone");
+  deleted.add("gone");
+  memory.told("a", said("Taxes."));
+  await wait(GATHER * 3);
+  assert.equal(memory.told("giver", TOOL), "");
+  assert.deepEqual([memory.journal.of("a").ends.length, told.length, handled], [1, 0, ["a"]]);
+});

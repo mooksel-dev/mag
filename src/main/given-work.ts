@@ -73,7 +73,10 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     return from !== undefined && to !== undefined && isUnder(from, to);
   };
 
-  const isWork = (m: Message): boolean => m.by === "agent" && !m.dropped && !m.joined && !isReport(m) && (!m.from || sessionOf(m.from) !== undefined || !deps.isDeleted(m.from));
+  const isWork = (m: Message): boolean => m.by === "agent" && !m.dropped && !m.joined && !isReport(m);
+
+  /** Its giver is deleted. The turn is still not the person's, but nobody waits for it. */
+  const isNobodys = (m: Message): boolean => m.from !== undefined && !sessionOf(m.from) && deps.isDeleted(m.from);
 
   /** A command the harness ran by itself ends no turn, so it would never be done. */
   const isOwnCommand = (m: Message): boolean => m.quiet === true && itemsOf(m.session).some(i => i.id === m.uuid && i.kind === "command" && !i.prompt);
@@ -83,7 +86,7 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     const { messages, open } = journal.of(id);
     if (open.size === 0) return [];
     const known = new Map(messages.map(m => [m.id, m]));
-    return [...open].flatMap(own => known.get(own) ?? []).filter(m => isWork(m) && !isOwnCommand(m) && (until === "" || m.at <= until));
+    return [...open].flatMap(own => known.get(own) ?? []).filter(m => isWork(m) && !isNobodys(m) && !isOwnCommand(m) && (until === "" || m.at <= until));
   };
 
   const takenLast = (id: string, until?: string): readonly Message[] => unfinished(id, until).slice(-1);
@@ -144,8 +147,8 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
       return { works: [...works, ...(began >= 0 ? worksIn(id, turns, began) : leftRunning(id))], isPersons: false };
     }
     const first = prompt === undefined ? said[0] : [...said].reverse().find(m => sameWords(m.text) === sameWords(prompt));
-    const isNobodys = prompt === undefined ? first === undefined : isWake(prompt);
-    if (isNobodys || first?.by === "mag" || (first && isReport(first))) return { works: [...works, ...takenLast(id).filter(m => !works.includes(m))], isPersons: false };
+    const isUnasked = prompt === undefined ? first === undefined : isWake(prompt);
+    if (isUnasked || first?.by === "mag" || (first && isReport(first))) return { works: [...works, ...takenLast(id).filter(m => !works.includes(m))], isPersons: false };
     return { works, isPersons: first === undefined || isPersonsOwn(first) };
   };
 

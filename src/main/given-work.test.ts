@@ -112,9 +112,11 @@ test("mag, a report from below, or a timer goes on with the unfinished work take
   const goOn = goOnText({ why: "work", said: "", at: at(1) }, { gaveWork: false });
   says(goOn, "mag");
   assert.deepEqual(whose(), [[prices], false]);
-  // Nobody is left to tell of this one.
-  says("Check the taxes", "agent", { from: "deleted" });
-  assert.deepEqual(whose()[0], []);
+  // Its giver is deleted: the turn is that work's all the same, and mag goes on with what somebody waits for.
+  const taxes = says("Check the taxes", "agent", { from: "deleted" });
+  assert.deepEqual(whose(), [[taxes], false]);
+  says(goOn, "mag");
+  assert.deepEqual(whose(), [[prices], false]);
 });
 
 test("a turn the transcript does not have yet is told from what the harness said it begins with", () => {
