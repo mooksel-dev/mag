@@ -3,15 +3,15 @@
 // the files are the topic's memory and the conversation is not. The harness takes at most 10,000 characters from one
 // hook, so each part comes through a hook of its own; nothing is ever cut in the middle of an entry (shared/fit.ts).
 
-import { fitDecisions, fitProse, inPages, shares } from "../shared/fit.ts";
+import { fitDecisions, fitProse, inPages, shares, wholeInPages } from "../shared/fit.ts";
 import type { Schedule } from "../shared/types.ts";
 import { whenLabel } from "../shared/when.ts";
 
 /** One hook's worth. The harness counts 10,000; the rest is for the part's heading. */
 export const PART_MAX = 9300;
 
-/** The parts, a hook each: what the topic is, how work goes here, and so on. A long list of decisions takes two; the last is for a session that was compacted. */
-export const CONTEXT_PARTS = ["topic", "ways", "above", "above-2", "decisions", "decisions-2", "state", "said"] as const;
+/** The parts, a hook each: what the topic is, how work goes here, and so on. A long list of decisions takes two, and so does a long state; the last is for a session that was compacted. */
+export const CONTEXT_PARTS = ["topic", "ways", "above", "above-2", "decisions", "decisions-2", "state", "state-2", "open", "said"] as const;
 export type ContextName = (typeof CONTEXT_PARTS)[number];
 export type Context = Readonly<Record<ContextName, string>>;
 
@@ -60,6 +60,8 @@ export type ContextInput = {
   readonly project: string;
   readonly state: string;
   readonly stateFile: string;
+  /** When the state was written and by whom, a line. */
+  readonly stateWritten?: string;
   readonly backlog: string;
   readonly backlogFile: string;
   readonly children: readonly Neighbour[];
@@ -156,8 +158,11 @@ const neighbourLines = (label: string, list: readonly Neighbour[]): readonly str
 
 /** As long as write_context takes: what a topic says of itself is always given whole then. */
 export const BRIEF_SHARE = 5000;
-/** As long as write_state takes: a state that came through it is always given whole. */
-export const STATE_SHARE = 4800;
+/** A longer state is given whole too, as far as its pages go; whoever makes it so hears what that costs. */
+export const STATE_SHORT = 4800;
+const STATE_PAGES = 2;
+/** Whether a session that starts gets all of such a state. */
+export const isGivenWhole = (state: string): boolean => wholeInPages(PART_MAX, STATE_PAGES, state) !== null;
 const BACKLOG_SHARE = 1800;
 const WORK_SHARE = 1200;
 export const UNSORTED_SHARE = 1200;
@@ -298,16 +303,24 @@ const pageTitle = (title: string, page: number, pages: number): string => (pages
 
 const topicOf = (input: ContextInput): ContextTopic => input.chain[input.chain.length - 1];
 
-/** The part "state": where the topic's work stands, who works in it and what waits to be sorted. */
-export const buildState = (input: ContextInput): string => {
-  const open = input.backlog.trim();
-  const state = [
-    input.state.trim() ? `### Where the work stands\n${fitProse(input.state, STATE_SHARE, input.stateFile)}` : "",
-    open ? `### Open tasks\n${fitProse(open, BACKLOG_SHARE, input.backlogFile)}` : "",
+/** The parts "state": where the topic's work stands, as somebody wrote it down. */
+const statePart = (input: ContextInput, page: number): string => {
+  const { state, stateFile } = input;
+  const pages = inPages(PART_MAX, STATE_PAGES, room => fitProse(state, room, stateFile), wholeInPages);
+  if (!pages[page]) return "";
+  const written = page === 0 && input.stateWritten ? `${input.stateWritten}\n\n` : "";
+  return `## The topic "${topicOf(input).title}" now\n\n${pageTitle("### Where the work stands", page + 1, pages.length)}\n${written}${pages[page]}`;
+};
+
+/** The part "open": what is to be done in the topic, who works in it and what waits to be sorted. */
+export const buildOpen = (input: ContextInput): string => {
+  const backlog = input.backlog.trim();
+  const open = [
+    backlog ? `### Open tasks\n${fitProse(backlog, BACKLOG_SHARE, input.backlogFile)}` : "",
     input.work?.length ? `### Other sessions in it now (list_sessions and read_session have more)\n${fitProse(input.work.join("\n"), WORK_SHARE, "list_sessions")}` : "",
     input.unsorted?.length ? `### Messages of the person not sorted yet\n${input.unsorted.join("\n")}` : "",
   ].filter(Boolean);
-  return state.length > 0 ? [`## The topic "${topicOf(input).title}" now`, ...state].join("\n\n") : "";
+  return open.length > 0 ? [`## Open in the topic "${topicOf(input).title}" now`, ...open].join("\n\n") : "";
 };
 
 export const buildContext = (input: ContextInput): Context => {
@@ -335,7 +348,9 @@ export const buildContext = (input: ContextInput): Context => {
     "above-2": abovePart(1),
     decisions: ownPart(0),
     "decisions-2": ownPart(1),
-    state: buildState(input),
+    state: statePart(input, 0),
+    "state-2": statePart(input, 1),
+    open: buildOpen(input),
     said: "",
   };
 };

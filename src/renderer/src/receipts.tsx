@@ -203,7 +203,15 @@ const ReceiptForm: React.FC<ReceiptFormProps> = (props) => {
   );
 };
 
-/** What the topic says of itself, rewritten: a line, and what came and went when it is asked for. */
+/** What changed in a description or a state, in a few words. */
+const changedIn = ({ what, came, gone, state }: BriefNote): string => {
+  const lines = [came.length > 0 ? `${came.length} new` : "", gone.length > 0 ? `${gone.length} gone` : ""].filter(Boolean).join(", ");
+  if (lines) return `${lines} of its lines`;
+  if (what === "description") return "its summary changed";
+  return state === "there" ? "its lines moved" : "written anew";
+};
+
+/** What the topic says of itself or of where its work stands, rewritten: a line, and what came and went when it is asked for. */
 const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; onFile(path: string, how?: FileHow): void }> = (props) => {
   const { note } = props;
   const [open, setOpen] = React.useState(false);
@@ -219,7 +227,7 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; on
   return (
     <div className={`receipt ${note.state === "undone" ? "past" : ""}`}>
       <p>
-        <b>Description</b>
+        <b>{note.what === "state" ? "State" : "Description"}</b>
         {note.topic === props.topic
           ? null
           : (
@@ -230,7 +238,7 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; on
               </span>
             )}
         <Lead open={open} onOpen={() => setOpen(!open)}>
-          {note.came.length + note.gone.length === 0 ? "its summary changed" : [note.came.length > 0 ? `${note.came.length} new` : "", note.gone.length > 0 ? `${note.gone.length} gone` : ""].filter(Boolean).join(", ") + " of its lines"}
+          {changedIn(note)}
         </Lead>
       </p>
       {open
@@ -254,7 +262,7 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; on
         </button>
         {note.state === "there"
           ? (
-              <button className="link" title="The description is as it was before" onClick={() => void undo()}>
+              <button className="link" title={`The ${note.what} is as it was before`} onClick={() => void undo()}>
                 Undo
               </button>
             )

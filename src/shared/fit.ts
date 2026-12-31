@@ -130,17 +130,33 @@ export const fitDecisions = (source: string, max: number, file: string): string 
   return [...lines, ...(left > 0 ? [tidy(left)] : [])].join("\n");
 };
 
+/** Pieces of a text put together into pages of at most `max`; null when they do not fit so many. */
+const packed = (pieces: readonly string[], glue: string, max: number, count: number): readonly string[] | null => {
+  const pages: string[] = [];
+  for (const piece of pieces) {
+    const last = pages.at(-1);
+    if (last !== undefined && last.length + glue.length + piece.length <= max) pages[pages.length - 1] = `${last}${glue}${piece}`;
+    else pages.push(piece);
+  }
+  return pages.length <= count && pages.every(p => p.length <= max) ? pages.map(p => p.trim()).filter(Boolean) : null;
+};
+
+type Pages = (max: number, count: number, text: string) => readonly string[] | null;
+
+const byBlocks: Pages = (max, count, text) => packed(blocksOf(text), "\n", max, count);
+
+/** Prose in pages with nothing left out; null when they cannot hold it. A block goes on over the page, after a sentence, only when whole blocks would not fit. */
+export const wholeInPages: Pages = (max, count, text) => {
+  const whole = text.trim();
+  return byBlocks(max, count, whole) ?? packed(whole.split(/(?<=[.!?…]\s|\n)/), "", max, count);
+};
+
 /** A text in pages of at most `max`, each ending at the end of a block. `fit` makes it fit `count` of them first. */
-export const inPages = (max: number, count: number, fit: (room: number) => string): readonly string[] => {
+export const inPages = (max: number, count: number, fit: (room: number) => string, pagesOf: Pages = byBlocks): readonly string[] => {
   // A page ends before the block that does not fit: the pages together hold less than their sizes say.
   for (let room = max * count; room > max; room = Math.floor(room * 0.94)) {
-    const pages: string[] = [];
-    for (const block of blocksOf(fit(room))) {
-      const last = pages.at(-1);
-      if (last !== undefined && last.length + NEWLINE + block.length <= max) pages[pages.length - 1] = `${last}\n${block}`;
-      else pages.push(block);
-    }
-    if (pages.length <= count && pages.every(p => p.length <= max)) return pages.map(p => p.trim()).filter(Boolean);
+    const pages = pagesOf(max, count, fit(room));
+    if (pages) return pages;
   }
   return [fit(max)].filter(Boolean);
 };

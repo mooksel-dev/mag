@@ -425,12 +425,13 @@ export type MessageNote = {
   readonly message: string;
   readonly by: Author;
   readonly receipts: readonly Receipt[];
-  /** What the topic says of itself, rewritten in the turn of this message. */
+  /** What the topic says of itself and of where its work stands, rewritten in the turn of this message. */
   readonly briefs: readonly BriefNote[];
 };
 
 export type BriefNote = {
   readonly change: string;
+  readonly what: "description" | "state";
   readonly topic: string;
   readonly title: string;
   readonly file: string;

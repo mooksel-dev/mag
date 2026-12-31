@@ -3,7 +3,7 @@ import { existsSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { withLost } from "../shared/conversation-copy.ts";
 import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions.ts";
-import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from "../shared/journal.ts";
+import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side, type StateWrite } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
 import { isSentAgents } from "../shared/status.ts";
@@ -15,7 +15,7 @@ import { isWake } from "../shared/ends.ts";
 import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
-import { aboveHeading, BRIEF_SHARE, buildCompacted, buildContext, buildState, contextText, fitUnsorted, STATE_SHARE, UNSORTED_SHARE, WHAT_IT_IS, type Context, type ContextInput, type ContextName, type ContextTopic, type Unsorted } from "./context.ts";
+import { aboveHeading, BRIEF_SHARE, buildCompacted, buildContext, buildOpen, contextText, fitUnsorted, isGivenWhole, STATE_SHORT, UNSORTED_SHARE, WHAT_IT_IS, type Context, type ContextInput, type ContextName, type ContextTopic, type Unsorted } from "./context.ts";
 import { createCopies } from "./copies.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
@@ -26,9 +26,10 @@ import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
 import { createSeen } from "./seen.ts";
+import { createStateLength } from "./state-length.ts";
 import type { Sessions } from "./sessions.ts";
 import { findTranscript, readWhole, transcriptPath, type Shown, type Transcript } from "./transcript.ts";
-import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read, readContextInput, resolveCwd, scanTopic, topicContext, topicPaths, writtenAt } from "./workspace.ts";
+import { chainOf, CONTEXT_FILE, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read, readContextInput, resolveCwd, scanTopic, STATE_FILE, topicPaths, writtenAt } from "./workspace.ts";
 
 // The topic's memory: its files, the journal of the person's words, and what every session is told of them. Any
 // session under a topic can end or be replaced; what matters is here and not in it.
@@ -71,6 +72,8 @@ type AskWhich = {
 const SHOWN_MAX = 3;
 /** The hooks of one start come one after another: they read the files once. */
 const SAME_START_MS = 4000;
+/** An older mag wrote its line about a state down so long after the file, at most. */
+const STATE_LINE_MS = 1000;
 /** The first message of a process is written down a moment before the process is there. */
 const EARLY_MS = 1000;
 /** In place of a message, where a refused decision names none. */
@@ -115,7 +118,15 @@ type Talk = {
   readonly trouble: string;
 };
 
+/** What a long state costs, for the session that made it so. */
+const longStateNote = (file: string, state: string): string => {
+  const reads = isGivenWhole(state) ? "every session that starts here reads all of it" : "a session that starts here is given only the beginning of it, as much as two parts of its context hold";
+  return `${file} is ${state.trim().length} characters long now, and ${reads}. Move the details and what is finished to a file of their own, and name that file in the state.`;
+};
+
 const hash = (text: string): string => createHash("sha1").update(text).digest("hex");
+
+const STATE_PARTS = ["state", "state-2"] as const;
 
 /** What a session is given as it starts. All of it is about the topic it was in then, as the files said then. */
 type Start = {
@@ -245,6 +256,7 @@ export const createMemory = (deps: MemoryDeps) => {
   });
 
   const seen = createSeen();
+  const stateLength = createStateLength(STATE_SHORT, longStateNote);
   const shown = new Map<string, number>();
   /** The last decision of a topic that some session was told its description does not know, so that it is told once. */
   const staleTold = new Map<string, string>();
@@ -395,7 +407,7 @@ export const createMemory = (deps: MemoryDeps) => {
   /** What the topic says of itself. */
   const bodyOf = (file: string): string => parseContext(read(file)).body;
   /** What a session is given of a file it may write anew: of a context.md without its front matter. */
-  const textOf = (file: string): string => (basename(file) === "context.md" ? bodyOf(file) : read(file));
+  const textOf = (file: string): string => (basename(file) === CONTEXT_FILE ? bodyOf(file) : read(file));
 
   /** The files a call of the harness's own tools wrote to, as far as it says so. */
   const writes = (event: HookEvent) => (file: string): boolean => {
@@ -432,12 +444,41 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const noteOf = (b: Brief): BriefNote => ({
     change: b.change,
+    what: "description",
     topic: b.topic,
     title: decisions.titleOf(b.topic),
     file: b.file,
     ...diffLines(parseContext(b.before).body, parseContext(b.after).body),
     state: b.undone ? "undone" : read(b.file) === b.after ? "there" : "changed",
   });
+
+  /**
+   * What the file says since a session wrote its state: what the next one to write there found, or what it says now
+   * while nobody else wrote; null when that is not known. `all`: every state that was written, in any session.
+   */
+  const stateAfter = (write: StateWrite, all: readonly StateWrite[]): string | null => {
+    const next = all.filter(s => s.file === write.file && s.at > write.at).reduce<StateWrite | null>((a, b) => (a && a.at < b.at ? a : b), null);
+    if (next) return next.before;
+    return lastWrite(write.file, all)?.change === write.change ? read(write.file) : null;
+  };
+  const stateNotes = (states: readonly StateWrite[]): readonly (BriefNote & Pick<StateWrite, "message">)[] => {
+    if (states.length === 0) return [];
+    const all = journal.states();
+    const titles = new Map([...new Set(states.map(s => s.topic))].map(topic => [topic, decisions.titleOf(topic)]));
+    return states.map(({ change, message, topic, file, before, undone }, i) => {
+      const after = stateAfter(states[i] as StateWrite, all);
+      return {
+        change,
+        message,
+        what: "state",
+        topic,
+        title: titles.get(topic) ?? "",
+        file,
+        ...(after === null ? { came: [], gone: [] } : diffLines(before, after)),
+        state: undone ? "undone" : after !== null && read(file) === after ? "there" : "changed",
+      };
+    });
+  };
 
   const tellAlong = (to: string, text: string) => void asides.set(to, [...(asides.get(to) ?? []), text]);
 
@@ -456,16 +497,41 @@ export const createMemory = (deps: MemoryDeps) => {
         return `- "${s.name}"${place} · ${deps.standing(s)}${s.lastMessage ? ` · ${s.lastMessage}` : ""}`;
       });
 
+  /** A state a session wrote through mag, as it says it now; null once it was written past mag, or taken back. */
+  const lastWrite = (file: string, all = journal.states()): StateWrite | null => {
+    const last = all.filter(s => s.file === file).reduce<StateWrite | null>((a, b) => (a && a.at > b.at ? a : b), null);
+    if (!last || last.undone) return null;
+    const late = Date.parse(last.at) - Date.parse(writtenAt(file));
+    return late >= 0 && late < STATE_LINE_MS ? last : null;
+  };
+
+  /** When a state was written, by whom, and whether its topic's sessions did something since: it may be behind them. */
+  const writtenLine = (topic: string, { state, stateFile }: Pick<ContextInput, "state" | "stateFile">, reader = ""): string => {
+    if (state.trim() === "") return "";
+    const at = writtenAt(stateFile);
+    const by = lastWrite(stateFile);
+    const author = by?.session === reader ? "this session" : `the session "${sessionOf(by?.session ?? "")?.name ?? "another one"}"`;
+    // The turn it was written in ended after it too, and that says nothing.
+    const isItsTurn = (s: Session): boolean => s.id === by?.session && (s.began ?? "") <= at;
+    const since = inTopic(topic).filter(s => (s.saidAt ?? "") > at && !isItsTurn(s)).length;
+    return [
+      `Written ${at.slice(0, 16).replace("T", " ")} UTC${by ? ` by ${author}` : ""}.`,
+      ...(since > 0 ? [`Since then ${since === 1 ? "a session of the topic" : `${since} sessions of the topic`} ended a turn: what came of it may not stand here.`] : []),
+    ].join(" ");
+  };
+
   const readStart = (session: Session, relation: string, isCompacted: boolean): Pick<Start, "topic" | "input" | "context"> => {
     const { topic } = session;
-    const input = { ...readContextInput(root, topic), ...(relation && { relation }) };
+    const files = readContextInput(root, topic);
+    const input = { ...files, stateWritten: writtenLine(topic, files, session.id), ...(relation && { relation }) };
     const context = buildContext(input);
     return { topic, input, context: isCompacted ? { ...context, said: buildCompacted(session.id, waitingOf(session)) } : context };
   };
 
   /** What stands in a part that was handed over, the session has from now on; what was cut or left out it has not. */
-  const noteHanded = (id: string, name: ContextName, text: string, { chain, state, stateFile }: ContextInput) => {
+  const noteHanded = (id: string, name: ContextName, text: string, { input, context, handed }: Start) => {
     if (text === "") return;
+    const { chain, state, stateFile } = input;
     const own = chain.slice(-1);
     const above = chain.slice(0, -1);
     const gotBodies = (topics: readonly ContextTopic[], headingOf: (t: ContextTopic) => string) => {
@@ -482,7 +548,8 @@ export const createMemory = (deps: MemoryDeps) => {
       case "decisions-2":
         return news.handed(id, text, own);
       case "state":
-        if (state.trim() !== "" && text.includes(state.trim())) seen.got(id, stateFile, state);
+      case "state-2":
+        if (isGivenWhole(state) && STATE_PARTS.every(part => context[part] === "" || handed[part] !== undefined)) seen.got(id, stateFile, state);
     }
   };
 
@@ -495,13 +562,24 @@ export const createMemory = (deps: MemoryDeps) => {
     else seen.edited(session.id, file, input, () => textOf(file));
   };
 
-  /** The state part, for a session that is given it now: what stands in it counts as shown. */
-  const giveState = (reader: Session, { topic, input }: Start, isCompacted: boolean): string => {
+  /** The part "open", for a session that is given it now: what stands in it counts as shown. */
+  const giveOpen = (reader: Session, { topic, input }: Start, isCompacted: boolean): string => {
     const session = { ...reader, topic };
     const unsorted = isPlanning(session) ? [] : [...(isCompacted ? [] : unsortedOf(session)), ...unsortedBeside(session)];
     const { lines, fitting } = fitUnsorted(unsorted, UNSORTED_SHARE);
     countShown(fitting);
-    return buildState({ ...input, work: workIn(session), unsorted: lines });
+    return buildOpen({ ...input, work: workIn(session), unsorted: lines });
+  };
+
+  /** The states this call of a harness's tool made long. */
+  const lengthNotes = (session: Session, event: HookEvent): readonly string[] => {
+    const own = topicPaths(root, session.topic).state;
+    const isOther = stateLength.isOther(session.id, own);
+    const named = event.tool_input?.file_path;
+    const isState = (file: string): boolean => file === own || (basename(file) === STATE_FILE && inTopicDir(root, "")(file));
+    const file = typeof named === "string" ? named : isOther ? own : "";
+    if (!writes(event)(file) || !isState(file)) return [];
+    return [stateLength.wrote(session.id, file, read(file))].filter(Boolean);
   };
 
   const receiptOf = (change: Recorded): Receipt => {
@@ -586,20 +664,21 @@ export const createMemory = (deps: MemoryDeps) => {
   const chat = (id: string, stamp?: string): Chat | null => {
     const unsent = unsentIn(id);
     const said = conversation(id);
-    const { messages, changes, questions, briefs } = journal.of(id);
+    const { messages, changes, questions, briefs, states } = journal.of(id);
     const session = sessionOf(id);
     const closed = session?.status === "closed";
     const rules = changes.flatMap(c => (c.against ?? []).flatMap(a => topicPaths(root, a.topic).lists));
     const asked = questions.flatMap(q => q.sides.flatMap(s => (s.file ? [s.file] : [])));
     const files = [...new Set([...changes.map(c => c.file), ...rules, ...asked])].map(decisions.stampOf);
-    const told = briefs.map(b => writtenAt(b.file));
+    const told = [...new Set([...briefs, ...states].map(b => b.file))].map(writtenAt);
     const compactsAt = deps.compactsAt?.(id) ?? 0;
     const next = [said.stamp, journal.stamp(id), closed ? "closed" : "", String(compactsAt), unsent.map(m => m.id).join(), ...files, ...told].join("|");
     if (stamp === next) return null;
     const notes = new Map<string, MessageNote>();
+    const statesWritten = stateNotes(states);
     for (const m of messages) {
       const receipts = changes.filter(c => c.message === m.id).map(receiptOf);
-      const written = briefs.filter(b => b.message === m.id).map(noteOf);
+      const written = [...briefs.filter(b => b.message === m.id).map(noteOf), ...statesWritten.filter(s => s.message === m.id)];
       // What was recorded from the parts of a message stands under the whole, which was written down after them.
       const parts = notes.get(m.uuid ?? "");
       const isPlain = !parts && receipts.length + written.length === 0 && m.by === "owner";
@@ -812,19 +891,22 @@ export const createMemory = (deps: MemoryDeps) => {
       if (start !== known) {
         seen.forget(id);
         news.began(id, start.input.chain);
+        stateLength.began(id, start.input.stateFile);
       }
       const given = start.handed[name];
       if (given !== undefined) return given;
       // Not with the other parts: sessions that start side by side would each be given the same last show of a message.
-      const text = name === "state" ? giveState(session, start, isCompacted) : start.context[name];
-      starts.set(id, { ...start, handed: { ...start.handed, [name]: text } });
-      noteHanded(id, name, text, start.input);
+      const text = name === "open" ? giveOpen(session, start, isCompacted) : start.context[name];
+      const next = { ...start, handed: { ...start.handed, [name]: text } };
+      starts.set(id, next);
+      noteHanded(id, name, text, next);
       return text;
     },
 
     /** The same as one text, for the person or an agent to read. */
     startsWith(topic: string): string {
-      return contextText(topicContext(root, topic));
+      const files = readContextInput(root, topic);
+      return contextText(buildContext({ ...files, stateWritten: writtenLine(topic, files) }));
     },
 
     /** What was sent to the session since it began its last turn and is not in its conversation: not mag's own. */
@@ -902,11 +984,13 @@ export const createMemory = (deps: MemoryDeps) => {
         const planned = event.tool_name === "ExitPlanMode";
         if (now().getTime() - (copiedAt.get(id) ?? 0) >= COPY_EVERY_MS) copyNow(id);
         noteWritten(session, event);
+        for (const note of lengthNotes(session, event)) tellAlong(id, note);
         news.own(id, writes(event));
         if (planned) refresh(id);
         return toldNow(session, planned ? unsortedOf(session) : []);
       }
       if (name !== "UserPromptSubmit" || isCommand(event.prompt ?? "")) return "";
+      stateLength.looked(id, topicPaths(root, session.topic).state);
       ends.taken(id, event.prompt ?? "");
       const isWoken = isWake(event.prompt ?? "");
       if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
@@ -940,6 +1024,7 @@ export const createMemory = (deps: MemoryDeps) => {
       outside.moved(fileNow);
       news.moved(fileNow);
       seen.moved(fileNow);
+      stateLength.moved(fileNow);
       const renamed = <T>(kept: Map<string, T>, keyNow: (key: string) => string) => {
         const all = [...kept];
         kept.clear();
@@ -979,6 +1064,7 @@ export const createMemory = (deps: MemoryDeps) => {
       refused.delete(id);
       news.forget(id);
       seen.forget(id);
+      stateLength.forget(id);
       ends.lost(id);
       copyNow(id);
     },
@@ -1110,15 +1196,16 @@ export const createMemory = (deps: MemoryDeps) => {
       return `Written: ${file}. The person sees what changed, with Undo.`;
     },
 
-    /** The person takes that back. */
+    /** The person takes back a description or a state a session wrote. */
     undoContext(change: string) {
-      const brief = journal.briefs().find(b => b.change === change);
-      if (!brief || brief.undone) throw new Error("mag has no record of that");
-      changeFile(brief.file, (current) => {
-        if (current !== brief.after) throw new Error("It was changed again since: mend it in the file");
-        return brief.before;
+      const state = journal.states().find(s => s.change === change);
+      const written = state ? { ...state, after: stateAfter(state, journal.states()) } : journal.briefs().find(b => b.change === change);
+      if (!written || written.undone) throw new Error("mag has no record of that");
+      changeFile(written.file, (current) => {
+        if (current !== written.after) throw new Error("It was changed again since: mend it in the file");
+        return written.before;
       });
-      journal.append(brief.session, { k: "undone", change, at: now().toISOString() });
+      journal.append(written.session, { k: "undone", change, at: now().toISOString() });
     },
 
     /**
@@ -1185,7 +1272,6 @@ export const createMemory = (deps: MemoryDeps) => {
     writeState(session: string, topic: string, text: string): string {
       const file = topicPaths(root, topic).state;
       const next = `${text.trim()}\n`;
-      if (next.length > STATE_SHARE) throw new Error(`It is ${next.length} characters long. The state is a few short lines, ${STATE_SHARE} characters at most: what is decided and how things work belongs in other files`);
       let before = "";
       changeFile(file, (current) => {
         if (current.trim() !== "" && !seen.has(session, file, current)) {
@@ -1196,8 +1282,10 @@ export const createMemory = (deps: MemoryDeps) => {
         return next;
       });
       seen.got(session, file, next);
-      journal.append(session, { k: "state", at: now().toISOString(), topic, file, before });
-      return `Written: ${file}`;
+      if (next === before) return "It says that already.";
+      refresh(session);
+      journal.append(session, { k: "state", at: writtenAt(file), topic, file, before });
+      return [`Written: ${file}. The person sees what changed, with Undo.`, stateLength.wrote(session, file, next)].filter(Boolean).join("\n");
     },
   };
 };

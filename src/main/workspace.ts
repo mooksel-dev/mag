@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import type { FileKey, Topic, TopicFile, TopicFiles } from "../shared/types.ts";
-import { buildContext, type Context, type ContextInput, type ContextTopic, type Neighbour } from "./context.ts";
+import type { ContextInput, ContextTopic, Neighbour } from "./context.ts";
 import { contextTemplate, firstProse, parseContext, withKey, withoutKey, withTitle } from "./frontmatter.ts";
 import { changeFile } from "./safe-write.ts";
 
@@ -12,8 +12,8 @@ import { changeFile } from "./safe-write.ts";
 // there. A topic is a folder under .mag/topics with a context.md; its subtopics are its
 // subfolders with one. .mag/topics itself is the workspace's own topic. Hidden folders are never topics.
 
-const CONTEXT_FILE = "context.md";
-const STATE_FILE = "state.md";
+export const CONTEXT_FILE = "context.md";
+export const STATE_FILE = "state.md";
 const DECISIONS_FILE = "decisions.md";
 const BACKLOG_FILE = "backlog.md";
 /** A topic's schedules, a file each: they have pages of their own. */
@@ -283,10 +283,8 @@ const asNeighbour = (root: string, topic: Topic): Neighbour => ({
   dir: dirOf(root, topic.path),
 });
 
-type Situation = Pick<ContextInput, "relation" | "work" | "unsorted">;
-
 /** What the files say of the topic and of those around it, for the context of its sessions. */
-export const readContextInput = (root: string, topic: string): Omit<ContextInput, keyof Situation> => {
+export const readContextInput = (root: string, topic: string): Omit<ContextInput, "relation" | "work" | "unsorted" | "stateWritten"> => {
   const tree = scanTopic(root);
   const chain: readonly ContextTopic[] = chainOf(topic).map((t) => {
     const paths = topicPaths(root, t);
@@ -317,10 +315,6 @@ export const readContextInput = (root: string, topic: string): Omit<ContextInput
     siblings: (parent?.children ?? []).filter(c => c.path !== topic).map(c => asNeighbour(root, c)),
   };
 };
-
-/** What a session of the topic starts with. */
-export const topicContext = (root: string, topic: string, situation: Situation = {}): Context =>
-  buildContext({ ...readContextInput(root, topic), ...situation });
 
 /** A folder name from what the person typed: lower case, words joined by "-". */
 export const folderName = (name: string): string =>
