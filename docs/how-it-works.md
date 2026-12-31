@@ -293,6 +293,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `news.ts` | telling open sessions what changed in the decisions they work by |
 | `ends.ts` | telling a session that work it gave out has ended |
 | `given-work.ts` | whose a turn is: which given work it was for, or the person's own |
+| `sources.ts` | a new session that goes on from a closed one or a report, or takes the place of one: what it is given, what it takes over |
 | `outside.ts` | decisions that changed in a file without mag |
 | `people.ts` | whose decision it is, in a repository several people commit to |
 | `copies.ts` | mag's copies of conversations, for when Claude Code has deleted its transcripts |
@@ -339,6 +340,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |
 | `server-draft.ts` | a server of the person's own, read from its guide |
 | `tree.ts`, `search.ts`, `find.ts` | the sidebar's tree, ⌘K by name, finding words in a text |
+| `whose.ts`, `roles.ts`, `source.ts` | whose a session and given work are now; what a session is to the others; what a new one goes on from |
 | `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for its panel |
 | `folder.ts` | how the window names a working folder and says what it gives a session |
 | `session-info.ts`, `start-picks.ts` | model, effort, mode and context of a session; what a topic's next session starts with |

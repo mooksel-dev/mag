@@ -112,12 +112,24 @@ and what you send meanwhile goes in after it.
   does work you stopped or a turn of yours that broke off: it learns of them with your next message there, in a short
   line beside the reports. In a session it did not start, what you ask for reaches nobody. A session you closed is not
   woken: the report stands on its topic's page, under Unread, leads to where it was said, and is told once you write
-  to that session again. One you deleted is told nothing, and what a deleted session had not told goes to the one that
+  to that session again, or once you continue from it in a new one; Dismiss takes it off the page untold. One you deleted is told nothing, and what a deleted session had not told goes to the one that
   gave it the work. A session you began yourself has only you to tell, with its mark. What you have typed in a
   terminal and not sent is put aside for that moment and comes back. Ends that came while mag was closed are found
   when it opens.
 - **Whoever gives work out coordinates it.** A topic has no chat above its sessions: the session you asked for the whole
   thing gives parts to others, looks at what comes back, and keeps the topic's files true.
+- **You can go on from closed work without carrying it over.** Continue in a new session, on a closed session or on a
+  waiting report, starts one in the same topic whose first message is only what you typed. Beside that it is given the
+  last answer of the closed session, or the report, word for word up to 8,000 characters, with who said it and when;
+  the rest it can look up. From a report it takes that one piece of work over: what comes of it later is told to the
+  new session, and not to the closed one when you open it again.
+- **A new session can take over coordination.** For a closed session that gave work or has open child sessions, mag
+  first shows what it said last, its open child sessions, the work it still waits for, and the reports it already got.
+  You tick the work that is to report to the new one; nothing is ticked for you. Its child sessions stand under the new
+  session, and your words in that one count for them too. Work you did not tick reports to the closed session as
+  before, and work another session gave is not touched. All of it counts once Claude has the first message: a draft you
+  leave, or a start that fails, changes nothing. Opening the closed one again takes nothing back. Its agents and
+  commands are not started again. If you delete the new session, what it took over goes back.
 - **Sessions know of each other.** Each starts with a list of the others that are open in its topic and below it, with
   how they stand and what they said last.
 - **How the work stands is never written down.** The page and the context a session gets read it off the sessions as
