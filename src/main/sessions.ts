@@ -571,8 +571,8 @@ export const createSessions = (deps: SessionsDeps) => {
   const withStart = (session: Session): Session => (onlyOpens(session.id) ? { ...session, onlyOpens: true } : session);
   const shown = (): readonly Session[] => list.map(asCounted).map(withDialog).map(withStart).map(asShown);
 
-  /** One whose process starts with no message for Claude has no turn yet. */
-  const hasTurn = (r: SessionRecord): boolean => AT_WORK.has(r.status) && !r.startsFrom;
+  /** One whose process starts with no message for Claude has no turn yet, and a compaction the person asked for is none. */
+  const hasTurn = (r: SessionRecord): boolean => AT_WORK.has(r.status) && !r.startsFrom && !compacting.has(r.id);
   const begun = (before: SessionRecord, after: SessionRecord): SessionRecord =>
     !hasTurn(before) && hasTurn(after) ? { ...after, began: now() } : after;
 
@@ -1655,6 +1655,7 @@ export const createSessions = (deps: SessionsDeps) => {
       }
       if (event.hook_event_name === "SessionEnd" && event.reason === "other" && AT_WORK.has(known.status)) cutOff.add(id);
       if (event.hook_event_name === "SessionEnd" && !opensAnother(event)) leaving.set(id, goingOn(id));
+      const compacted = compacting.has(id);
       noteCompaction(id, event);
       // While the chat holds a question, the turn under it goes on with the session's own events.
       if (asking && known.status === "needs-you") turnUnderAsk(id, event);
@@ -1673,6 +1674,8 @@ export const createSessions = (deps: SessionsDeps) => {
       update(id, r => ({
         ...follow(r, event),
         ...(talked(r) && { talked: true }),
+        // A message taken before the harness said that the compaction is done: it works on, in a turn of its own.
+        ...(compacted && prompt !== null && { began: now() }),
         ...(!failed && { goesOn: undefined, leftAtLimit: undefined, refusedUntil: undefined }),
         deaf: undefined,
         ended: opens || (r.goesOn && failed) ? r.ended : undefined,

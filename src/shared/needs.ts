@@ -41,13 +41,13 @@ export const isOpen = (need: Need): boolean => PROPOSED.has(need.kind) && need.p
 export const askedBefore = (session: Session): readonly Need[] => (session.needs ?? []).filter(n => n.kind === "ask" && n.past === undefined);
 
 /**
- * What the person can answer now. While the session works, that is what it proposed before: what it proposes in the
- * turn it is on is explained by its answer, which is not there yet.
+ * What the person can answer now. In the middle of a turn that is what the session proposed before it: what it proposes
+ * in the turn it is on is explained by its answer, which is not there yet.
  */
 export const openNeeds = (session: Session): readonly Need[] => {
   const needs = (session.needs ?? []).filter(isOpen);
-  if (session.status === "your-turn" || session.status === "closed") return needs;
-  return needs.filter(n => session.began !== undefined && n.at < session.began);
+  const isInTurn = (session.status === "working" || session.status === "needs-you") && !session.onlyOpens && !session.compacting;
+  return isInTurn ? needs.filter(n => session.began !== undefined && n.at < session.began) : needs;
 };
 
 /** A message without the lines it quotes: those are somebody else's words. */

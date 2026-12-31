@@ -154,7 +154,7 @@ test("claude falls over as it starts: its own words are there, and there is one 
   await answered(mag, id, "hello again");
 });
 
-test("what it proposed in an earlier turn can be answered while it works; what it proposes in this one, after it", async () => {
+test("what it proposed in an earlier turn can be answered while it works; what it proposes in this one, after it, also while its process starts for nobody", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "hello");
   await answered(mag, id, "hello");
@@ -173,6 +173,10 @@ test("what it proposed in an earlier turn can be answered while it works; what i
   assert.deepEqual(open(), ["Names"]);
   void mag.sessions.interrupt(id);
   await settled(mag, id);
+  assert.deepEqual(open(), ["Names", "Colours"]);
+  mag.sessions.rest(id);
+  mag.sessions.open(id);
+  assert.equal(now(mag, id).status, "starting");
   assert.deepEqual(open(), ["Names", "Colours"]);
 });
 

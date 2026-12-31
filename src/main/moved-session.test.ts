@@ -468,6 +468,10 @@ test("a session that started again in the middle of its turn says what stopped u
   mag.sessions.open(id);
   await settled(mag, id);
   assert.deepEqual(stoppedOf(mag, id), ["started-again", "working", []]);
+  // A /compact is no turn.
+  heard(mag, id, { hook_event_name: "PreCompact", trigger: "manual" });
+  heard(mag, id, { hook_event_name: "PostCompact", trigger: "manual" });
+  assert.deepEqual(stoppedOf(mag, id), ["started-again", "working", []]);
   // Whoever begins it: this is typed in the terminal.
   heard(mag, id, { hook_event_name: "UserPromptSubmit", prompt: "Go on" });
   assert.equal(stoppedOf(mag, id), null);

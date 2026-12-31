@@ -348,8 +348,10 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     aimAt();
     focusComposer();
   };
-  // Not where something else has it go on: the message that waits, the end of the usage limit, the card of its end.
-  const canGoOn = (session.status === "your-turn" || closed) && !session.hidden && !isAsked && !session.goesOn && !session.ended && pending.length + unsent.length === 0;
+  // Not where something else has it go on (the message that waits, the end of the usage limit, the card of its end), nor
+  // where it waits for an answer.
+  const canGoOn = (session.status === "your-turn" || closed) && !session.hidden && !isAsked && !session.goesOn && !session.ended
+    && pending.length + unsent.length + openNeeds(session).length === 0;
   // When mag had the session go on, what the person said before that is still their last message.
   const lastOwn = items.filter(i => (i.kind === "user" && !isGoOn(i.text)) || i.kind === "command").at(-1);
   const talk: Talk = {

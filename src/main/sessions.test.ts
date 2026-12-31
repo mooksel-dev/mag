@@ -194,6 +194,23 @@ test("a compaction shows while it runs, also when the harness says nothing of it
   assert.deepEqual(seen(), ["working", false]);
 });
 
+test("a /compact begins no turn; a message taken before the harness said that it is done does", async () => {
+  const sessions = stored([{ id: "1" }]);
+  const began = () => sessions.list()[0]?.began;
+  sessions.hook("1", event("SessionStart", "h1", { source: "resume" }));
+  sessions.hook("1", event("UserPromptSubmit", "h1", { prompt: "Fix the cart" }));
+  sessions.hook("1", event("Stop", "h1"));
+  const first = began();
+  await new Promise(done => setTimeout(done, 5));
+  sessions.hook("1", event("PreCompact", "h1", { trigger: "manual" }));
+  sessions.hook("1", event("PostCompact", "h1", { trigger: "manual" }));
+  assert.equal(began(), first);
+  sessions.hook("1", event("PreCompact", "h1", { trigger: "manual" }));
+  assert.equal(began(), first);
+  sessions.hook("1", event("UserPromptSubmit", "h1", { prompt: "And the till" }));
+  assert.ok((began() ?? "") > (first ?? ""), `${first} ${began()}`);
+});
+
 test("a session passes on no more than its hooks said, whatever its terminal showed", () => {
   // The mode in its info may be read from the footer: text that anything the session ran can print.
   const sessions = stored([{ id: "1", info: { ...EMPTY_INFO, mode: "bypassPermissions" } }]);
