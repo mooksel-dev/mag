@@ -339,7 +339,7 @@ const recordedText = (list: readonly RecordedFrom[], room: number): string => {
 const recordedSize = (m: Unsorted): number => Math.min(recordedText(m.recorded, Number.MAX_SAFE_INTEGER).length, UNSORTED_OTHER);
 
 const unsortedLine = (m: Unsorted, text: number, answers: number, recorded: number): string =>
-  `- ${m.name}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ""}${m.recorded.length > 0 ? ` — recorded from it already: ${recordedText(m.recorded, recorded)}` : ""}`;
+  `- ${m.name}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — in reply to: "${snipEnd(m.answers, answers)}"` : ""}${m.recorded.length > 0 ? ` — recorded from it already: ${recordedText(m.recorded, recorded)}` : ""}`;
 
 /** The messages to sort, as the model is shown them: the least shown get the room, and keep the order of the list. */
 export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly lines: readonly string[]; readonly fitting: readonly Unsorted[] } => {

@@ -98,7 +98,7 @@ test("a message that is not sorted comes back with the next one, three times at 
   assert.match(first, /"Take Postgres"/);
   assert.doesNotMatch(first, /"cents"/);
   talks.a = [...talks.a, user("u3", "go on", 4)];
-  assert.match(memory.told("a", prompt("go on")), /"cents" — it answered: "Done\. Cents or euros\?"/);
+  assert.match(memory.told("a", prompt("go on")), /"cents" — in reply to: "Done\. Cents or euros\?"/);
   memory.told("a", prompt("go on"));
   assert.doesNotMatch(memory.told("a", prompt("go on")), /Take Postgres/);
   assert.equal(memory.told("a", { ...prompt("go on"), agent_id: "sub" }), "");
@@ -866,7 +866,7 @@ test("a long message with a long question keeps both its ends and the question, 
   ];
   mag.memory.refresh("a");
   const first = startOf(mag);
-  assert.match(first, /"ITEM1 [^"]* … [^"]*and yes, keep it" — it answered: "…[^"]*Keep the price\?"/);
+  assert.match(first, /"ITEM1 [^"]* … [^"]*and yes, keep it" — in reply to: "…[^"]*Keep the price\?"/);
   assert.ok((first.split("not sorted yet\n")[1] ?? "").length <= UNSORTED_SHARE);
   const seen = [first, ...Array.from({ length: 6 }, () => startOf(mag))].flatMap(itemsIn);
   assert.deepEqual([...seen].sort(), ["ITEM1", "ITEM1", "ITEM1", "ITEM2", "ITEM2", "ITEM2"]);
