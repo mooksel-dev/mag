@@ -125,13 +125,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   name, which sessions go on and on which page their reports will wait, how many stand by themselves from then on, and
   what there still waits for your answer. So it does under a session's proposal to close another one, and before Delete,
   where it also says what goes back to the session whose place this one took. What was still going, and when you closed
-  it, stands at the end of the closed chat until the session starts again. Open again brings it back. A closed session
-  has two more, also at the end of its chat: Continue in a new session, which starts from its last answer, and, when it
-  gave work or has open child sessions, Take over coordination, which shows first what the new one takes over ([how a
-  topic coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the closed session named above
-  it; × there makes it a plain new session. What you write there, and the folder you pick, is for that one only: the
-  topic's own box does not get it, and what you wrote is there again when you open the same one again. Delete takes it
-  out of mag and moves its transcript and mag's copies of it to the Trash; its child sessions stay.
+  it, stands at the end of its chat until its next turn. Open again brings it back. A closed session has two more, also
+  at the end of its chat: Continue in a new session, which starts from its last answer, and, when it gave work or has
+  open child sessions, Take over coordination, which shows first what the new one takes over ([how a topic
+  coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the closed session named above it; ×
+  there makes it a plain new session. What you write there, and the folder you pick, is for that one only: the topic's
+  own box does not get it, and what you wrote is there again when you open the same one again. Delete takes it out of
+  mag and moves its transcript and mag's copies of it to the Trash; its child sessions stay.
 - **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
   workspace's name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The
   row that would take it is outlined. Drag a topic between two others and it goes there: a line shows where. That is

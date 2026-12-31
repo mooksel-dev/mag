@@ -15,7 +15,7 @@ type Going = CutOff & { readonly goesOnAt?: string };
 /** What a session did when its process was ended: the person closed it, or had it start again in another topic. */
 export type Stopped = Going & { readonly at: string; readonly how: "closed" | "started-again" };
 
-const WHEN: Readonly<Record<Stopped["how"], string>> = { closed: "when it was closed", "started-again": "when it started again" };
+const WHEN: Readonly<Record<Stopped["how"], string>> = { closed: "it was closed", "started-again": "it started again" };
 
 const KINDS: Readonly<Record<string, readonly [string, string]>> = {
   subagent: ["the agent", "agents"],
@@ -61,11 +61,11 @@ export const stoppedIn = (session: Session): Stopped | null => {
 
 /** At the end of its chat. What each of them had come to by then nobody told mag. */
 export const stoppedLine = (stopped: Stopped): string =>
-  `Still going ${WHEN[stopped.how]}, ${clock(stopped.at)}: ${goingWords(stopped)}.${inTurn(stopped) ? " What it had started in that turn mag does not know." : ""}`;
+  `Still going when ${WHEN[stopped.how]}, ${clock(stopped.at)}: ${goingWords(stopped)}.${inTurn(stopped) ? " What it had started in that turn mag does not know." : ""}`;
 
 /** The same for an agent: in a list of sessions, and for a session that goes on from this one. */
 export const stoppedNote = (stopped: Stopped): string =>
-  `W${WHEN[stopped.how].slice(1)}, at ${momentOf(stopped.at)}, this was still going and was stopped: ${goingWords(stopped, straight)}. How far it had got is not known${inTurn(stopped) ? ", nor what else that turn had started" : ""}.`;
+  `When ${WHEN[stopped.how]}, at ${momentOf(stopped.at)}, this was still going and was stopped: ${goingWords(stopped, straight)}. How far it had got is not known${inTurn(stopped) ? ", nor what else that turn had started" : ""}.`;
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
