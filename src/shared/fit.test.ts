@@ -27,12 +27,15 @@ test("a long file gives every lead and the newest in full, and cuts no entry", (
   assert.ok(whole.length > 3);
   assert.deepEqual(whole, Array.from({ length: whole.length }, (_, n) => 60 - whole.length + n));
   assert.equal(text.match(/\^h/g)?.length, 60);
+  assert.ok(text.endsWith(`\n(${60 - whole.length} by their first words: all of them are in d.md.)`));
 });
 
 test("when even the leads do not fit, the oldest are counted and the file is named", () => {
   const text = fitDecisions(many(200, 2), 3000, "docs/d.md");
   assert.ok(text.length <= 3000);
-  assert.match(text, /\(\d+ older ones are only in docs\/d\.md: it needs tidying/);
+  const [, short = "", left = ""] = /\n\((\d+) by their first words, (\d+) older ones not at all: all of them are in docs\/d\.md\.\)$/.exec(text) ?? [];
+  assert.equal(Number(left), 200 - (text.match(/^- .* \^h\w{5}$/gm)?.length ?? 0));
+  assert.equal(Number(short), 200 - Number(left) - (text.match(/ end\d+\. /g)?.length ?? 0));
   assert.ok(text.includes("Decision number 199."));
 });
 

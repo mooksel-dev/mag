@@ -7,6 +7,7 @@ import { endsIn } from "../shared/ends.ts";
 import { newsNote } from "../shared/news.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { HookEvent, Need, Session } from "../shared/types.ts";
+import { CONTEXT_PARTS, type Context } from "./context.ts";
 import { createMemory } from "./memory.ts";
 import type { Transcript } from "./transcript.ts";
 import { openedBy } from "./one-mag.ts";
@@ -112,7 +113,8 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
     say(id, `It is so: ${decision}`);
     return memory.record(id, { decision, reason: "", quote: decision, topic: "shop/pay", kind: "force", replaces: [], ...more });
   };
-  const start = (id: string) => void memory.context(id, "topic", () => "");
+  /** All that a session is given as it starts, part by part. */
+  const start = (id: string): Context => Object.fromEntries(CONTEXT_PARTS.map(part => [part, memory.context(id, part, () => "")])) as Context;
   const idOf = (topic: string, lead: string): string => memory.decisions.own(topic).find(e => e.lead.startsWith(lead))?.id ?? "";
   const needs = (id: string) => (live.sessions.find(s => s.id === id)?.needs ?? []).map(n => `${n.kind}: ${n.text}`);
   return { root, needs, memory, live, deleted, talks, told, handled, clock, harness, file, set, say, record, start, idOf };
@@ -159,6 +161,44 @@ test("news: what a hand changed, what was taken back, and other rules in context
   assert.equal(memory.told("work", TOOL), "");
   // A session in another topic hears only what stands above it.
   assert.equal(memory.told("giver", TOOL), "");
+});
+
+/** 300 decisions of the shop, a day after another: more than a start can hold. */
+const ruleOf = (i: number, words = "Because it was so before"): string =>
+  `- **Rule ${i} of the parcels, by which the packers of the shop go and the couriers too.** ${`${words}. `.repeat(6)}(${new Date(Date.UTC(2029, 0, 1 + i)).toISOString().slice(0, 10)}) ^${"abc"[Math.floor(i / 100)]}${String(i).padStart(3, "0")}`;
+const rules = (count: number): string => `# Decisions\n\n${Array.from({ length: count }, (_, i) => ruleOf(i)).join("\n")}\n`;
+
+test("news: of 300 decisions one that was left out is no news, and is told whole once it changes", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  writeFileSync(file("shop/pay"), rules(300));
+  const given = start("work");
+  const list = `${given.decisions}\n${given["decisions-2"]}`;
+  const [, short = "", left = ""] = /\((\d+) by their first words, (\d+) older ones not at all: all of them are in .*decisions\.md\.\)/.exec(list) ?? [];
+  assert.equal(list.match(/ \^[abc]\d{3}$/gm)?.length, 300 - Number(left));
+  assert.equal(list.match(/Because it was so before/g)?.length ?? 0, 6 * (300 - Number(left) - Number(short)));
+  assert.ok(Number(short) > 100 && Number(left) > 100, `${short}, ${left}`);
+  assert.doesNotMatch(list, /Rule 0 of/);
+  assert.equal(memory.told("work", TOOL), "");
+  const change = (i: number, words: string) => writeFileSync(file("shop/pay"), readFileSync(file("shop/pay"), "utf8").replace(ruleOf(i), () => ruleOf(i, words)));
+  change(0, "The courier wants it so");
+  assert.match(memory.told("work", TOOL), /- reads now: \*\*Rule 0 of [^*]+\*\* (The courier wants it so\. ){6}/);
+  assert.equal(memory.told("work", TOOL), "");
+  change(299, "The scales are new");
+  assert.match(memory.told("work", TOOL), /Rule 299 of [^*]+\*\* (The scales are new\. ){6}/);
+});
+
+test("news: what is told by its first words says so, and what there is no room for comes with the next step", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  start("work");
+  writeFileSync(file("shop/pay"), rules(60));
+  const many = memory.told("work", TOOL);
+  assert.match(many, /by their first words, for they are many: all of each is in its file\.\n/);
+  assert.doesNotMatch(many, /Because it was so before/);
+  assert.equal(memory.told("work", TOOL), "");
+  writeFileSync(file("shop/pay"), `${rules(60)}- **One more parcel.** ^zzzz\n`);
+  memory.tellAlong("work", "x".repeat(9690));
+  assert.doesNotMatch(memory.told("work", TOOL), /One more parcel/);
+  assert.match(memory.told("work", TOOL), /now holds: \*\*One more parcel\.\*\*/);
 });
 
 test("ends: work an agent gave wakes the idle session once for all that end together, and only what is over", async () => {

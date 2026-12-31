@@ -34,6 +34,7 @@ const binding = (entries: readonly Entry[]): readonly Entry[] => entries.filter(
 const isEmpty = (diff: EntryDiff): boolean => diff.added.length + diff.gone.length + diff.changed.length === 0;
 const entriesIn = (held: readonly Held[] = []): readonly Entry[] => held.map(h => h.entry);
 
+const NOTHING_SAID = { text: "", given: "left out", rulesWhole: new Set<string>() } as const;
 const NO_DIFF: EntryDiff = { added: [], gone: [], changed: [] };
 
 /** The entries as the file has them now: of those that came or changed the session has so much, of the others what it had. */
@@ -73,8 +74,11 @@ export const createNews = (deps: NewsDeps) => {
       known.set(session, { ...before, entries });
     },
 
-    /** What changed since the session was last told, "" for nothing; and which descriptions it has in their new words with that. */
-    told(session: string, topic: string): { readonly text: string; readonly rewritten: readonly Rewritten[] } {
+    /**
+     * What changed since the session was last told, in so much room, "" for nothing; and which descriptions it has in
+     * their new words with that. What there is no room for stays to be told.
+     */
+    told(session: string, topic: string, room: number): { readonly text: string; readonly rewritten: readonly Rewritten[] } {
       const before = known.get(session);
       const places = placesOf(topic);
       const changes = places.flatMap(({ topic: t, paths }) =>
@@ -98,7 +102,9 @@ export const createNews = (deps: NewsDeps) => {
         const isOther = before?.rules.has(paths.context) && other.came.length + other.gone.length > 0;
         return [...lists, ...(isOther ? [{ title, file: paths.context, diff: NO_DIFF, by: {}, rules: other }] : [])];
       });
-      const { text, given, rulesWhole } = newsText(news);
+      const said = newsText(news, room);
+      if (before && news.length > 0 && !said) return { text: "", rewritten: [] };
+      const { text, given, rulesWhole } = said ?? NOTHING_SAID;
       known.set(session, {
         entries: new Map(changes.map(c => [c.file, heldNow(c.held, c.entries, c.diff, before ? given : "left out")])),
         rules,

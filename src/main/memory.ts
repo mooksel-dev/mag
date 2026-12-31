@@ -326,9 +326,10 @@ export const createMemory = (deps: MemoryDeps) => {
 
   /** What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one. */
   const toldNow = (session: Session, unsorted: readonly Unsorted[]): string => {
-    const changed = news.told(session.id, session.topic);
+    const along = [session.id, `topic:${session.topic}`].flatMap(to => asides.get(to) ?? []).map(text => `mag: ${text}`).join("\n");
+    const changed = news.told(session.id, session.topic, TOLD_MAX - along.length - "\n\n".length);
     for (const { file, before, after } of changed.rewritten) if (seen.has(session.id, file, before)) seen.got(session.id, file, after);
-    const parts = [[session.id, `topic:${session.topic}`].flatMap(to => asides.get(to) ?? []).map(text => `mag: ${text}`).join("\n"), changed.text];
+    const parts = [along, changed.text];
     asides.delete(session.id);
     asides.delete(`topic:${session.topic}`);
     const room = () => TOLD_MAX - parts.join("\n\n").length;

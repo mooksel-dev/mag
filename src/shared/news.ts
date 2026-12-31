@@ -67,20 +67,23 @@ type NewsText = {
   readonly rulesWhole: ReadonlySet<string>;
 };
 
-/** The news as the session gets them. */
-export const newsText = (news: readonly News[]): NewsText => {
+/** The news as the session gets them; null when there is no room even to say that there are some. */
+export const newsText = (news: readonly News[], room: number): NewsText | null => {
+  const max = Math.min(NEWS_MAX, room);
   const said = (words: (e: Entry) => string): string =>
     [
       NEWS_MARK,
+      ...(words === short ? ["The decisions stand here by their first words, for they are many: all of each is in its file."] : []),
       ...news.flatMap(n => linesOf(n, words)),
       "From here on these hold. What was already done by an old one may need another look.",
     ].join("\n");
   const whole = said(full);
   const rulesWhole = new Set(news.filter(n => n.rules && fitRules(n.rules).left === 0).map(n => n.file));
-  if (whole.length <= NEWS_MAX) return { text: whole, given: "whole", rulesWhole };
+  if (whole.length <= max) return { text: whole, given: "whole", rulesWhole };
   const leads = said(short);
-  if (leads.length <= NEWS_MAX) return { text: leads, given: "short", rulesWhole };
-  return { text: `${NEWS_MARK}\nIt is much. Read again before you go on: ${news.map(n => n.file).join(", ")}`, given: "left out", rulesWhole: new Set() };
+  if (leads.length <= max) return { text: leads, given: "short", rulesWhole };
+  const text = `${NEWS_MARK}\nIt is much. Read again before you go on: ${news.map(n => n.file).join(", ")}`;
+  return text.length <= max ? { text, given: "left out", rulesWhole: new Set() } : null;
 };
 
 const FIRST_WORDS = 90;

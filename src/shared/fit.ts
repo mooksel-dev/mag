@@ -97,11 +97,14 @@ export const fitDecisions = (source: string, max: number, file: string): string 
   if (list.length === 0) return fitProse(text, max, file);
 
   const byAge = list.map((e, i) => ({ e, i })).sort((a, b) => b.e.date.localeCompare(a.e.date) || b.i - a.i);
-  const note = `(${file} is long: here is every decision by its lead, the newest in full; the rest of a short one is in the file.${othersOf(entries)})`;
+  const note = `(${file} is long, so not all of it is here: under the list stands what is missing.${othersOf(entries)})`;
   const heading = (e: Entry): string => (e.path.length > 0 ? `**${e.path.join(" › ")}**` : "");
   const headings = [...new Set(list.map(heading))].reduce((sum, h) => sum + h.length + 2 * NEWLINE, 0);
-  const tidy = (left: number): string => `(${left} older ones are only in ${file}: it needs tidying, tell the person.)`;
-  const spare = note.length + 2 + tidy(list.length).length + NEWLINE;
+  const missing = (short: number, left: number): string => {
+    const parts = [short > 0 ? `${short} by their first words` : "", left > 0 ? `${left} older ones not at all` : ""].filter(Boolean);
+    return parts.length > 0 ? `(${parts.join(", ")}: all of them are in ${file}.)` : "";
+  };
+  const spare = note.length + 2 + missing(list.length, list.length).length + NEWLINE;
   let room = max - headings - spare;
   const shown = new Map<Entry, string>();
   for (const { e } of byAge) {
@@ -126,8 +129,9 @@ export const fitDecisions = (source: string, max: number, file: string): string 
     under = heading(e);
     lines.push(line);
   }
-  const left = list.length - shown.size;
-  return [...lines, ...(left > 0 ? [tidy(left)] : [])].join("\n");
+  const short = [...shown].filter(([e, line]) => line !== fullOf(e) && !isAllLead(e)).length;
+  const rest = missing(short, list.length - shown.size);
+  return [...lines, ...(rest ? [rest] : [])].join("\n");
 };
 
 /** Pieces of a text put together into pages of at most `max`; null when they do not fit so many. */
