@@ -17,6 +17,7 @@ const { standing } = await import("./agent-tools.ts");
 const { again, fresh: open, GATHER_MS, open: openAt, RUNNING } = await import("./stand-in/mag.ts");
 type Mag = Awaited<ReturnType<typeof open>>;
 const { isOver, later, NOTHING_MS, refused, shop: openShop, waitsFor } = await import("./stand-in/limit.ts");
+const { talkId } = await import("./stand-in/talk-id.ts");
 const { transcriptPath } = await import("./transcript.ts");
 const { createTopic, sessionsFile } = await import("./workspace.ts");
 
@@ -238,7 +239,7 @@ const coordinator = async () => {
   const at = (minute: number): string => new Date(Date.now() - (120 - minute) * 60_000).toISOString();
   const row = (name: string, more: Partial<StoredSession> = {}): StoredSession => {
     const id = `id-${name.toLowerCase().replaceAll(" ", "-")}`;
-    return { id, resumeId: id, topic: "refunds", name, cwd: root, createdAt: at(1), lastActiveAt: at(9), status: "closed", lastMessage: `${name} said.`, hidden: false, info: { model: "opus", effort: "high", mode: "auto", contextSize: 0 }, ...more };
+    return { id, resumeId: talkId(id), topic: "refunds", name, cwd: root, createdAt: at(1), lastActiveAt: at(9), status: "closed", lastMessage: `${name} said.`, hidden: false, info: { model: "opus", effort: "high", mode: "auto", contextSize: 0 }, ...more };
   };
   const release = row("Release", { hidden: true, createdAt: at(0) });
   const children = NAMES.map((name, i) => row(name, { parent: release.id, ...(i === 0 && { by: release.id }) }));
@@ -246,7 +247,7 @@ const coordinator = async () => {
   const stock = row("Stock by size", { topic: "warehouse" });
   writeFileSync(sessionsFile(root), JSON.stringify([release, ...children, other, stock]));
   const said = (id: string, minute: number, text: string) => JSON.stringify({ type: "assistant", uuid: id, sessionId: release.id, timestamp: at(minute), message: { id, role: "assistant", content: [{ type: "text", text }] } });
-  const transcript = transcriptPath(release.id, root);
+  const transcript = transcriptPath(release.resumeId, root) ?? "";
   mkdirSync(dirname(transcript), { recursive: true });
   writeFileSync(transcript, `${said("a1", 5, "The prices are done, the rest is on its way.")}\n${said("a2", 6, "Nothing needed.")}\n`);
   const mag = await openAt(root);

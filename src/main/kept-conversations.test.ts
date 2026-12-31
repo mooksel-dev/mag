@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import fs, { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -11,7 +11,8 @@ import { createFind } from "./find.ts";
 import { createMemory } from "./memory.ts";
 import { createRemovals } from "./removals.ts";
 import { createSessions } from "./sessions.ts";
-import { createTranscripts, projectFolder } from "./transcript.ts";
+import { createTranscripts, isConversationId, projectFolder } from "./transcript.ts";
+import { talkId } from "./stand-in/talk-id.ts";
 import { ensureWorkspace, journalDir, sessionsFile } from "./workspace.ts";
 
 // What is left of a conversation once the harness has deleted its transcript, through all that reads it: the chat,
@@ -32,16 +33,19 @@ const FROM_COPY = "From mag's copy: steps without what they did, no drawings";
 const TALK = user("u1", null, "Order the porcelain", 1) + step("s1", "u1", 2) + answer("a1", "s1", "Porcelain is ordered", 3);
 
 /** What the harness names conversations by. */
-const [NOW, BEFORE, SHARED] = ["1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed", "2c1e8a40-5d3f-4c6e-8f7a-0d9b8c7a6e5f", "3d2f9b51-6e40-4d7f-9a8b-1e0c9d8b7f60"] as const;
+const [NOW, BEFORE, SHARED] = [talkId("now"), talkId("before"), talkId("shared")] as const;
 
 type Row = Partial<StoredSession> & { readonly id: string };
+
+/** The conversation a test calls so, as the harness names it. */
+const named = (conversation: string): string => (isConversationId(conversation) ? conversation : talkId(conversation));
 
 const shop = (rows: readonly Row[]) => {
   const root = mkdtempSync(join(tmpdir(), "mag-kept-"));
   process.env.CLAUDE_CONFIG_DIR = join(root, "claude");
   ensureWorkspace(root);
-  writeFileSync(sessionsFile(root), JSON.stringify(rows.map(r => ({ resumeId: r.id, topic: "", name: `Session ${r.id}`, createdAt: at(0), lastActiveAt: at(1), status: "closed", lastMessage: "", cwd: root, ...r }))));
-  const transcript = (conversation: string) => join(root, "claude", "projects", projectFolder(root), `${conversation}.jsonl`);
+  writeFileSync(sessionsFile(root), JSON.stringify(rows.map(r => ({ topic: "", name: `Session ${r.id}`, createdAt: at(0), lastActiveAt: at(1), status: "closed", lastMessage: "", cwd: root, ...r, resumeId: named(r.resumeId ?? r.id), ...(r.earlier && { earlier: r.earlier.map(named) }) }))));
+  const transcript = (conversation: string) => join(root, "claude", "projects", projectFolder(root), `${named(conversation)}.jsonl`);
   mkdirSync(dirname(transcript("x")), { recursive: true });
   const trash: string[] = [];
   const discard = (file: string) => {
@@ -91,6 +95,9 @@ const shop = (rows: readonly Row[]) => {
       keepsAll() {
         return keepsAll;
       },
+      failed(error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+      },
     });
     const find = createFind({
       root,
@@ -127,7 +134,7 @@ const shop = (rows: readonly Row[]) => {
         return agentTools(deps, { id: "me", name: "me", topic: "" } as Session).call("read_session", { session: id, ...(words && { find: words }) });
       },
       event(id: string, name: string, conversation = id, more: Partial<HookEvent> = {}) {
-        memory.told(id, { hook_event_name: name, session_id: conversation, ...more });
+        memory.told(id, { hook_event_name: name, session_id: named(conversation), ...more });
       },
       removals: createRemovals({
         root,
@@ -143,7 +150,7 @@ const shop = (rows: readonly Row[]) => {
       }),
     };
   };
-  const copyFile = (session: string, conversation = session) => join(journalDir(root), "copies", session, `${conversation}.json`);
+  const copyFile = (session: string, conversation = session) => join(journalDir(root), "copies", session, `${named(conversation)}.json`);
   const copied = (session: string, conversation = session): string => (existsSync(copyFile(session, conversation)) ? readFileSync(copyFile(session, conversation), "utf8") : "");
   return { root, open, transcript, copied, copyFile, trash, clock, broken, errors };
 };
@@ -262,9 +269,9 @@ test("each conversation of a session says where it is read from: its transcript,
   writeFileSync(copyFile("one", "c2"), "{");
   writeFileSync(copyFile("one", "c4"), "{");
   const words = mag.words("one");
-  assert.match(words[3] ?? "", /^mag cannot read its copy of this conversation, and leaves it as it is: .*c2\.json is not a copy it knows$/);
+  assert.match(words[3] ?? "", /^mag cannot read its copy of this conversation, and leaves it as it is: .* is not a copy it knows$/);
   assert.deepEqual(words.at(-2), "Order tape");
-  assert.match(words.at(-1) ?? "", /^mag cannot read .*c4\.json/);
+  assert.match(words.at(-1) ?? "", /^mag cannot read /);
 });
 
 test("a conversation in which nothing was said yet has no note", () => {
@@ -606,5 +613,27 @@ test("what is no conversation takes nothing of Claude Code with it, at the openi
     writeFileSync(join(journalDir(root), "shop.json"), "[]");
     await mag.removals.remove("one");
     assert.deepEqual([trash, own.every(path => existsSync(path)), existsSync(join(journalDir(root), "shop.json"))], [[], true, true], conversation);
+  }
+});
+
+test("no copy is written where a link leads out of the journal, nor its mode changed, and that is said once", async () => {
+  for (const link of ["copies", "copies/one"]) {
+    const { root, open, transcript, errors } = shop([{ id: "one" }, { id: "two" }]);
+    for (const id of ["one", "two"]) writeFileSync(transcript(id), TALK);
+    const outside = join(root, "Documents");
+    mkdirSync(join(outside, "one"), { recursive: true });
+    for (const folder of [outside, join(outside, "one")]) chmodSync(folder, 0o755);
+    mkdirSync(dirname(join(journalDir(root), link)), { recursive: true });
+    symlinkSync(outside, join(journalDir(root), link));
+    const mag = open();
+    await mag.memory.copyAll();
+    mag.event("one", "Stop");
+    assert.deepEqual([readdirSync(outside), readdirSync(join(outside, "one"))], [["one"], []], link);
+    assert.deepEqual([outside, join(outside, "one")].map(folder => statSync(folder).mode & 0o777), [0o755, 0o755], link);
+    assert.equal(errors.length, 1, link);
+    assert.match(errors[0] ?? "", /leads out of the workspace, and nothing is written there$/);
+    // What is no link is copied as ever.
+    assert.equal(existsSync(join(journalDir(root), "copies", "two", `${talkId("two")}.json`)), link !== "copies", link);
+    assert.ok(mag.words("one").includes("Porcelain is ordered"));
   }
 });

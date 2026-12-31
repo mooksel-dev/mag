@@ -315,6 +315,7 @@ const openWorkspace = (root: string): Workspace => {
       return showList(sessions.shown());
     },
     needs: sessions.setNeeds,
+    failed: unexpected,
     atLimit: sessions.atLimit,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
   });

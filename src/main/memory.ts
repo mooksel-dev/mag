@@ -68,6 +68,8 @@ type MemoryDeps = {
   needs?(session: string, next: (needs: readonly Need[]) => readonly Need[]): void;
   /** The usage limit broke off the session's turn: writes down what becomes of it. Says whether it goes on by itself. */
   atLimit?(session: string, then: Pick<GoesOn, "at" | "after"> | LeftAtLimit, until: string): boolean;
+  /** Something is wrong that nobody waits to hear of: it goes to the errors log. */
+  failed?(error: unknown): void;
   readonly gatherMs?: number;
 };
 
@@ -171,7 +173,7 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const sessionOf = (id: string): Session | undefined => sessions.list().find(s => s.id === id);
 
-  const copies = createCopies(root);
+  const copies = createCopies(root, deps.failed);
 
   /** The message of a session that was stopped before its answer began, until another one follows; `given`: its words are in the chat's box again. */
   const back = new Map<string, { readonly item: string; readonly text: string; readonly own: boolean; readonly given?: true }>();
@@ -964,7 +966,7 @@ export const createMemory = (deps: MemoryDeps) => {
     /** The files that chat is read from: the conversation and the journal. */
     chatFiles(id: string): readonly string[] {
       const at = sessions.where(id);
-      return [transcriptPath(at.resumeId, at.cwd), journal.fileOf(id)];
+      return [transcriptPath(at.resumeId, at.cwd) ?? [], journal.fileOf(id)].flat();
     },
     page,
 

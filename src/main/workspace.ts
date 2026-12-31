@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
@@ -29,6 +29,16 @@ const JOURNAL_FOLDER = "journal";
 export const magDir = (root: string): string => join(root, MAG_FOLDER);
 export const topicsDir = (root: string): string => join(root, MAG_FOLDER, TOPICS_FOLDER);
 export const journalDir = (root: string): string => join(root, MAG_FOLDER, JOURNAL_FOLDER);
+
+/** Whether a path in the journal leads out of it, through a link: a workspace somebody else made may have one there. */
+export const leadsOutOfJournal = (root: string, path: string): boolean => {
+  const journal = journalDir(root);
+  if (path === journal || !path.startsWith(`${journal}${sep}`)) return false;
+  // What is not there yet comes to stand where its folder is.
+  if (!existsSync(path)) return leadsOutOfJournal(root, dirname(path));
+  return !realpathSync(path).startsWith(`${realpathSync(journal)}${sep}`);
+};
+
 export const sessionsFile = (root: string): string => join(root, MAG_FOLDER, SESSIONS_FILE);
 
 /** Whether the folder is a workspace already: it has the workspace's own topic. */

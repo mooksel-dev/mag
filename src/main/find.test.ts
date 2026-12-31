@@ -7,6 +7,7 @@ import type { Session } from "../shared/types.ts";
 import { createCopies } from "./copies.ts";
 import { createFind } from "./find.ts";
 import { readEntries } from "../shared/decisions.ts";
+import { talkId } from "./stand-in/talk-id.ts";
 import { projectFolder } from "./transcript.ts";
 import { createTopic, ensureWorkspace, read, topicPaths } from "./workspace.ts";
 
@@ -27,7 +28,7 @@ const setUp = (rows: readonly Session[] = [PAPER], conversationsOf = (_session: 
       return sessions;
     },
     conversations(session) {
-      return { ids: conversationsOf(session), cwd: root };
+      return { ids: conversationsOf(session).map(talkId), cwd: root };
     },
     copyOf: createCopies(root).read,
     decisionsOf(topic) {
@@ -50,8 +51,8 @@ test("a decision, a task and a report are found by their words", async () => {
 
 test("what was said is found in every conversation of a session, and what tools printed is not", async () => {
   const { talks, line, find } = setUp();
-  writeFileSync(join(talks, "before.jsonl"), line("u1", "user", "Order the paper"));
-  const now = join(talks, "now.jsonl");
+  writeFileSync(join(talks, `${talkId("before")}.jsonl`), line("u1", "user", "Order the paper"));
+  const now = join(talks, `${talkId("now")}.jsonl`);
   writeFileSync(now, line("a2", "assistant", [{ type: "text", text: "The paper is ordered" }]) + line("u3", "user", [{ type: "tool_result", tool_use_id: "t", content: "paper paper" }]));
   const said = async (query: string) => (await find.said(query)).map(f => (f.kind === "said" ? [f.item, f.mine] : []));
   assert.deepEqual(await said("paper"), [["a2:0", false], ["u1", true]]);
@@ -67,10 +68,10 @@ test("the same complaint in separate sessions is found in each; what a fork bega
   const rows = [{ ...PAPER, id: "fork", fork: true }, PAPER, { ...PAPER, id: "again" }, { ...PAPER, id: "later" }];
   const { talks, line, find } = setUp(rows, session => [session]);
   const complaint = "The receipt loses its total";
-  writeFileSync(join(talks, "s.jsonl"), line("u1", "user", complaint));
-  writeFileSync(join(talks, "fork.jsonl"), line("u1", "user", complaint) + line("u4", "user", "And the total is in the wrong currency"));
-  writeFileSync(join(talks, "again.jsonl"), line("u2", "user", complaint));
-  writeFileSync(join(talks, "later.jsonl"), line("u3", "user", complaint));
+  writeFileSync(join(talks, `${talkId("s")}.jsonl`), line("u1", "user", complaint));
+  writeFileSync(join(talks, `${talkId("fork")}.jsonl`), line("u1", "user", complaint) + line("u4", "user", "And the total is in the wrong currency"));
+  writeFileSync(join(talks, `${talkId("again")}.jsonl`), line("u2", "user", complaint));
+  writeFileSync(join(talks, `${talkId("later")}.jsonl`), line("u3", "user", complaint));
   const found = (await find.said("receipt total")).map(f => (f.kind === "said" ? `${f.session} ${f.item}` : ""));
   assert.deepEqual(found, ["later u3", "again u2", "s u1"]);
 });
