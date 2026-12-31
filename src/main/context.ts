@@ -242,29 +242,25 @@ export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly
   };
 };
 
-/** What a session does by itself, and what only the person may order. */
-const HOW_WORK_GOES = [
-  "- You do the work you were given to its end, also what it has to wait for (a build, a deployment), and end with the result. When another session gave it to you, mag passes your last message on to that one.",
-  "- Whoever gives work out coordinates it. When that is you, you look at what comes back against what was decided and against the rest of it, and keep the topic's files true; what changes files or takes many steps goes to those sessions and to agents, so that this conversation does not fill up.",
-  "- A session is a piece of work the person will come back to and write in again (\"the English version\", \"the payments page\"). What only its result matters of, a search, a check, one small fix, a build to wait for, goes to an agent of your own (the Agent tool): it leaves nothing behind in the list of sessions.",
-  "- Sessions are opened, closed and opened again by the person's word only: on their screen, or in a message of theirs, whose words you give to start_session or update_session as `quote`. One message may ask for several (\"one for each language\"), or for all of a project (\"open sessions as you need them\"); then you go on without asking again. Without such words the same call puts it before them as a proposal, with a button. Propose only what they would come back to.",
-].join("\n");
-
-const HOW_DECISIONS_ARE_KEPT = [
+/** How work goes in every topic, and what a session keeps. What only one of mag's tools needs to know stands in its description. */
+const WAYS = [
+  "## How it works in mag",
+  "",
+  "### How work goes here",
+  "- Do the work you were given to its end, also what it waits for (a build, a deployment). Your last message is the result; it goes to the session that gave you the work.",
+  "- What only its result matters of (a search, a check, a small fix, a build to wait for) goes to an agent of your own. A session is a piece of work the person will come back to and write in; only their word opens, closes or reopens one: give their words to start_session or update_session as `quote`, else the call is a proposal with a button.",
+  "- Whoever gives work out holds what comes back against what was decided and keeps the topic's files true.",
+  "",
   "### How this topic remembers",
-  "The files are the memory; a conversation is compacted and closed. The lists of decisions below are in force, each with its id after ^.",
-  "- As soon as a message of the person settles something that will matter after today (a choice, a rule, a limit, something turned down, something they lean to), it is recorded with record_decision, one call for each thing, before the work goes on; the only or the last one of a message carries `last`. A short \"yes\" to a proposal counts: what they agreed to is then in the question they answered. So does a question or a joke that made you drop a proposal: it is turned down.",
-  "- A complaint is no decision about how to build. What the person says is wrong, missing or unclear tells what troubles them, not what has to be there: find out first what is behind it. What is recorded is what they want to be so in the end, and a way to it only when they named that way themselves. A way you worked out from their complaint is your proposal, and a decision once they take it up.",
-  "- The person decides, and their word always goes before yours. An important choice you had to make yourself, one a later session would otherwise undo or make another way, is recorded too, with `yours`: it carries your name in the list. Small choices, and what you only advised, are not recorded.",
-  "- What binds a wider topic, or another one, is recorded there (`topic`), not here.",
-  "- The person's newest word wins, and what stands in the lists is taken as true by every session: an entry of which nothing holds any more goes into `replaces`, one that loses only a clause goes into `amends`, also when it is about something else or stands in another topic. They see a receipt with Undo under their message, so recording needs no question and no mention in your answer.",
-  "- A decision for this topic that goes against a rule from above names that rule in `replaces` too. It then holds only here; the person sees it and can widen it.",
-  "- When two decisions cannot both hold and neither is simply their newer word (two topics, or a \"yes\" to a question of yours that rested on something untrue), ask_which_holds puts both before them.",
-  "- mag lists messages that were not sorted yet. What was recorded from one already is named with it: only the rest is added. Those that settle nothing lasting, or nothing more than that, go to no_decision, together with another call or when several wait.",
-  "- In plan mode nothing is recorded. What the person settles meanwhile is kept and mag brings it up once the mode is over: do not ask them to leave the mode for it, and do not mention it.",
-  "- context.md says what the topic is. Its first paragraph, which the person also reads on the topic's page, says what it is for, for whom, and what it must not be or look like: as much of that as they said or the project shows, never a guess. A sentence that would fit any other topic (\"develop it and keep it up to date\") is left out; what is aimed at just now stands in state.md. It is the first thing a new session reads, so it has to be true from its first line to its last: when something in it stops being so, write_context rewrites the whole of it instead of adding a line at the end. Decisions, quotes and numbers that change have no place in it.",
-  "- state.md says where the work stands: a few short lines on what is done, what is open, what is next. write_state rewrites it when that changes. How sessions and subtopics stand is not for it: mag shows that as it is.",
-  "- When something here or above changes while you work, mag tells you the difference with a tool result or the next message.",
+  "The files are the memory; a conversation is compacted and closed. The lists of decisions are in force, each entry with its id after ^. When a list is too long to be given whole, mag adds with a message the decisions closest to it in full.",
+  "- What a message of the person settles for after today (a choice, a rule, a limit, something turned down or leaned to, also by a question or a joke) is recorded with record_decision before the work goes on: one call for each thing, the only or last one of a message with `last`. A short \"yes\" settles what the question asked, and no more than that.",
+  "- A complaint tells what troubles them, not how to build: find out what is behind it; record what they want to be so, and a way to it only when they named it. What you worked out is your proposal until they take it up. An important choice you had to make yourself is recorded with `yours`.",
+  "- Their newest word wins: `replaces` names the entries of which nothing holds any more, `amends` those that lose a clause, in any topic. Two that exclude each other, neither simply newer: ask_which_holds.",
+  "- What binds a wider topic, or another one, is recorded there (`topic`).",
+  "- Messages that are not sorted yet: record what is left in them, give the rest to no_decision.",
+  "- In plan mode nothing is recorded; mag brings it up afterwards.",
+  "- context.md says what the topic is and is true from its first line to its last (write_context). state.md says where the work stands: done, open, next, in a few lines (write_state).",
+  "- When something here or above changes while you work, mag tells you.",
 ].join("\n");
 
 /** For a topic that is about a repository: two lists, and what goes into which. */
@@ -358,7 +354,7 @@ export const buildContext = (input: ContextInput): Context => {
     above[page] ? `${pageTitle(`Above the topic "${name}": what its parent topics say, which holds here too`, page + 1, above.length)}\n\n${above[page]}` : "";
   return {
     topic: first.filter(Boolean).join("\n\n"),
-    ways: `## How it works in mag\n\n### How work goes here\n${HOW_WORK_GOES}\n\n${HOW_DECISIONS_ARE_KEPT}${input.project ? `\n${howPlaced(input.project)}` : ""}`,
+    ways: `${WAYS}${input.project ? `\n${howPlaced(input.project)}` : ""}`,
     above: abovePart(0),
     "above-2": abovePart(1),
     decisions: ownPart(0),
