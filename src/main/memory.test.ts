@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ChatItem } from "../shared/transcript.ts";
-import type { Chat, HookEvent, Session } from "../shared/types.ts";
+import type { HookEvent, Session } from "../shared/types.ts";
 import { UNSORTED_SHARE } from "./context.ts";
 import { createMemory } from "./memory.ts";
+import type { Transcript } from "./transcript.ts";
 import { createTopic, ensureWorkspace, journalDir, moveTopic, topicsDir } from "./workspace.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2030, 0, 1, 10, minute)).toISOString();
@@ -31,6 +32,7 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
   createTopic(root, "", "Pay");
   createTopic(root, "pay", "Refunds");
   const talks: Record<string, readonly ChatItem[]> = {};
+  const held = new Map<string, readonly string[]>();
   /** `quiet`: since when what is said in a session that runs has to be in its conversation. */
   const live = { sessions: list, quiet: "", runs: false, carries: [] as readonly string[], compactsAt: 0 };
   const clock = { now: new Date(at(0)) };
@@ -53,8 +55,20 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
         return live.carries.includes(message);
       },
     } as never,
-    readChat(id): Chat {
-      return { stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" };
+    readChat(id): Transcript {
+      const items = talks[id] ?? [];
+      // A transcript keeps the line of what its chat does not show any more, until all of it is gone.
+      const lines = items.length === 0 ? [] : [...(held.get(id) ?? []), ...items.map(i => i.id)];
+      held.set(id, lines);
+      return {
+        stamp: `${id}:${items.length}`,
+        items,
+        tokens: 0,
+        model: "",
+        holds(line) {
+          return lines.includes(line);
+        },
+      };
     },
     compactsAt() {
       return live.compactsAt;
@@ -209,8 +223,8 @@ test("of a run what was said stays, also when the harness deleted its conversati
   talks.a = [user("u1", "Make the digest", 1), said("a1", "Nothing new.", 2)];
   memory.told("a", { hook_event_name: "Stop", session_id: "a", last_assistant_message: "Nothing new." });
   talks.a = [];
-  assert.deepEqual(memory.chat("a")?.items.map(i => ("text" in i ? i.text : "")), ["Make the digest", "Nothing new."]);
-  assert.ok(memory.keptFile("a"));
+  assert.deepEqual(memory.chat("a")?.items.map(i => ("text" in i ? i.text : "")), ["From mag's copy: steps without what they did, no drawings", "Make the digest", "Nothing new."]);
+  assert.ok(memory.copies.folderOf("a"));
 });
 
 test("the parts of one start are told apart from those of the next, however soon it comes", () => {

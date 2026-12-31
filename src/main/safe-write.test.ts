@@ -11,9 +11,11 @@ test("a write that comes in between is not lost: the change is worked out again"
   const file = join(folder(), "a.md");
   writeFileSync(file, "one\n");
   let once = true;
-  changeFile(file, t => `${t}mine\n`, () => {
-    if (once) writeFileSync(file, "one\ntheirs\n");
-    once = false;
+  changeFile(file, t => `${t}mine\n`, {
+    between() {
+      if (once) writeFileSync(file, "one\ntheirs\n");
+      once = false;
+    },
   });
   assert.equal(readFileSync(file, "utf8"), "one\ntheirs\nmine\n");
   assert.deepEqual(readdirSync(join(file, "..")), ["a.md"]);
@@ -22,7 +24,8 @@ test("a write that comes in between is not lost: the change is worked out again"
 test("gives up without a trace when the file never holds still", () => {
   const file = join(folder(), "a.md");
   let n = 0;
-  assert.throws(() => changeFile(file, t => `${t}mine`, () => writeFileSync(file, String(n++))), /keeps changing/);
+  const between = () => writeFileSync(file, String(n++));
+  assert.throws(() => changeFile(file, t => `${t}mine`, { between }), /keeps changing/);
   assert.deepEqual(readdirSync(join(file, "..")), ["a.md"]);
 });
 

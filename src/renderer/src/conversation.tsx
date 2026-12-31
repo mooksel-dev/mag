@@ -255,7 +255,20 @@ const RowView: React.FC<RowViewProps> = (props) => {
     }
     return <Command command={item} open={props.last === true || props.found === item.id} onFile={props.onFile} />;
   }
-  if (item.cut) return <div className="fromline">{item.text}</div>;
+  if (item.cut) {
+    return (
+      <>
+        <div className="fromline">{item.text}</div>
+        {item.compactionSummary
+          ? (
+              <Trace id={item.id} title="Claude goes on from this. Nobody said it" line="Claude Code’s summary of what was said before">
+                <Prose text={item.compactionSummary} onFile={props.onFile} />
+              </Trace>
+            )
+          : null}
+      </>
+    );
+  }
   if (item.failed) return <Failed id={item.id} text={item.text} last={props.last === true} />;
   return <Trace id={item.id} long={item.text.length > LINE_FITS} line={item.text} />;
 };

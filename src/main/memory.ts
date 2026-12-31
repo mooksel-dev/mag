@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { basename } from "node:path";
+import { withLost } from "../shared/conversation-copy.ts";
 import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions.ts";
 import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
@@ -15,17 +16,17 @@ import { promptsFrom } from "../shared/go-back.ts";
 import { isFromHarness, takenBackAt, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
 import { BRIEF_SHARE, buildCompacted, buildContext, buildState, contextText, fitUnsorted, STATE_SHARE, UNSORTED_SHARE, type Context, type ContextInput, type ContextName, type Unsorted } from "./context.ts";
+import { createCopies } from "./copies.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { hasSkillOrCommand } from "./folder.ts";
-import { createLeft } from "./left.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
 import type { Sessions } from "./sessions.ts";
-import { findTranscript, transcriptPath } from "./transcript.ts";
+import { findTranscript, readWhole, transcriptPath, type Shown, type Transcript } from "./transcript.ts";
 import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read, readContextInput, resolveCwd, scanTopic, topicContext, topicPaths, writtenAt } from "./workspace.ts";
 
 // The topic's memory: its files, the journal of the person's words, and what every session is told of them. Any
@@ -35,9 +36,11 @@ type MemoryDeps = {
   readonly root: string;
   readonly sessions: Pick<Sessions, "list" | "where" | "quietSince" | "running" | "carries">;
   /** A conversation by the harness's id. */
-  readChat(resumeId: string, cwd: string): Chat;
+  readChat(resumeId: string, cwd: string): Transcript;
   /** How many tokens the session's chat has when the harness sums it up; 0 when it does not, or that is not known. */
   compactsAt?(id: string): number;
+  /** Whether mag copies every conversation, or only what the runs of schedules said; every one when nobody says. */
+  keepsAll?(): boolean;
   /** How a session stands, in words. */
   standing(session: Session): string;
   now?(): Date;
@@ -73,6 +76,8 @@ const EARLY_MS = 1000;
 const WHOLE_TURN = "";
 /** Between two transcripts read at the start, so that the window stays quick. */
 const CATCH_UP_GAP_MS = 30;
+/** In a turn that goes on, a conversation is copied this often at most: mag may be cut off before the turn ends. */
+const COPY_EVERY_MS = 10 * 60_000;
 /** How many entries a new decision is held against at once, how many of them from topics beside, and how much of each. */
 const CLOSEST = 10;
 const CLOSEST_BESIDE = 2;
@@ -94,6 +99,20 @@ const TOLD_MAX = 9700;
 
 /** Where a chat begins anew because the harness deleted what was said before. */
 const LOST = "Claude Code no longer has the conversation from before this. The chat began again from the files of the topic.";
+
+/** Where a conversation is read from mag's copy, for its transcript is gone; and where there is nothing to read any more. */
+const FROM_COPY = "From mag's copy: steps without what they did, no drawings";
+const NOTHING_LEFT = "Nothing is left of what was said here";
+
+/** One conversation of a session, as it is read. */
+type Talk = {
+  readonly own: string;
+  readonly chat: Chat;
+  /** The harness has nothing of it any more. */
+  readonly isCopy: boolean;
+  /** What is wrong with mag's copy; "" for nothing. */
+  readonly trouble: string;
+};
 
 const hash = (text: string): string => createHash("sha1").update(text).digest("hex");
 
@@ -117,8 +136,7 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const sessionOf = (id: string): Session | undefined => sessions.list().find(s => s.id === id);
 
-  /** The conversations of runs, in a copy of its own: the harness deletes its transcripts after a while. */
-  const left = createLeft(root);
+  const copies = createCopies(root);
 
   /** The message of a session that was stopped before its answer began, until another one follows; `given`: its words are in the chat's box again. */
   const back = new Map<string, { readonly item: string; readonly text: string; readonly own: boolean; readonly given?: true }>();
@@ -136,24 +154,50 @@ export const createMemory = (deps: MemoryDeps) => {
     return stopped?.given ? { ...whole, stamp: `${whole.stamp}:-${stopped.item}`, items: whole.items.filter(i => i.id !== stopped.item) } : whole;
   };
 
+  /** One conversation as it is read: its transcript with what that lost put in from mag's copy, or the copy alone. */
+  const readTalk = (id: string, own: string, cwd: string): Talk => {
+    const { holds, ...shown } = deps.readChat(own, cwd);
+    const copy = copies.read(id, own);
+    const items = withLost(shown.items, copy.items, holds);
+    return {
+      own,
+      chat: { ...shown, stamp: [shown.stamp, items === shown.items ? "" : copy.stamp, copy.trouble].join("~"), items },
+      isCopy: shown.items.length === 0 && items.length > 0,
+      trouble: copy.trouble,
+    };
+  };
+
+  /** Whether the journal has a message from the time of this conversation, which is empty, that stands in no other one. */
+  const isGone = (id: string, talks: readonly Talk[], at: number): boolean => {
+    const timesIn = (some: readonly Talk[]): readonly string[] => some.flatMap(t => t.chat.items.map(itemAt)).filter(Boolean);
+    const before = talks[at - 1];
+    // Of several in a row nobody knows which of them it was said in: it is told once.
+    if (talks[at]?.chat.items.length !== 0 || talks[at].trouble || (before && before.chat.items.length === 0)) return false;
+    const since = timesIn(talks.slice(0, at)).at(-1) ?? "";
+    const until = timesIn(talks.slice(at + 1))[0];
+    const shown = new Set(talks.flatMap(t => t.chat.items.flatMap(i => (i.kind === "left" ? i.items : [i]))).map(i => i.id));
+    return journal.of(id).messages.some(m => m.uuid !== undefined && !m.dropped && !shown.has(m.uuid) && m.at > since && (until === undefined || m.at < until));
+  };
+
   const wholeOf = (id: string): Chat => {
     const at = sessions.where(id);
-    const found = deps.readChat(at.resumeId, at.cwd);
-    const read = found.items.length > 0 ? found : { ...found, items: left.read(at.resumeId) };
-    const current = at.lost === at.resumeId && read.items.length > 0 ? { ...read, items: [{ kind: "note" as const, id: "lost", text: LOST }, ...read.items] } : read;
-    if (at.earlier.length === 0) return current;
-    const parts = [...at.earlier, at.resumeId].map((own): readonly ChatItem[] => {
-      const read = own === at.resumeId ? current.items : deps.readChat(own, at.cwd).items;
-      return read.length > 0 ? read : left.read(own);
-    });
-    const items = parts.flatMap((part, i): readonly ChatItem[] => {
-      const own = at.earlier[i];
-      if (own === undefined) return part;
+    const talks = [...at.earlier, at.resumeId].map(own => readTalk(id, own, at.cwd));
+    const items = talks.flatMap(({ own, chat, isCopy, trouble }, i): readonly ChatItem[] => {
+      const isCurrent = i === talks.length - 1;
+      const gone = isGone(id, talks, i);
       // Nothing was said in it: the person went back from it to the one before.
-      if (part.every(item => item.kind === "command" && item.text === "/clear")) return [];
-      return [...part, { kind: "note", id: `cleared-${own}`, text: "Cleared", cut: true }];
+      if (!isCurrent && !gone && !trouble && chat.items.every(item => item.kind === "command" && item.text === "/clear")) return [];
+      return [
+        ...(at.lost === own && chat.items.length > 0 ? [{ kind: "note" as const, id: "lost", text: LOST }] : []),
+        ...(isCopy ? [{ kind: "note" as const, id: `copy-${own}`, text: FROM_COPY, source: "copy" as const }] : []),
+        ...(gone ? [{ kind: "note" as const, id: `gone-${own}`, text: NOTHING_LEFT, source: "nothing" as const }] : []),
+        ...chat.items,
+        ...(trouble ? [{ kind: "note" as const, id: `trouble-${own}`, text: trouble, source: "trouble" as const }] : []),
+        ...(isCurrent ? [] : [{ kind: "note" as const, id: `cleared-${own}`, text: "Cleared", cut: true as const }]),
+      ];
     });
-    return { ...current, stamp: `${at.earlier.length}:${current.stamp}`, items };
+    const { chat } = talks[talks.length - 1] as Talk;
+    return { ...chat, stamp: talks.map(t => t.chat.stamp).join(), items };
   };
 
   const talk = (id: string): readonly ChatItem[] => conversation(id).items;
@@ -319,11 +363,29 @@ export const createMemory = (deps: MemoryDeps) => {
     return last && holds(last) ? last : null;
   };
 
-  /** What was said in a run, without its steps: for the schedule's history, which goes further back than transcripts do. */
-  const keepSaid = (id: string) => {
-    const at = sessions.where(id);
-    left.keep(at.resumeId, deps.readChat(at.resumeId, at.cwd).items.filter(i => i.kind === "user" || i.kind === "assistant"));
+  /** When a session's conversation was last copied, in ms. */
+  const copiedAt = new Map<string, number>();
+
+  /** What mag copies of a session's conversations. The one place that decides it. */
+  const whatToCopy = (session: Session): "all" | "said" | "nothing" => (deps.keepsAll?.() ?? true ? "all" : session.schedule ? "said" : "nothing");
+
+  /** Brings mag's copy of a conversation of the session up to its transcript. */
+  const copy = (id: string, own: string, { items, holds }: Shown) => {
+    const session = sessionOf(id);
+    const what = session ? whatToCopy(session) : "nothing";
+    if (what !== "nothing") copies.keep(id, own, { items: what === "all" ? items : items.filter(i => i.kind === "user" || i.kind === "assistant"), holds });
   };
+
+  /** The same for the one the session is on now. */
+  const copyNow = (id: string) => {
+    if (!sessionOf(id)) return;
+    const at = sessions.where(id);
+    copiedAt.set(id, now().getTime());
+    copy(id, at.resumeId, deps.readChat(at.resumeId, at.cwd));
+  };
+
+  /** The workspace is closed: what is still being read is not written to it any more. */
+  let isDisposed = false;
 
   /** What the topic says of itself. */
   const bodyOf = (file: string): string => parseContext(read(file)).body;
@@ -683,6 +745,29 @@ export const createMemory = (deps: MemoryDeps) => {
       next(0);
     },
 
+    /**
+     * Copies what the harness still has of every session, the one silent longest first: its transcripts are the next to
+     * be deleted. They are read in pieces and kept nowhere, so that the window stays quick.
+     */
+    async copyAll() {
+      for (const { id } of [...sessions.list()].sort((a, b) => a.lastActiveAt.localeCompare(b.lastActiveAt))) {
+        // Deleted while the others were read.
+        const at = sessionOf(id) ? sessions.where(id) : { earlier: [], resumeId: "", cwd: "" };
+        for (const own of [...at.earlier, at.resumeId]) {
+          const file = own ? findTranscript(own, at.cwd) : null;
+          if (!file) continue;
+          try {
+            const shown = await readWhole(file);
+            if (isDisposed) return;
+            copy(id, own, shown);
+          } catch (e) {
+            // eslint-disable-next-line no-console -- nobody waits for this, and the next look tries again
+            if (existsSync(file)) console.error("A conversation could not be read for its copy:", e);
+          }
+        }
+      }
+    },
+
     /** A part of what a session is told as it starts, or as the harness compacted it. */
     context(id: string, name: ContextName, relation: () => string, conversation = "", isCompacted = false): string {
       const known = starts.get(id);
@@ -740,7 +825,9 @@ export const createMemory = (deps: MemoryDeps) => {
     },
 
     promptsFrom(id: string, message: string): readonly string[] {
-      return promptsFrom(talk(id), message);
+      const at = sessions.where(id);
+      // What stands in the chat from mag's copy only, the harness cannot go back to.
+      return deps.readChat(at.resumeId, at.cwd).holds(message) ? promptsFrom(talk(id), message) : [];
     },
 
     /** The conversation went back to before this message: it and what came after it is no longer said. */
@@ -752,8 +839,8 @@ export const createMemory = (deps: MemoryDeps) => {
       wentBack.set(id, message);
     },
 
-    /** The copy of a run's conversation; null for none. */
-    keptFile: left.fileOf,
+    /** mag's copies of conversations: the search reads them too. */
+    copies,
 
     /** What a session is told with an event of its own; "" for nothing. */
     told(id: string, event: HookEvent): string {
@@ -762,9 +849,11 @@ export const createMemory = (deps: MemoryDeps) => {
       const name = event.hook_event_name;
       if (name === "Stop") {
         refresh(id);
-        if (session.schedule) keepSaid(id);
       }
-      if (name === "Stop" || name === "StopFailure" || name === "Interrupt") refused.delete(id);
+      if (name === "Stop" || name === "StopFailure" || name === "Interrupt") {
+        refused.delete(id);
+        copyNow(id);
+      }
       if (name === "Stop" || name === "StopFailure") {
         // Its own agents or tasks will bring it back: that turn was not the end.
         if (isOver(event, session.background ?? [])) ends.ended(id, event.last_assistant_message ?? "", name === "StopFailure");
@@ -776,6 +865,7 @@ export const createMemory = (deps: MemoryDeps) => {
       if (name === "PostToolUse") {
         // The plan was accepted: what the person said while it was made can be written now.
         const planned = event.tool_name === "ExitPlanMode";
+        if (now().getTime() - (copiedAt.get(id) ?? 0) >= COPY_EVERY_MS) copyNow(id);
         news.own(id, session.topic, writes(event));
         if (planned) refresh(id);
         return toldNow(session, planned ? unsortedOf(session) : []);
@@ -856,9 +946,22 @@ export const createMemory = (deps: MemoryDeps) => {
       refused.delete(id);
       news.forget(id);
       ends.lost(id);
+      copyNow(id);
+    },
+
+    /** The session is deleted, here or by another mag: nothing of it is held in memory. */
+    deleted(id: string) {
+      copies.forget(id);
+      for (const kept of [starts, back, wentBack, copiedAt, refused] as readonly Map<string, unknown>[]) kept.delete(id);
+    },
+
+    /** What mag itself has written down of a session's conversations: its copies and its journal. */
+    ownFiles(id: string): readonly string[] {
+      return [copies.folderOf(id), journal.fileOf(id)].filter(file => file !== null).filter(file => existsSync(file));
     },
 
     dispose() {
+      isDisposed = true;
       return ends.dispose();
     },
 

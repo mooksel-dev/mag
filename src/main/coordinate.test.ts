@@ -6,8 +6,9 @@ import { test } from "node:test";
 import { endsIn } from "../shared/ends.ts";
 import { newsNote } from "../shared/news.ts";
 import type { ChatItem } from "../shared/transcript.ts";
-import type { Chat, HookEvent, Need, Session } from "../shared/types.ts";
+import type { HookEvent, Need, Session } from "../shared/types.ts";
 import { createMemory } from "./memory.ts";
+import type { Transcript } from "./transcript.ts";
 import { openedBy } from "./one-mag.ts";
 import { createTopic, ensureWorkspace, topicsDir } from "./workspace.ts";
 
@@ -39,6 +40,7 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
   createTopic(root, "shop", "Mail");
   const live = { sessions: list };
   const talks: Record<string, readonly ChatItem[]> = {};
+  const held = new Map<string, readonly string[]>();
   const told: (readonly [string, string])[] = [];
   const handled: string[] = [];
   const clock = { minute: 0 };
@@ -57,8 +59,20 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
         return "";
       },
     } as never,
-    readChat(id): Chat {
-      return { stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" };
+    readChat(id): Transcript {
+      const items = talks[id] ?? [];
+      // A transcript keeps the line of what its chat does not show any more, until all of it is gone.
+      const lines = items.length === 0 ? [] : [...(held.get(id) ?? []), ...items.map(i => i.id)];
+      held.set(id, lines);
+      return {
+        stamp: `${id}:${items.length}`,
+        items,
+        tokens: 0,
+        model: "",
+        holds(line) {
+          return lines.includes(line);
+        },
+      };
     },
     standing(s) {
       return s.status;

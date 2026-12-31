@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createTranscripts, harnessTitle, projectFolder } from "./transcript.ts";
+import { parseTranscript } from "../shared/transcript.ts";
+import { createTranscripts, harnessTitle, projectFolder, readOn, readWhole } from "./transcript.ts";
 
 const user = (uuid: string, text: string) => JSON.stringify({ type: "user", uuid, timestamp: "2026-12-24T10:00:00Z", message: { content: text } });
 
@@ -39,6 +40,33 @@ test("a transcript written anew is read from the start", () => {
   assert.equal(transcripts.read("one", cwd).items.length, 2);
   writeFileSync(file, `${user("3", "short")}\n`);
   assert.deepEqual(texts(transcripts.read("one", cwd)), ["short"]);
+});
+
+test("a transcript written anew in its place is read from the start, whatever its length and its time", async () => {
+  const { cwd, file } = setUp();
+  const first = `${user("1", "Capsule")}\n`;
+  for (const [next, setsBack] of [[`${user("2", "Caliper is ready")}\n`, false], [`${user("2", "Caliper")}\n`, false], [`${user("2", "Caliper")}\n`, true]] as const) {
+    writeFileSync(file, first);
+    const { mtime } = statSync(file);
+    const transcripts = createTranscripts();
+    assert.deepEqual(texts(transcripts.read("one", cwd)), ["Capsule"]);
+    const known = await readOn(file, undefined);
+    writeFileSync(file, next);
+    if (setsBack) utimesSync(file, mtime, mtime);
+    const want = parseTranscript(next).map(i => i.id);
+    assert.deepEqual(transcripts.read("one", cwd).items.map(i => i.id), want);
+    assert.deepEqual((await readOn(file, known)).reader.read().items.map(i => i.id), want);
+  }
+});
+
+test("a transcript that is written to while it is read is read to its end, and holds also what its chat does not show", async () => {
+  const { file } = setUp();
+  writeFileSync(file, `${user("1", "Order paper")}\n${JSON.stringify({ type: "system", uuid: "2" })}\n${user("3", "Order ink").slice(0, 30)}`);
+  const reading = readWhole(file);
+  appendFileSync(file, `${user("3", "Order ink").slice(30)}\n${user("4", "Order gl")}`);
+  const { items, holds } = await reading;
+  assert.deepEqual(items.map(i => i.id), ["1", "3"]);
+  assert.deepEqual(["1", "2", "3", "4"].map(holds), [true, true, true, false]);
 });
 
 test("no transcript, no chat", () => {

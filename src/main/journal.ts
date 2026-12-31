@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { alike } from "../shared/decisions.ts";
 import type { End } from "../shared/ends.ts";
@@ -7,6 +7,7 @@ import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { cardOf, EMPTY_JOURNAL, messageOf, putAt, readJournal, sameWords, withMoved, type Author, type Brief, type Journal, type JournalLine, type Message, type Moved, type PutLine, type Question, type Recorded, type SaidLine } from "../shared/journal.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import { changeFile } from "./safe-write.ts";
+import { isDeletedNow } from "./session-file.ts";
 import { journalDir } from "./workspace.ts";
 
 // Writes the journal (shared/journal.ts): <workspace>/.mag/journal/<session>.jsonl. A message mag sends is written down
@@ -150,11 +151,15 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
   const putOf = (session: string, id: string): Message["put"] => of(session).messages.find(m => m.id === id)?.put;
 
   const append = (session: string, ...lines: readonly JournalLine[]) => {
-    if (lines.length === 0) return;
+    // What another mag deleted a moment ago must not begin again with a line.
+    if (lines.length === 0 || isDeletedNow(root, session)) return;
     const file = fileOf(session);
     // A line cut off by a crash must not swallow the next one.
     const torn = existsSync(file) && statSync(file).size > 0 && !readFileSync(file, "utf8").endsWith("\n");
-    appendFileSync(file, `${torn ? "\n" : ""}${lines.map(l => JSON.stringify(l)).join("\n")}\n`);
+    const added = `${torn ? "\n" : ""}${lines.map(l => JSON.stringify(l)).join("\n")}\n`;
+    appendFileSync(file, added);
+    // Deleted while this was on its way: the journal is in the Trash already, and this is all there is of another one.
+    if (isDeletedNow(root, session) && existsSync(file) && readFileSync(file, "utf8") === added) rmSync(file);
   };
 
   const sessions = (): readonly string[] =>

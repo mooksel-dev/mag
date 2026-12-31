@@ -16,6 +16,8 @@ export type ChatTool = {
   readonly name: string;
   /** One line: what the call did ("pnpm test", "sessions.ts"). */
   readonly summary: string;
+  /** What the call itself says it is for, where the tool asks for that: it is written to be read, and quotes no argument. */
+  readonly description?: string;
   /** What it was given, shown when opened: the command, the edit, the query. */
   readonly input: string;
   /** The file it read or changed; "" for a call on no file. */
@@ -77,6 +79,10 @@ export type ChatItem =
     readonly failed?: true;
     /** What was before it is out of the session's sight: a line across the chat. */
     readonly cut?: true;
+    /** Of a compaction: what Claude Code wrote of the talk before it. Nobody said it. */
+    readonly compactionSummary?: string;
+    /** mag's own word on where the conversation is read from: its copy, nowhere any more, or a copy with something wrong. */
+    readonly source?: "copy" | "nothing" | "trouble";
   }
   /** What stood here until the conversation went back to this place: out of the session's sight, and kept to look at. */
   | { readonly kind: "left"; readonly id: string; readonly at: string; readonly items: readonly ChatItem[] }
@@ -244,6 +250,9 @@ export const toolSummary = (name: string, input: Record<string, unknown>): strin
   }
 };
 
+/** The tools whose calls carry a description of the call; in any other a field of that name is what it was given. */
+const DESCRIBED: ReadonlySet<string> = new Set(["Bash", "Monitor", "Agent", "Task"]);
+
 const toolInput = (name: string, input: Record<string, unknown>): string => {
   if (name === "Bash") return text(input.command);
   if (name === "Write") return text(input.content);
@@ -382,7 +391,7 @@ const COMPACT_COMMAND = /^\/compact\b/;
 const COMPACT_DONE = /^Compacted\b/;
 const COMPACTED = "Compacted";
 
-const isCompacted = (item: ChatItem | undefined): boolean => item?.kind === "note" && item.cut === true && item.text === COMPACTED;
+export const isCompacted = (item: ChatItem | undefined): boolean => item?.kind === "note" && item.cut === true && item.text === COMPACTED;
 
 /** How many compactions a chat has seen come to an end, also one that was cancelled or had nothing to do. */
 export const compactionsIn = (items: readonly ChatItem[]): number =>
@@ -429,7 +438,12 @@ export const takenBackAt = (items: readonly ChatItem[], at: number): Extract<Cha
   return last?.kind === "user" ? last : null;
 };
 
-type Read = { readonly items: readonly ChatItem[]; readonly usage: Usage };
+type Read = {
+  readonly items: readonly ChatItem[];
+  readonly usage: Usage;
+  /** Whether the transcript has the line or the call with this id, also one that is not shown: the conversation went back from it. */
+  holds(id: string): boolean;
+};
 
 /** The chat and the context it last used. */
 export const readTranscript = (source: string): Read => {
@@ -447,11 +461,18 @@ const lineIn = (raw: string): Line | null => {
   }
 };
 
+type TranscriptReader = {
+  line(raw: string): void;
+  /** Takes of a line only that it is there: a message that follows it may go back to it. */
+  place(raw: string): void;
+  read(): Read;
+};
+
 /**
  * Reads a transcript line by line: it only grows, so a long one is never read twice. `of`: the file is an agent's own,
  * and what is read is that agent's conversation, in which its task is what was said to it and its report is its answer.
  */
-export const transcriptReader = (of?: { readonly agent: string }): { line(raw: string): void; read(): Read } => {
+export const transcriptReader = (of?: { readonly agent: string }): TranscriptReader => {
   let usage: Usage = { tokens: 0, model: "" };
   const items: ChatItem[] = [];
   const tools = new Map<string, number>();
@@ -460,6 +481,8 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
   /** The answer a call belongs to, and when that answer's last call was written: calls start once it is whole. */
   const answerOf = new Map<string, string>();
   const wholeAt = new Map<string, number>();
+  /** Every line and every call there is, whatever became of it. */
+  const held = new Set<string>();
   /**
    * How many items there were after each line. The harness only adds to the file: when the conversation goes back, the
    * next message follows an earlier line than the last. Gone back to its very start, a line after that message says so.
@@ -578,7 +601,8 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
     }
 
     if (line.type === "user" && line.isCompactSummary) {
-      items.push({ kind: "note", id, text: COMPACTED, at, cut: true });
+      const summary = withoutMarks(typeof content === "string" ? content : resultText(content));
+      items.push({ kind: "note", id, text: COMPACTED, at, cut: true, ...(summary && { compactionSummary: summary }) });
       // What it takes now is known only with the next answer.
       usage = { ...usage, tokens: 0 };
       return;
@@ -665,6 +689,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
         const again = name === "SendMessage" ? callOf("", text(input.to)) : null;
         if (again?.tool.agent.end) set(again.index, { agent: { id: again.tool.agent.id, background: true } });
         tools.set(block.id ?? `${id}:${i}`, items.length);
+        if (block.id) held.add(block.id);
         const answer = line.message?.id;
         if (answer) {
           answerOf.set(block.id ?? "", answer);
@@ -675,6 +700,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
           id: block.id ?? `${id}:${i}`,
           name,
           summary: toolSummary(name, input),
+          ...(DESCRIBED.has(name) && text(input.description) && { description: text(input.description) }),
           input: cut(toolInput(name, input), INPUT_LIMIT),
           path: text(input.file_path) || text(input.notebook_path),
           startedAt: at,
@@ -693,19 +719,35 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
     });
   };
 
+  const add = (raw: string, takeIn: (line: Line) => void) => {
+    const line = lineIn(raw);
+    // An agent's lines stand in a file of its own; one that the session's file has is not the session's.
+    if (!line || (of ? line.agentId !== of.agent : line.isSidechain)) return;
+    const last = items.at(-1);
+    if (line.uuid) held.add(line.uuid);
+    takeIn(line);
+    // One that says nothing stands where the line before it does.
+    if (line.uuid) after.set(line.uuid, items.at(-1) === last ? after.get(line.parentUuid ?? "") ?? items.length : items.length);
+  };
+
   // A copy: the reader goes on changing its own.
   return {
     line(raw) {
-      const line = lineIn(raw);
-      // An agent's lines stand in a file of its own; one that the session's file has is not the session's.
-      if (!line || (of ? line.agentId !== of.agent : line.isSidechain)) return;
-      const last = items.at(-1);
-      take(line);
-      // One that says nothing stands where the line before it does.
-      if (line.uuid) after.set(line.uuid, items.at(-1) === last ? after.get(line.parentUuid ?? "") ?? items.length : items.length);
+      add(raw, take);
+    },
+    place(raw) {
+      add(raw, (line) => {
+        if ((line.type === "user" || line.type === "assistant") && !line.isMeta) open = null;
+      });
     },
     read() {
-      return { items: [...items], usage };
+      return {
+        items: [...items],
+        usage,
+        holds(id) {
+          return held.has(id);
+        },
+      };
     },
   };
 };

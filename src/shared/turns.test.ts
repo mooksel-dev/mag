@@ -236,3 +236,9 @@ test("a question is found at the call that asked it, and at none when a subagent
   assert.equal(callThatAsked([user("hi", 0), asked], "q0a1b2c"), "t1");
   assert.equal(callThatAsked([user("hi", 0), asked], "q999999"), "");
 });
+
+test("where a conversation is read from is said in the open, also between steps; a session started there is a step when the copy does not name it", () => {
+  const from: ChatItem = { kind: "note", id: "copy", text: "From mag's copy", source: "copy" };
+  assert.deepEqual(shapes([user("ask", 0), tool("a", 1), tool("b", 2), from, tool("c", 3), tool("d", 4), said("done", 5)]), ["ask", "work(tools:a)", "copy", "work(tools:c)", "done"]);
+  assert.deepEqual(shapes([user("ask", 0), tool("start", 1, "mcp__mag__start_session"), said("done", 2)]), ["ask", "tools:start", "done"]);
+});

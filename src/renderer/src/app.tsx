@@ -14,6 +14,7 @@ import { focusComposer, giveBack } from "./drafts.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
 import { isKeptApart, keepApart } from "./apart.ts";
+import { CopiesTold } from "./copies-told.tsx";
 import { ChosenScreen, FirstScreen, OneOfMany } from "./first-screen.tsx";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
@@ -391,7 +392,8 @@ export const App: React.FC = () => {
       await api().invoke("session:delete", target.id);
       setToast({ text: `“${target.name}” is deleted` });
     } catch {
-      setToast({ text: `“${target.name}” is not deleted: its conversation could not go to the Trash` });
+      const isThere = (await api().invoke("session:list")).some(s => s.id === target.id);
+      setToast({ text: isThere ? `“${target.name}” is not deleted: mag could not write that down` : `“${target.name}” is deleted, but not all of it could go to the Trash: mag tries again when it opens` });
     }
   };
 
@@ -794,17 +796,24 @@ export const App: React.FC = () => {
                           sessions={sessions}
                           schedules={schedules}
                           naming={naming?.kind === "topic" && naming.id === here.path}
-                          note={here.path === "" && asFolder && !apart
+                          note={here.path === ""
                             ? (
-                                <OneOfMany
-                                  here={asFolder}
-                                  onJoin={(root, folder) => void open(root, [folder])}
-                                  onLook={folder => void look(folder)}
-                                  onLeave={() => {
-                                    keepApart(workspace.root);
-                                    setApart(true);
-                                  }}
-                                />
+                                <>
+                                  <CopiesTold />
+                                  {asFolder && !apart
+                                    ? (
+                                        <OneOfMany
+                                          here={asFolder}
+                                          onJoin={(root, folder) => void open(root, [folder])}
+                                          onLook={folder => void look(folder)}
+                                          onLeave={() => {
+                                            keepApart(workspace.root);
+                                            setApart(true);
+                                          }}
+                                        />
+                                      )
+                                    : null}
+                                </>
                               )
                             : null}
                           onNamed={(title) => {
