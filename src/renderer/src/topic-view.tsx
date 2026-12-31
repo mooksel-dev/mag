@@ -1,6 +1,7 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { folderLabel, lastOf } from "../../shared/folder.ts";
+import { sourceDraft, topicDraft } from "../../shared/kept-drafts.ts";
 import { givesBesides } from "../../shared/source.ts";
 import { picksFrom } from "../../shared/start-picks.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
@@ -8,7 +9,7 @@ import type { Picked, Schedule, Session, Source, SourceRef, StartOptions, Takes,
 import { Composer } from "./composer.tsx";
 import { useCatalog } from "./catalog.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { addToDraft, focusComposer, setDraft } from "./drafts.ts";
+import { addToDraft, focusComposer } from "./drafts.ts";
 import { FolderLine } from "./folder-line.tsx";
 import { DotsIcon, TopicIcon } from "./icons.tsx";
 import { StartBar } from "./run-bar.tsx";
@@ -45,16 +46,15 @@ type TopicViewProps = {
   readonly source: SourceRef | null;
   /** The next session goes on from this; null for nothing. */
   onSource(source: SourceRef | null): void;
-  /** The first message of a session that goes on from it. Says whether it started. */
-  onContinue(from: SourceRef, text: string, options: StartOptions, takes: Takes): Promise<boolean>;
+  /** The first message of a session that goes on from it. */
+  onContinue(from: SourceRef, text: string, options: StartOptions, takes: Takes): void;
 };
 
 export const TopicView: React.FC<TopicViewProps> = (props) => {
   const { topic, workspace } = props;
   const page = useTopicPage(topic.path, workspace);
-  // Two workspaces may each have a topic at the same path.
-  const draftKey = `topic:${workspace.root}\n${topic.path}`;
   const from = props.source;
+  const draftKey = from ? sourceDraft(from) : topicDraft(workspace.root, topic.path);
   const source = useSource(from);
   const ticks = useTicks(from);
   const isTakeOver = from?.kind === "coordinator";
@@ -113,6 +113,8 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
             </div>
           )}
       <StartBox
+        // What is picked in it is for the one session it starts.
+        key={draftKey}
         draftKey={draftKey}
         topic={topic}
         workspace={workspace}
@@ -125,11 +127,7 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
         top={from ? <SourceLine source={source} onSession={props.onSession} onDrop={() => props.onSource(null)} /> : undefined}
         onStart={(text, options) => {
           if (!from) return props.onStart(text, options);
-          if (!source) return;
-          void props.onContinue(from, text, options, ticks.takes(source)).then((isStarted) => {
-            // It is refused: what was written is not lost.
-            if (!isStarted) setDraft(draftKey, text);
-          });
+          if (source) props.onContinue(from, text, options, ticks.takes(source));
         }}
         onDoc={props.onDoc}
       />
@@ -162,9 +160,8 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   const titleOf = (path: string | undefined): string | undefined => (path === undefined ? undefined : `As in ${findTopic(workspace.tree, path)?.title ?? path}`);
   const { source, sourceSession, gets } = props;
   // Picked for one that goes on from another, it is for that one only: the topic's next sessions start as before.
-  const [pickedFor, setPickedFor] = React.useState<{ readonly session: string; readonly own: Picked }>({ session: "", own: {} });
+  const [own, setOwn] = React.useState<Picked>({});
   const as = sourceSession ? `As ${sourceSession.name} ran` : "";
-  const own = pickedFor.session === sourceSession?.id ? pickedFor.own : {};
   const topics = { ...above.picks, ...picked };
   const from = sourceSession && picksFrom(sourceSession, topics);
   const modeIsTopics = sourceSession?.info?.mode === "bypassPermissions";
@@ -177,8 +174,8 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   }, [topic.path, workspace, JSON.stringify(gets), source?.said]);
   const way = titlesTo(workspace.tree, topic.path).map(t => t.title);
   // Another folder for the one session to start: not kept, the next one runs where the topic's do.
-  const [elsewhere, setElsewhere] = React.useState<{ readonly topic: string; readonly path: string | null } | null>(null);
-  const folder = elsewhere?.topic === topic.path ? elsewhere.path : (source?.cwd || null);
+  const [elsewhere, setElsewhere] = React.useState<string | null>();
+  const folder = elsewhere === undefined ? (source?.cwd || null) : elsewhere;
   // Where the one it goes on from runs: what "@" and "/" offer is of that folder.
   const where = source?.cwd && folder === source.cwd ? ({ of: "session", id: source.session } as const) : ({ of: "topic", id: topic.path } as const);
   const catalog = useCatalog(where.of, where.id);
@@ -195,7 +192,6 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
         // Not in the folder of the one it goes on from: the person said so.
         const runsIn = folder ?? (source?.cwd ? cwd : "");
         props.onStart(text, { ...picks, ...(runsIn && { cwd: runsIn }) });
-        setElsewhere(null);
       }}
       commands={catalog.commands}
       files={where.of === "session" ? { session: where.id } : { topic: where.id }}
@@ -219,7 +215,7 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
                   topic={topic}
                   cwd={cwd}
                   picked={folder}
-                  onPick={path => setElsewhere({ topic: topic.path, path })}
+                  onPick={setElsewhere}
                 />
               </div>
             )
@@ -227,7 +223,7 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
       }
     >
       {sourceSession
-        ? <StartBar catalog={catalog} options={own} base={base} onChange={next => setPickedFor({ session: sourceSession.id, own: next })} note="For this session only." />
+        ? <StartBar catalog={catalog} options={own} base={base} onChange={setOwn} note="For this session only." />
         : <StartBar catalog={catalog} options={picked} base={base} onChange={setPicked} note="Kept for this topic's next sessions, and for the topics in it." />}
     </Composer>
   );

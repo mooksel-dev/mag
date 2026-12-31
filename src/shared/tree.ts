@@ -67,9 +67,16 @@ export type TreeInput = {
   readonly selectedTopic: string | null;
   /** The session on screen: listed whatever the filter and the folds say, with the way down to it. */
   readonly keep: string | null;
-  /** Open sessions that stay listed though the filter would let go of them now: the pointer is over the list. */
+  /** Open sessions that stay listed though the filter would let go of them now, as `isHeldStill` says. */
   readonly held: readonly string[];
 };
+
+/**
+ * Whether the list keeps the rows it has: the pointer is over it, or what the person opened from a row of it, its menu
+ * (`session:<id>`) or the field for its name. Either is drawn or gone with the row, wherever the pointer went.
+ */
+export const isHeldStill = (listed: readonly string[], now: { readonly over: boolean; readonly menuKey: string | null; readonly naming: string | null }): boolean =>
+  now.over || listed.some(id => id === now.naming || `session:${id}` === now.menuKey);
 
 const PUT_AWAY_SHOWN = 3;
 const LAST_SHOWN = 15;
