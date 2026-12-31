@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { backgroundAfter, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, isWorking, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitsOf, waitWords } from "./status.ts";
-import { clock } from "./time.ts";
+import { clock, clockInside } from "./time.ts";
 import type { Session } from "./types.ts";
 
 const event = (hook_event_name: string, extra: Record<string, string> = {}) => ({ hook_event_name, session_id: "s", ...extra });
@@ -172,6 +172,26 @@ test("what a session waits for is said by its kind, and that it goes on by itsel
   assert.deepEqual(brief([{ id: "1", type: "shell", label: "dev server" }, { id: "c", type: "timer", label: "check the oven", next }]), ["Still runs “dev server”", `Timer for ${clock(next)}: “check the oven”`]);
   assert.deepEqual(brief([{ id: "2", type: "subagent", label: "the fix" }], [{ id: "a", name: "Refunds" }]), ["Waits for “Refunds”", "Waits for “the fix”"]);
   assert.deepEqual(waitsOf([]), []);
+});
+
+test("a session that waits for the usage limit says until when, and has the mark of one that waits, not of one that broke off", () => {
+  const goesOn = { at: "2030-01-05T08:00:00.000Z", after: "l1", model: "opus", mode: "auto" as const };
+  const waits = waitsOf([{ id: "1", type: "shell", label: "dev server" }], [], goesOn);
+  const about = clockInside(goesOn.at);
+  assert.deepEqual(waits.map(wait => waitWords(wait)), [
+    `Waits for the usage limit, until about ${about}. Then it goes on by itself.`,
+    "Still runs a command it started: “dev server”. When that ends, it goes on by itself.",
+  ]);
+  assert.equal(waits[0] && waitWords(waits[0], false), `Waits for the usage limit, until about ${about}`);
+  const broken = { failed: true, unread: true };
+  assert.equal(markOf(session(broken)), "failed");
+  assert.equal(markOf(session({ ...broken, goesOn })), "waits");
+  // Its process is gone with mag, which is no reason of its own.
+  assert.equal(markOf(session({ ...broken, goesOn, status: "closed", ended: { why: "mag", said: "", at: "" } })), "waits");
+  // What waits for the person comes first.
+  assert.equal(markOf(session({ ...broken, goesOn, needs: [{ id: "p1", kind: "close", text: "Old", at: "", target: "t" }] })), "needs");
+  assert.equal(markOf(session({ ...broken, goesOn, status: "working" })), "working");
+  assert.equal(markOf(session({ ...broken, goesOn, hidden: true })), "quiet");
 });
 
 test("what runs behind a session stays until the next Stop says otherwise", () => {

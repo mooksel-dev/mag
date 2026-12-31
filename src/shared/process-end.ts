@@ -70,6 +70,19 @@ export const whyNotAnyMore = ({ goesOn, status, info = EMPTY_INFO }: Pick<Sessio
   return info.mode === goesOn.mode ? null : "mode";
 };
 
+const LEFT_WORDS: Readonly<Record<LeftAtLimit, string>> = {
+  "no-time": "Claude Code did not say until when, so this does not go on by itself.",
+  "open-step": "A step has no result, so this does not go on by itself: look first what became of that step.",
+  again: "mag had it go on once already, so this does not go on by itself again.",
+  model: "The session has another model now, so this does not go on by itself.",
+  mode: "The session has another permission mode now, so this does not go on by itself.",
+  asked: "The session asked you something since, so this does not go on by itself.",
+  stopped: "This does not go on by itself.",
+  failed: "mag could not have this go on.",
+};
+/** What the person reads of it; "" when mag does not know why, as of a refusal from before mag looked for one. */
+export const leftAtLimitWords = (why: LeftAtLimit | undefined): string => (why ? LEFT_WORDS[why] : "");
+
 /** The shell's own code for a command it cannot find. */
 const NOT_FOUND = 127;
 

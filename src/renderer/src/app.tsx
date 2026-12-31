@@ -358,7 +358,7 @@ export const App: React.FC = () => {
 
   /** What ending the session would stop, in a sentence; "" when nothing goes on in it. */
   const goesOn = (target: Session): string => {
-    const behind = target.status === "working" ? [] : waitsOf(target.background ?? []);
+    const behind = target.status === "working" ? [] : waitsOf(target.background ?? [], [], target.goesOn);
     if (behind.length > 0) return behind.map(wait => `${waitWords(wait, false)}.`).join(" ");
     return target.status === "working" || target.status === "needs-you" ? "It is working." : "";
   };

@@ -2,13 +2,13 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { endsIn, type EndNote } from "../../shared/ends.ts";
 import { putIn } from "../../shared/pictures.ts";
-import { goOnLine, isGoOn } from "../../shared/process-end.ts";
-import { dayLabel, shortClock } from "../../shared/time.ts";
+import { goOnLine, isGoOn, leftAtLimitWords } from "../../shared/process-end.ts";
+import { clockInside, dayLabel, shortClock } from "../../shared/time.ts";
 import type { ChatCommand, ChatItem } from "../../shared/transcript.ts";
 import { hasNews, holds, rowAt, rowId, rowsOf, type Row } from "../../shared/turns.ts";
 import type { Chat, Disagreement, MessageNote, Topic } from "../../shared/types.ts";
 import type { Away } from "./around.ts";
-import { Acts, TalkContext } from "./acts.tsx";
+import { Acts, TalkContext, type Talk } from "./acts.tsx";
 import { Clamp } from "./clamp.tsx";
 import { Drawing } from "./drawing.tsx";
 import { Dot } from "./icons.tsx";
@@ -84,7 +84,7 @@ type RowViewProps = {
   readonly marks?: Marks;
   /** The message the person goes to: what holds it is open. */
   readonly found?: string;
-  /** Nothing came after it yet. */
+  /** Nothing came after it yet but another model or effort. */
   readonly last?: boolean;
   onFile(path: string, how?: FileHow): void;
   onSession?(id: string): void;
@@ -269,30 +269,64 @@ const RowView: React.FC<RowViewProps> = (props) => {
       </>
     );
   }
-  if (item.failed) return <Failed id={item.id} text={item.text} last={props.last === true} />;
+  if (item.failed) return <Failed id={item.id} text={item.text} last={props.last === true} isLimit={item.limit !== undefined} />;
   return <Trace id={item.id} long={item.text.length > LINE_FITS} line={item.text} />;
 };
 
 /** Why Claude could not answer; as the last thing in the chat, with a way to have it try again. */
-const Failed: React.FC<{ readonly id: string; readonly text: string; readonly last: boolean }> = ({ id, text, last }) => {
+const Failed: React.FC<{ readonly id: string; readonly text: string; readonly last: boolean; readonly isLimit: boolean }> = ({ id, text, last, isLimit }) => {
   const talk = React.useContext(TalkContext);
+  const waitsHere = talk?.limit.goesOn !== undefined && id.startsWith(`${talk.limit.goesOn.after}:`);
+  const again = (last || waitsHere) && talk?.onAgain
+    ? (
+        <button className="link" onClick={talk.onAgain}>
+          Try again
+        </button>
+      )
+    : null;
   return (
     <>
       <div className="note failed" data-item={id}>
         <Dot mark="failed" />
         <span>
           {text}
-          {last && talk?.onAgain
-            ? (
-                <button className="link" onClick={talk.onAgain}>
-                  Try again
-                </button>
-              )
-            : null}
+          {isLimit && talk && (last || waitsHere) ? <AfterLimit talk={talk} again={again} /> : again}
         </span>
       </div>
       {last && talk && isHelperError(text) ? <HelperWhy session={talk.session} /> : null}
     </>
+  );
+};
+
+/** What becomes of a turn the usage limit broke off: when it goes on by itself, or why it does not and what can be done. */
+const AfterLimit: React.FC<{ readonly talk: Talk; readonly again: React.ReactNode }> = ({ talk, again }) => {
+  const { goesOn, leftAtLimit } = talk.limit;
+  if (goesOn) {
+    return (
+      <span className="after-limit">
+        {`Goes on by itself, once, at about ${clockInside(goesOn.at)}. `}
+        <button className="link" onClick={talk.onDont}>
+          Don&apos;t
+        </button>
+        {again ? " · " : null}
+        {again}
+      </span>
+    );
+  }
+  // Its next turn is on the way.
+  if (!again) return null;
+  const why = leftAtLimitWords(leftAtLimit);
+  return (
+    <span className="after-limit">
+      {why ? `${why} ` : ""}
+      {again}
+      , pick another model, or
+      {" "}
+      <button className="link" onClick={talk.onTerminal}>
+        look in the terminal
+      </button>
+      .
+    </span>
   );
 };
 
@@ -355,6 +389,7 @@ export const Conversation: React.FC<ConversationProps> = (props) => {
   const leaving = props.leaving;
   const leaves = leaving === undefined ? -1 : shown.findIndex(row => holds(row, leaving));
   const firstNew = hasNew ? shown.findIndex(isNew) : -1;
+  const end = shown.map(row => row.kind !== "settings").lastIndexOf(true);
   const begins = dated.map(d => d.past).lastIndexOf(true) + 1;
   const origin = props.origin ? <div className="fromline">{props.origin}</div> : null;
   return (
@@ -370,7 +405,7 @@ export const Conversation: React.FC<ConversationProps> = (props) => {
         const view = (
           <RowView
             row={row}
-            last={i === shown.length - 1}
+            last={i >= end}
             session={props.session}
             marks={props.marks}
             found={props.found}

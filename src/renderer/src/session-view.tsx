@@ -206,7 +206,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
           {view === "terminal" && !running
             ? (
                 <div className="terminal-over">
-                  {session.ended && session.status === "closed"
+                  {session.ended && !session.goesOn && session.status === "closed"
                     ? (
                         <EndedCard brief ended={session.ended} action={{ label: "Start it again", run: open }} />
                       )

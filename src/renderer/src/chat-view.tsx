@@ -366,6 +366,9 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     onRetry(text, message) {
       void sendInstead(text, { kind: "edit", message, files: false });
     },
+    limit: session,
+    onDont: props.onStop,
+    onTerminal: props.onTerminal,
     onAgain: canGoBack && session.status !== "working" ? () => send(TRY_AGAIN) : undefined,
     quoted(quote, item) {
       return quotedFrom(items, quote, item);
@@ -453,7 +456,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               </small>
             </div>
           ))}
-          {session.ended && session.status === "closed"
+          {session.ended && !session.goesOn && session.status === "closed"
             ? (
                 <EndedCard
                   ended={session.ended}
