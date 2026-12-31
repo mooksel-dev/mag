@@ -140,7 +140,10 @@ type Start = {
   readonly at: number;
   readonly conversation: string;
   readonly isCompacted: boolean;
-  readonly topic: string;
+  /** As the topic is called now; null once it is deleted. */
+  readonly topic: string | null;
+  /** A compaction began: what the session is given next is another start, however soon it comes. */
+  readonly isLast?: true;
   readonly input: ContextInput;
   readonly context: Context;
   /** The parts as they were handed over: only what stands in them does the session have. */
@@ -299,6 +302,21 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const inTopic = (topic: string): readonly Session[] => sessions.list().filter(s => s.topic === topic);
 
+  /**
+   * The topic a session goes by, for all it reads and records: the one it last started in, also when it stands in another
+   * one since. Without a process it is the one it stands in, for it starts there. Null when that topic was deleted.
+   */
+  const goesBy = (session: Session): string | null => {
+    const start = starts.get(session.id);
+    return start ? start.topic : session.topic;
+  };
+  const goingBy = (topic: string): readonly Session[] => sessions.list().filter(s => goesBy(s) === topic);
+  /** The state of the topic a session goes by. */
+  const stateFor = (session: Session): string | null => {
+    const topic = goesBy(session);
+    return topic === null ? null : topicPaths(root, topic).state;
+  };
+
   /** The decisions recorded from a message, or from a part of it, for the one who looks through the rest. */
   const recordedFrom = (m: Message): Unsorted["recorded"] => {
     const { messages, changes } = journal.of(m.session);
@@ -331,7 +349,7 @@ export const createMemory = (deps: MemoryDeps) => {
 
   /** What waits in the other sessions of its topic that do nothing now: nobody goes on there, so one that starts looks at it. */
   const unsortedBeside = (session: Session): readonly Unsorted[] =>
-    waitingIn(inTopic(session.topic).filter(s => s.id !== session.id && !isBusy(s)))
+    waitingIn(goingBy(session.topic).filter(s => s.id !== session.id && !isBusy(s)))
       .map(m => asUnsorted(m, session))
       .filter(hasShowsLeft);
 
@@ -340,12 +358,13 @@ export const createMemory = (deps: MemoryDeps) => {
 
   /** What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one. */
   const toldNow = (session: Session, unsorted: readonly Unsorted[]): string => {
-    const along = [session.id, `topic:${session.topic}`].flatMap(to => asides.get(to) ?? []).map(text => `mag: ${text}`).join("\n");
-    const changed = news.told(session.id, session.topic, TOLD_MAX - along.length - "\n\n".length);
+    const topic = goesBy(session);
+    const addressed = [session.id, ...(topic === null ? [] : [`topic:${topic}`])];
+    const along = addressed.flatMap(to => asides.get(to) ?? []).map(text => `mag: ${text}`).join("\n");
+    const changed = topic === null ? { text: "", rewritten: [] } : news.told(session.id, topic, TOLD_MAX - along.length - "\n\n".length);
     for (const { file, before, after } of changed.rewritten) if (seen.has(session.id, file, before)) seen.got(session.id, file, after);
     const parts = [along, changed.text];
-    asides.delete(session.id);
-    asides.delete(`topic:${session.topic}`);
+    for (const to of addressed) asides.delete(to);
     const room = () => TOLD_MAX - parts.join("\n\n").length;
     parts.push(ends.along(session.id, room()));
     const head = "mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`), without what was recorded from it already; the ids of those with nothing, or nothing more, go to no_decision, all in one call.";
@@ -551,14 +570,14 @@ export const createMemory = (deps: MemoryDeps) => {
     const author = by?.session === reader ? "this session" : `the session "${sessionOf(by?.session ?? "")?.name ?? "another one"}"`;
     // The turn it was written in ended after it too, and that says nothing.
     const isItsTurn = (s: Session): boolean => s.id === by?.session && (s.began ?? "") <= at;
-    const since = inTopic(topic).filter(s => (s.saidAt ?? "") > at && !isItsTurn(s)).length;
+    const since = goingBy(topic).filter(s => (s.saidAt ?? "") > at && !isItsTurn(s)).length;
     return [
       `Written ${at.slice(0, 16).replace("T", " ")} UTC${by ? ` by ${author}` : ""}.`,
       ...(since > 0 ? [`Since then ${since === 1 ? "a session of the topic" : `${since} sessions of the topic`} ended a turn: what came of it may not stand here.`] : []),
     ].join(" ");
   };
 
-  const readStart = (session: Session, relation: string): Pick<Start, "topic" | "input" | "context"> => {
+  const readStart = (session: Session, relation: string): Pick<Session, "topic"> & Pick<Start, "input" | "context"> => {
     const { topic } = session;
     const files = readContextInput(root, topic);
     const input = { ...files, stateWritten: writtenLine(topic, files, session.id), ...(relation && { relation }) };
@@ -594,13 +613,14 @@ export const createMemory = (deps: MemoryDeps) => {
   const noteWritten = (session: Session, event: HookEvent) => {
     const { file_path: file, ...input } = event.tool_input ?? {};
     if (typeof file !== "string" || !writes(event)(file)) return;
-    const isKept = file === topicPaths(root, session.topic).state || inTopicDir(root, "")(file);
+    const isKept = file === stateFor(session) || inTopicDir(root, "")(file);
     if (isKept && input.content === read(file)) seen.got(session.id, file, textOf(file));
     else seen.edited(session.id, file, input, () => textOf(file));
   };
 
   /** The part "open", for a session that is given it now: what stands in it counts as shown. */
   const giveOpen = (reader: Session, { topic, input, isCompacted }: Start): string => {
+    if (topic === null) return "";
     const session = { ...reader, topic };
     const unsorted = isPlanning(session) ? [] : [...(isCompacted ? [] : unsortedOf(session)), ...unsortedBeside(session)];
     const { lines, fitting } = fitUnsorted(unsorted, UNSORTED_SHARE);
@@ -610,8 +630,8 @@ export const createMemory = (deps: MemoryDeps) => {
 
   /** The states this call of a harness's tool made long. */
   const lengthNotes = (session: Session, event: HookEvent): readonly string[] => {
-    const own = topicPaths(root, session.topic).state;
-    const isByCommand = stateLength.isOther(session.id, own) && isNamedIn(event, own);
+    const own = stateFor(session);
+    const isByCommand = own !== null && stateLength.isOther(session.id, own) && isNamedIn(event, own);
     const { file_path: named } = event.tool_input ?? {};
     const isState = (file: string): boolean => file === own || (basename(file) === STATE_FILE && inTopicDir(root, "")(file));
     const file = isByCommand ? own : typeof named === "string" && writes(event)(named) && isState(named) ? named : "";
@@ -854,6 +874,13 @@ export const createMemory = (deps: MemoryDeps) => {
     decisions,
     refresh,
     chat,
+
+    /** The topic the session reads and records by; null when that one was deleted since it started there. */
+    goesBy(id: string): string | null {
+      const session = sessionOf(id);
+      return session ? goesBy(session) : null;
+    },
+
     /** The sessions that asked which of two statements holds and have no pick yet. */
     asksWhich(): ReadonlySet<string> {
       return new Set(journal.questions().filter(q => !q.pick && disagreementOf(q).state === "open").map(q => q.session));
@@ -934,7 +961,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const session = sessionOf(id);
       if (!session) return "";
       const known = starts.get(id);
-      const isSame = known !== undefined && known.conversation === conversation && known.isCompacted === isCompacted && now().getTime() - known.at < SAME_START_MS;
+      const isSame = known !== undefined && !known.isLast && known.conversation === conversation && known.isCompacted === isCompacted && now().getTime() - known.at < SAME_START_MS;
       const start: Start = isSame ? known : { at: now().getTime(), conversation, isCompacted, handed: {}, ...readStart(session, relation()) };
       if (start !== known) {
         seen.forget(id);
@@ -1028,8 +1055,8 @@ export const createMemory = (deps: MemoryDeps) => {
       const session = sessionOf(id);
       if (!session || isSentAgents(event)) return "";
       const name = event.hook_event_name;
-      // What it is given after this is another start, however soon it comes.
-      if (name === "PreCompact") starts.delete(id);
+      const start = starts.get(id);
+      if (name === "PreCompact" && start) starts.set(id, { ...start, isLast: true });
       if (name === "UserPromptSubmit") {
         lookAgain(id, 0);
         ends.began(id, event.prompt ?? "");
@@ -1059,7 +1086,8 @@ export const createMemory = (deps: MemoryDeps) => {
         return toldNow(session, planned ? unsortedOf(session) : []);
       }
       if (name !== "UserPromptSubmit" || isCommand(event.prompt ?? "")) return "";
-      stateLength.looked(id, topicPaths(root, session.topic).state);
+      const state = stateFor(session);
+      if (state !== null) stateLength.looked(id, state);
       ends.taken(id, event.prompt ?? "");
       const isWoken = isWake(event.prompt ?? "");
       if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
@@ -1099,6 +1127,7 @@ export const createMemory = (deps: MemoryDeps) => {
         kept.clear();
         for (const [key, value] of all) kept.set(keyNow(key), value);
       };
+      for (const [id, start] of starts) if (start.topic !== null) starts.set(id, { ...start, topic: topicNow(start.topic) });
       renamed(staleTold, topicNow);
       renamed(asides, key => (key.startsWith("topic:") ? `topic:${topicNow(key.slice("topic:".length))}` : key));
     },
@@ -1106,6 +1135,7 @@ export const createMemory = (deps: MemoryDeps) => {
     /** The topic is deleted, with the topics in it; its folder is gone already. Nothing is kept for them any more. */
     gone(topic: string) {
       outside.gone(inTopicDir(root, topic));
+      for (const [id, start] of starts) if (start.topic !== null && isWithin(topic, start.topic)) starts.set(id, { ...start, topic: null });
       for (const key of [...asides.keys()]) if (key.startsWith("topic:") && isWithin(topic, key.slice("topic:".length))) asides.delete(key);
       for (const key of [...staleTold.keys()]) if (isWithin(topic, key)) staleTold.delete(key);
     },
@@ -1131,6 +1161,7 @@ export const createMemory = (deps: MemoryDeps) => {
 
     /** Its process is gone, however it went. */
     closed(id: string) {
+      starts.delete(id);
       refused.delete(id);
       news.forget(id);
       seen.forget(id);

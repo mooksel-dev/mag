@@ -156,8 +156,9 @@ export const createEnds = (deps: EndsDeps) => {
         if (!mayWake(to) || !ends.some(e => e.wake)) return;
         // Written down as told once the harness took it: it may not start, and then nobody was told.
         const text = wakeText(asLines(ends, to));
-        telling.set(id, [...(telling.get(id) ?? []), { text: sameWords(text), ends: ends.map(endName) }]);
         deps.send(id, text);
+        // After it: a process that ends to be started with this message takes along what the one before was on its way to hear.
+        telling.set(id, [...(telling.get(id) ?? []), { text: sameWords(text), ends: ends.map(endName) }]);
       }, gather),
     );
   };

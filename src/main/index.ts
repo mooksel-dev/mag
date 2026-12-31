@@ -245,7 +245,7 @@ const openWorkspace = (root: string): Workspace => {
     onPutAway(id, status) {
       return memory.stopped(id, "The person closed it before it was done.", status);
     },
-    onStoppedWaiting(id) {
+    onStopped(id) {
       return memory.stopped(id, "It was interrupted.", "working");
     },
     onGoesOnNoMore(id, { after }) {
@@ -257,6 +257,9 @@ const openWorkspace = (root: string): Workspace => {
     onDeleted(id) {
       memory.deleted(id);
       find.forget(id);
+    },
+    goesByAnother(id) {
+      return memory.goesBy(id) !== sessions.list().find(s => s.id === id)?.topic;
     },
     takenBack(id, at) {
       return memory.takenBack(id, at);
@@ -383,32 +386,34 @@ const openWorkspace = (root: string): Workspace => {
   removals.finish().catch(unexpected);
   void environment.then(() => current?.goOn === goOn && goOn.start());
   savePrefs({ root });
-  app.dock?.setBadge(badgeOf(withJournal(sessions.shown())));
+  app.dock?.setBadge(badgeOf(withMemory(sessions.shown())));
   return workspaceOf(root);
 };
 
 const statusOf = (id: string): Session["status"] | undefined => current?.sessions.list().find(s => s.id === id)?.status;
 
-/** With what only the journal knows: what each waits for of the work it gave to others, whether it missed a message, whether it asked which of two statements holds, and when the person last wrote there. */
-const withJournal = (list: readonly Session[]): readonly Session[] => {
-  const memory = current?.memory;
-  if (!memory) return list;
+/** With what only the memory knows: what each waits for of the work it gave to others, whether it missed a message, whether it asked which of two statements holds, when the person last wrote there, and which topic it goes by when that is another one. */
+const withMemory = (list: readonly Session[]): readonly Session[] => {
+  if (!current) return list;
+  const { memory, sessions } = current;
   const waits = memory.waits();
   const asksWhich = memory.asksWhich();
   return list.map((s) => {
     const missed = s.status !== "closed" && memory.missed(s.id);
+    const goesBy = memory.goesBy(s.id);
     return {
       ...s,
       ...(waits.has(s.id) && { waits: waits.get(s.id) }),
       ...(missed && { missed }),
       ...(asksWhich.has(s.id) && { asksWhich: true as const }),
       wrote: memory.lastWrote(s.id),
+      ...(goesBy !== s.topic && { goesBy: { topic: goesBy, isIdle: sessions.isIdle(s.id) } }),
     };
   });
 };
 
 const showList = (list: readonly Session[]) => {
-  const all = withJournal(list);
+  const all = withMemory(list);
   send("sessions:changed", all);
   app.dock?.setBadge(badgeOf(all));
 };
@@ -480,7 +485,7 @@ const deleteSchedule = async (id: string) => {
 
 /**
  * Puts a topic in another one or beside one, with all that is in it. Its sessions go on where they run; those with a
- * process hear where the topic's files are now, for the context they started with names the old folder. Another place
+ * process that go by it hear where its files are now, for the context they started with names the old folder. Another place
  * among the same neighbours changes no path, and is nothing to tell.
  */
 const moveTopicTo = (topic: string, spot: Spot): string => {
@@ -494,8 +499,10 @@ const moveTopicTo = (topic: string, spot: Spot): string => {
   memory.moved(topic, to);
   const moved = `The person moved the topic "${memory.decisions.titleOf(to)}" under "${memory.decisions.titleOf(parentAt(spot))}".`;
   for (const s of sessions.list()) {
-    if (isWithin(to, s.topic) && sessions.running(s.id)) memory.tellAlong(s.id, `${moved} The folder of your topic is ${topicDir(root, s.topic)} now: its files are there, not where you were told at the start.`);
+    const goesBy = memory.goesBy(s.id);
+    if (goesBy !== null && isWithin(to, goesBy) && sessions.running(s.id)) memory.tellAlong(s.id, `${moved} The folder of your topic is ${topicDir(root, goesBy)} now: its files are there, not where you were told at the start.`);
   }
+  showList(sessions.shown());
   return to;
 };
 
@@ -515,6 +522,7 @@ const deleteTopic = async (topic: string) => {
   // A session somebody proposed to start there has nowhere to start.
   for (const s of sessions.list()) sessions.setNeeds(s.id, needs => needs.filter(n => !n.start || !isWithin(topic, n.start.topic)));
   send("tree:changed", workspaceOf(root));
+  showList(sessions.shown());
 };
 
 /** Has the open sessions that do nothing now load what changed in the connectors; returns how many. */
@@ -771,7 +779,7 @@ const registerIpc = () => {
     savePrefs({ theme: choice });
   });
   handle("path:open", openInItsApp);
-  handle("session:list", () => withJournal(need().sessions.shown()));
+  handle("session:list", () => withMemory(need().sessions.shown()));
   handle("need:answer", answerNeeds);
   handle("session:start", async (topic, prompt, options) => {
     await environment;
@@ -791,6 +799,10 @@ const registerIpc = () => {
   handle("session:bring-back", id => need().sessions.bringBack(id));
   handle("session:rename", (id, name) => need().sessions.rename(id, name));
   handle("session:move", (id, topic) => need().sessions.move(id, topic));
+  handle("session:start-again", async (id) => {
+    await environment;
+    await need().sessions.startAgain(id);
+  });
   handle("session:seen", id => need().sessions.seen(id));
   // Also as the window lets go of a workspace that is closed already.
   handle("session:left", id => current?.sessions.left(id));
@@ -1046,7 +1058,10 @@ const start = async () => {
       if (!state.sessions.list().some(s => s.id === magId)) return "";
       // The parts come side by side, and each is about the conversation that starts with them.
       state.sessions.follow(magId, event);
-      return state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === "compact");
+      const before = state.memory.goesBy(magId);
+      const text = state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === "compact");
+      if (state.memory.goesBy(magId) !== before) showList(state.sessions.shown());
+      return text;
     },
     event(magId, event) {
       const state = current;

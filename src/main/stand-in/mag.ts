@@ -1,12 +1,15 @@
 import { mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { AgentToolsDeps } from "../agent-tools.ts";
 
 // mag without its window, over a workspace of its own: its sessions in real terminals with the stand-in, its real hooks
 // and its memory. It can be quit, or fall over, and be opened again. To be loaded after useStandIn.
 
+const { agentTools } = await import("../agent-tools.ts");
 const { createAsks } = await import("../asks.ts");
 const { createGoOn } = await import("../go-on.ts");
 const { hookSettings, startHookServer, toolsConfig } = await import("../hook-server.ts");
+const { answerMcp } = await import("../mcp.ts");
 const { createMemory } = await import("../memory.ts");
 const { openedBy } = await import("../one-mag.ts");
 const { createSessions, fixSpawnHelper } = await import("../sessions.ts");
@@ -22,8 +25,11 @@ export type Mag = Awaited<ReturnType<typeof open>>;
 /** Those that are open now. */
 export const RUNNING = new Set<Mag>();
 
-/** `takenMs`: how long a session has to be silent until it is sure that nothing is on its way there. */
-export const open = async (root: string, alone = true, takenMs?: number) => {
+/**
+ * `takenMs`: how long a session has to be silent until it is sure that nothing is on its way there. `isWhole`: its
+ * sessions are given their topic and have mag's tools, as in the app.
+ */
+export const open = async (root: string, alone = true, takenMs?: number, isWhole = false) => {
   const { lastOpenAtMs, gone } = openedBy(root);
   const said: (readonly [string, string])[] = [];
   const errors: unknown[] = [];
@@ -37,8 +43,8 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
     },
   });
   const hooks = await startHookServer({
-    context() {
-      return "";
+    context(id, event, part) {
+      return isWhole ? memory.context(id, part, () => "", event.session_id, event.source === "compact") : "";
     },
     event(id, event) {
       asks.passed(id, event);
@@ -52,8 +58,10 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
     switching() {
       return false;
     },
-    async tools() {
-      return undefined;
+    async tools(key, message) {
+      const me = sessions.ofKey(key);
+      const deps = { root, sessions, memory, asks: asks.list } as unknown as AgentToolsDeps;
+      return isWhole && me ? answerMcp(agentTools(deps, me), message) : undefined;
     },
   });
   const sessions = createSessions({
@@ -70,16 +78,23 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
       return "";
     },
     writtenAt: conversationAt,
+    goesByAnother(id) {
+      return memory.goesBy(id) !== sessions.list().find(s => s.id === id)?.topic;
+    },
     onData() {
       return undefined;
     },
     onChange() {
       return undefined;
     },
+    onExit(id) {
+      asks.drop(id);
+      memory.closed(id);
+    },
     onDied(id, status) {
       memory.died(id, status);
     },
-    onStoppedWaiting(id) {
+    onStopped(id) {
       memory.stopped(id, "It was interrupted.", "working");
     },
     onGoesOnNoMore(id, { after }) {
@@ -141,6 +156,7 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
   const mag = {
     root,
     takenMs,
+    isWhole,
     sessions,
     memory,
     asks,
@@ -167,15 +183,15 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
   return mag;
 };
 
-export const fresh = async (home: string, takenMs?: number): Promise<Mag> => {
+export const fresh = async (home: string, takenMs?: number, isWhole = false): Promise<Mag> => {
   const root = mkdtempSync(join(home, "shop-"));
   ensureWorkspace(root);
   process.env.STAND_IN = root;
-  return open(root, true, takenMs);
+  return open(root, true, takenMs, isWhole);
 };
 export const again = async (mag: Mag, how: "quit" | "crash" = "quit"): Promise<Mag> => {
   mag[how]();
-  const next = await open(mag.root, true, mag.takenMs);
+  const next = await open(mag.root, true, mag.takenMs, mag.isWhole);
   next.begin();
   return next;
 };

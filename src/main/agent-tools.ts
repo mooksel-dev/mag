@@ -435,6 +435,13 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     return clean;
   };
   const topicOr = (args: Args, name: string, other: string): string => (args[name] === undefined ? other : topicAt(str(args, name)));
+  /** The topic a call is about that reads or records: the named one, or the one this session goes by. `instead`: what to do when that one is deleted. */
+  const topicFor = (args: Args, instead = "name the one this belongs to in `topic`, by its path from list_topics"): string => {
+    if (args.topic !== undefined) return topicAt(str(args, "topic"));
+    const topic = deps.memory.goesBy(me.id);
+    if (topic === null) throw new Error(`Nothing was written: the topic this session started in is deleted, and until the session starts again it has no other. So ${instead}`);
+    return topic;
+  };
 
   const sessionAt = (id: string): Session => {
     const found = sessions.list().find(s => s.id === id);
@@ -642,7 +649,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         quote: args.yours === true ? "" : str(args, "quote"),
         ...(args.yours === true && { by: "claude" as const }),
         ...((args.place === "project" || args.place === "mag") && { place: args.place }),
-        topic: topicOr(args, "topic", me.topic),
+        topic: topicFor(args),
         kind: KINDS[(maybe(args, "kind") ?? "decided") as keyof typeof KINDS],
         replaces: list(args, "replaces"),
         amends: amendsIn(args),
@@ -656,7 +663,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const found = maybe(args, "found");
       const source = maybe(args, "source");
       const date = maybe(args, "date");
-      return deps.memory.askWhich(me.id, me.topic, {
+      return deps.memory.askWhich(me.id, topicFor({}, "put the two before the person in your answer"), {
         entry: str(args, "entry"),
         why: str(args, "why"),
         proposal: str(args, "proposal"),
@@ -670,15 +677,16 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       return deps.memory.settle(me.id, list(args, "messages"));
     },
     write_state(args) {
-      return deps.memory.writeState(me.id, topicOr(args, "topic", me.topic), str(args, "state"));
+      return deps.memory.writeState(me.id, topicFor(args), str(args, "state"));
     },
     write_context(args) {
-      return deps.memory.writeContext(me.id, topicOr(args, "topic", me.topic), str(args, "description"), maybe(args, "summary"));
+      return deps.memory.writeContext(me.id, topicFor(args), str(args, "description"), maybe(args, "summary"));
     },
     list_topics() {
+      const own = deps.memory.goesBy(me.id);
       return [
         `Workspace: ${root}`,
-        ...flatten(scanTopic(root)).map(t => `- ${JSON.stringify(t.path)} · ${t.title}${t.path === me.topic ? " (this topic)" : ""}${t.summary ? ` · ${t.summary}` : ""}`),
+        ...flatten(scanTopic(root)).map(t => `- ${JSON.stringify(t.path)} · ${t.title}${t.path === own ? " (this topic)" : ""}${t.summary ? ` · ${t.summary}` : ""}`),
       ].join("\n");
     },
     read_topic(args) {
