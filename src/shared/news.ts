@@ -53,12 +53,13 @@ const KINDS: Readonly<Partial<Record<Entry["kind"], string>>> = { dropped: "turn
 
 const headingOf = (e: Entry): string => e.path.join(" › ");
 export const isUnderSame = (a: Entry, b: Entry): boolean => headingOf(a) === headingOf(b);
-const under = (e: Entry): string => (e.path.length > 0 ? `under "${headingOf(e)}"` : "");
+/** Where an entry stands in its file, as a session is told it; "" under no heading. */
+export const underHeading = (e: Entry): string => (e.path.length > 0 ? `under "${headingOf(e)}"` : "");
 const labelled = (...parts: readonly string[]): string => parts.filter(Boolean).join(", ");
 
 /** Decisions a session does not have whole, for the message that is close to them. */
 export const closestLine = (e: Entry): string => {
-  const label = labelled(KINDS[e.kind] ?? "", under(e));
+  const label = labelled(KINDS[e.kind] ?? "", underHeading(e));
   return `- ${label ? `${label}: ` : ""}${full(e)}`;
 };
 export const closestText = (lines: readonly string[]): string => ["mag: decisions closest to this message, in full:", ...lines].join("\n");
@@ -75,13 +76,13 @@ const became = (c: Change): string => {
   return labelled(
     isOtherKind ? kindNow(c) : KINDS[after.kind] ?? "",
     bare(before.text) === bare(after.text) ? "" : "reads now",
-    isOtherKind || isUnderSame(before, after) ? under(after) : `now ${under(after) || "under no heading"}`,
+    isOtherKind || isUnderSame(before, after) ? underHeading(after) : `now ${underHeading(after) || "under no heading"}`,
   );
 };
 
 const linesOf = (n: News, words: (e: Entry) => string): readonly string[] => [
   `"${n.title}" (${n.file}):`,
-  ...n.diff.added.map(e => `- ${labelled(KINDS[e.kind] ?? "now holds", under(e))}: ${words(e)}`),
+  ...n.diff.added.map(e => `- ${labelled(KINDS[e.kind] ?? "now holds", underHeading(e))}: ${words(e)}`),
   ...n.diff.changed.map(c => `- ${became(c)}: ${words(c.after)}`),
   ...n.diff.gone.map(e => `- no longer holds: ${bare(e.lead)} ^${e.id}${n.by[e.id] ? ` (instead: ^${n.by[e.id]})` : ""}`),
   ...(n.rules ? ruleLines(n.rules) : []),

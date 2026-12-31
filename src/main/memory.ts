@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { withLost } from "../shared/conversation-copy.ts";
 import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions.ts";
 import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side, type StateWrite } from "../shared/journal.ts";
-import { diffLines } from "../shared/news.ts";
+import { diffLines, underHeading } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
 import { inWords } from "../shared/pictures.ts";
 import { isSentAgents } from "../shared/status.ts";
@@ -864,7 +864,8 @@ export const createMemory = (deps: MemoryDeps) => {
   /** An entry with all its words: what a new decision makes untrue is often not in the first ones. */
   const line = (topic: string, here: string, e: Entry): string => {
     const words = spoken(e.text).replace(/\s+/g, " ");
-    return `- ^${e.id}${topic === here ? "" : ` (in "${decisions.titleOf(topic)}")`}${e.kind === "leaning" ? " (leaning)" : e.kind === "dropped" ? " (turned down)" : ""} ${words.length > CLOSEST_CHARS ? `${words.slice(0, CLOSEST_CHARS)}…` : words}`;
+    const where = [topic === here ? "" : `in "${decisions.titleOf(topic)}"`, e.kind === "force" ? underHeading(e) : ""].filter(Boolean).join(", ");
+    return `- ^${e.id}${where && ` (${where})`}${e.kind === "leaning" ? " (leaning)" : e.kind === "dropped" ? " (turned down)" : ""} ${words.length > CLOSEST_CHARS ? `${words.slice(0, CLOSEST_CHARS)}…` : words}`;
   };
 
   /**
