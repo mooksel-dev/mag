@@ -1480,6 +1480,16 @@ test("take over: the person's words in the new one count for the child too, and 
   assert.match(memory.personSaid("b", "start the shelves on")?.text ?? "", /Monday/);
 });
 
+test("take over: work taken over twice goes back to the one that had it before, not to nobody, once the last one is deleted", () => {
+  const { memory, live, set } = takeOver();
+  set("b", { status: "working" });
+  const next = live.sessions.find(s => s.id === "next") as Session;
+  set("next", { hidden: true });
+  live.sessions = [...live.sessions, { ...next, id: "last", name: "Session last", hidden: false, createdAt: at(50), continues: "next" }];
+  assert.deepEqual(memory.waits().get("last"), [{ id: "b", name: "Session b", backTo: "next" }]);
+  assert.equal(memory.waits().has("next"), false);
+});
+
 test("take over: a session that waits for the usage limit still has the piece that was taken over, and the new one is told once it is done", async () => {
   const { memory, told, set } = takeOver();
   const goesOn = { at: at(59), after: "x", model: "", mode: "" } as const;
