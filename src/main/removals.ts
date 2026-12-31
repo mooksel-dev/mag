@@ -1,11 +1,11 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { join, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import type { MemoryHub } from "./memory.ts";
 import { changeFile } from "./safe-write.ts";
 import { isDeletedNow } from "./session-file.ts";
 import type { Sessions } from "./sessions.ts";
 import { conversationFiles, isConversationId } from "./transcript.ts";
-import { journalDir } from "./workspace.ts";
+import { journalDir, leadsOutOfJournal } from "./workspace.ts";
 
 // What goes when a session is deleted: the harness's files of its conversations, mag's copies of them and its journal.
 // The mark a deleted session leaves in the list names none of its conversations, so these are written down beside the
@@ -49,15 +49,12 @@ type RemovalsDeps = {
 export type Removals = ReturnType<typeof createRemovals>;
 
 export const createRemovals = ({ root, sessions, memory, discard, failed }: RemovalsDeps) => {
-  /** A workspace somebody else made may have a link in the place of a folder of the journal: what it leads to is not mag's. */
-  const leadsOut = (path: string): boolean =>
-    path.startsWith(`${journalDir(root)}${sep}`) && !realpathSync(path).startsWith(`${realpathSync(journalDir(root))}${sep}`);
   /** Nothing of a session goes unless the list on the disk says that it is deleted. */
   const discardAll = async (session: string, paths: readonly string[]) => {
     for (const path of paths) {
       if (!isDeletedNow(root, session)) throw new Error("A session is not marked as deleted, and nothing of it goes to the Trash");
       try {
-        if (leadsOut(path)) throw new Error(`${path} leads out of the workspace, and stays where it is`);
+        if (leadsOutOfJournal(root, path)) throw new Error(`${path} leads out of the workspace, and stays where it is`);
         await discard(path);
       } catch (error) {
         // Another mag took it there first: it is where it should be.

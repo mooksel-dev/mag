@@ -50,7 +50,8 @@ of the session goes to the Trash before the file has the mark. The mark names no
 `journal/removing/<session>.json` until all of it is in the Trash. A deletion that was broken off is finished when mag
 opens the workspace the next time; a list there that mag cannot read is left alone, and `errors.log` says so. The list may
 come with a workspace somebody else made: a row whose `id` has anything but letters, digits, `_` and `-` in it is no
-session, a conversation is a UUID, and what a link in the journal leads to outside of it is never put in the Trash.
+session, a topic that leads out of `.mag/topics` counts as the workspace itself, and a conversation is a UUID. What a link
+in the journal leads to outside of it is never put in the Trash, and no copy is written there.
 
 A session that goes on from another one says so in its own row, written with the row and never changed after that:
 `continues`, the id of the session whose words it starts from; `tookOver`, the ids of that one's child sessions it took

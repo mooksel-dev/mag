@@ -371,7 +371,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
 | `one-mag.ts` | whether another mag has the workspace open, and when it was last closed |
 | `go-on.ts` | having the sessions go on that mag cut off as it was closed, and those the usage limit broke off; sending a message again that Claude does not have, or may not have |
-| `stand-in/claude.mjs`, `stand-in/set-up.ts`, `stand-in/mag.ts`, `stand-in/limit.ts` | the stand-in for `claude` that the tests and `pnpm smoke` run; what the tests share to run it, a whole mag without its window, and the usage limit |
+| `stand-in/claude.mjs`, `stand-in/set-up.ts`, `stand-in/mag.ts`, `stand-in/limit.ts`, `stand-in/talk-id.ts` | the stand-in for `claude` that the tests and `pnpm smoke` run; what the tests share to run it, a whole mag without its window, the usage limit, and ids for conversations |
 
 ### `src/shared`
 

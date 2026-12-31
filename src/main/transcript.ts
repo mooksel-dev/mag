@@ -16,20 +16,31 @@ const projectsDir = (): string => join(configDir(), "projects");
 /** The harness's folder name for a working folder: every character but letters and digits becomes "-". */
 export const projectFolder = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, "-");
 
+/** The harness names a conversation by a UUID; beside them in its folders stands what is no conversation, as its memory. */
+export const isConversationId = (id: string): boolean => /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
+
+/** What the harness calls the transcript of a conversation; null for what is no conversation. */
+const transcriptName = (resumeId: string): string | null => (isConversationId(resumeId) ? `${resumeId}.jsonl` : null);
+
 export const findTranscript = (resumeId: string, cwd: string): string | null => {
+  const name = transcriptName(resumeId);
+  if (!name) return null;
   const dir = projectsDir();
-  const likely = join(dir, projectFolder(cwd), `${resumeId}.jsonl`);
+  const likely = join(dir, projectFolder(cwd), name);
   if (existsSync(likely)) return likely;
   if (!existsSync(dir)) return null;
   return (
     readdirSync(dir)
-      .map(p => join(dir, p, `${resumeId}.jsonl`))
+      .map(p => join(dir, p, name))
       .find(f => existsSync(f)) ?? null
   );
 };
 
-/** Where the conversation is, or will be once the harness has written its first line. */
-export const transcriptPath = (resumeId: string, cwd: string): string => findTranscript(resumeId, cwd) ?? join(projectsDir(), projectFolder(cwd), `${resumeId}.jsonl`);
+/** Where the conversation is, or will be once the harness has written its first line; null for what is no conversation. */
+export const transcriptPath = (resumeId: string, cwd: string): string | null => {
+  const name = transcriptName(resumeId);
+  return name && (findTranscript(resumeId, cwd) ?? join(projectsDir(), projectFolder(cwd), name));
+};
 
 /** The files that are known to have something said in them: a transcript only grows. */
 const WITH_WORDS = new Set<string>();
@@ -45,17 +56,15 @@ export const conversationAt = (resumeId: string, cwd: string): number => {
 /** Where the harness keeps the conversations of the agents a conversation sent: in a folder beside its transcript. */
 export const agentsFolder = (transcript: string): string => join(transcript.slice(0, -".jsonl".length), "subagents");
 
-/** The harness names a conversation by a UUID; beside them in its folders stands what is no conversation, as its memory. */
-export const isConversationId = (id: string): boolean => /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
-
 /**
  * All the harness keeps of a conversation, whatever folder it ran in: the transcript, and the folder beside it with its
  * subagents and long outputs. All of it can go to the Trash, so there is nothing under a name that is no conversation's.
  */
 export const conversationFiles = (resumeId: string): readonly string[] => {
   const dir = projectsDir();
-  if (!isConversationId(resumeId) || !existsSync(dir)) return [];
-  return readdirSync(dir).flatMap(p => [`${resumeId}.jsonl`, resumeId].map(name => join(dir, p, name))).filter(f => existsSync(f));
+  const transcript = transcriptName(resumeId);
+  if (!transcript || !existsSync(dir)) return [];
+  return readdirSync(dir).flatMap(p => [transcript, resumeId].map(name => join(dir, p, name))).filter(f => existsSync(f));
 };
 
 /** The title the harness made up for the session; "" while it has none. */

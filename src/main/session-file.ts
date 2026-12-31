@@ -22,11 +22,27 @@ const isDeleted = (row: Row): row is Deleted => "deleted" in row;
 /** Files and folders are named by it, and the list may come with a workspace somebody else made: nothing that leads elsewhere. */
 export const isId = (value: unknown): value is string => typeof value === "string" && /^[\w-]+$/.test(value);
 
+/** A topic is a path in the folder of topics. One that leads out of it is no topic: what stands there stands under the workspace. */
+const topicIn = (topic: unknown): string =>
+  typeof topic === "string" && topic.split("/").every(name => !["", ".", ".."].includes(name)) ? topic : "";
+
+type Need = { readonly start?: { readonly topic?: unknown } } | null;
+
+/** The row with the topics it names: its own, and where a session it proposed would start. */
+const inTopics = <T extends Row>(row: T): T => {
+  const { topic, needs } = row as { readonly topic?: unknown; readonly needs?: unknown };
+  return {
+    ...row,
+    ...(topic !== undefined && { topic: topicIn(topic) }),
+    ...(Array.isArray(needs) && { needs: (needs as readonly Need[]).map(need => (need?.start ? { ...need, start: { ...need.start, topic: topicIn(need.start.topic) } } : need)) }),
+  };
+};
+
 const parse = <T extends Row>(text: string): readonly (T | Deleted)[] | null => {
   try {
     const value: unknown = JSON.parse(text);
     // A row that is no session (a null, a number, an id that is a path) is left out, not a reason to lose the rest.
-    return Array.isArray(value) ? value.filter(row => typeof row === "object" && row !== null && isId((row as Row).id)) : null;
+    return Array.isArray(value) ? value.filter(row => typeof row === "object" && row !== null && isId((row as Row).id)).map(inTopics) : null;
   } catch {
     return null;
   }

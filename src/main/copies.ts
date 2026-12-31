@@ -5,7 +5,7 @@ import type { ChatItem } from "../shared/transcript.ts";
 import { changeFile } from "./safe-write.ts";
 import { isDeletedNow, isId } from "./session-file.ts";
 import type { Shown } from "./transcript.ts";
-import { journalDir } from "./workspace.ts";
+import { journalDir, leadsOutOfJournal } from "./workspace.ts";
 
 // mag's copies of conversations: the harness deletes a transcript some weeks after its last line. They stand beside the
 // journal, which git ignores: these are the person's own words, for this computer and their account only. A session has
@@ -54,7 +54,8 @@ const bySession = <T>() => {
   };
 };
 
-export const createCopies = (root: string) => {
+/** `failed`: something is wrong with the folder of the copies, which is said once and not for each of them. */
+export const createCopies = (root: string, failed: (error: unknown) => void = () => undefined) => {
   const dir = join(journalDir(root), COPIES_FOLDER);
   const folderOf = (session: string): string => join(dir, session);
   const pathOf = (session: string, conversation: string): string => join(folderOf(session), `${conversation}.json`);
@@ -63,6 +64,16 @@ export const createCopies = (root: string) => {
   const known = bySession<Copy>();
   /** Why a copy could not be written the last time. */
   const unwritten = bySession<string>();
+  let isToldOfLink = false;
+
+  /** Nothing is written, nor its mode changed, where a link leads out of the journal: that is not mag's. */
+  const mustStayIn = (file: string) => {
+    if (!leadsOutOfJournal(root, file)) return;
+    const error = new Error(`${file} leads out of the workspace, and nothing is written there`);
+    if (!isToldOfLink) failed(error);
+    isToldOfLink = true;
+    throw error;
+  };
 
   const inFile = (session: string, conversation: string): Copy => {
     if (!isId(conversation)) return NONE;
@@ -105,6 +116,7 @@ export const createCopies = (root: string) => {
       const file = pathOf(session, conversation);
       let isNew = false;
       try {
+        mustStayIn(file);
         // They may have come here with a copy of the workspace, which made them for everyone.
         for (const folder of [dir, folderOf(session)]) allow(folder, 0o700);
         allow(file, 0o600);

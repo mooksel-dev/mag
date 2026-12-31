@@ -146,3 +146,19 @@ test("a row that is no session does not take the others with it", () => {
   write([null, 7, row("a"), { name: "no id" }] as unknown as readonly StoredSession[]);
   assert.deepEqual(mag().list().map(s => s.id), ["a"]);
 });
+
+test("a topic that leads out of the folder of topics counts as the workspace, for a session and for one it proposed", () => {
+  const { write, mag, rows } = workspace([]);
+  const need = (topic: string) => ({ id: "n", kind: "session", text: "Count", at: "", start: { topic, message: "Count the stock" } });
+  const outside = ["..", "../..", "shop/../../..", "/etc", "shop//cart", ".", "shop/."];
+  const inside = ["", "shop", "shop/cart", "shop/..cart"];
+  write([...outside, ...inside].map((topic, i) => ({ ...row(`s${i}`), topic, needs: [need(topic)] }) as unknown as StoredSession));
+  const want = [...outside.map(() => ""), ...inside];
+  const sessions = mag();
+  assert.deepEqual(sessions.list().map(s => s.topic), want);
+  assert.deepEqual(sessions.list().map(s => s.needs?.[0]?.start?.topic), want);
+  // Another mag writes one while this one is open.
+  write([...rows(), { ...row("late"), topic: "../../notes" }]);
+  sessions.reread();
+  assert.equal(sessions.list().find(s => s.id === "late")?.topic, "");
+});

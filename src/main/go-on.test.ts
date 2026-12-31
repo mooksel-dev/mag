@@ -233,7 +233,7 @@ test("the receipt of a message comes late: it is known to be taken, and Send doe
   const [refund] = next.memory.journal.of(id).messages;
   assert.deepEqual(unsent(next, id), [["Issue a refund for order 7", true]]);
   const at = next.sessions.where(id);
-  const file = transcriptPath(at.resumeId, at.cwd);
+  const file = transcriptPath(at.resumeId, at.cwd) ?? "";
   mkdirSync(dirname(file), { recursive: true });
   const message = { role: "user", content: "Issue a refund for order 7" };
   appendFileSync(file, `${JSON.stringify({ uuid: "late", parentUuid: null, sessionId: at.resumeId, timestamp: new Date().toISOString(), type: "user", message, origin: { kind: "human" }, promptSource: "typed" })}\n`);
