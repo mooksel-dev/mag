@@ -27,6 +27,8 @@ const words = (mag: Mag, id: string): readonly string[] => {
   const at = mag.sessions.where(id);
   return createTranscripts().read(at.resumeId, at.cwd).items.flatMap(i => (i.kind === "user" ? [isGoOn(i.text) ? `(${goOnLine(i.text)})` : i.text] : []));
 };
+/** Until nothing that was typed is still on its way. */
+const TAKEN_MS = 700;
 const CUT = "(mag was closed in the middle of this, and had it go on)";
 /** What the chat shows as not taken, and whether Claude may have begun on it. */
 const unsent = (mag: Mag, id: string) => (mag.memory.chat(id)?.unsent ?? []).map(m => [m.text, m.unclear ?? false]);
@@ -619,3 +621,27 @@ test("a session whose own process broke off goes on when the person says so", as
   assert.deepEqual(words(mag, id), ["count", "CRASH in the middle", "(Its process ended in the middle of this, and it was asked to go on. Stopped with it: “Count the paper”)"]);
   mag.quit();
 });
+
+for (const how of ["quit", "crash"] as const) {
+  test(`${how} while sessions are just starting again: one that was idle is not told of any work, one that has a message goes on with it`, async () => {
+    const first = await fresh();
+    const ids = ["Say hi", "Say hello", "Say good day"].map(text => first.sessions.start("", text).id);
+    for (const id of ids) await settled(first, id, "your-turn");
+    await wait(TAKEN_MS);
+    const [ending = "", booting = "", written = ""] = ids;
+    nextStart(first, "asks");
+    await first.sessions.startAgain(booting);
+    void first.sessions.startAgain(ending);
+    void first.sessions.startAgain(written);
+    first.sessions.send(written, "Count the till", "owner");
+    assert.deepEqual(ids.map(id => now(first, id).status), ["starting", "starting", "starting"]);
+    first[how]();
+    nextStart(first, "ok");
+    const next = await open(first.root);
+    next.begin();
+    await until("the one with a message goes on", () => now(next, written).lastMessage === "Answer to: Count the till");
+    await wait(GATHER_MS * 4);
+    assert.deepEqual([ending, booting].map(id => [now(next, id).status, now(next, id).ended, words(next, id).length]), [["closed", undefined, 1], ["closed", undefined, 1]]);
+    next.quit();
+  });
+}

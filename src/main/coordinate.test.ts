@@ -1809,7 +1809,7 @@ test("ends: what a deleted session had not told keeps apart from an end of the o
   const end = { k: "ended" as const, id: "eabcdef", at: at(1), wake: true, failed: false };
   memory.journal.append("mid", { ...end, to: "giver", text: "Of mid.", message: "m1" });
   say("a", "Read", "agent", "mid");
-  memory.journal.append("a", { ...end, to: "mid", text: "Of a.", message: "m2" });
+  memory.journal.append("a", { ...end, to: "mid", text: "Of a.", message: memory.journal.of("a").messages[0]?.id });
   memory.removed("a", "your-turn");
   live.sessions = live.sessions.filter(s => s.id !== "a");
   rmSync(memory.journal.fileOf("a"));

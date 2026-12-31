@@ -22,7 +22,7 @@ import { aboveOf, isUnder } from "../shared/whose.ts";
 import { aboveHeading, BRIEF_SHARE, buildCompacted, buildContext, buildOpen, contextText, fitUnsorted, isGivenWhole, STATE_SHORT, UNSORTED_SHARE, WHAT_IT_IS, type Context, type ContextInput, type ContextName, type ContextTopic, type Unsorted } from "./context.ts";
 import { createCopies, type Copy } from "./copies.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
-import { createEnds } from "./ends.ts";
+import { createEnds, type Went } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { hasSkillOrCommand } from "./folder.ts";
@@ -1153,6 +1153,7 @@ export const createMemory = (deps: MemoryDeps) => {
       if (event.permission_mode === "plan") planAccepted.delete(id);
       const start = starts.get(id);
       if (name === "PreCompact" && start) starts.set(id, { ...start, isLast: true });
+      if (name === "SessionStart") ends.started(id);
       if (name === "UserPromptSubmit") {
         lookAgain(id, 0);
         ends.began(id, event.prompt ?? "");
@@ -1250,20 +1251,20 @@ export const createMemory = (deps: MemoryDeps) => {
       return answer ? { item: answer.id, text: answer.text, at: answer.at } : null;
     },
 
-    /** The session's process ended by itself in the middle of its work. */
-    died(id: string, status: Session["status"] = "working") {
-      return ends.died(id, status);
+    /** The session's process ended by itself; `status`: what it was at. */
+    died(id: string, status: Session["status"] = "working", went?: Went) {
+      return ends.died(id, status, went);
     },
 
-    /** The person put it away while it worked. */
-    stopped(id: string, how: string, status: Session["status"]) {
-      return ends.stopped(id, how, status);
+    /** Its process was ended by hand; `status`: what it was at. */
+    stopped(id: string, how: string, status: Session["status"], went?: Went) {
+      return ends.stopped(id, how, status, went);
     },
 
     /** It is about to be deleted: what somebody waits for from it is told without it. */
-    removed(id: string, status: Session["status"]) {
+    removed(id: string, status: Session["status"], went?: Went) {
       lookAgain(id, 0);
-      return ends.removed(id, status);
+      return ends.removed(id, status, went);
     },
 
     /** Its process is gone, however it went. */

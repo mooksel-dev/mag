@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
 import { isCutOffByMag, isRefusedAt, lastLines, whyEnded, whyNotAnyMore, MID_TURN, type CutOff, type Ended, type GoesOn, type LeftAtLimit, type LeftToPerson } from "../shared/process-end.ts";
 import { EMPTY_INFO, footerInfo, infoFromHook, isMode, modelToKeep, runsWith, stripAnsi } from "../shared/session-info.ts";
-import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
+import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, nextStatus, opensAnother, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
 import { isWake } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
@@ -14,6 +14,7 @@ import { lesserMode } from "../shared/schedule.ts";
 import { movedPath } from "../shared/tree.ts";
 import type { AgentPick, AskedIn, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartedFrom, StartOptions, StoredSession } from "../shared/types.ts";
 import { hasDialog } from "../shared/screen-ask.ts";
+import type { Went } from "./ends.ts";
 import { goBackIn } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
 import { isCommand, isOwnCommand } from "./journal.ts";
@@ -75,20 +76,22 @@ type SessionsDeps = {
   takenBack?(id: string, at: number): string;
   /** What was said from this message on, the latest first and it last; nothing when one cannot go back to it. */
   promptsFrom?(id: string, message: string): readonly string[];
-  /** The session's process ended by itself while it worked. */
-  onDied?(id: string, status: Session["status"]): void;
-  /** The person, or an agent, stopped a session that was at work, or that mag was about to have go on. */
-  onStopped?(id: string): void;
+  /** The session's process ended by itself; `status`: what it was at. Whether anything ended with it is not for this file to say. */
+  onDied?(id: string, status: Session["status"], went: Went): void;
+  /** The person, or an agent, had a session start again, or stopped one that mag was about to have go on. */
+  onStopped?(id: string, status: Session["status"], went?: Went): void;
   /** Whether its process goes by another topic than the one the session stands in since. */
   goesByAnother?(id: string): boolean;
   /** It was to go on by itself after the usage limit, and does not: something else decided. */
   onGoesOnNoMore?(id: string, was: GoesOn): void;
   /** The usage limit would have refused its next turn, and does not any more: it has another model. */
   onRefusedNoMore?(id: string): void;
-  /** The person put it away while it worked. */
-  onPutAway?(id: string, status: Session["status"]): void;
+  /** The person put it away. */
+  onPutAway?(id: string, status: Session["status"], went: Went): void;
+  /** It was closed by the person, and is not any more. */
+  onOpenAgain?(id: string): void;
   /** It is about to be deleted, with all that is written down of it. */
-  onRemove?(id: string, status: Session["status"]): void;
+  onRemove?(id: string, status: Session["status"], went: Went): void;
   /** It is deleted, by this mag or by another one. */
   onDeleted?(id: string): void;
 };
@@ -335,11 +338,12 @@ export const launchArgs = (
 ];
 
 /** What it loses when mag goes, or when it is closed. */
-const cutOffOf = ({ status, background = [], hidden, ended }: SessionRecord): CutOff | null => {
+const cutOffOf = ({ status, background = [], hidden, ended, startsFrom }: SessionRecord): CutOff | null => {
   if (hidden || status === "closed") return null;
   // It was about to go on after the last time, and the harness had not been told yet.
   if (ended?.was) return ended.was;
-  return AT_WORK.has(status) || background.length > 0 ? { status, background } : null;
+  const at = startsFrom ?? { status, background };
+  return AT_WORK.has(at.status) || at.background.length > 0 ? at : null;
 };
 
 /** Its process ends now: a run in the middle of a turn did not get to that turn's answer, whatever it said last. */
@@ -349,7 +353,7 @@ const cutNow = (s: SessionRecord, status: Session["status"] = s.status): Pick<Se
 /** As it is once mag is gone. */
 const withoutMag = (s: SessionRecord, at: string): SessionRecord => {
   const was = cutOffOf(s);
-  return { ...s, ...cutNow(s), status: "closed", background: [], ...(was && { ended: { why: "mag", said: "", at, was } }) };
+  return { ...s, ...cutNow(s), status: "closed", background: [], startsFrom: undefined, ...(was && { ended: { why: "mag", said: "", at, was } }) };
 };
 
 /** One that was to go on by itself after the usage limit does not. What stopped with its process meanwhile is no reason to go on either. */
@@ -405,7 +409,7 @@ const isOther = (record: SessionRecord, event: HookEvent): boolean =>
   OPENS.has(event.hook_event_name) && !isSentAgents(event) && Boolean(event.session_id) && event.session_id !== record.resumeId;
 
 const publicView = (record: SessionRecord): Session => {
-  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, nextModel: _nextModel, lost: _lost, magHadItGoOnAt: _magHadItGoOnAt, ...session } = record;
+  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, nextModel: _nextModel, lost: _lost, magHadItGoOnAt: _magHadItGoOnAt, startsFrom: _startsFrom, ...session } = record;
   return session;
 };
 
@@ -476,6 +480,8 @@ export const createSessions = (deps: SessionsDeps) => {
   const compacting = new Map<string, string>();
   /** Sessions whose harness said in the middle of its work that it ends: somebody killed it, or it broke. */
   const cutOff = new Set<string>();
+  /** What each session was at when its harness said that it ends: its row says nothing of that any more. */
+  const leaving = new Map<string, CutOff>();
 
   /** Sessions whose harness shows something of its own in the place of its prompt: Enter there answers it. */
   const dialogs = new Set<string>();
@@ -493,7 +499,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, askedIn, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes, dialogs, launched, typedAt, carried, unheard, wentBack, startingAgain]) kept.delete(id);
+    for (const kept of [keys, askedIn, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, leaving, woken, sizes, dialogs, launched, typedAt, carried, unheard, wentBack, startingAgain]) kept.delete(id);
     clearTimeout(looks.get(id));
     looks.delete(id);
   };
@@ -569,7 +575,9 @@ export const createSessions = (deps: SessionsDeps) => {
 
   const changed = (before: SessionRecord, after: SessionRecord): SessionRecord => {
     if (after.status === "needs-you" && before.status !== "needs-you") askedIn.set(after.id, before.status);
-    return begun(before, after);
+    // It runs, or does not: what it was at before that is past.
+    const isUnderWay = after.status !== "starting" && after.status !== "needs-you";
+    return begun(before, isUnderWay && after.startsFrom ? { ...after, startsFrom: undefined } : after);
   };
 
   const update = (id: string, patch: (r: SessionRecord) => SessionRecord) => {
@@ -580,6 +588,7 @@ export const createSessions = (deps: SessionsDeps) => {
     const isOver = before?.goesOn !== undefined && after !== undefined && after.goesOn === undefined;
     if (isOver && after.magHadItGoOnAt === before.magHadItGoOnAt) deps.onGoesOnNoMore?.(id, before.goesOn);
     if (before && after?.refusedUntil && isRefusedAt(before, Date.now()) && !isRefusedAt(after, Date.now())) deps.onRefusedNoMore?.(id);
+    if (before?.hidden && after && !after.hidden) deps.onOpenAgain?.(id);
   };
 
   const find = (id: string): SessionRecord => {
@@ -647,6 +656,7 @@ export const createSessions = (deps: SessionsDeps) => {
       ended: r.goesOn && !beginsTurn ? r.ended : undefined,
       ...(beginsTurn && { goesOn: undefined, leftAtLimit: undefined, refusedUntil: undefined }),
       stoppedByClose: undefined,
+      startsFrom: first ? undefined : r.startsFrom ?? { status: "your-turn", background: [] },
       ...(how.kind === "new" && {
         goesOn: undefined,
         resumeId: fresh,
@@ -676,14 +686,16 @@ export const createSessions = (deps: SessionsDeps) => {
   const startAgain = async (id: string, first?: Typed) => {
     const waiting = [...(queued.get(id) ?? []), ...(first ? [first] : [])].filter(m => !m.refusal);
     const cut = cutNow(find(id), turnOf(id));
+    const { status, background } = goingOn(id);
+    const { startsFrom = { status: turnOf(id), background } } = find(id);
     const size = sizes.get(id);
-    if (isAtWork(id)) deps.onStopped?.(id);
+    deps.onStopped?.(id, status, { background, keeps: waiting.flatMap(m => m.id ?? []) });
     const ended = end(id);
     startingAgain.set(id, waiting);
     // Its terminal may be on the screen, and is not sized anew for the next process.
     if (size) sizes.set(id, size);
     // The harness sets the timers that repeat again.
-    update(id, r => ({ ...r, ...cut, status: "starting", background: (r.background ?? []).filter(t => t.repeats) }));
+    update(id, r => ({ ...r, ...cut, status: "starting", background: background.filter(t => t.repeats), startsFrom: waiting.length > 0 ? undefined : startsFrom }));
     await ended;
     const messages = startingAgain.get(id);
     startingAgain.delete(id);
@@ -779,6 +791,7 @@ export const createSessions = (deps: SessionsDeps) => {
       // Put away, or already started again: this process is not the session's any more.
       if (ptys.get(record.id) !== pty) return;
       const did = cutOff.has(record.id) ? "working" : doing(record.id);
+      const wentOn = goingOn(record.id);
       const inTurn = compacting.has(record.id) ? "your-turn" : did;
       const wasReady = !booting.has(record.id);
       const left = output.get(record.id) ?? "";
@@ -797,7 +810,7 @@ export const createSessions = (deps: SessionsDeps) => {
       const was = isLeft ? undefined : before.ended?.was ?? (why === "work" ? { status: did, background: before.background ?? [] } : undefined);
       const ended: Ended = { why, said: why === "start" ? lastLines(left) : "", at: now(), ...(was && { was }) };
       update(record.id, r => ({ ...r, ...cutNow(r, inTurn), status: "closed", background: [], ...(isCut && { ended }) }));
-      if (AT_WORK.has(did)) deps.onDied?.(record.id, did);
+      deps.onDied?.(record.id, wentOn.status, { background: wentOn.background });
     });
   };
 
@@ -810,7 +823,9 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Its status; "starting" also while the harness asks something before it starts, which the list shows as a question. */
   const doing = (id: string): Session["status"] => (booting.has(id) ? "starting" : (list.find(r => r.id === id)?.status ?? "closed"));
-  const isAtWork = (id: string): boolean => AT_WORK.has(doing(id));
+  /** What there is to end with its process. One that is only opened to be looked at has nothing to do. */
+  const goingOn = (id: string): CutOff =>
+    leaving.get(id) ?? { status: onlyOpens(id) ? "your-turn" : doing(id), background: list.find(r => r.id === id)?.background ?? [] };
   /** The same for whether a turn of it is cut off: a compaction the person asked for is none. */
   const turnOf = (id: string): Session["status"] => (compacting.has(id) ? "your-turn" : doing(id));
 
@@ -1076,6 +1091,7 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   const pass = (id: string, message: Typed) => {
+    if (find(id).startsFrom && isForClaude(message.text)) update(id, r => ({ ...r, startsFrom: undefined }));
     const sent = startingAgain.get(id);
     if (sent) return void startingAgain.set(id, [...sent, message]);
     const pty = ptys.get(id);
@@ -1101,7 +1117,7 @@ export const createSessions = (deps: SessionsDeps) => {
     if (waiting && waiting.status !== "working") return Promise.resolve(false);
     if (waitsToGoOn(id)) {
       update(id, r => leaveToPerson(r, "stopped"));
-      deps.onStopped?.(id);
+      deps.onStopped?.(id, "working");
     }
     const pty = ptys.get(id);
     if (!pty) return Promise.resolve(false);
@@ -1406,7 +1422,7 @@ export const createSessions = (deps: SessionsDeps) => {
       const going = (onlyOpens(id) ? null : cutOffOf(find(id))) ?? (goesOn && { status: "your-turn", background: [] });
       goesOnNoMore(id);
       const cut = cutNow(find(id), turnOf(id));
-      if (isAtWork(id)) deps.onPutAway?.(id, doing(id));
+      const wentOn = goingOn(id);
       void end(id);
       isDone("close", id);
       update(id, r => ({
@@ -1420,6 +1436,8 @@ export const createSessions = (deps: SessionsDeps) => {
         needs: undefined,
         ...(going && { stoppedByClose: { ...going, at: now(), ...(goesOn && { goesOnAt: goesOn.at }) } }),
       }));
+      // Not before its row says so: what is said of one still at work is held back.
+      deps.onPutAway?.(id, wentOn.status, { background: wentOn.background });
     },
 
     isIdle,
@@ -1453,7 +1471,8 @@ export const createSessions = (deps: SessionsDeps) => {
         forgetRemoval(deps.root, id);
         throw new Error(`"${record.name}" is not deleted: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }
-      deps.onRemove?.(id, doing(id));
+      const { status, background } = goingOn(id);
+      deps.onRemove?.(id, status, { background });
       deleted = new Set([...deleted, id]);
       sync();
       isDone("close", id);
@@ -1622,6 +1641,7 @@ export const createSessions = (deps: SessionsDeps) => {
         else woken.delete(id);
       }
       if (event.hook_event_name === "SessionEnd" && event.reason === "other" && AT_WORK.has(known.status)) cutOff.add(id);
+      if (event.hook_event_name === "SessionEnd" && !opensAnother(event)) leaving.set(id, goingOn(id));
       noteCompaction(id, event);
       // While the chat holds a question, the turn under it goes on with the session's own events.
       if (asking && known.status === "needs-you") turnUnderAsk(id, event);
