@@ -122,3 +122,23 @@ test("the session's own turn can end while an agent it sent still waits for an a
   assert.equal(asks.pending("s"), false);
   assert.deepEqual(waiting, [true, false, true, false]);
 });
+
+test("the session and its agents ask the very same thing at once: the one that got its answer takes only its own ask along", () => {
+  const asks = createAsks({
+    waitMs: 60_000,
+    onChange() {
+      return undefined;
+    },
+    onSession() {
+      return undefined;
+    },
+  });
+  const step = { session_id: "h", tool_name: "Read", tool_input: { file_path: "menu.md" } };
+  const askers = ["", "a", "b"];
+  for (const agent of askers) void asks.ask("s", { hook_event_name: "PermissionRequest", ...step, ...(agent && { agent_id: agent }) }, new Promise(() => undefined));
+  const left = () => asks.list().map(a => a.agent ?? "");
+  asks.passed("s", { hook_event_name: "PostToolUse", ...step, agent_id: "a" });
+  assert.deepEqual(left(), ["", "b"]);
+  asks.passed("s", { hook_event_name: "PostToolUse", ...step });
+  assert.deepEqual(left(), ["b"]);
+});
