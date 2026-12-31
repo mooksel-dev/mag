@@ -153,3 +153,15 @@ test("nothing is written for a session that is deleted, also when another mag di
   copies.keep("other", "talk", shown("paper"));
   assert.deepEqual(copies.read("other", "talk").items.map(i => i.id), ["paper"]);
 });
+
+test("a conversation whose name is a path is not copied, and nothing is read under it", () => {
+  const { copies, root } = setUp();
+  const outside = join(root, "notes.json");
+  for (const conversation of ["../../../../notes", "..", "", join(root, "notes")]) {
+    rmSync(outside, { force: true });
+    copies.keep("s", conversation, shown("paper"));
+    assert.deepEqual([existsSync(outside), existsSync(join(journalDir(root), "copies"))], [false, false], conversation);
+    writeFileSync(outside, JSON.stringify([said("paper")]));
+    assert.deepEqual([copies.read("s", conversation).items, copies.runFileOf(conversation)], [[], null], conversation);
+  }
+});

@@ -48,7 +48,9 @@ Two mags can be open on one workspace: each writes to `sessions.json` only the s
 other one changed. A deleted session leaves its id there, marked, so that no older copy of the list brings it back. Nothing
 of the session goes to the Trash before the file has the mark. The mark names none of its conversations, so they stand in
 `journal/removing/<session>.json` until all of it is in the Trash. A deletion that was broken off is finished when mag
-opens the workspace the next time; a list there that mag cannot read is left alone, and `errors.log` says so.
+opens the workspace the next time; a list there that mag cannot read is left alone, and `errors.log` says so. The list may
+come with a workspace somebody else made: a row whose `id` has anything but letters, digits, `_` and `-` in it is no
+session, a conversation is a UUID, and what a link in the journal leads to outside of it is never put in the Trash.
 
 A session that goes on from another one says so in its own row, written with the row and never changed after that:
 `continues`, the id of the session whose words it starts from; `tookOver`, the ids of that one's child sessions it took
@@ -159,7 +161,8 @@ Claude Code takes at most 10,000 characters from a hook, so the context goes in 
 part from each (`CONTEXT_PARTS` in `src/main/context.ts`): what the topic is, how work goes in mag, what the topics above
 say, the topic's own decisions, its state, and what is open there: the tasks, the other sessions, the messages to sort.
 What is above, the topic's decisions and its state may take two hooks each. A run of a schedule gets the answer of the
-last run in a part of its own (`last-run`), up to 8,000 characters. After a compaction one more part says where
+last run in a part of its own (`last-run`), up to 8,000 characters. The words of another session stand between `<said>`
+and `</said>` there, and such a mark inside them is written `&lt;said>`: they may repeat what a stranger wrote. After a compaction one more part says where
 the rest of the talk can be looked up. A session that goes on from another one gets two more (`SOURCE_PARTS`): the last
 answer of that one, or the report, word for word up to 8,000 characters, and, when it took its place, the child
 sessions, the given work and the reports. No entry is cut in the middle: when the decisions are too many, the newest go in
