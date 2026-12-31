@@ -251,14 +251,14 @@ const openWorkspace = (root: string): Workspace => {
       connectors.gone(id);
       memory.closed(id);
     },
-    onDied(id, status) {
-      return memory.died(id, status);
+    onDied(id, status, went) {
+      return memory.died(id, status, went);
     },
-    onPutAway(id, status) {
-      return memory.stopped(id, "The person closed it before it was done.", status);
+    onPutAway(id, status, went) {
+      return memory.stopped(id, "The person closed it before it was done.", status, went);
     },
-    onStopped(id) {
-      return memory.stopped(id, "It was interrupted.", "working");
+    onStopped(id, status, went) {
+      return memory.stopped(id, "It was interrupted.", status, went);
     },
     onGoesOnNoMore(id, { after }) {
       return memory.goesOnNoMore(id, after);
@@ -266,8 +266,11 @@ const openWorkspace = (root: string): Workspace => {
     onRefusedNoMore(id) {
       return memory.ends.look(id);
     },
-    onRemove(id, status) {
-      return memory.removed(id, status);
+    onOpenAgain(id) {
+      return memory.ends.look(id);
+    },
+    onRemove(id, status, went) {
+      return memory.removed(id, status, went);
     },
     onDeleted(id) {
       memory.deleted(id);

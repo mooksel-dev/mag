@@ -42,6 +42,15 @@ type EndsDeps = {
   readonly gatherMs?: number;
 };
 
+/** What went with a session's process, where its row does not say it any more. */
+export type Went = {
+  /** What it had running. */
+  readonly background?: readonly BackgroundTask[];
+  /** It starts again at once: the ids of the messages that go to the next process. */
+  readonly keeps?: readonly string[];
+  readonly isDeleted?: boolean;
+};
+
 const isBusy = (s: Session): boolean => s.status === "working" || s.status === "starting" || s.status === "needs-you";
 
 export const createEnds = (deps: EndsDeps) => {
@@ -190,6 +199,12 @@ export const createEnds = (deps: EndsDeps) => {
     );
   };
 
+  /** The same for those that have still to hear of something this session did. */
+  const lookAbove = (id: string) => {
+    const all = deps.list();
+    for (const to of new Set(journal.of(id).ends.filter(e => !e.given).map(e => hearsOf(e, all)))) look(to);
+  };
+
   /** One that no end in this journal has: `given` names them there by the id alone. */
   const newId = (book: string): string => {
     const id = `e${randomBytes(3).toString("hex")}`;
@@ -246,26 +261,37 @@ export const createEnds = (deps: EndsDeps) => {
   const isAwaited = (id: string, work: Message, still: string): boolean =>
     given.unfinished(id).some(m => m.id === work.id) || (given.promised(id).some(m => m.id === work.id) && lastStill(id, work) !== still);
 
-  type CutOff = { readonly work: Message | null; readonly isReported?: true };
+  type Cut = { readonly work: Message | null; readonly still: string; readonly isReported?: true };
 
   /**
-   * What a session was at when its process went: the turn it was on, and work that waited for something to come back,
-   * which nothing brings back now. Of work that was reported with only a command or a timer left it is said beside that.
+   * What ends with a session's process, whatever the session was at: the turn it was on, and work that waited for
+   * something to come back, which nothing brings back now. Of work that was reported with only a command or a timer left it
+   * is said beside that. Nothing when nobody is owed anything. This alone decides it: who calls says only what went.
    */
-  const cutOff = (id: string, status: Session["status"]): readonly CutOff[] => {
-    const session = sessionOf(id);
-    const queued = untaken(id);
+  const cutOff = (session: Session, status: Session["status"], { background = session.background ?? [], keeps, isDeleted = false }: Went = {}): readonly Cut[] => {
+    const { id } = session;
+    const isWaiting = deps.isWaitingForLimit(session);
+    const isAtWork = isBusy({ ...session, status }) || (isDeleted && isWaiting);
+    // When the limit is over, another process goes on with it.
+    const goesOnLater = isWaiting && !isDeleted ? given.ofTurn(id).works : [];
+    const queued = untaken(id).filter(m => !keeps?.includes(m.id));
     const isStopped = (work: Message): boolean => journal.of(id).ends.filter(e => e.message === work.id).at(-1)?.wake === false;
     // One that only starts may have been opened to look at, or not have got its message yet.
-    const isOver = status === "starting" || (isKnown(id) && !given.isInTurn(id));
+    const isOver = !isAtWork || status === "starting" || (isKnown(id) && !given.isInTurn(id));
     const turn = isOver ? [] : closeTurn(id).works;
-    const waited = [...given.unfinished(id).filter(m => !isStopped(m)), ...queued.filter(given.isWork)];
+    // Work that waits only for a session below still comes back to one that is idle, or starts again.
+    const endsAll = isDeleted || (isAtWork && !keeps);
+    const isLost = (work: Message): boolean => endsAll || comesBack(given.left({ ...session, background }, work));
+    const waited = [...given.unfinished(id).filter(m => !isStopped(m) && !goesOnLater.some(l => l.id === m.id) && isLost(m)), ...queued.filter(given.isWork)];
     const cut = [...turn, ...waited.filter(m => !turn.some(t => t.id === m.id))];
-    // What a session below left running goes on.
-    const reported = given.promised(id).filter(m => !cut.some(c => c.id === m.id) && session && m && lastStill(id, m) !== stillOf(session, m, []));
-    const all = [...cut.map(work => ({ work })), ...reported.map(work => ({ work, isReported: true as const }))];
+    // The harness sets the timers that repeat again. What a session below left running goes on.
+    const timers = keeps ? background.filter(t => t.repeats) : [];
+    const stillFor = (work: Message): string => stillOf(session, work, given.left({ ...session, background: timers }, work));
+    const reported = given.promised(id).filter(m => !cut.some(c => c.id === m.id) && lastStill(id, m) !== stillFor(m));
+    const all = [...cut.map(work => ({ work })), ...reported.map(work => ({ work, isReported: true as const }))]
+      .map(one => ({ ...one, still: keeps ? stillFor(one.work) : "" }));
     if (all.length > 0) return all;
-    return status !== "starting" || queued.length > 0 ? [{ work: null }] : [];
+    return isAtWork && (status !== "starting" || queued.length > 0) ? [{ work: null, still: "" }] : [];
   };
   const lastStill = (id: string, work: Message): string => journal.of(id).ends.filter(e => e.message === work.id).at(-1)?.still ?? "";
 
@@ -440,8 +466,13 @@ export const createEnds = (deps: EndsDeps) => {
     began(id: string, prompt: string) {
       given.began(id, prompt);
       // It may be at another piece of work now, and what it did before that was held until this was known.
-      const all = deps.list();
-      for (const to of new Set(journal.of(id).ends.filter(e => !e.given).map(e => hearsOf(e, all)))) look(to);
+      lookAbove(id);
+    },
+
+    /** Its process runs: it hears of what came while it was closed or started, and nothing of its own is held for that any more. */
+    started(id: string) {
+      look(id);
+      lookAbove(id);
     },
 
     /** The harness took a message: when it was mag's about ended work, that work is told now. */
@@ -488,11 +519,11 @@ export const createEnds = (deps: EndsDeps) => {
       }
     },
 
-    /** Its process ended by itself while it had something to do. */
-    died(id: string, status: Session["status"]) {
+    /** Its process ended by itself. */
+    died(id: string, status: Session["status"], went?: Went) {
       const session = sessionOf(id);
       if (!session) return;
-      const cut = cutOff(id, status);
+      const cut = cutOff(session, status, went);
       given.over(id);
       for (const { work, isReported } of cut) note(session, work, "Its process ended before it was done. A message to it starts it again where it was.", true, { isReported });
     },
@@ -505,17 +536,17 @@ export const createEnds = (deps: EndsDeps) => {
       for (const work of works) note(session, work, "It was interrupted.", true, { quiet: true, still: stillOf(session, work, given.left(session, work)) });
     },
 
-    /** Someone stopped all of it by hand: closed it, or did not let it go on. */
-    stopped(id: string, how: string, status: Session["status"]) {
+    /** Someone ended its process by hand: closed it, did not let it go on, or had it start again. */
+    stopped(id: string, how: string, status: Session["status"], went?: Went) {
       const session = sessionOf(id);
       if (!session) return;
-      const cut = cutOff(id, status);
+      const cut = cutOff(session, status, went);
       given.over(id);
-      for (const { work, isReported } of cut) note(session, work, how, true, { quiet: true, isReported });
+      for (const { work, isReported, still } of cut) note(session, work, how, true, { quiet: true, isReported, still });
     },
 
     /** It is about to be deleted: who waits for it is told what it said last, or that nothing more comes. */
-    removed(id: string, status: Session["status"]) {
+    removed(id: string, status: Session["status"], went?: Went) {
       const session = sessionOf(id);
       if (!session) return;
       const own = journal.of(id).ends.filter(e => e.session === id);
@@ -526,8 +557,7 @@ export const createEnds = (deps: EndsDeps) => {
         const free = journal.of(to).ends.some(e => e.id === line.id) ? newId(to) : line.id;
         journal.append(to, { k: "ended", ...line, id: free, to, ...(end.message && { asked: askedOf(end) }), name: session.name, topic: session.topic, of: id });
       }
-      const isAtWork = status === "working" || status === "starting" || status === "needs-you" || deps.isWaitingForLimit(session);
-      for (const { work, isReported } of isAtWork ? cutOff(id, status) : []) note(session, work, "It was deleted before it was done.", true, { quiet: true, isReported, isGoing: true });
+      for (const { work, isReported } of cutOff(session, status, { ...went, isDeleted: true })) note(session, work, "It was deleted before it was done.", true, { quiet: true, isReported, isGoing: true });
       for (const to of givers) look(to);
     },
 

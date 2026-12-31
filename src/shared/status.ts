@@ -23,7 +23,7 @@ export const GOES_ON: ReadonlySet<string> = new Set(["PostToolUse", "Stop", "Sto
 const NEW_PROCESS: ReadonlySet<string> = new Set(["startup", "resume", "fork"]);
 
 /** /clear and /resume end a conversation, not the session: its process opens another one at once. */
-const goesOn = (event: HookEvent): boolean => event.reason === "clear" || event.reason === "resume";
+export const opensAnother = (event: HookEvent): boolean => event.reason === "clear" || event.reason === "resume";
 
 /**
  * Whether the event is of an agent the session sent, or of one the harness runs for itself (it sums up, it finds a
@@ -65,7 +65,7 @@ export const nextStatus = (current: SessionStatus, event: HookEvent, opens = fal
   }
   if (WORKING_EVENTS.has(name)) return "working";
   if (TURN_ENDS.has(name)) return "your-turn";
-  if (name === "SessionEnd") return goesOn(event) ? current : "closed";
+  if (name === "SessionEnd") return opensAnother(event) ? current : "closed";
   // /compact is no turn and ends without a Stop. One the harness begins by itself changes nothing: in the middle of a
   // turn that turn goes on, and at its prompt (it compacts there too, before its cache expires) none has begun.
   if (name === "PreCompact") return event.trigger === "manual" ? "working" : current;
@@ -86,7 +86,7 @@ export const backgroundAfter = (
     // Resuming, the harness sets the timers that repeat again.
     return event.source === "resume" ? current.filter(t => t.repeats) : [];
   }
-  if (event.hook_event_name === "SessionEnd") return goesOn(event) ? current : [];
+  if (event.hook_event_name === "SessionEnd") return opensAnother(event) ? current : [];
   // The harness says that one of them ended. A turn that is stopped after this lists nothing.
   const ended = event.hook_event_name === "UserPromptSubmit" ? endedTask(event.prompt ?? "") : "";
   if (ended) return current.filter(t => t.id !== ended);

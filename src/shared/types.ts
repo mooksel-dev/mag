@@ -3,7 +3,7 @@ import type { CatalogFound, CatalogQuery } from "./plugin-catalog.ts";
 import type { ServerDraft } from "./server-draft.ts";
 import type { Entry } from "./decisions.ts";
 import type { StoppedByClose } from "./closing.ts";
-import type { Ended } from "./process-end.ts";
+import type { CutOff, Ended } from "./process-end.ts";
 import type { GoesOn, LeftAtLimit, RefusedUntil } from "./usage-limit.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { AgentChat, AgentsNow } from "./agents.ts";
@@ -610,6 +610,8 @@ export type StoredSession = Session & {
   readonly lost?: string;
   /** When it was last had go on after it was cut off, by mag or by the person's button. */
   readonly magHadItGoOnAt?: string;
+  /** What it was at before its process began to start with no message: until it runs, that is all there is to lose. */
+  readonly startsFrom?: CutOff;
 };
 
 /** What can be picked for a session on its command line. */

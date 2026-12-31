@@ -251,7 +251,7 @@ turn a session is shown as starting.
 | was done, and only timers that repeat were left | its process starts, and Claude Code sets them again; nothing is said |
 | had been sent a message mag still held | the message goes in after that; alone, when it was to begin the turn |
 | had been handed a message, and nothing says whether Claude began on it | that one waits for you. What was sent after it is not sent by itself either while that one stands there: it "did not reach Claude" until you press Send or Drop. The session goes on without them, or is left to you when the message was to begin the turn |
-| was done, or you had closed it | nothing |
+| was done, also when its process was just starting with no message, or you had closed it | nothing |
 
 Claude Code begins no turn when it only resumes a conversation, so the session has to be told something. The message is
 mag's (`goOnText` in `src/shared/process-end.ts`), stands in the chat as one small line, and may be answered with

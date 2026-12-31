@@ -105,11 +105,11 @@ export const open = async (root: string, alone = true, takenMs?: number, goesOnM
       asks.drop(id);
       memory.closed(id);
     },
-    onDied(id, status) {
-      memory.died(id, status);
+    onDied(id, status, went) {
+      memory.died(id, status, went);
     },
-    onStopped(id) {
-      memory.stopped(id, "It was interrupted.", "working");
+    onStopped(id, status, went) {
+      memory.stopped(id, "It was interrupted.", status, went);
     },
     onGoesOnNoMore(id, { after }) {
       memory.goesOnNoMore(id, after);
@@ -117,11 +117,14 @@ export const open = async (root: string, alone = true, takenMs?: number, goesOnM
     onRefusedNoMore(id) {
       memory.ends.look(id);
     },
-    onPutAway(id, status) {
-      memory.stopped(id, "The person closed it before it was done.", status);
+    onOpenAgain(id) {
+      memory.ends.look(id);
     },
-    onRemove(id, status) {
-      memory.removed(id, status);
+    onPutAway(id, status, went) {
+      memory.stopped(id, "The person closed it before it was done.", status, went);
+    },
+    onRemove(id, status, went) {
+      memory.removed(id, status, went);
     },
     onDeleted(id) {
       memory.deleted(id);

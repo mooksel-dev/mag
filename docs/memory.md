@@ -134,7 +134,10 @@ and what you send meanwhile goes in after it.
   below it that is done, which is for the work that part was given for. A turn you began is yours. A session is done
   with its work once nothing is left that brings it back by itself: an agent it sent, or a session it gave a part to.
   A command, a monitor or a timer may run for good, so it holds no report back; the report names it, and when it ends
-  after all, its turn is reported too. A session the usage limit broke off is still at its work as long as it is to go on
+  after all, its turn is reported too. When the process of a session goes (you close or delete it, it starts again to go by
+  another topic, or it ends by itself), the work that goes with it is reported as stopped, also when only an agent of the
+  session was still at it. What goes on is not: a message that waited there goes to the next process, and work that waits
+  for a session below comes back when that one is done, unless the session is deleted. A session the usage limit broke off is still at its work as long as it is to go on
   by itself; that it stopped is reported only when it does not. One the limit stopped is not woken by work it gave out
   while the limit stands for its model, for Claude Code would only refuse that turn: what ended comes along when it goes
   on, or with your next message there, and else wakes it when the limit is over or it has another model. After Don't it
@@ -145,7 +148,7 @@ and what you send meanwhile goes in after it.
   its work ended with, nor does work you stopped: it learns of both with its next step, in a short line beside the
   reports. In a session it did not start, what you ask for reaches nobody. A session you closed is not woken: the
   report stands on its topic's page, under Unread, leads to where it was said, and is told once you write to that
-  session again, or once you continue from it in a new one; Dismiss takes it off the page untold. One you deleted is told nothing, and what a deleted session had not told goes to the one that gave it
+  session or open it again, or once you continue from it in a new one; Dismiss takes it off the page untold. One you deleted is told nothing, and what a deleted session had not told goes to the one that gave it
   the work. A session you began yourself has only you to tell, with its mark. What you have typed in a terminal and
   not sent is put aside for that moment and comes back. Ends that came while mag was closed are found when it opens.
 - **Whoever gives work out coordinates it.** A topic has no chat above its sessions: the session you asked for the whole
