@@ -1,7 +1,6 @@
-import { goOnText, isAfterLimit, isRefusedAt, limitOverText, whyNotAnyMore, type GoesOn, type LeftAtLimit, type LeftToPerson } from "../shared/process-end.ts";
-import type { ChatItem } from "../shared/transcript.ts";
+import { goOnText, limitOverText, type LeftToPerson } from "../shared/process-end.ts";
 import type { Session } from "../shared/types.ts";
-import { opens } from "./given-work.ts";
+import { isRefusedAt, whyNotAnyMore } from "../shared/usage-limit.ts";
 import type { MemoryHub } from "./memory.ts";
 import type { Sessions } from "./sessions.ts";
 
@@ -9,54 +8,6 @@ import type { Sessions } from "./sessions.ts";
 // and those whose turn the usage limit broke off, by themselves once that is over, each once and one after the other;
 // and any other when the person says so. What mag still held for a session goes in behind that. A message that was handed
 // to Claude and never confirmed goes in a second time only when the person says so.
-
-type Refusal = Extract<ChatItem, { readonly kind: "note" }> & { readonly limit: { readonly until: string } };
-const isRefusal = (item: ChatItem): item is Refusal => item.kind === "note" && item.limit !== undefined;
-
-/** The line of the transcript an item is a block of. */
-const lineOf = (item: ChatItem): string => item.id.replace(/:\d+$/, "");
-
-/** A turn, or an answer in one. A command of the harness's own, such as another effort, is neither. */
-const isOfTurn = (item: ChatItem): boolean => opens(item) || item.kind === "assistant" || item.kind === "tool";
-
-/** The refusal of the usage limit these items end with: no turn came after it. */
-const lastRefusal = (items: readonly ChatItem[]): Refusal | undefined => items.slice(items.map(isOfTurn).lastIndexOf(true) + 1).filter(isRefusal).at(-1);
-
-/** When the turn was refused that the conversation still ends with, by the line of that; "" when it ends otherwise. */
-export const refusedAt = (items: readonly ChatItem[], line: string): string => {
-  const last = lastRefusal(items);
-  return last && lineOf(last) === line ? last.at ?? "" : "";
-};
-
-/** The refusal in this line, wherever it stands: what the harness said, and when. */
-export const refusalIn = (items: readonly ChatItem[], line: string): { readonly text: string; readonly at: string } | undefined => {
-  const refusal = items.filter(isRefusal).find(item => lineOf(item) === line);
-  return refusal?.at ? { text: refusal.text, at: refusal.at } : undefined;
-};
-
-/** No usage limit lasts longer: a time after that was given in another unit, or is none. */
-const LONGEST_MS = 40 * 24 * 60 * 60_000;
-
-/** Until when the usage limit these items end with stands, by the harness's estimate; "" when it said none that can be. */
-export const limitUntil = (items: readonly ChatItem[], now: Date): string => {
-  const until = lastRefusal(items)?.limit.until ?? "";
-  const leftMs = Date.parse(until) - now.getTime();
-  return leftMs > 0 && leftMs <= LONGEST_MS ? until : "";
-};
-
-/** What becomes of a session whose last turn the usage limit broke off; null while the conversation does not say yet that it did. */
-export const afterLimit = (items: readonly ChatItem[], now: Date): Pick<GoesOn, "at" | "after"> | LeftAtLimit | null => {
-  const refusal = lastRefusal(items);
-  if (!refusal) return null;
-  const begins = items.map(opens).lastIndexOf(true);
-  if (begins < 0) return "no-beginning";
-  const turn = items.slice(begins, items.indexOf(refusal));
-  const first = turn[0];
-  if (first?.kind === "user" && isAfterLimit(first.text)) return "again";
-  if (turn.some(item => item.kind === "tool" && !item.done)) return "open-step";
-  const until = limitUntil(items, now);
-  return until ? { at: until, after: lineOf(refusal) } : "no-time";
-};
 
 /** Between two sessions: each is a process that starts, reads its whole conversation and sends it. */
 const GAP_MS = 1500;

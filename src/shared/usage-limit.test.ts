@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { limitOverText } from "../shared/process-end.ts";
-import { parseTranscript } from "../shared/transcript.ts";
-import { afterLimit } from "./go-on.ts";
+import { limitOverText } from "./process-end.ts";
+import { parseTranscript } from "./transcript.ts";
+import type { SessionInfo } from "./types.ts";
+import { afterLimit, whyNotAnyMore, type GoesOn } from "./usage-limit.ts";
 
-// What becomes of a turn the usage limit broke off, by what is left of it in the transcript.
+// What becomes of a turn the usage limit broke off, by what is left of it in the transcript and by the session's row.
 
 const NOW = new Date("2030-01-02T10:00:00.000Z");
 const AT = NOW.getTime() / 1000 + 3600;
@@ -29,4 +30,19 @@ test("a time that can be no end of a limit is not known, and its unit is not gue
   const until = (resetsAt: number) => after([prompt("Count the till")], resetsAt);
   assert.deepEqual(until(NOW.getTime() / 1000 + 31 * DAY), { at: new Date(NOW.getTime() + 31 * DAY * 1000).toISOString(), after: "r1" });
   for (const none of [AT * 1000, NOW.getTime() / 1000 + 400 * DAY, NOW.getTime() / 1000, 3600]) assert.equal(until(none), "no-time");
+});
+
+const REFUSED: GoesOn = { at: "2030-01-01T08:00:00.000Z", after: "l1", model: "claude-opus-5-6", mode: "plan" };
+const info = (patch: Partial<SessionInfo> = {}): SessionInfo => ({ model: "claude-opus-5-6", effort: "high", mode: "plan", contextSize: 0, ...patch });
+
+test("a session goes on after the usage limit only as it was refused: with its model and its permission mode, and nothing asked", () => {
+  const still = (patch: object) => whyNotAnyMore({ goesOn: REFUSED, status: "your-turn", info: info(), ...patch });
+  assert.equal(still({}), null);
+  assert.equal(still({ info: info({ effort: "low" }) }), null);
+  assert.equal(still({ info: info({ model: "opus" }) }), null);
+  assert.equal(still({ info: info({ model: "claude-sonnet-5-6" }) }), "model");
+  assert.equal(still({ info: info({ mode: "acceptEdits" }) }), "mode");
+  assert.equal(still({ info: undefined }), "model");
+  assert.equal(still({ status: "needs-you" }), "asked");
+  assert.equal(whyNotAnyMore({ status: "needs-you", info: info() }), null);
 });

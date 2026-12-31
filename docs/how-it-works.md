@@ -79,9 +79,14 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
   (`autoCompactEnabled`, `autoCompactWindow`, `modelSettings`), beside `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
   `DISABLE_AUTO_COMPACT` of the environment. No hook tells that place, so `main/compacts-at.ts` works it out as Claude
   Code's documentation describes it.
-- **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment.
+- **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment. A tool that may answer
+  with a whole file says so in its metadata, `anthropic/maxResultSizeChars`; without that Claude Code puts a long answer
+  into a file. It cuts the middle out of a tool's error over 10,000 characters, so mag gives a longer refusal as a plain
+  answer (`src/main/mcp.ts`).
 - **The transcript** in `~/.claude/projects/<folder>/<id>.jsonl`, or under `CLAUDE_CONFIG_DIR` when that is set. mag
-  only reads it; what it does not know it leaves out (`src/shared/transcript.ts`).
+  only reads it; what it does not know it leaves out (`src/shared/transcript.ts`). One line of it is the refusal of the
+  usage limit, with when that is over: [When the usage limit breaks off a turn](#when-the-usage-limit-breaks-off-a-turn)
+  has its fields.
 - **The agents' files** beside a transcript, in `<id>/subagents/`: `agent-<agent>.jsonl`, written like a transcript with
   the agent's id on its lines, and `agent-<agent>.meta.json`, of which mag reads `toolUseId`, `description`,
   `agentType`, `model` and `parentAgentId`. Of the agent itself the transcript it was sent from says the rest: its id
@@ -105,7 +110,8 @@ From Enter in the window to the answer in the chat. The names are files under `s
 
 1. **The window.** `Composer` (`renderer/src/composer.tsx`) takes Enter and gives the text to `ChatView`
    (`renderer/src/chat-view.tsx`). It shows the message at once and calls `api().invoke("session:send", id, text)`. The
-   first message of a new session goes through `"session:start"` instead (`renderer/src/app.tsx`).
+   first message of a new session goes through `"session:start"` instead (`renderer/src/app.tsx`), or through
+   `"session:continue"` when it goes on from a closed one or a report.
 2. **The bridge.** `preload/index.ts` passes the call to `ipcRenderer.invoke`. In the main process `registerIpc`
    (`main/index.ts`) has a handler for every line of `ApiChannels` (`shared/types.ts`); this one calls
    `sessions.send(id, text, "owner")`.
@@ -138,7 +144,8 @@ From Enter in the window to the answer in the chat. The names are files under `s
 5. **Hooks come back.** Claude Code posts `UserPromptSubmit` to `/event` on mag's server (`main/hook-server.ts`), with
    `x-mag-session`. The handler in `main/index.ts` gives it to `sessions.hook`, where `nextStatus`
    (`shared/status.ts`) makes the session `working`, and to `memory.told` (`main/memory.ts`), whose answer goes back as
-   `additionalContext`: decisions that changed, messages not sorted yet. `PostToolUse` follows each step.
+   `additionalContext`: decisions that changed, the decisions closest to the message, work that ended, messages not
+   sorted yet. `PostToolUse` follows each step.
    `PermissionRequest` goes to `/permission` and is held open by `createAsks` (`main/asks.ts`) until the person
    answers (`"ask:answer"`). `Stop` ends the turn: the status becomes `your-turn`, and its `last_assistant_message`
    is the session's line in the tree. [What Claude Code says, and what mag shows](#what-claude-code-says-and-what-mag-shows)
@@ -277,7 +284,7 @@ a limit, the session's row in `sessions.json` gets
     "goesOn": { "at": "…", "after": "<the line of the refusal>", "model": "…", "mode": "…" }
 
 with the model and the permission mode it had. Else the row gets `leftAtLimit`, why it does not go on by itself; the chat
-says that in words (`leftAtLimitWords` in `src/shared/process-end.ts`).
+says that in words (`leftAtLimitWords` in `src/shared/usage-limit.ts`).
 
 `goesOn` goes, and `leftAtLimit` says why where the person has to know, when a turn begins, when you press Don't, stop or
 close the session or take the conversation back, when it asks you something, when the conversation is cleared, and when its
@@ -304,7 +311,7 @@ Until its next turn the row also keeps
     "refusedUntil": { "at": "…", "model": "…" }
 
 also when `goesOn` is gone or never was. As long as that time has not come and the session has that model, mag begins no
-turn in it by itself (`isRefusedAt` in `src/shared/process-end.ts`): Claude Code would only refuse it. Ends of work it gave
+turn in it by itself (`isRefusedAt` in `src/shared/usage-limit.ts`): Claude Code would only refuse it. Ends of work it gave
 out wait, and what stopped with mag is left to you (`leftToPerson: "limit"`). Your own message goes in at once, with those
 ends. Another model, or the time, lets them wake the session; after Don't or Stop the time alone does not, only an end that
 comes after it, which then brings the others along.
@@ -381,7 +388,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 |---|---|
 | `types.ts` | the types both sides share, and `ApiChannels`: every call from the window to the main process |
 | `status.ts` | a session's status after a hook event, whose event it is, and its mark |
-| `transcript.ts`, `turns.ts`, `tail.ts` | a transcript as chat items; items as rows; only what was said |
+| `transcript.ts`, `turns.ts`, `tail.ts` | a transcript as chat items; items as turns, and as the rows of the chat; only what was said |
 | `conversation-copy.ts` | what a copy of a conversation keeps of the chat, and how it follows its transcript |
 | `agents.ts` | how an agent a session sent stands, and what its row says |
 | `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |
@@ -389,7 +396,8 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `needs.ts` | what a session proposed and only the person's word does |
 | `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
 | `closing.ts` | what closing a session stops, and what goes on without it, in words |
-| `ends.ts`, `process-end.ts`, `nothing-needed.ts`, `news.ts` | words for work that ended, a process that ended, an answer the person does not need, decisions that changed |
+| `ends.ts`, `process-end.ts`, `nothing-needed.ts`, `news.ts` | words for work that ended, a process that ended and the message that has its session go on, an answer the person does not need, decisions that changed |
+| `usage-limit.ts` | a turn the usage limit broke off: its refusal in the transcript, until when the limit stands, and when the session goes on by itself or why not |
 | `schedule.ts`, `when.ts` | runs and permission modes of schedules; cron lines and moments |
 | `connectors.ts`, `plugin-catalog.ts` | what `claude mcp` and `claude plugin` print |
 | `server-draft.ts` | a server of the person's own, read from its guide |
@@ -419,6 +427,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `conversation.tsx` | reading the chat (`useChat`) and drawing its rows |
 | `composer.tsx`, `drafts.ts`, `at-files.ts` | the message box with its menus for `/` and `@`; what is typed and not sent; the files asked for |
 | `acts.tsx` | what one can do with a message: reply, edit, go back to it, copy |
+| `sources.tsx` | what a new session goes on from, above its box, and what a session it takes the place of had given out |
 | `run-bar.tsx`, `start-options.ts` | model, effort, permission mode and context under the box |
 | `catalog.ts`, `model-chips.tsx`, `started-row.tsx` | the models and commands there are; the lists of models and efforts; a session the agent started, as a line in its chat |
 | `ask-card.tsx`, `screen-card.tsx` | an ask of the harness: through its hook, or read off its terminal |
@@ -434,6 +443,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it; "Goes by …" under the chat of a moved session |
 | `claude-pick.tsx`, `helper-why.tsx` | which `claude` sessions run; why its key helper fails |
 | `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), code in its colours (`highlight.ts`), panes, tokens |
+| `copies-told.tsx` | the one notice that mag copies what is said in every session |
 | the rest | small parts: menus, popovers, icons, the theme, stored view state |
 
 ### `src/preload`
