@@ -497,8 +497,10 @@ test("a decision goes into the topic it binds, and the answer names what else is
   const record = (args: object) => call("record_decision", { place: "mag", replaces: [], amends: [], ...args });
   const first = await record({ decision: "Postgres for the ledger", reason: "", quote: "Yes, Postgres" });
   assert.match(first.text, /^Recorded in "Pay" as \^\w{4}: Postgres for the ledger/);
-  const next = await record({ decision: "Amounts in cents", reason: "No rounding", quote: "cents everywhere", topic: "" });
+  assert.equal(memory.journal.of("me").messages[0]?.sorted, false);
+  const next = await record({ decision: "Amounts in cents", reason: "No rounding", quote: "cents everywhere", topic: "", last: true });
   assert.equal(next.failed, false);
+  assert.equal(memory.journal.of("me").messages[0]?.sorted, true);
   assert.match(readFileSync(join(topicsDir(root), "pay", "decisions.md"), "utf8"), /Postgres for the ledger/);
   assert.match(readFileSync(join(topicsDir(root), "decisions.md"), "utf8"), /Amounts in cents/);
   const third = await record({ decision: "SQLite for the ledger", reason: "", quote: "Postgres", replaces: ["nope"] });

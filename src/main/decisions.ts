@@ -147,10 +147,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
     const own = all.filter(m => m.session === session).sort(byTime);
     const rest = all.filter(m => m.session !== session).sort(byTime);
     const holds = (m: Message) => isQuoted(quote, m.by === "owner" ? ownWords(m.text) : m.text);
-    const named = name ? journal.named(name, session) : all.filter(m => m.id === earlier?.message && m.session === earlier.session);
-    if (name && named.length === 0) throw new Error(`There is no message "${name}". Leave "message" out: the quote finds it`);
-    if (named.length > 1) throw new Error(`Several sessions have a message "${name}": give the whole id as mag listed it, with what stands after @`);
-    const [message] = named;
+    const message = name ? journal.named(session, name) : all.find(m => m.id === earlier?.message && m.session === earlier.session);
+    if (name && !message) throw new Error(`There is no message "${name}" in this session. One of another session has the id mag listed, with what stands after @. Or leave "message" out: the quote finds it`);
     if (message?.by === "owner" && holds(message)) return message;
     const found = [...own, ...rest].find(m => m.by === "owner" && holds(m));
     if (found) return found;

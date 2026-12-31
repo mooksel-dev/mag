@@ -38,11 +38,11 @@ sessions here know", opens the decisions and the state.
   undone, without the others.
 - **Nothing is passed over in silence.** A message no session has sorted (a decision, or none in it) comes back to its
   session with the next turns, or to another one that starts in the topic, three times at most, and stands
-  under the topic's decisions until somebody sorts it. One that settles several things is sorted when the turn that
-  recorded them is over: a session that was cut off in between gets it back with what is recorded already, and adds the
-  rest. Only a time it was really put before a session counts; when more wait than there is room for, those that came up
-  least go first. In plan mode Claude writes nothing: what you settle there comes back once the plan is accepted or the
-  mode is over.
+  under the topic's decisions until somebody sorts it. One that settles several things is sorted once the
+  session says that nothing more is in it: until then it comes back with what is recorded already, and the session adds
+  the rest, also when it was cut off in between. Only a time it was really put before a session counts; when more wait
+  than there is room for, those that came up least go first. In plan mode Claude writes nothing: what you settle there
+  comes back once the plan is accepted or the mode is over.
 - **What mag does not judge:** whether a sentence is a decision, and which ones it makes untrue, is the model's call. It
   can miss one or word it wrongly; that is what Change, Undo and the file itself are for.
 - **Your edits stand.** Write in the files whatever you like, in any shape: mag reads headings, lists and paragraphs as

@@ -54,8 +54,8 @@ to the one in bold.
 - **journal:** Your messages and what was recorded from them, in `.mag/journal`, one file per session, only added to. It
   stays on this computer. In the code: `src/shared/journal.ts` reads it, `src/main/journal.ts` writes it.
 - **not sorted:** A message of yours that no session has looked through yet for decisions; also one a session recorded
-  something from when it was cut off. In the code: `Waiting`, `Unsorted`; sorted by the end of the turn that recorded
-  from it (`inSorting` in `src/main/memory.ts`), by `no_decision` or by `message:settle`.
+  something from without saying that this was all. In the code: `Waiting`, `Unsorted`; sorted by `record_decision` with
+  `last`, by `no_decision` or by `message:settle`.
 
 ## Sessions
 

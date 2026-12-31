@@ -146,6 +146,7 @@ const TOOLS: readonly Tool[] = [
       },
       section: text("The heading to put it under, when the file has several"),
       message: text("The id of the message, when mag gave you one"),
+      last: flag("true when nothing more of that message is left to record: with its only decision, or with the last one. Without it mag brings the message up again, for the rest"),
       entry: text("The id of an entry you recorded and got something wrong in: it is written anew"),
     },
     required: ["decision", "reason", "place", "replaces", "amends"],
@@ -631,7 +632,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         ...(section && { section }),
         ...(message && { message }),
         ...(entry && { entry }),
-      });
+      }, args.last === true);
     },
     ask_which_holds(args) {
       const other = maybe(args, "other");
@@ -649,7 +650,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       });
     },
     no_decision(args) {
-      return deps.memory.settle(list(args, "messages"), me.id);
+      return deps.memory.settle(me.id, list(args, "messages"));
     },
     write_state(args) {
       return deps.memory.writeState(me.id, topicOr(args, "topic", me.topic), str(args, "state"));

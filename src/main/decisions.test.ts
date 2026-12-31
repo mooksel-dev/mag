@@ -30,7 +30,7 @@ test("a decision goes into the file of the topic it binds, resting on the person
   const done = record({ quote: "yes, let’s do postgres" });
   assert.equal(done.change.message, id);
   assert.match(read("payments"), /^# Decisions\n\n- \*\*Postgres for the ledger\.\*\* SQLite locks\. \(2026-12-24\) \^\w{4}\n$/);
-  // It may settle more: its sorting is over with the turn.
+  // It may settle more: that it does not, the session says.
   assert.equal(journal.find(id)?.sorted, false);
 });
 

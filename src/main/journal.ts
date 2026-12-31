@@ -90,6 +90,9 @@ const partsOf = (whole: UserItem, sent: readonly Sent[]): readonly Message[] => 
 export type MessageRef = Pick<Message, "session" | "id">;
 const isSame = (a: MessageRef, b: MessageRef): boolean => a.session === b.session && a.id === b.id;
 
+/** What a session is told to call a message by: one of its own by the id, another session's with that session behind it. */
+export const nameFor = (reader: string, m: MessageRef): string => (m.session === reader ? m.id : `${m.id}@${m.session}`);
+
 export type JournalHub = ReturnType<typeof createJournal>;
 
 export const createJournal = (root: string, now: () => Date = () => new Date()) => {
@@ -154,18 +157,10 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
       return messages().find(m => m.id === id) ?? null;
     },
 
-    /** What sessions are to call these messages by: the id, with its session behind it when another one has the same. */
-    namesOf(list: readonly MessageRef[]): readonly string[] {
-      const all = messages();
-      return list.map(({ id, session }) => (all.some(m => m.id === id && m.session !== session) ? `${id}@${session}` : id));
-    },
-
-    /** The messages a session means by such a name: its own goes first. Several only when it left out whose it is. */
-    named(name: string, by: string): readonly Message[] {
-      const [id, session] = name.split("@");
-      const all = messages().filter(m => m.id === id && (!session || m.session === session));
-      const own = all.filter(m => m.session === by);
-      return own.length > 0 ? own : all;
+    /** The message a session calls by such a name. */
+    named(reader: string, name: string): Message | null {
+      const [id = "", session = reader] = name.split("@");
+      return messages().find(m => isSame(m, { session, id })) ?? null;
     },
 
     /** Writes a message down as it is sent; returns its id. */
