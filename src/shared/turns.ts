@@ -94,7 +94,10 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
   return rows;
 };
 
-/** Whether an item begins a turn: the person wrote, mag did, or something in the background ended. */
+/**
+ * Whether an item begins a turn as the chat draws it: the person wrote, mag did, or something in the background ended. A
+ * command of the harness's own (/model) and a place the conversation went back to stand by themselves there, so they count.
+ */
 export const begins = (item: ChatItem): boolean =>
   (item.kind === "user" && !item.midTurn) || item.kind === "command" || item.kind === "left" || (item.kind === "note" && item.task === true && !item.midTurn);
 
@@ -104,6 +107,13 @@ export const markCutOff = (items: readonly ChatItem[], isInTurn: boolean): reado
   const isCutOff = (item: ChatItem, at: number): boolean => item.kind === "tool" && !item.done && at < turn;
   return items.some(isCutOff) ? items.map((item, at) => (item.kind === "tool" && isCutOff(item, at) ? { ...item, cutOff: true } : item)) : items;
 };
+
+/**
+ * Whether an item begins a turn of Claude's, for whose a turn is and how it ended. A command the harness runs by itself is
+ * none, nor is a place the conversation went back to: Claude answers neither.
+ */
+export const opens = (item: ChatItem): boolean =>
+  (item.kind === "user" && !item.midTurn) || (item.kind === "command" && item.prompt === true) || (item.kind === "note" && item.task === true && !item.midTurn);
 
 /**
  * Without the harness's notes of what was lost, beside a message of mag that has the session go on and names what stopped:
@@ -118,11 +128,12 @@ const withoutToldTwice = (items: readonly ChatItem[]): readonly ChatItem[] =>
     return ![before, next].some(other => other?.kind === "user" && isGoOn(other.text) && lostIn(other.text) !== "");
   });
 
-const turnsIn = (items: readonly ChatItem[]): readonly (readonly ChatItem[])[] => {
-  const turns: ChatItem[][] = [];
+/** A conversation cut where its turns begin, by `starts`; what stands before the first of these is a piece of its own. */
+export const turnsIn = (items: readonly ChatItem[], starts = begins): readonly (readonly [ChatItem, ...ChatItem[]])[] => {
+  const turns: [ChatItem, ...ChatItem[]][] = [];
   for (const item of items) {
     const now = turns.at(-1);
-    if (!now || begins(item)) turns.push([item]);
+    if (!now || starts(item)) turns.push([item]);
     else now.push(item);
   }
   return turns;

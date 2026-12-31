@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { alongText, END_ROOM, ENDS_AT_ONCE, ENDS_MARK, endName, waitingIn, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
-import { isRefusedAt } from "../shared/process-end.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
 import { remembered } from "../shared/remembered.ts";
 import { comesBack } from "../shared/status.ts";
 import { itemAt } from "../shared/turns.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { Awaited, BackgroundTask, OwedWork, Report, Session, ToldReport, WorkRef } from "../shared/types.ts";
+import { isRefusedAt } from "../shared/usage-limit.ts";
 import { leadOf, workTakerOf } from "../shared/whose.ts";
 import { createGivenWork, firstWords, nameOfWork, type Whose } from "./given-work.ts";
 import type { JournalHub } from "./journal.ts";

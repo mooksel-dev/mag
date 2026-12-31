@@ -1,7 +1,8 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { goOnLine, isGoOn, type GoesOn } from "../../shared/process-end.ts";
+import { goOnLine, isGoOn } from "../../shared/process-end.ts";
 import type { HookEvent, StoredSession } from "../../shared/types.ts";
+import type { GoesOn } from "../../shared/usage-limit.ts";
 import type { Mag } from "./mag.ts";
 import { now, until } from "./set-up.ts";
 

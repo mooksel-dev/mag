@@ -6,7 +6,7 @@ import { remembered } from "../shared/remembered.ts";
 import { firstLine } from "../shared/status.ts";
 import { AGENT_WROTE } from "../shared/tail.ts";
 import { isTaskNotice, noticeCall, type ChatItem } from "../shared/transcript.ts";
-import { itemAt } from "../shared/turns.ts";
+import { itemAt, opens, turnsIn } from "../shared/turns.ts";
 import type { BackgroundTask, Session } from "../shared/types.ts";
 import { isUnder, workTakerOf } from "../shared/whose.ts";
 import type { JournalHub } from "./journal.ts";
@@ -41,21 +41,6 @@ type GivenWorkDeps = {
   itemsOf(id: string): readonly ChatItem[];
 };
 
-/** Whether an item begins a turn. A command the harness runs by itself is none. */
-export const opens = (item: ChatItem): boolean =>
-  (item.kind === "user" && !item.midTurn) || (item.kind === "command" && item.prompt === true) || (item.kind === "note" && item.task === true && !item.midTurn);
-
-/** A conversation cut where its turns begin; what stands before the first of these is a piece of its own. */
-export const turnsIn = (items: readonly ChatItem[]): readonly (readonly [ChatItem, ...ChatItem[]])[] => {
-  const turns: [ChatItem, ...ChatItem[]][] = [];
-  for (const item of items) {
-    const now = turns.at(-1);
-    if (!now || opens(item)) turns.push([item]);
-    else now.push(item);
-  }
-  return turns;
-};
-
 const readTurn = (items: readonly [ChatItem, ...ChatItem[]]): Turn => ({
   items,
   brought: items.filter(item => isMessage(item) || (item.kind === "note" && item.task === true)),
@@ -74,7 +59,7 @@ const turnOfTask = (turns: readonly Turn[], task: string): number => {
 type Reading = { readonly turns: readonly Turn[]; readonly turnOf: ReadonlyMap<string, number>; turnOfTask(task: string): number };
 
 const readingOf = (items: readonly ChatItem[]): Reading => {
-  const turns = turnsIn(items).map(readTurn);
+  const turns = turnsIn(items, opens).map(readTurn);
   const turnOf = new Map<string, number>();
   for (const [at, turn] of turns.entries()) for (const item of turn.items) if (!turnOf.has(item.id)) turnOf.set(item.id, at);
   return { turns, turnOf, turnOfTask: remembered((task: string) => turnOfTask(turns, task)) };

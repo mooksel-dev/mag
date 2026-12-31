@@ -301,7 +301,8 @@ test("Don't while a report is ready, and then another model: it is woken for the
   assert.deepEqual([wokenWith(mag, giver), areTold(mag, work)], [[], [false]]);
   pickSonnet(mag, giver);
   await until("it is woken", () => told(mag, giver) === 1);
-  assert.deepEqual(areTold(mag, work), [true]);
+  // The hook that says so comes a moment after the message is in the transcript.
+  await until("it is told", () => areTold(mag, work)[0] === true);
   mag.quit();
 });
 
