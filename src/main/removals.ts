@@ -1,10 +1,10 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { join, sep } from "node:path";
 import type { MemoryHub } from "./memory.ts";
 import { changeFile } from "./safe-write.ts";
 import { isDeletedNow } from "./session-file.ts";
 import type { Sessions } from "./sessions.ts";
-import { conversationFiles } from "./transcript.ts";
+import { conversationFiles, isConversationId } from "./transcript.ts";
 import { journalDir } from "./workspace.ts";
 
 // What goes when a session is deleted: the harness's files of its conversations, mag's copies of them and its journal.
@@ -16,14 +16,11 @@ const REMOVING_FOLDER = "removing";
 const dirOf = (root: string): string => join(journalDir(root), REMOVING_FOLDER);
 const fileOf = (root: string, session: string): string => join(dirOf(root), `${session}.json`);
 
-/** Each names files of the harness: nothing but an id may stand there. */
-const ID = /^[\w-]+$/;
-
-/** The conversations in such a file; null when it cannot be read. */
+/** The conversations in such a file; null when it cannot be read. Each names files of the harness: nothing but an id may stand there. */
 const parse = (text: string): readonly string[] | null => {
   try {
     const { conversations } = JSON.parse(text) as { readonly conversations?: unknown };
-    return Array.isArray(conversations) && conversations.every(id => typeof id === "string" && ID.test(id)) ? conversations : null;
+    return Array.isArray(conversations) && conversations.every(id => typeof id === "string" && isConversationId(id)) ? conversations : null;
   } catch {
     return null;
   }
@@ -31,7 +28,7 @@ const parse = (text: string): readonly string[] | null => {
 
 /** Writes down which conversations of a session are to go with it. */
 export const noteRemoval = (root: string, session: string, conversations: readonly string[]) => {
-  changeFile(fileOf(root, session), () => JSON.stringify({ conversations }), { isPrivate: true });
+  changeFile(fileOf(root, session), () => JSON.stringify({ conversations: conversations.filter(isConversationId) }), { isPrivate: true });
 };
 
 export const forgetRemoval = (root: string, session: string) => {
@@ -52,11 +49,15 @@ type RemovalsDeps = {
 export type Removals = ReturnType<typeof createRemovals>;
 
 export const createRemovals = ({ root, sessions, memory, discard, failed }: RemovalsDeps) => {
+  /** A workspace somebody else made may have a link in the place of a folder of the journal: what it leads to is not mag's. */
+  const leadsOut = (path: string): boolean =>
+    path.startsWith(`${journalDir(root)}${sep}`) && !realpathSync(path).startsWith(`${realpathSync(journalDir(root))}${sep}`);
   /** Nothing of a session goes unless the list on the disk says that it is deleted. */
   const discardAll = async (session: string, paths: readonly string[]) => {
     for (const path of paths) {
       if (!isDeletedNow(root, session)) throw new Error("A session is not marked as deleted, and nothing of it goes to the Trash");
       try {
+        if (leadsOut(path)) throw new Error(`${path} leads out of the workspace, and stays where it is`);
         await discard(path);
       } catch (error) {
         // Another mag took it there first: it is where it should be.

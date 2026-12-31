@@ -19,11 +19,14 @@ type SessionList<T extends Row> = {
 
 const isDeleted = (row: Row): row is Deleted => "deleted" in row;
 
+/** Files and folders are named by it, and the list may come with a workspace somebody else made: nothing that leads elsewhere. */
+export const isId = (value: unknown): value is string => typeof value === "string" && /^[\w-]+$/.test(value);
+
 const parse = <T extends Row>(text: string): readonly (T | Deleted)[] | null => {
   try {
     const value: unknown = JSON.parse(text);
-    // A row that is no session (a null, a number) is left out, not a reason to lose the rest.
-    return Array.isArray(value) ? value.filter(row => typeof row === "object" && row !== null && typeof (row as Row).id === "string") : null;
+    // A row that is no session (a null, a number, an id that is a path) is left out, not a reason to lose the rest.
+    return Array.isArray(value) ? value.filter(row => typeof row === "object" && row !== null && isId((row as Row).id)) : null;
   } catch {
     return null;
   }

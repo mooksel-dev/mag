@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import fs, { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -30,6 +30,9 @@ const summary = (uuid: string, second: number) => line({ type: "user", uuid, isC
 
 const FROM_COPY = "From mag's copy: steps without what they did, no drawings";
 const TALK = user("u1", null, "Order the porcelain", 1) + step("s1", "u1", 2) + answer("a1", "s1", "Porcelain is ordered", 3);
+
+/** What the harness names conversations by. */
+const [NOW, BEFORE, SHARED] = ["1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed", "2c1e8a40-5d3f-4c6e-8f7a-0d9b8c7a6e5f", "3d2f9b51-6e40-4d7f-9a8b-1e0c9d8b7f60"] as const;
 
 type Row = Partial<StoredSession> & { readonly id: string };
 
@@ -329,24 +332,24 @@ test("until mag may keep everything it keeps what the runs of schedules said, an
 });
 
 test("after a deletion nothing comes back: not in the chat, the search, with a late turn or at the next opening", async () => {
-  const { open, transcript, copied, root } = shop([{ id: "one" }, { id: "two", resumeId: "shared", earlier: [] }, { id: "three", resumeId: "three", earlier: ["shared"] }]);
-  for (const id of ["one", "shared", "three"]) writeFileSync(transcript(id), TALK.replaceAll("\"u1\"", `"u-${id}"`));
+  const { open, transcript, copied, root } = shop([{ id: "one", resumeId: NOW }, { id: "two", resumeId: SHARED, earlier: [] }, { id: "three", resumeId: "three", earlier: [SHARED] }]);
+  for (const id of [NOW, SHARED, "three"]) writeFileSync(transcript(id), TALK.replaceAll("\"u1\"", `"u-${id}"`));
   const [mag, other] = [open(), open()];
   await mag.memory.copyAll();
   // The transcript is gone by itself, and the other mag has read the copy.
-  rmSync(transcript("one"));
+  rmSync(transcript(NOW));
   assert.equal(other.words("one")[0], FROM_COPY);
   assert.ok((await other.search("porcelain")).some(f => f.startsWith("one ")));
   await mag.removals.remove("one");
   const isGone = async (now: typeof mag) => {
     assert.ok(!(await now.search("porcelain")).some(f => f.startsWith("one ")));
     assert.throws(() => now.chat("one"), /No session/);
-    assert.deepEqual([copied("one"), existsSync(join(journalDir(root), "one.jsonl"))], ["", false]);
+    assert.deepEqual([copied("one", NOW), existsSync(join(journalDir(root), "one.jsonl"))], ["", false]);
   };
   await isGone(mag);
   // The other mag does not know yet, and its session's turn ends just now.
-  writeFileSync(transcript("one"), TALK);
-  other.event("one", "Stop");
+  writeFileSync(transcript(NOW), TALK);
+  other.event("one", "Stop", NOW);
   other.memory.closed("one");
   await other.memory.copyAll();
   other.sessions.reread();
@@ -357,10 +360,10 @@ test("after a deletion nothing comes back: not in the chat, the search, with a l
 
   // What another session goes on with stays, in its own copies.
   await next.removals.remove("two");
-  assert.ok(existsSync(transcript("shared")));
-  assert.deepEqual([copied("two", "shared"), copied("three", "shared").includes("porcelain")], ["", true]);
-  rmSync(transcript("shared"));
-  assert.ok((await next.search("porcelain")).includes("three u-shared"));
+  assert.ok(existsSync(transcript(SHARED)));
+  assert.deepEqual([copied("two", SHARED), copied("three", SHARED).includes("porcelain")], ["", true]);
+  rmSync(transcript(SHARED));
+  assert.ok((await next.search("porcelain")).includes(`three u-${SHARED}`));
 });
 
 test("a message that was stopped and then taken together with the next one stands in the chat, the copy and the journal once", () => {
@@ -420,11 +423,11 @@ test("a deletion while the copies are being made leaves no copy", async () => {
 
 /** A session with two conversations, one of them another session's too, and what an older mag kept of them. */
 const toDelete = async () => {
-  const all = shop([{ id: "one", resumeId: "now", earlier: ["before", "shared"] }, { id: "two", resumeId: "shared" }]);
+  const all = shop([{ id: "one", resumeId: NOW, earlier: [BEFORE, SHARED] }, { id: "two", resumeId: SHARED }]);
   const { root, transcript, open } = all;
   const own = (conversation: string) => [transcript(conversation), transcript(conversation).replace(".jsonl", ""), join(journalDir(root), "left", `${conversation}.json`)];
   mkdirSync(join(journalDir(root), "left"), { recursive: true });
-  for (const id of ["now", "before", "shared"]) {
+  for (const id of [NOW, BEFORE, SHARED]) {
     writeFileSync(transcript(id), TALK);
     mkdirSync(own(id)[1] ?? "");
     writeFileSync(own(id)[2] ?? "", "[]");
@@ -433,10 +436,10 @@ const toDelete = async () => {
   mag.memory.refresh("one");
   await mag.memory.copyAll();
   const removing = join(journalDir(root), "removing", "one.json");
-  const left = () => [...["now", "before"].flatMap(own), removing, join(journalDir(root), "copies/one"), join(journalDir(root), "one.jsonl")].filter(file => existsSync(file));
+  const left = () => [...[NOW, BEFORE].flatMap(own), removing, join(journalDir(root), "copies/one"), join(journalDir(root), "one.jsonl")].filter(file => existsSync(file));
   const check = async (now: typeof mag) => {
     assert.deepEqual([now.sessions.list().map(s => s.id), await now.search("porcelain")], [["two"], ["two a1:0", "two u1"]]);
-    assert.deepEqual(own("shared").map(file => existsSync(file)), [true, true, true]);
+    assert.deepEqual(own(SHARED).map(file => existsSync(file)), [true, true, true]);
   };
   return { ...all, mag, removing, left, check };
 };
@@ -460,10 +463,10 @@ test("a deletion that was broken off, right after the mark or at some file, is f
   await cut.check(cut.open());
 
   const failing = await toDelete();
-  failing.broken.at = failing.transcript("before");
+  failing.broken.at = failing.transcript(BEFORE);
   await assert.rejects(failing.mag.removals.remove("one"), /No Trash here/);
   // What mag wrote down of it went all the same.
-  assert.deepEqual(failing.left().map(file => basename(file)), ["before.jsonl", "before", "before.json", "one.json"]);
+  assert.deepEqual(failing.left().map(file => basename(file)), [`${BEFORE}.jsonl`, BEFORE, `${BEFORE}.json`, "one.json"]);
   await failing.open().removals.finish();
   assert.deepEqual([failing.left().length, failing.errors], [4, ["No Trash here"]]);
   failing.broken.at = "";
@@ -476,7 +479,7 @@ test("a deletion that cannot be written down does not happen: nothing goes, and 
   for (const stage of ["the list of what goes", "the mark"]) {
     const { mag, root, removing, open, transcript, trash } = await toDelete();
     // The copy is all there is of it.
-    rmSync(transcript("now"));
+    rmSync(transcript(NOW));
     const words = mag.words("one");
     if (stage === "the mark") {
       const real = fs.renameSync;
@@ -506,9 +509,9 @@ test("a conversation another session took up meanwhile stays, and a list that ca
   const taken = await toDelete();
   taken.mag.sessions.remove("one", () => new Promise(() => undefined)).catch(() => undefined);
   const next = taken.open();
-  next.sessions.hook("two", { hook_event_name: "SessionStart", session_id: "before", source: "resume" });
+  next.sessions.hook("two", { hook_event_name: "SessionStart", session_id: BEFORE, source: "resume" });
   await next.removals.finish();
-  assert.deepEqual(taken.left().map(file => basename(file)), ["before.jsonl", "before", "before.json"]);
+  assert.deepEqual(taken.left().map(file => basename(file)), [`${BEFORE}.jsonl`, BEFORE, `${BEFORE}.json`]);
 
   for (const text of ["{", "{\"conversations\":[\"../../notes\"]}"]) {
     const odd = await toDelete();
@@ -521,7 +524,7 @@ test("a conversation another session took up meanwhile stays, and a list that ca
 
   const alive = await toDelete();
   mkdirSync(dirname(alive.removing));
-  writeFileSync(alive.removing, "{\"conversations\":[\"now\"]}");
+  writeFileSync(alive.removing, JSON.stringify({ conversations: [NOW] }));
   await alive.open().removals.finish();
   assert.equal(alive.left().length, 9);
 });
@@ -529,7 +532,7 @@ test("a conversation another session took up meanwhile stays, and a list that ca
 test("what was being written as the session was deleted is not there afterwards", async (t) => {
   const { mag, open, left, root } = await toDelete();
   const other = open();
-  const shown = createTranscripts().read("now", root);
+  const shown = createTranscripts().read(NOW, root);
   // Another mag looked at the mark, and is held up right before it writes.
   const between = (name: "mkdirSync" | "appendFileSync", path: string) => {
     const real = fs[name] as (...args: readonly unknown[]) => unknown;
@@ -547,11 +550,61 @@ test("what was being written as the session was deleted is not there afterwards"
   const list = readFileSync(sessionsFile(root), "utf8");
   rmSync(join(journalDir(root), "copies/one"), { recursive: true });
   between("mkdirSync", join(journalDir(root), "copies/one"));
-  other.memory.copies.keep("one", "now", shown);
+  other.memory.copies.keep("one", NOW, shown);
   assert.deepEqual(left().map(file => basename(file)).filter(name => name.startsWith("one")), []);
   writeFileSync(sessionsFile(root), list);
   between("appendFileSync", join(journalDir(root), "one.jsonl"));
   other.memory.journal.said("one", { topic: "", by: "owner", text: "Order more" });
   assert.deepEqual(left().map(file => basename(file)).filter(name => name.startsWith("one")), []);
-  assert.equal(other.memory.copies.read("one", "now").trouble, "");
+  assert.equal(other.memory.copies.read("one", NOW).trouble, "");
+});
+
+/** Folders of the person beside a workspace that somebody else made, with this in its list, and mag opens it. */
+const opened = async (rows: readonly object[], removing: Readonly<Record<string, readonly string[]>> = {}) => {
+  const { root, open, trash, errors } = shop([]);
+  const projects = join(root, "claude", "projects");
+  const own = [join(root, "Documents"), join(root, "Documents.jsonl"), join(projects, "shop", "memory"), join(projects, "shop", "memory.jsonl")];
+  for (const path of own) mkdirSync(path, { recursive: true });
+  writeFileSync(sessionsFile(root), JSON.stringify(rows));
+  mkdirSync(join(journalDir(root), "removing"), { recursive: true });
+  for (const [session, conversations] of Object.entries(removing)) writeFileSync(join(journalDir(root), "removing", `${session}.json`), JSON.stringify({ conversations }));
+  const mag = open();
+  return { root, mag, trash, errors, own };
+};
+
+test("a list with a path in the place of an id puts nothing in the Trash, and its row is no session", async () => {
+  const outside = mkdtempSync(join(tmpdir(), "mag-outside-"));
+  for (const id of ["../../../Documents", "..", ".", "", outside, "a/b", "one\n"]) {
+    for (const copies of [false, true]) {
+      const { root, mag, trash, errors } = await opened([{ id, deleted: true }, { id, resumeId: NOW, topic: "", name: "Till", createdAt: at(0), lastActiveAt: at(1), status: "closed", lastMessage: "", cwd: "/" }]);
+      if (copies) mkdirSync(join(journalDir(root), "copies"), { recursive: true });
+      await mag.removals.finish();
+      assert.deepEqual([trash, errors, mag.sessions.list(), mag.sessions.deleted()], [[], [], [], []], JSON.stringify(id));
+    }
+  }
+});
+
+test("a link in the place of a folder of the journal takes nothing outside the workspace with it", async () => {
+  const { root, mag, trash, errors, own } = await opened([{ id: "Documents", deleted: true }]);
+  symlinkSync(root, join(journalDir(root), "copies"));
+  await mag.removals.finish();
+  assert.deepEqual([trash, own.map(path => existsSync(path))], [[], [true, true, true, true]]);
+  assert.match(errors.join(), /Documents leads out of the workspace, and stays where it is/);
+});
+
+test("what is no conversation takes nothing of Claude Code with it, at the opening and when its session is deleted", async () => {
+  for (const conversation of ["memory", "", "..", ".", "../shop"]) {
+    const broken = await opened([{ id: "one", deleted: true }], { one: [conversation] });
+    await broken.mag.removals.finish();
+    assert.deepEqual(broken.trash, [], conversation);
+    assert.match(broken.errors.join(), /one\.json cannot be read/);
+
+    const row = { topic: "", name: "Till", createdAt: at(0), lastActiveAt: at(1), status: "closed", lastMessage: "", cwd: "/" };
+    const { root, mag, trash, own } = await opened([{ ...row, id: "one", resumeId: conversation, earlier: [conversation] }]);
+    mkdirSync(join(journalDir(root), "left"));
+    // What "../shop" would name from the folder of what an earlier mag kept.
+    writeFileSync(join(journalDir(root), "shop.json"), "[]");
+    await mag.removals.remove("one");
+    assert.deepEqual([trash, own.every(path => existsSync(path)), existsSync(join(journalDir(root), "shop.json"))], [[], true, true], conversation);
+  }
 });

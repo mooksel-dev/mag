@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { nextCopy, parseCopy } from "../shared/conversation-copy.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import { changeFile } from "./safe-write.ts";
-import { isDeletedNow } from "./session-file.ts";
+import { isDeletedNow, isId } from "./session-file.ts";
 import type { Shown } from "./transcript.ts";
 import { journalDir } from "./workspace.ts";
 
@@ -65,6 +65,7 @@ export const createCopies = (root: string) => {
   const unwritten = bySession<string>();
 
   const inFile = (session: string, conversation: string): Copy => {
+    if (!isId(conversation)) return NONE;
     try {
       const file = [pathOf(session, conversation), runPathOf(conversation)].find(isThere);
       if (!file) {
@@ -98,6 +99,7 @@ export const createCopies = (root: string) => {
      */
     keep(session: string, conversation: string, shown: Shown) {
       unwritten.delete(session, conversation);
+      if (!isId(conversation)) return;
       const before = inFile(session, conversation);
       if (before.trouble) return;
       const file = pathOf(session, conversation);
@@ -134,7 +136,7 @@ export const createCopies = (root: string) => {
 
     /** What a mag up to 0.4 kept of a conversation; null for nothing. */
     runFileOf(conversation: string): string | null {
-      return existsSync(runPathOf(conversation)) ? runPathOf(conversation) : null;
+      return isId(conversation) && existsSync(runPathOf(conversation)) ? runPathOf(conversation) : null;
     },
 
     /** The session is deleted: nothing of it is held in memory. */

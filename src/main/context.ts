@@ -156,12 +156,16 @@ const inQuotes = (text: string): string => `"${text.replace(/"/g, "'")}"`;
 /** So much of what the source said goes in word for word. */
 export const SOURCE_MAX = 8000;
 
-/** The words of a source between what is said about them: as many as fit, up to SOURCE_MAX. */
-const withWords = (before: string, said: string, after: string): string => {
+/**
+ * The words of a session between what mag says about them: as many as fit, up to SOURCE_MAX. They may repeat what a
+ * stranger wrote, in an email or on a page, so nothing in them ends the marks they stand between.
+ */
+const withWords = (before: string, words: string, after = ""): string => {
+  const said = words.replace(/<(?=\s*\/?\s*said\b)/gi, "&lt;");
   const [open, close, cut] = ["\n\n<said>\n", "\n</said>\n\n", " … (read_session has the rest)"];
   const room = Math.min(SOURCE_MAX, PART_MAX - before.length - after.length - open.length - close.length - cut.length);
   const text = said.length > room ? `${said.slice(0, room).replace(/\s+\S*$/, "")}${cut}` : said;
-  return `${before}${open}${text}${close}${after}`;
+  return `${before}${open}${text}${close}${after}`.trimEnd();
 };
 
 const SOURCE_HEAD = "## What this session goes on from";
@@ -252,7 +256,7 @@ export const lastRunNote = (run: Pick<RunBefore, "at" | "session" | "transcript"
   const head = `## ${LAST_RUN}\nIt was started at ${run.at}`;
   switch (came.kind) {
     case "answer":
-      return `${head} and ended with this answer (${whereOf(run)}):\n\n${fitProse(came.text, LAST_RUN_SHARE, `read_session, as session "${run.session}"`)}`;
+      return withWords(`${head} and ended with this answer (${whereOf(run)}), word for word:`, fitProse(came.text, LAST_RUN_SHARE, `read_session, as session "${run.session}"`));
     case "lost":
       return `${head}. Its conversation is nowhere any more; the first line of the last thing it said is: ${came.text}`;
     case "going":
