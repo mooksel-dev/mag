@@ -115,7 +115,15 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     root,
     sessions: sessions as never,
     readChat() {
-      return { stamp: "", items: [], tokens: 0, model: "" };
+      return {
+        stamp: "",
+        items: [],
+        tokens: 0,
+        model: "",
+        holds() {
+          return false;
+        },
+      };
     },
     standing() {
       return "its turn ended";

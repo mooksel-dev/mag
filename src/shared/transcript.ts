@@ -391,7 +391,7 @@ const COMPACT_COMMAND = /^\/compact\b/;
 const COMPACT_DONE = /^Compacted\b/;
 const COMPACTED = "Compacted";
 
-const isCompacted = (item: ChatItem | undefined): boolean => item?.kind === "note" && item.cut === true && item.text === COMPACTED;
+export const isCompacted = (item: ChatItem | undefined): boolean => item?.kind === "note" && item.cut === true && item.text === COMPACTED;
 
 /** How many compactions a chat has seen come to an end, also one that was cancelled or had nothing to do. */
 export const compactionsIn = (items: readonly ChatItem[]): number =>
@@ -461,11 +461,18 @@ const lineIn = (raw: string): Line | null => {
   }
 };
 
+type TranscriptReader = {
+  line(raw: string): void;
+  /** Takes of a line only that it is there: a message that follows it may go back to it. */
+  place(raw: string): void;
+  read(): Read;
+};
+
 /**
  * Reads a transcript line by line: it only grows, so a long one is never read twice. `of`: the file is an agent's own,
  * and what is read is that agent's conversation, in which its task is what was said to it and its report is its answer.
  */
-export const transcriptReader = (of?: { readonly agent: string }): { line(raw: string): void; read(): Read } => {
+export const transcriptReader = (of?: { readonly agent: string }): TranscriptReader => {
   let usage: Usage = { tokens: 0, model: "" };
   const items: ChatItem[] = [];
   const tools = new Map<string, number>();
@@ -712,17 +719,26 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
     });
   };
 
+  const add = (raw: string, takeIn: (line: Line) => void) => {
+    const line = lineIn(raw);
+    // An agent's lines stand in a file of its own; one that the session's file has is not the session's.
+    if (!line || (of ? line.agentId !== of.agent : line.isSidechain)) return;
+    const last = items.at(-1);
+    if (line.uuid) held.add(line.uuid);
+    takeIn(line);
+    // One that says nothing stands where the line before it does.
+    if (line.uuid) after.set(line.uuid, items.at(-1) === last ? after.get(line.parentUuid ?? "") ?? items.length : items.length);
+  };
+
   // A copy: the reader goes on changing its own.
   return {
     line(raw) {
-      const line = lineIn(raw);
-      // An agent's lines stand in a file of its own; one that the session's file has is not the session's.
-      if (!line || (of ? line.agentId !== of.agent : line.isSidechain)) return;
-      const last = items.at(-1);
-      if (line.uuid) held.add(line.uuid);
-      take(line);
-      // One that says nothing stands where the line before it does.
-      if (line.uuid) after.set(line.uuid, items.at(-1) === last ? after.get(line.parentUuid ?? "") ?? items.length : items.length);
+      add(raw, take);
+    },
+    place(raw) {
+      add(raw, (line) => {
+        if ((line.type === "user" || line.type === "assistant") && !line.isMeta) open = null;
+      });
     },
     read() {
       return {

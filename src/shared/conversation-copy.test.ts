@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keptItems } from "./conversation-copy.ts";
+import { keptItems, nextCopy, parseCopy, withLost } from "./conversation-copy.ts";
 import { cardOf } from "./journal.ts";
 import { myMessages } from "./session-index.ts";
 import { spokenIn } from "./tail.ts";
@@ -116,4 +116,80 @@ test("what a conversation went back from is kept in its place, made small the sa
   const items = keptItems([{ kind: "left", id: "left:u1", at: "t", items: parseTranscript([user("u1", "Order ink"), ...step("t1", "Bash", { command: SECRET })].join("\n")) }]);
   assert.ok(!JSON.stringify(items).includes(SECRET));
   assert.deepEqual(items.map(i => i.kind === "left" && i.items.map(inner => inner.id)), [["u1", "t1"]]);
+});
+
+const said = (id: string): ChatItem => ({ kind: "user", id, text: id, images: 0, at: "t" });
+const back = (...ids: readonly string[]): ChatItem => ({ kind: "left", id: `left:${ids[0]}`, at: "t", items: ids.map(said) });
+type Shown = string | readonly Shown[];
+const shown = (items: readonly ChatItem[]): readonly Shown[] => items.map(i => (i.kind === "left" ? shown(i.items) : i.id));
+const lines = (...ids: readonly string[]) => (id: string): boolean => ids.includes(id);
+
+test("what the transcript lost stays where it stood, and a second look changes nothing", () => {
+  const all = ["a", "b", "c", "d"].map(said);
+  const cases: readonly (readonly [now: readonly ChatItem[], holds: readonly string[], want: readonly Shown[]])[] = [
+    [all, ["a", "b", "c", "d"], ["a", "b", "c", "d"]],
+    [[], [], ["a", "b", "c", "d"]],
+    [["c", "d", "e"].map(said), ["c", "d", "e"], ["a", "b", "c", "d", "e"]],
+    [["a", "d"].map(said), ["a", "d"], ["a", "b", "c", "d"]],
+    [["a", "b"].map(said), ["a", "b"], ["a", "b", "c", "d"]],
+    // Another conversation stands under the name.
+    [["x", "y"].map(said), ["x", "y"], ["a", "b", "c", "d", "x", "y"]],
+  ];
+  for (const [now, holds, want] of cases) {
+    const next = nextCopy(now, all, lines(...holds));
+    assert.deepEqual(shown(next), want);
+    assert.deepEqual(nextCopy(now, next, lines(...holds)), next);
+  }
+});
+
+test("what the person went back from goes the way the reader says", () => {
+  const copy = ["a", "b", "c"].map(said);
+  // Before any answer: the transcript has the line, and the chat does not.
+  assert.deepEqual(shown(nextCopy(["a", "c"].map(said), copy, lines("a", "b", "c"))), ["a", "c"]);
+  // After an answer: it is kept to look at, once.
+  assert.deepEqual(shown(nextCopy([said("a"), back("b", "c"), said("d")], copy, lines("a", "b", "c", "d"))), ["a", ["b", "c"], "d"]);
+  // Of what was gone back from, a part is lost: that comes back to where it was, and not as something said.
+  const again = [said("a"), back("b", "c"), said("d"), said("e")];
+  assert.deepEqual(shown(nextCopy([said("a"), back("b"), said("d")], again, lines("a", "b", "d"))), ["a", ["b", "c"], "d", "e"]);
+  assert.deepEqual(shown(nextCopy([said("a"), back("c"), said("d")], again, lines("a", "c", "d"))), ["a", ["b"], ["c"], "d", "e"]);
+  assert.deepEqual(shown(nextCopy([said("d")], again, lines("d"))), ["a", ["b", "c"], "d", "e"]);
+});
+
+test("a step takes its result from the transcript, and keeps it when the transcript lost that line", () => {
+  const whole = parseTranscript([user("u1", "Order paper"), ...step("t1", "Read", { file_path: "/shop/prices.md" })].join("\n"));
+  const half = parseTranscript([user("u1", "Order paper"), step("t1", "Read", { file_path: "/shop/prices.md" })[0] ?? ""].join("\n"));
+  const holds = lines("u1", "t1");
+  const isDone = (items: readonly ChatItem[]) => items.map(i => i.kind === "tool" && i.done);
+  assert.deepEqual(isDone(nextCopy(half, [], holds)), [false, false]);
+  assert.deepEqual(isDone(nextCopy(whole, nextCopy(half, [], holds), holds)), [false, true]);
+  assert.deepEqual(isDone(nextCopy(half, nextCopy(whole, [], holds), holds)), [false, true]);
+});
+
+test("a text that is no copy is told from one, also from the one an earlier mag wrote", () => {
+  assert.deepEqual(parseCopy(JSON.stringify([said("a")])), [said("a")]);
+  for (const text of ["", "{", "{\"items\":[]}", "[1]", "[{\"kind\":\"user\"}]"]) assert.equal(parseCopy(text), null, text);
+});
+
+test("what the copy knows of a going back or of an answer holds when the end of the transcript is lost", () => {
+  const copy = [said("a"), back("b", "c"), said("d")];
+  // The transcript as it was before the conversation went back.
+  const before = ["a", "b", "c"].map(said);
+  const holds = lines("a", "b", "c");
+  assert.deepEqual(shown(withLost(before, copy, holds)), ["a", ["b", "c"], "d"]);
+  const again = nextCopy(before, copy, holds);
+  assert.deepEqual([shown(again), nextCopy(before, again, holds)], [["a", ["b", "c"], "d"], again]);
+
+  const asks = step("q", "AskUserQuestion", { questions: [{ question: "Which paper?" }] }, "Your questions have been answered: \"Which paper?\"=\"Recycled\". You can now continue.");
+  const [whole, half] = [parseTranscript(asks.join("\n")), parseTranscript(asks[0] ?? "")];
+  const answers = (items: readonly ChatItem[]) => items.flatMap(i => (i.kind === "left" ? i.items : [i])).map(i => i.kind === "tool" && cardOf(i)?.text);
+  const inLeft = (items: readonly ChatItem[]): readonly ChatItem[] => [{ kind: "left", id: "left:q", at: "t", items }];
+  for (const put of [(items: readonly ChatItem[]) => items, inLeft]) {
+    assert.deepEqual(answers(withLost(put(half), keptItems(put(whole)), lines("q"))), ["Recycled"]);
+    assert.deepEqual(answers(nextCopy(put(half), keptItems(put(whole)), lines("q"))), ["Recycled"]);
+  }
+});
+
+test("a chat of which nothing is lost is the reader's own, not a copy of it", () => {
+  const now = [said("a"), back("b", "c"), said("d")];
+  assert.equal(withLost(now, keptItems(now), lines("a", "b", "c", "d")), now);
 });

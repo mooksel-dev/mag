@@ -1,0 +1,139 @@
+import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { nextCopy, parseCopy } from "../shared/conversation-copy.ts";
+import type { ChatItem } from "../shared/transcript.ts";
+import { changeFile } from "./safe-write.ts";
+import { isDeletedNow } from "./session-file.ts";
+import type { Shown } from "./transcript.ts";
+import { journalDir } from "./workspace.ts";
+
+// mag's copies of conversations: the harness deletes a transcript some weeks after its last line. They stand beside the
+// journal, which git ignores: these are the person's own words, for this computer and their account only. A session has
+// a folder with a file for each of its conversations, so that all of it goes when the session is deleted.
+
+const COPIES_FOLDER = "copies";
+/** Where a mag up to 0.4 kept what the runs of schedules said. It is read and never written to: such a mag reads it still. */
+const RUNS_FOLDER = "left";
+
+type Copy = {
+  readonly items: readonly ChatItem[];
+  /** Changes with the file. */
+  readonly stamp: string;
+  /** What is wrong with the copy, in words for the person; "" for nothing. */
+  readonly trouble: string;
+};
+
+const NONE: Copy = { items: [], stamp: "", trouble: "" };
+
+const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+const cannotRead = (why: string): string => `mag cannot read its copy of this conversation, and leaves it as it is: ${why}`;
+
+const isThere = (path: string): boolean => statSync(path, { throwIfNoEntry: false }) !== undefined;
+
+const allow = (path: string, mode: number) => {
+  if (isThere(path) && (statSync(path).mode & 0o777) !== mode) chmodSync(path, mode);
+};
+
+/** Something for each conversation of each session. */
+const bySession = <T>() => {
+  const all = new Map<string, Map<string, T>>();
+  return {
+    get(session: string, conversation: string): T | undefined {
+      return all.get(session)?.get(conversation);
+    },
+    set(session: string, conversation: string, value: T) {
+      all.set(session, (all.get(session) ?? new Map<string, T>()).set(conversation, value));
+    },
+    delete(session: string, conversation: string) {
+      all.get(session)?.delete(conversation);
+    },
+    forget(session: string) {
+      all.delete(session);
+    },
+  };
+};
+
+export const createCopies = (root: string) => {
+  const dir = join(journalDir(root), COPIES_FOLDER);
+  const folderOf = (session: string): string => join(dir, session);
+  const pathOf = (session: string, conversation: string): string => join(folderOf(session), `${conversation}.json`);
+  const runPathOf = (conversation: string): string => join(journalDir(root), RUNS_FOLDER, `${conversation}.json`);
+  /** The copies as they were read last: each good for as long as the file is as it was. */
+  const known = bySession<Copy>();
+  /** Why a copy could not be written the last time. */
+  const unwritten = bySession<string>();
+
+  const inFile = (session: string, conversation: string): Copy => {
+    try {
+      const file = [pathOf(session, conversation), runPathOf(conversation)].find(isThere);
+      if (!file) {
+        known.delete(session, conversation);
+        return NONE;
+      }
+      const info = statSync(file);
+      // The time of its last change too: a program can set back the time it was written, and not that one.
+      const stamp = [basename(dirname(file)), info.size, info.mtimeMs, info.ctimeMs].join(":");
+      const before = known.get(session, conversation);
+      if (before?.stamp === stamp) return before;
+      const items = parseCopy(readFileSync(file, "utf8"));
+      const copy: Copy = { items: items ?? [], stamp, trouble: items ? "" : cannotRead(`${file} is not a copy it knows`) };
+      known.set(session, conversation, copy);
+      return copy;
+    } catch (error) {
+      known.delete(session, conversation);
+      return { ...NONE, trouble: cannotRead(wordsOf(error)) };
+    }
+  };
+
+  return {
+    read(session: string, conversation: string): Copy {
+      const copy = inFile(session, conversation);
+      return copy.trouble ? copy : { ...copy, trouble: unwritten.get(session, conversation) ?? "" };
+    },
+
+    /**
+     * Brings the copy up to what its transcript shows now. One that cannot be read is left as it is, and nothing is
+     * written; nor is anything of a session that is deleted, also by another mag a moment ago.
+     */
+    keep(session: string, conversation: string, shown: Shown) {
+      unwritten.delete(session, conversation);
+      const before = inFile(session, conversation);
+      if (before.trouble) return;
+      const file = pathOf(session, conversation);
+      try {
+        // They may have come here with a copy of the workspace, which made them for everyone.
+        for (const folder of [dir, folderOf(session)]) allow(folder, 0o700);
+        allow(file, 0o600);
+        changeFile(
+          file,
+          (text) => {
+            const items = text === "" ? before.items : parseCopy(text);
+            if (!items) throw new Error("another program has just written something else there");
+            const next = nextCopy(shown.items, items, shown.holds);
+            return next.length === 0 || isDeletedNow(root, session) ? null : JSON.stringify(next);
+          },
+          { isPrivate: true },
+        );
+      } catch (error) {
+        unwritten.set(session, conversation, `mag could not write its copy of this conversation: ${wordsOf(error)}`);
+      }
+    },
+
+    /** The folder with a session's copies; null for none. */
+    folderOf(session: string): string | null {
+      return existsSync(folderOf(session)) ? folderOf(session) : null;
+    },
+
+    /** What a mag up to 0.4 kept of a conversation; null for nothing. */
+    runFileOf(conversation: string): string | null {
+      return existsSync(runPathOf(conversation)) ? runPathOf(conversation) : null;
+    },
+
+    /** The session is deleted: nothing of it is held in memory. */
+    forget(session: string) {
+      known.forget(session);
+      unwritten.forget(session);
+    },
+  };
+};

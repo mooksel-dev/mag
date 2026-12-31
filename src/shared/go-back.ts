@@ -1,7 +1,7 @@
 import { isWake } from "./ends.ts";
 import { sameWords } from "./journal.ts";
 import { screenAsk } from "./screen-ask.ts";
-import type { ChatItem } from "./transcript.ts";
+import { isCompacted, type ChatItem } from "./transcript.ts";
 
 // Going back in a conversation: to before a message of the person's, to say it in other words, or to an answer, to go on
 // from there. The harness does it itself, in the menu of its /rewind: a list of what the person said, and then a
@@ -13,11 +13,12 @@ const isPrompt = (item: ChatItem): item is Extract<ChatItem, { readonly kind: "u
 
 /**
  * The harness's list reaches back to the last compaction at most, once it was started again. It has nothing of a
- * conversation that is read from mag's copy.
+ * conversation that is read from mag's copy; that one goes on until the next begins, also over a compaction.
  */
 const inReach = (items: readonly ChatItem[]): readonly ChatItem[] => {
-  const reach = items.slice(items.map(i => i.kind === "note" && i.cut === true).lastIndexOf(true) + 1);
-  return reach.some(i => i.kind === "note" && i.source === "copy") ? [] : reach;
+  const copy = items.map(i => i.kind === "note" && i.source === "copy").lastIndexOf(true);
+  const isNative = copy < 0 || items.slice(copy).some(i => i.kind === "note" && i.cut === true && !isCompacted(i));
+  return isNative ? items.slice(items.map(i => i.kind === "note" && i.cut === true).lastIndexOf(true) + 1) : [];
 };
 
 /**

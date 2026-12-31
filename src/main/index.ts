@@ -290,6 +290,7 @@ const openWorkspace = (root: string): Workspace => {
       const { earlier, resumeId, cwd } = sessions.where(id);
       return { ids: [...earlier, resumeId], cwd };
     },
+    copyOf: memory.copies.read,
     decisionsOf: memory.decisions.own,
   });
   const connectors = createConnectors({
@@ -417,9 +418,9 @@ const runsBefore = (state: State, schedule: Schedule, run: Session) =>
     });
 
 const deleteSession = (id: string): Promise<void> =>
-  need().sessions.remove(id, async (resumeId, cwd) => {
-    const kept = need().memory.keptFile(resumeId);
-    for (const file of [...conversationFiles(resumeId, cwd), ...(kept ? [kept] : [])]) await shell.trashItem(file);
+  need().sessions.remove(id, async (resumeId) => {
+    const kept = need().memory.copies.runFileOf(resumeId);
+    for (const file of [...conversationFiles(resumeId), ...(kept ? [kept] : [])]) await shell.trashItem(file);
   }).then(async () => {
     const file = need().memory.journal.fileOf(id);
     if (existsSync(file)) await shell.trashItem(file);

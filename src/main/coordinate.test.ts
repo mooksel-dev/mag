@@ -6,8 +6,9 @@ import { test } from "node:test";
 import { endsIn } from "../shared/ends.ts";
 import { newsNote } from "../shared/news.ts";
 import type { ChatItem } from "../shared/transcript.ts";
-import type { Chat, HookEvent, Need, Session } from "../shared/types.ts";
+import type { HookEvent, Need, Session } from "../shared/types.ts";
 import { createMemory } from "./memory.ts";
+import type { Transcript } from "./transcript.ts";
 import { openedBy } from "./one-mag.ts";
 import { createTopic, ensureWorkspace, topicsDir } from "./workspace.ts";
 
@@ -57,8 +58,17 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
         return "";
       },
     } as never,
-    readChat(id): Chat {
-      return { stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" };
+    readChat(id): Transcript {
+      const items = talks[id] ?? [];
+      return {
+        stamp: `${id}:${items.length}`,
+        items,
+        tokens: 0,
+        model: "",
+        holds(line) {
+          return items.some(i => i.id === line);
+        },
+      };
     },
     standing(s) {
       return s.status;

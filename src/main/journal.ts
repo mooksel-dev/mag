@@ -7,6 +7,7 @@ import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { cardOf, EMPTY_JOURNAL, messageOf, readJournal, sameWords, withMoved, type Author, type Brief, type Journal, type JournalLine, type Message, type Moved, type Question, type Recorded, type SaidLine } from "../shared/journal.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import { changeFile } from "./safe-write.ts";
+import { isDeletedNow } from "./session-file.ts";
 import { journalDir } from "./workspace.ts";
 
 // Writes the journal (shared/journal.ts): <workspace>/.mag/journal/<session>.jsonl. A message mag sends is written down
@@ -114,7 +115,8 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
   const of = (session: string): Journal => known(session).journal;
 
   const append = (session: string, ...lines: readonly JournalLine[]) => {
-    if (lines.length === 0) return;
+    // What another mag deleted a moment ago must not begin again with a line.
+    if (lines.length === 0 || isDeletedNow(root, session)) return;
     const file = fileOf(session);
     // A line cut off by a crash must not swallow the next one.
     const torn = existsSync(file) && statSync(file).size > 0 && !readFileSync(file, "utf8").endsWith("\n");

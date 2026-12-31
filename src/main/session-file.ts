@@ -43,6 +43,12 @@ export const readList = <T extends Row>(root: string): SessionList<T> => {
   };
 };
 
+/** Whether the session is deleted as the file says at this moment: another mag may have done it, and this one not read it yet. */
+export const isDeletedNow = (root: string, id: string): boolean => {
+  const file = sessionsFile(root);
+  return existsSync(file) && (parse<Row>(readFileSync(file, "utf8")) ?? []).some(row => row.id === id && isDeleted(row));
+};
+
 export const writeList = (root: string, list: SessionList<Row>) => {
   const file = sessionsFile(root);
   mkdirSync(dirname(file), { recursive: true });

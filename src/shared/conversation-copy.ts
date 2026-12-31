@@ -68,3 +68,104 @@ const keptItem = (item: ChatItem): readonly ChatItem[] => {
 };
 
 export const keptItems = (items: readonly ChatItem[]): readonly ChatItem[] => items.flatMap(keptItem);
+
+/** Whether a transcript has the line or the call with this id. */
+type Holds = (id: string) => boolean;
+
+/** An answer is a block of its line: "line:0". */
+const lineOf = (id: string): string => id.replace(/:\d+$/, "");
+
+const inside = (items: readonly ChatItem[]): readonly ChatItem[] => items.flatMap(item => (item.kind === "left" ? item.items : [item]));
+
+/**
+ * What the reader shows of a transcript, with the items of the copy whose lines the transcript no longer holds, each
+ * where it stood: behind the one it followed, or before everything. What the transcript holds goes the way the reader
+ * says, so that a message the conversation went back from does not come back. Two things only the copy may know, when
+ * the end of the transcript is lost: that the conversation went back from an item, which is for good, and what came
+ * back from a step.
+ */
+export const withLost = (now: readonly ChatItem[], copy: readonly ChatItem[], holds: Holds): readonly ChatItem[] => {
+  const left = new Set(inside(copy.filter(item => item.kind === "left")).map(item => item.id));
+  const done = new Map(inside(copy).flatMap(item => (item.kind === "tool" && item.done ? [[item.id, item] as const] : [])));
+  const finished = (item: ChatItem): ChatItem => {
+    const known = item.kind === "tool" && !item.done ? done.get(item.id) : undefined;
+    if (known) return { ...item, done: true, failed: known.failed, tookMs: known.tookMs, result: known.result, ...(known.agent && { agent: known.agent }) } as ChatTool;
+    if (item.kind !== "left") return item;
+    const items = item.items.map(finished);
+    return items.some((inner, i) => inner !== item.items[i]) ? { ...item, items } : item;
+  };
+  const shown = new Map(inside(now).map(item => [item.id, finished(item)]));
+  const stays = now.filter(item => !left.has(item.id)).map(finished);
+
+  /** The item at the top that each item stands in; most are that themselves. */
+  const placeOf = new Map(stays.flatMap(top => (top.kind === "left" ? [top, ...top.items] : [top]).map(item => [item.id, top.id] as const)));
+  const isLost = (item: ChatItem): boolean =>
+    item.kind === "left" ? item.items.every(isLost) : !placeOf.has(item.id) && (shown.has(item.id) || (!holds(item.id) && !holds(lineOf(item.id))));
+  const behind = new Map<string, readonly ChatItem[]>();
+  const START = "";
+  let last = START;
+  const put = (item: ChatItem) => behind.set(last, [...(behind.get(last) ?? []), item]);
+  for (const item of copy) {
+    if (item.kind !== "left") {
+      if (isLost(item)) put(item);
+      else if (placeOf.has(item.id)) last = item.id;
+      continue;
+    }
+    const items = item.items.map(inner => shown.get(inner.id) ?? inner);
+    if (isLost(item)) {
+      put({ ...item, items });
+      continue;
+    }
+    const before = last;
+    for (const inner of items) {
+      // Without one of its neighbours it still is something the conversation went back from.
+      if (isLost(inner)) put(last === before ? { ...item, id: `left:${inner.id}`, items: [inner] } : inner);
+      else if (placeOf.has(inner.id)) last = inner.id;
+    }
+    last = placeOf.get(last) ?? last;
+  }
+  const isAsItWas = behind.size === 0 && stays.length === now.length && stays.every((item, i) => item === now[i]);
+  if (isAsItWas) return now;
+  const filled = (items: readonly ChatItem[]): readonly ChatItem[] =>
+    items.flatMap(item => [item.kind === "left" ? { ...item, items: filled(item.items) } : item, ...(behind.get(item.id) ?? [])]);
+  return [...(behind.get(START) ?? []), ...filled(stays)];
+};
+
+/** The copy as it is to be now. */
+export const nextCopy = (now: readonly ChatItem[], copy: readonly ChatItem[], holds: Holds): readonly ChatItem[] => withLost(keptItems(now), copy, holds);
+
+type Fields = Readonly<Record<string, unknown>>;
+const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
+const areStrings = (value: Fields, ...names: readonly string[]): boolean => names.every(name => typeof value[name] === "string");
+
+/** Whether it has all that an item of its kind has in a copy. */
+const isItem = (value: unknown): value is ChatItem => {
+  if (!isObject(value) || !areStrings(value, "id")) return false;
+  switch (value.kind) {
+    case "user":
+      return areStrings(value, "text", "at") && typeof value.images === "number";
+    case "assistant":
+    case "command":
+      return areStrings(value, "text", "at");
+    case "note":
+      return areStrings(value, "text") && (value.at === undefined || areStrings(value, "at"));
+    case "tool":
+      return areStrings(value, "name", "summary", "input", "path", "startedAt", "result")
+        && typeof value.tookMs === "number" && typeof value.failed === "boolean" && typeof value.done === "boolean" && value.edit === null
+        && (value.agent === undefined || (isObject(value.agent) && areStrings(value.agent, "id")));
+    case "left":
+      return areStrings(value, "at") && Array.isArray(value.items) && value.items.every(isItem);
+    default:
+      return false;
+  }
+};
+
+/** The items in the text of a copy; null for a text with anything in it that is none, such as what a later mag may write. */
+export const parseCopy = (text: string): readonly ChatItem[] | null => {
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) && value.every(isItem) ? value : null;
+  } catch {
+    return null;
+  }
+};
