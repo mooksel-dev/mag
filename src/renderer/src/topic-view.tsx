@@ -1,16 +1,18 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { folderLabel, lastOf } from "../../shared/folder.ts";
+import { runsWith } from "../../shared/session-info.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
-import type { Schedule, Session, StartOptions, Topic, Workspace } from "../../shared/types.ts";
+import type { Picked, Schedule, Session, Source, SourceRef, StartOptions, Takes, Topic, Workspace } from "../../shared/types.ts";
 import { Composer } from "./composer.tsx";
 import { useCatalog } from "./catalog.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { addToDraft, focusComposer } from "./drafts.ts";
+import { addToDraft, focusComposer, setDraft } from "./drafts.ts";
 import { FolderLine } from "./folder-line.tsx";
 import { DotsIcon, TopicIcon } from "./icons.tsx";
 import { StartBar } from "./run-bar.tsx";
 import { useStartPicks } from "./start-options.ts";
+import { SourceLine, TakeOver, useSource, useTicks } from "./sources.tsx";
 import { TopicSections, useTopicPage } from "./topic-page.tsx";
 import type { Doc } from "./viewer.tsx";
 
@@ -38,6 +40,12 @@ type TopicViewProps = {
   onDoc(doc: Doc): void;
   /** The first message of a new session in the topic. */
   onStart(text: string, options: StartOptions): void;
+  /** What the session that is written here goes on from; null for a plain new one. */
+  readonly source: SourceRef | null;
+  /** The next session goes on from this; null for nothing. */
+  onSource(source: SourceRef | null): void;
+  /** The first message of a session that goes on from it. Says whether it started. */
+  onContinue(from: SourceRef, text: string, options: StartOptions, takes: Takes): Promise<boolean>;
 };
 
 export const TopicView: React.FC<TopicViewProps> = (props) => {
@@ -45,10 +53,14 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
   const page = useTopicPage(topic.path, workspace);
   // Two workspaces may each have a topic at the same path.
   const draftKey = `topic:${workspace.root}\n${topic.path}`;
+  const from = props.source;
+  const source = useSource(from);
+  const ticks = useTicks(from);
+  const isTakeOver = from?.kind === "coordinator";
   return (
     <div className="chat on-topic">
       <header className="head">
-        <Crumbs tree={workspace.tree} topic={topic.path} onTopic={props.onTopic} />
+        <Crumbs tree={workspace.tree} topic={topic.path} current={isTakeOver ? "Take over coordination" : undefined} onTopic={props.onTopic} />
         <button
           className="iconbtn"
           title="Actions"
@@ -61,36 +73,62 @@ export const TopicView: React.FC<TopicViewProps> = (props) => {
           <DotsIcon />
         </button>
       </header>
-      <div className="scroll" key={topic.path}>
-        <div className="tpage">
-          <h1>
-            <TopicIcon size={22} />
-            {props.naming ? <TitleField name={topic.title} onDone={props.onNamed} /> : <span>{topic.title}</span>}
-          </h1>
-          {props.note}
-          {page
-            ? (
-                <TopicSections
-                  page={page}
-                  topic={topic}
-                  workspace={workspace}
-                  sessions={props.sessions}
-                  schedules={props.schedules}
-                  goTo={props.goTo}
-                  onTopic={props.onTopic}
-                  onSession={props.onSession}
-                  onSchedule={props.onSchedule}
-                  onNewSchedule={props.onNewSchedule}
-                  onWrite={(text) => {
-                    addToDraft(draftKey, text);
-                    focusComposer();
-                  }}
-                />
-              )
-            : null}
-        </div>
-      </div>
-      <StartBox draftKey={draftKey} topic={topic} workspace={workspace} cwd={page?.cwd ?? ""} autoFocus={!props.naming} onStart={props.onStart} onDoc={props.onDoc} />
+      {isTakeOver
+        ? (
+            <div className="scroll" key="take-over">
+              {source ? <TakeOver source={source} ticks={ticks} sessions={props.sessions} titleOf={path => findTopic(workspace.tree, path)?.title ?? path} onSession={props.onSession} /> : null}
+            </div>
+          )
+        : (
+            <div className="scroll" key={topic.path}>
+              <div className="tpage">
+                <h1>
+                  <TopicIcon size={22} />
+                  {props.naming ? <TitleField name={topic.title} onDone={props.onNamed} /> : <span>{topic.title}</span>}
+                </h1>
+                {props.note}
+                {page
+                  ? (
+                      <TopicSections
+                        page={page}
+                        topic={topic}
+                        workspace={workspace}
+                        sessions={props.sessions}
+                        schedules={props.schedules}
+                        goTo={props.goTo}
+                        onTopic={props.onTopic}
+                        onSession={props.onSession}
+                        onSchedule={props.onSchedule}
+                        onNewSchedule={props.onNewSchedule}
+                        onContinue={report => props.onSource({ kind: "report", report })}
+                        onWrite={(text) => {
+                          addToDraft(draftKey, text);
+                          focusComposer();
+                        }}
+                      />
+                    )
+                  : null}
+              </div>
+            </div>
+          )}
+      <StartBox
+        draftKey={draftKey}
+        topic={topic}
+        workspace={workspace}
+        cwd={page?.cwd ?? ""}
+        autoFocus={!props.naming}
+        source={source}
+        sourceSession={props.sessions.find(s => s.id === source?.session) ?? null}
+        top={from && source !== undefined ? <SourceLine source={source} onSession={props.onSession} onDrop={() => props.onSource(null)} /> : undefined}
+        onStart={(text, options) => {
+          if (!from) return props.onStart(text, options);
+          void props.onContinue(from, text, options, source ? ticks.takes(source) : { children: [], work: [] }).then((isStarted) => {
+            // It is refused: what was written is not lost.
+            if (!isStarted) setDraft(draftKey, text);
+          });
+        }}
+        onDoc={props.onDoc}
+      />
     </div>
   );
 };
@@ -102,8 +140,18 @@ type StartBoxProps = {
   /** Where the session will run. */
   readonly cwd: string;
   readonly autoFocus: boolean;
+  /** What it goes on from, as far as it is known, and the session that is: it starts as that one ran. */
+  readonly source?: Source | null;
+  readonly sourceSession: Session | null;
+  readonly top?: React.ReactNode;
   onStart(text: string, options: StartOptions): void;
   onDoc(doc: Doc): void;
+};
+
+/** What a session that goes on from another one starts with: "never ask" is not passed on, as nothing runs that says it. */
+const picksOf = (session: Session): Picked => {
+  const { mode, ...runs } = runsWith(session.info);
+  return { ...runs, ...(mode && mode !== "bypassPermissions" && { mode }) };
 };
 
 /** The box a session is started from, and what the session will know. */
@@ -112,7 +160,12 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   const catalog = useCatalog("topic", topic.path);
   const [picked, above, setPicked] = useStartPicks(workspace.root, topic.path);
   const titleOf = (path: string | undefined): string | undefined => (path === undefined ? undefined : `As in ${findTopic(workspace.tree, path)?.title ?? path}`);
-  const base = { picks: above.picks, whose: { model: titleOf(above.from.model), effort: titleOf(above.from.effort), mode: titleOf(above.from.mode) } };
+  const { source, sourceSession } = props;
+  // Picked for one that goes on from another, it is for that one only: the topic's next sessions start as before.
+  const [pickedFor, setPickedFor] = React.useState<{ readonly session: string; readonly own: Picked }>({ session: "", own: {} });
+  const as = sourceSession ? `As ${sourceSession.name} ran` : "";
+  const own = pickedFor.session === sourceSession?.id ? pickedFor.own : {};
+  const base = sourceSession ? { picks: picksOf(sourceSession), whose: { model: as, effort: as, mode: as } } : { picks: above.picks, whose: { model: titleOf(above.from.model), effort: titleOf(above.from.effort), mode: titleOf(above.from.mode) } };
   const [size, setSize] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
@@ -121,16 +174,20 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
   }, [topic.path, workspace]);
   const way = titlesTo(workspace.tree, topic.path).map(t => t.title);
   // Another folder for the one session to start: not kept, the next one runs where the topic's do.
-  const [elsewhere, setElsewhere] = React.useState<{ readonly topic: string; readonly path: string } | null>(null);
-  const folder = elsewhere?.topic === topic.path ? elsewhere.path : null;
+  const [elsewhere, setElsewhere] = React.useState<{ readonly topic: string; readonly path: string | null } | null>(null);
+  const folder = elsewhere?.topic === topic.path ? elsewhere.path : (source?.cwd || null);
   return (
     <Composer
       draftKey={props.draftKey}
       autoFocus={props.autoFocus}
       rows={2}
-      placeholder={`Start a session in ${topic.title}…`}
+      placeholder={source ? "What should it go on with?" : `Start a session in ${topic.title}…`}
+      top={props.top}
       onSend={(text) => {
-        props.onStart(text, { ...above.picks, ...picked, ...(folder && { cwd: folder }) });
+        const picks = sourceSession ? own : { ...above.picks, ...picked };
+        // Not in the folder of the one it goes on from: the person said so.
+        const runsIn = folder ?? (source?.cwd ? cwd : "");
+        props.onStart(text, { ...picks, ...(runsIn && { cwd: runsIn }) });
         setElsewhere(null);
       }}
       commands={catalog.commands}
@@ -154,14 +211,16 @@ const StartBox: React.FC<StartBoxProps> = (props) => {
                   topic={topic}
                   cwd={cwd}
                   picked={folder}
-                  onPick={path => setElsewhere(path ? { topic: topic.path, path } : null)}
+                  onPick={path => setElsewhere({ topic: topic.path, path })}
                 />
               </div>
             )
           : null
       }
     >
-      <StartBar catalog={catalog} options={picked} base={base} onChange={setPicked} note="Kept for this topic's next sessions, and for the topics in it." />
+      {sourceSession
+        ? <StartBar catalog={catalog} options={own} base={base} onChange={next => setPickedFor({ session: sourceSession.id, own: next })} note="For this session only." />
+        : <StartBar catalog={catalog} options={picked} base={base} onChange={setPicked} note="Kept for this topic's next sessions, and for the topics in it." />}
     </Composer>
   );
 };

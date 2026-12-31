@@ -17,10 +17,10 @@ import { AimLine, TalkContext, type Talk } from "./acts.tsx";
 import { AgentsContext, AgentsLine, type SessionAgents } from "./agents.tsx";
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
-import { useAway } from "./around.ts";
+import { Around, useAway } from "./around.ts";
 import { useCatalog } from "./catalog.ts";
 import { Conversation, PAGE, useChat, type Marks } from "./conversation.tsx";
-import { DeafNote, EndedCard } from "./ended.tsx";
+import { ClosedCard, DeafNote, EndedCard } from "./ended.tsx";
 import { ElsewhereLine, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";
 import { WhichCard } from "./which-card.tsx";
@@ -161,6 +161,9 @@ type ChatViewProps = {
   onFile(path: string, how?: FileHow): void;
   onSession(id: string): void;
   onStop(): void;
+  /** What can be done with a closed session. */
+  onOpenAgain(): void;
+  onContinue(kind: "session" | "coordinator"): void;
 };
 
 /** What "Try again" says after an error: the conversation is whole, so Claude goes on from where it broke off. */
@@ -239,6 +242,7 @@ const hasArrived = (sent: Pending, items: readonly ChatItem[], turnOver: boolean
 
 export const ChatView: React.FC<ChatViewProps> = (props) => {
   const { session, chat, asks } = props;
+  const { sessions } = React.useContext(Around);
   const id = session.id;
   const key = `session:${id}`;
   const catalog = useCatalog("session", id);
@@ -392,16 +396,19 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     if (value.kind === "terminal") props.onTerminal();
   };
 
-  const from = props.parent ?? props.by;
+  // Whose agent started it, which is not always the one it stands under; one the person started has only that.
+  const from = props.by ?? props.parent ?? sessions.find(s => s.id === session.continues);
+  const lead = props.by
+    ? session.fork ? "Forked by the agent of " : "Started by the agent of "
+    : props.parent ? (session.fork ? "Forked from " : "Child of ") : session.tookOver ? "Took over coordination from " : "Continued from ";
   const origin = from
     ? (
         <span>
-          {!props.parent ? "Started by the agent of " : session.fork ? "Forked from " : "Child of "}
+          {lead}
           <SessionLink session={from} onSession={props.onSession} />
-          {props.parent && props.by ? ", started by its agent" : ""}
         </span>
       )
-    : null;
+    : session.continues ? <span>{`${lead}a session that was deleted`}</span> : null;
 
   return (
     <div className="chat">
@@ -498,6 +505,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />
           ))}
+          {session.hidden ? <ClosedCard session={session} onOpenAgain={props.onOpenAgain} onContinue={props.onContinue} /> : null}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
         </div>
       </div>

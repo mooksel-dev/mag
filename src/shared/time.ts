@@ -28,6 +28,12 @@ export const dayLabel = (at: string, now = new Date()): string => {
   return day.toLocaleDateString("en-GB", { day: "numeric", month: "short", year });
 };
 
+/** "12 March", "12 March 2029": a day in a sentence. */
+export const dayOf = (at: string, now = new Date()): string => {
+  const day = new Date(at);
+  return day.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: day.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+};
+
 /** "13:17": the time of the day, for a row that stands under its day. */
 export const timeOf = (at: string): string => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
