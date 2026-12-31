@@ -280,6 +280,10 @@ test("after a compaction all messages that are not sorted come back: whole as fa
   assert.doesNotMatch(whole, / more, after/);
   const cut = compact(10, 200);
   assert.equal(cut.match(/^- m\w+: "ITEM\d+ weigh the parcels .{300,} … .*and say so"$/gm)?.length, 10);
+  // Short ones do not wait for room that long ones would need.
+  const short = compact(40, 0);
+  assert.equal(short.match(/^- m\w+: "ITEM\d+ and say so"$/gm)?.length, 40);
+  assert.doesNotMatch(short, / more, after/);
   const many = compact(60, 30);
   const listed = many.match(/^- m\w+: "ITEM\d+ weigh/gm)?.length ?? 0;
   assert.ok(listed > 20);
@@ -299,32 +303,31 @@ test("a compaction three seconds after a start is a start of its own, and its pa
   assert.match(memory.context("a", "state", () => "", "a", true), /The till is done/);
 });
 
-test("right after a compaction the session is asked once to put away what stands in no file; one that plans, once the mode is over", () => {
-  const ASKED = /"In no file"[\s\S]*with record_decision; [\s\S]*a file that the state names; [\s\S]*with write_state; /;
-  const tool = (name: string, mode: string): HookEvent => ({ hook_event_name: "PostToolUse", session_id: "x", tool_name: name, permission_mode: mode });
-  const at = setUp([session("a")]);
-  assert.match(startOf(at, "said", true, "a"), ASKED);
-  assert.equal(at.memory.told("a", tool("Read", "default")), "");
+test("two compactions within two seconds are two, each with what was not sorted by then", () => {
+  const { memory, talks, clock } = setUp([session("a")]);
+  const compacted = (): string => {
+    memory.told("a", { hook_event_name: "PreCompact", session_id: "a" });
+    memory.context("a", "topic", () => "", "a", true);
+    return memory.context("a", "said", () => "", "a", true);
+  };
+  talks.a = [user("u1", "ITEM1", 1)];
+  memory.refresh("a");
+  assert.deepEqual(itemsIn(compacted()), ["ITEM1"]);
+  talks.a = [...talks.a, user("u2", "ITEM2", 2)];
+  memory.refresh("a");
+  clock.now = new Date(clock.now.getTime() + 2000);
+  assert.deepEqual(itemsIn(compacted()), ["ITEM1", "ITEM2"]);
+});
 
+test("right after a compaction the session is asked once to put away what stands in no file, and told when, should it plan", () => {
+  const ASKED = /"In no file"[\s\S]*now, or in plan mode as soon as that is over[\s\S]*with record_decision; [\s\S]*a file that the state names; [\s\S]*with write_state; /;
   const info = { model: "", effort: "", mode: "plan", contextSize: 0 } as const;
-  for (const over of [tool("ExitPlanMode", "plan"), tool("Read", "default"), { ...prompt("go on"), permission_mode: "default" }]) {
-    const mag = setUp([session("a", { info })]);
-    const said = startOf(mag, "said", true, "a");
-    assert.match(said, /was compacted/);
-    assert.doesNotMatch(said, ASKED);
-    for (const event of [tool("Read", "plan"), { ...prompt("and the labels"), permission_mode: "plan" }]) assert.doesNotMatch(mag.memory.told("a", event), ASKED);
-    // The same conversation goes on in another process.
-    startOf(mag, "topic", false, "a");
-    const told = mag.memory.told("a", over);
-    assert.match(told, /^mag: this conversation was compacted while you planned\./);
-    assert.match(told, ASKED);
-    assert.doesNotMatch(mag.memory.told("a", tool("Read", "default")), ASKED);
+  for (const own of [{}, { info }]) {
+    const mag = setUp([session("a", own)]);
+    assert.match(startOf(mag, "said", true, "a"), ASKED);
+    // Nothing of it waits in mag, so nothing is lost when mag is closed meanwhile.
+    for (const tool of ["Read", "ExitPlanMode"]) assert.equal(mag.memory.told("a", { hook_event_name: "PostToolUse", session_id: "x", tool_name: tool }), "");
   }
-  // After a /clear there is no summary to put anything away from.
-  const cleared = setUp([session("a", { info })]);
-  startOf(cleared, "said", true, "a");
-  cleared.memory.context("a", "topic", () => "", "another");
-  assert.equal(cleared.memory.told("a", tool("Read", "default")), "");
 });
 
 test("under a message stand the sessions that were started on its words, in the chat of the session it was written in", () => {

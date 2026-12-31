@@ -98,7 +98,7 @@ it. It adds five things:
   something was chosen, what was tried and dropped, what was promised and not done yet, and what you said in passing
   about how you want things done.
 - **What to put away.** Right after it the session is asked, once, to write these down where they last: as decisions, in
-  the state, in a file the state names. One that plans is asked once the mode is over. mag does not check that it was done.
+  the state, in a file the state names; when it plans, as soon as the mode is over. mag does not check that it was done.
 - **The topic's files go in again,** so what was decided does not depend on the summary.
 - **All your messages that were not sorted yet come back,** whole as long as they fit, else as much of each as there is
   room for, so a decision in one of them can still be recorded.
