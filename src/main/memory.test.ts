@@ -562,36 +562,20 @@ test("a message only the first of three decisions was recorded from comes back w
   }
 });
 
-test("a decision that was refused keeps its message waiting, also when the last one went through after it", () => {
-  const wrong = { replaces: ["nope"] };
-  const refused = sorting();
-  refused.settles(FIRST);
-  assert.throws(() => refused.settles(SECOND, true, wrong), /there is no decision "nope"/);
-  refused.event("Stop");
-  assert.deepEqual(refused.waits(), ["u1"]);
-  assert.match(lineIn(refused.memory.told("a", prompt("go on"))), /recorded from it already: \^\w{4} "Postgres for the ledger\."$/);
-
-  // Three calls made side by side, the second of them refused, and all of them may rest on the same words.
-  const yes = sorting("yes");
-  yes.settles({ ...FIRST, quote: "yes" });
-  assert.throws(() => yes.settles({ ...SECOND, quote: "yes" }, false, wrong));
-  yes.settles({ ...THIRD, quote: "yes" }, true);
-  assert.deepEqual(yes.waits(), ["u1"]);
-  const beside = sorting();
-  beside.settles(FIRST);
-  assert.throws(() => beside.settles(SECOND, false, wrong));
-  assert.match(beside.settles(THIRD, true), /A decision before this one was refused, so its message m\w+ still waits/);
-  assert.deepEqual(beside.waits(), ["u1"]);
-  beside.settles(SECOND, true);
-  assert.deepEqual(beside.waits(), []);
-  assert.deepEqual(beside.entries(), ["Postgres", "Receipts", "euros"]);
-
-  // What was refused in one turn holds up nothing in the next.
-  const later = sorting();
-  assert.throws(() => later.settles(SECOND, false, wrong));
-  later.event("Stop");
-  later.settles(FIRST, true);
-  assert.deepEqual(later.waits(), []);
+test("a quote from another message than the one named sorts neither, and says which wait", () => {
+  const { talks, settles, waits, memory, idOf } = sorting();
+  talks.a = [user("u1", THREE, 1), user("u2", "Open on Sunday, please", 2)];
+  memory.refresh("a");
+  const [three, sunday] = [idOf(THREE), idOf("Open on Sunday, please")];
+  assert.ok(settles(FIRST, true, { message: sunday }).includes(`Its words are in message ${three}, not in ${sunday}. Not sorted yet: ${three}, ${sunday}.`));
+  assert.deepEqual(waits(), ["u1", "u2"]);
+  memory.settle("a", [three]);
+  assert.ok(settles(SECOND, true, { message: sunday }).includes(`Not sorted yet: ${sunday}. Record what is left in it,`));
+  assert.deepEqual(waits(), ["u2"]);
+  // A name leads to no message of another session than its own.
+  memory.journal.append("new", { k: "said", id: "m00000a", at: at(3), topic: "pay", by: "owner", text: "Good morning", uuid: "n1" });
+  assert.throws(() => memory.record("new", { ...THIRD, ...PLAIN, message: "m00000a" }, true), /the person wrote nothing like that/);
+  assert.match(memory.record("new", { ...THIRD, ...PLAIN, message: `${three}@a` }, true), /^Recorded/);
 });
 
 test("nothing more in a message after its first decision: no_decision ends its sorting, and what was recorded stays", () => {

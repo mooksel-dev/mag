@@ -132,7 +132,7 @@ test("no part goes over the hook's cap, whatever the files hold, and no decision
   writeFileSync(join(topics, "payments/refunds/decisions.md"), decisions("Own"));
   writeFileSync(join(topics, "payments/refunds/state.md"), "Стан справ. ".repeat(3000));
   const work = Array.from({ length: 80 }, (_, i) => `- session ${i} works on something`);
-  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, session: "x", name: `m${i}@${"x".repeat(36)}`, text: "слово ".repeat(400), answers: "питання ".repeat(400), recorded: "рішення ".repeat(400), where: "x", shown: 0 }));
+  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, session: "x", name: `m${i}@${"x".repeat(36)}`, text: "слово ".repeat(400), answers: "питання ".repeat(400), recorded: Array.from({ length: 90 }, (_, n) => ({ entry: `a${n}`, lead: "рішення ".repeat(40) })), where: "x", shown: 0 }));
   const context = topicContext(root, "payments/refunds", { work, unsorted: fitUnsorted(unsorted, UNSORTED_SHARE).lines });
   for (const name of CONTEXT_PARTS.filter(n => !n.startsWith("said"))) assert.ok(context[name].length > 0 && context[name].length <= PART_MAX + 200, `${name}: ${context[name].length}`);
   for (let i = 0; i < 90; i++) {
@@ -140,6 +140,25 @@ test("no part goes over the hook's cap, whatever the files hold, and no decision
     assert.ok(`${context.decisions}${context["decisions-2"]}`.includes(`Own number ${i}.`), `own ${i}`);
   }
   assert.ok(buildCompacted("a", unsorted).length <= PART_MAX);
+});
+
+test("the decisions recorded from a message all keep their ids; what does not fit is counted", () => {
+  const lineOf = (count: number, lead: string) => {
+    const recorded = Array.from({ length: count }, (_, n) => ({ entry: n === 1 ? "" : `d${String(n).padStart(3, "0")}`, lead: `${n} ${lead}` }));
+    const one = { id: "m1", session: "x", name: "m1@x", text: "word ".repeat(400), answers: "ask ".repeat(400), recorded, where: "x", shown: 0 };
+    const [line = ""] = fitUnsorted([one], UNSORTED_SHARE).lines;
+    assert.ok(line.length <= UNSORTED_SHARE);
+    return line.slice(line.indexOf("recorded from it already"));
+  };
+  const nine = lineOf(9, "is kept in the ledger of the shop for a year".repeat(3));
+  assert.deepEqual(nine.match(/\^d\d{3}/g), [0, 2, 3, 4, 5, 6, 7, 8].map(n => `^d00${n}`));
+  assert.match(nine, /"1 is [^"]*" \(the person took it back\)/);
+  assert.doesNotMatch(nine, / more$/);
+  const many = lineOf(60, "is kept in the ledger of the shop for a year");
+  const named = many.match(/\^d\d{3}|took it back/g) ?? [];
+  assert.ok(named.length > 8);
+  assert.match(many, new RegExp(` and ${60 - named.length} more$`));
+  assert.equal(lineOf(3, "short"), "recorded from it already: ^d000 \"0 short\", \"1 short\" (the person took it back), ^d002 \"2 short\"");
 });
 
 test("a topic can name files a project has already", () => {

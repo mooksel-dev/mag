@@ -31,6 +31,9 @@ export type Neighbour = {
   readonly dir: string;
 };
 
+/** A decision recorded from a message: its entry's id, "" when the person took it back, and its first words. */
+type RecordedFrom = { readonly entry: string; readonly lead: string };
+
 /** A message of the person nobody has looked through yet for decisions. */
 export type Unsorted = {
   /** Unique in its session only. */
@@ -40,8 +43,8 @@ export type Unsorted = {
   readonly name: string;
   readonly text: string;
   readonly answers: string;
-  /** What was recorded from it already, by a session that did not get to the end of it; "" for nothing. */
-  readonly recorded: string;
+  /** What was recorded from it already, by a session that did not say that this was all. */
+  readonly recorded: readonly RecordedFrom[];
   /** The session it was sent in; "" for this one. */
   readonly where: string;
   /** How many times a session was given it already. */
@@ -167,8 +170,31 @@ const MORE_MAX = 40;
 /** A message, what it answered and what was recorded from it, together: any one line fits in UNSORTED_SHARE, so none is too long to be shown. */
 const UNSORTED_TEXTS = UNSORTED_SHARE - LINE_FRAME - WHERE_MAX - MORE_MAX;
 
+/** Of each decision so much at least. */
+const LEAD_MIN = 12;
+const recordedEntry = (r: RecordedFrom, max: number): string =>
+  r.entry ? `^${r.entry} "${snip(r.lead, max)}"` : `"${snip(r.lead, max)}" (the person took it back)`;
+
+/** The decisions in so much room: their words are shortened before one of them is left out, and then it says how many are. */
+const recordedText = (list: readonly RecordedFrom[], room: number): string => {
+  const whole = list.map(r => recordedEntry(r, r.lead.length)).join(", ");
+  if (whole.length <= room) return whole;
+  const frameOf = (r: RecordedFrom): number => recordedEntry({ ...r, lead: "" }, 0).length + ", ".length;
+  const fitting: RecordedFrom[] = [];
+  let least = MORE_MAX;
+  for (const r of list) {
+    least += frameOf(r) + Math.min(r.lead.length, LEAD_MIN);
+    if (least > room) break;
+    fitting.push(r);
+  }
+  const words = shares(fitting.map(r => r.lead.length), fitting.reduce((left, r) => left - frameOf(r), room - MORE_MAX));
+  const more = list.length - fitting.length;
+  return `${fitting.map((r, i) => recordedEntry(r, words[i] ?? 0)).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+};
+const recordedSize = (m: Unsorted): number => Math.min(recordedText(m.recorded, Number.MAX_SAFE_INTEGER).length, UNSORTED_OTHER);
+
 const unsortedLine = (m: Unsorted, text: number, answers: number, recorded: number): string =>
-  `- ${m.name}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ""}${m.recorded ? ` — recorded from it already: ${snip(m.recorded, recorded)}` : ""}`;
+  `- ${m.name}${m.where ? ` (in the session "${snip(m.where, WHERE_MAX)}")` : ""}: "${snip(m.text, text)}"${m.answers ? ` — it answered: "${snipEnd(m.answers, answers)}"` : ""}${m.recorded.length > 0 ? ` — recorded from it already: ${recordedText(m.recorded, recorded)}` : ""}`;
 
 /** The messages to sort, as the model is shown them: the least shown get the room, and keep the order of the list. */
 export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly lines: readonly string[]; readonly fitting: readonly Unsorted[] } => {
@@ -176,7 +202,7 @@ export const fitUnsorted = (list: readonly Unsorted[], room: number): { readonly
   let left = room - MORE_MAX;
   for (const m of [...list].sort((a, b) => a.shown - b.shown).slice(0, UNSORTED_MAX)) {
     const most = m.where ? UNSORTED_OTHER : UNSORTED_OWN;
-    const [text = 0, answers = 0, recorded = 0] = shares([Math.min(m.text.length, most), Math.min(m.answers.length, most), Math.min(m.recorded.length, UNSORTED_OTHER)], UNSORTED_TEXTS);
+    const [text = 0, answers = 0, recorded = 0] = shares([Math.min(m.text.length, most), Math.min(m.answers.length, most), recordedSize(m)], UNSORTED_TEXTS);
     const line = unsortedLine(m, text, answers, recorded);
     if (line.length + 1 > left) break;
     lineOf.set(m, line);
@@ -311,7 +337,7 @@ export const buildCompacted = (session: string, unsorted: readonly Unsorted[] = 
   const title = "### Messages of the person from before it, not sorted yet";
   const list = unsorted.slice(0, UNSORTED_MAX);
   const room = PART_MAX - head.length - title.length - list.length * LINE_FRAME;
-  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER), Math.min(m.recorded.length, UNSORTED_OTHER)]), room);
+  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER), recordedSize(m)]), room);
   return [`${head}\n\n${title}`, ...list.map((m, i) => unsortedLine(m, rooms[i * 3] ?? 0, rooms[i * 3 + 1] ?? 0, rooms[i * 3 + 2] ?? 0))].join("\n");
 };
 

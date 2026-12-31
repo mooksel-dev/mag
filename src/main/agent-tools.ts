@@ -146,7 +146,7 @@ const TOOLS: readonly Tool[] = [
       },
       section: text("The heading to put it under, when the file has several"),
       message: text("The id of the message, when mag gave you one"),
-      last: flag("true when nothing more of that message is left to record: with its only decision, or with the last one. Without it mag brings the message up again, for the rest"),
+      last: flag("true when nothing more of that message is left to record: with its only decision, or with the last one, after the calls for the others came back. Without it mag brings the message up again, for the rest"),
       entry: text("The id of an entry you recorded and got something wrong in: it is written anew"),
     },
     required: ["decision", "reason", "place", "replaces", "amends"],
@@ -846,6 +846,12 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const tool = run[name];
       if (!tool) throw new Error(`mag has no tool "${name}"`);
       return tool(args);
+    },
+    refused(name, args) {
+      if (name !== "record_decision" || args.yours === true) return "";
+      const message = maybe(args, "message");
+      const entry = maybe(args, "entry")?.replace(/^\^/, "");
+      return deps.memory.refuse(me.id, { quote: str(args, "quote"), ...(message && { message }), ...(entry && { entry }) });
     },
   };
 };

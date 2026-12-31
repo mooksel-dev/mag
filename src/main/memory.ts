@@ -68,6 +68,8 @@ const SHOWN_MAX = 3;
 const SAME_START_MS = 4000;
 /** The first message of a process is written down a moment before the process is there. */
 const EARLY_MS = 1000;
+/** In place of a message, where a refused decision names none. */
+const WHOLE_TURN = "";
 /** Between two transcripts read at the start, so that the window stays quick. */
 const CATCH_UP_GAP_MS = 30;
 /** How many entries a new decision is held against at once, how many of them from topics beside, and how much of each. */
@@ -201,8 +203,11 @@ export const createMemory = (deps: MemoryDeps) => {
   /** What a session, or the next one of a topic ("topic:pay"), is to hear with its next step, and which wakes nobody. */
   const asides = new Map<string, readonly string[]>();
   const starts = new Map<string, Start>();
-  /** The decisions of the person a session was refused in the turn it is on, until each is recorded after all. */
-  const refused = new Map<string, readonly string[]>();
+  /**
+   * The messages a session was refused a decision about in the turn it is on, by key; WHOLE_TURN for one that says of no
+   * message what it is about. `last` does not sort these: only the session knows whether that decision came in after all.
+   */
+  const refused = new Map<string, ReadonlySet<string>>();
 
   const keyOf = (m: MessageRef): string => `${m.session}|${m.id}`;
   const isWaiting = (m: Message): boolean => m.by === "owner" && !m.sorted && m.uuid !== undefined;
@@ -221,13 +226,12 @@ export const createMemory = (deps: MemoryDeps) => {
   const inTopic = (topic: string): readonly Session[] => sessions.list().filter(s => s.topic === topic);
 
   /** The decisions recorded from a message, or from a part of it, for the one who looks through the rest. */
-  const recordedFrom = (m: Message): string => {
+  const recordedFrom = (m: Message): Unsorted["recorded"] => {
     const { messages, changes } = journal.of(m.session);
     const same = new Set(messages.filter(o => o.uuid === m.uuid).map(o => o.id));
     return changes
       .filter(c => !c.by && same.has(c.message))
-      .map(c => (c.undone ? `"${decisions.leadIn(c.text)}" (the person took it back)` : `^${c.entry} "${decisions.leadIn(c.text)}"`))
-      .join(", ");
+      .map(c => ({ entry: c.undone ? "" : c.entry, lead: decisions.leadIn(c.text) }));
   };
 
   const asUnsorted = (m: Message, reader: Session): Unsorted => ({
@@ -586,31 +590,27 @@ export const createMemory = (deps: MemoryDeps) => {
     return [...new Set([...replaced.flatMap(old => nearest(old, CLOSEST_TO_REPLACED)), ...nearest(text, CLOSEST)])];
   };
 
-  const recordOrRefuse = (session: string, args: RecordArgs) => {
-    const others = (refused.get(session) ?? []).filter(decision => decision !== args.decision);
-    try {
-      const done = decisions.record(session, args);
-      refused.set(session, others);
-      return done;
-    } catch (e) {
-      if (args.by !== "claude") refused.set(session, [...others, args.decision]);
-      throw e;
-    }
-  };
-
   /**
-   * Sorts the message of a decision when that was the last one in it, else says that it still waits. Calls made side by
-   * side can have the last one go through and one before it refused: then the message waits too.
+   * Sorts the message of a decision when that was the last one in it, else says what still waits. Calls made side by side
+   * can have the last one go through and one before it refused, and a call can name another message than its quote is from.
    */
-  const sortedWith = (session: string, change: Recorded, isLast: boolean): string => {
+  const sortedWith = (session: string, change: Recorded, isLast: boolean, name?: string): string => {
     const message = journal.of(change.session).messages.find(m => m.id === change.message);
-    if (!message || message.sorted) return "";
-    const isRefused = (refused.get(session) ?? []).length > 0;
-    if (isLast && !isRefused) {
-      journal.sort([message]);
-      return "";
+    const named = name ? journal.named(session, name) : null;
+    if (!message) return "";
+    const called = nameFor(session, message);
+    if (named && keyOf(named) !== keyOf(message)) {
+      const waiting = [message, named].filter(m => !m.sorted).map(m => nameFor(session, m));
+      return `Its words are in message ${called}, not in ${nameFor(session, named)}.${waiting.length > 0 ? ` Not sorted yet: ${waiting.join(", ")}. Record what is left in ${waiting.length > 1 ? "them" : "it"}, or give the id to no_decision when nothing is.` : ""}`;
     }
-    return `${isLast ? "A decision before this one was refused, so its" : "Its"} message ${nameFor(session, message)} still waits for the rest: record what is left, or give the id to no_decision when nothing is.`;
+    if (message.sorted) return "";
+    if (!isLast) return `Its message ${called} still waits for the rest: record what is left, or give the id to no_decision when nothing is.`;
+    const notes = refused.get(session);
+    if (notes?.has(keyOf(message)) || notes?.has(WHOLE_TURN)) {
+      return `A call before this one was refused, so \`last\` did not sort its message ${called}: when everything in it is recorded, give its id to no_decision.`;
+    }
+    journal.sort([message]);
+    return "";
   };
 
   return {
@@ -896,9 +896,9 @@ export const createMemory = (deps: MemoryDeps) => {
      * of its message is left to record.
      */
     record(session: string, args: RecordArgs, isLast = false): string {
-      const done = recordOrRefuse(session, args);
+      const done = decisions.record(session, args);
       const { entry } = done.change;
-      const unsorted = args.by === "claude" ? "" : sortedWith(session, done.change, isLast);
+      const unsorted = args.by === "claude" ? "" : sortedWith(session, done.change, isLast, args.message);
       news.wrote(session, [
         { file: done.change.file, entry },
         ...[...done.change.replaced, ...done.amended].map(r => ({ file: r.file, entry: r.id })),
@@ -1005,10 +1005,23 @@ export const createMemory = (deps: MemoryDeps) => {
         : `The old name "${before}" still stands in ${places.join(", ")}. Mend what is said of today: write_context, write_state, record_decision with \`entry\` or \`amends\`. What tells of the past keeps it.`;
     },
 
+    /** A call to record a decision of the person came to nothing: what there is to add to the reason. */
+    refuse(session: string, call: Pick<RecordArgs, "quote" | "message" | "entry">): string {
+      const about = decisions.about(session, call);
+      const waiting = about.filter(m => !m.sorted);
+      const [closed] = about;
+      if (closed && waiting.length === 0) return `Its message ${nameFor(session, closed)} is sorted already, so mag will not bring this up: record it again when it is right.`;
+      refused.set(session, new Set([...(refused.get(session) ?? []), ...(closed ? waiting.map(keyOf) : [WHOLE_TURN])]));
+      return "";
+    },
+
     /** Nothing in these messages lasts, or nothing more than was recorded from them, says a session; by the names it was given. */
     settle(session: string, names: readonly string[]): string {
       const found = names.map(name => ({ name, message: journal.named(session, name) }));
-      journal.sort(found.flatMap(f => (f.message ? [f.message] : [])));
+      const messages = found.flatMap(f => (f.message ? [f.message] : []));
+      journal.sort(messages);
+      const over = new Set([WHOLE_TURN, ...messages.map(keyOf)]);
+      if (messages.length > 0) refused.set(session, new Set([...(refused.get(session) ?? [])].filter(key => !over.has(key))));
       const unknown = found.filter(f => !f.message).map(f => f.name);
       return unknown.length > 0
         ? `There is no message ${unknown.join(", ")} in this session; the others are noted. One of another session has the id mag listed, with what stands after @.`

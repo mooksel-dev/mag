@@ -139,23 +139,28 @@ export const createDecisions = (deps: DecisionsDeps) => {
   const listWith = (topic: string, entry: string): string | undefined =>
     topicPaths(root, topic).lists.find(file => entriesOf(file).some(e => e.id === entry));
 
-  /** The person's message the quote is from: this session's latest one with these words, else the latest anywhere. */
+  /**
+   * The person's message the quote is from: the one it is said to be from; else this session's latest one with these
+   * words, else the latest anywhere. A name that is wrong leads to no message of another session than it names.
+   */
+  const sourceOf = (session: string, quote: string, name?: string, earlier?: Recorded): Message | undefined => {
+    const all = journal.messages();
+    const said = name ? journal.named(session, name) : all.find(m => m.id === earlier?.message && m.session === earlier.session);
+    const isFrom = (m: Message): boolean => m.by === "owner" && isQuoted(quote, ownWords(m.text));
+    if (said && isFrom(said)) return said;
+    const found = all.filter(m => isFrom(m) && (!name || m.session === said?.session)).sort((a, b) => b.at.localeCompare(a.at));
+    return found.find(m => m.session === session) ?? found[0];
+  };
+
   const quoted = (session: string, quote: string, name?: string, earlier?: Recorded): Message => {
     deps.refresh?.(session);
-    const all = journal.messages();
-    const byTime = (a: Message, b: Message) => b.at.localeCompare(a.at);
-    const own = all.filter(m => m.session === session).sort(byTime);
-    const rest = all.filter(m => m.session !== session).sort(byTime);
-    const holds = (m: Message) => isQuoted(quote, m.by === "owner" ? ownWords(m.text) : m.text);
-    const message = name ? journal.named(session, name) : all.find(m => m.id === earlier?.message && m.session === earlier.session);
-    if (name && !message) throw new Error(`There is no message "${name}" in this session. One of another session has the id mag listed, with what stands after @. Or leave "message" out: the quote finds it`);
-    if (message?.by === "owner" && holds(message)) return message;
-    const found = [...own, ...rest].find(m => m.by === "owner" && holds(m));
-    if (found) return found;
-    if ([...own, ...rest].some(m => m.by !== "owner" && holds(m))) {
+    if (name && !journal.named(session, name)) throw new Error(`There is no message "${name}" in this session. One of another session has the id mag listed, with what stands after @. Or leave "message" out: the quote finds it`);
+    const source = sourceOf(session, quote, name, earlier);
+    if (source) return source;
+    if (journal.messages().some(m => m.by !== "owner" && isQuoted(quote, m.text))) {
       throw new Error("Not recorded: those words are in a message that an agent or mag wrote, not the person");
     }
-    const said = own.some(m => isQuoted(quote, m.answers));
+    const said = journal.of(session).messages.some(m => isQuoted(quote, m.answers));
     throw new Error(
       said
         ? "Not recorded: those are your own words, not the person's. Quote what they wrote (\"yes\" is enough when they agreed). When they decided nothing, record nothing"
@@ -261,8 +266,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
     return journal.of(session).messages.filter(m => !m.dropped).at(-1) ?? { id: "", session };
   };
 
+  const earlierOf = (entry: string): Recorded | undefined => journal.changes().find(c => c.entry === entry && !c.undone);
+
   const record = (session: string, given: RecordArgs, into?: string): Outcome => {
-    const earlierOf = (entry: string) => journal.changes().find(c => c.entry === entry && !c.undone);
     const place = placeFor(given, given.entry ? earlierOf(given.entry) : undefined);
     const args = { ...given, topic: place.topic };
     const earlier = args.entry ? earlierOf(args.entry) : undefined;
@@ -433,6 +439,15 @@ export const createDecisions = (deps: DecisionsDeps) => {
 
   return {
     record,
+
+    /** The messages a call to record is about, also one that was refused: the one it names, and the one its quote is from. */
+    about(session: string, call: Pick<RecordArgs, "quote" | "message" | "entry">): readonly Message[] {
+      deps.refresh?.(session);
+      const named = call.message ? journal.named(session, call.message) : null;
+      const source = sourceOf(session, call.quote, named ? call.message : undefined, call.entry ? earlierOf(call.entry) : undefined);
+      return [...(named ? [named] : []), ...(source && source !== named ? [source] : [])];
+    },
+
     leadIn,
     wordsIn,
     ruleOf,
