@@ -53,6 +53,9 @@ opens the workspace the next time; a list there that mag cannot read is left alo
 A session an agent started on words of yours has `asked` in its row, `{"session":"…","message":"m1a2b3"}`: the message it
 quoted, which is one only in the session it was written in. An older mag keeps the line and shows nothing of it.
 
+A session a topic was made of has `"describes":true` in its row until it starts there and is asked to write what the topic
+is. An older mag keeps the line and asks nothing.
+
 A copy of a conversation is a JSON list of the chat's items in their order, each with its `kind` and `id`: `user`,
 `assistant`, `command`, `tool`, `note`, and `left` with the `items` the conversation went back from. Of a `tool` the
 `input` and `result` are empty, but for a question or a plan you answered: empty means not kept. mag changes a copy only
@@ -136,7 +139,8 @@ Look at what was merged last week and tell me what I should know, in five lines.
 Claude Code takes at most 10,000 characters from a hook, so the context goes in through several `SessionStart` hooks, a
 part from each (`CONTEXT_PARTS` in `src/main/context.ts`): what the topic is, how work goes in mag, what the topics above
 say, the topic's own decisions, its state, and what is open there: the tasks, the other sessions, the messages to sort.
-What is above, the topic's decisions and its state may take two hooks each. After a compaction one more part says where
+What is above, the topic's decisions and its state may take two hooks each. A run of a schedule gets the answer of the
+last run in a part of its own (`last-run`), up to 8,000 characters. After a compaction one more part says where
 the rest of the talk can be looked up. No entry is cut in the middle: when the decisions are too many, the newest go in
 whole and the others by their first words, and under the list stands how many are there only so, how many not at all,
 and in which file all of them are. A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
