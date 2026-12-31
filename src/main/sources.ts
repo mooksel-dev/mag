@@ -126,7 +126,7 @@ export const createSources = (deps: SourcesDeps) => {
       work: mine.map((w) => {
         const executor = sessionOf(w.session);
         const now = executor ? memory.standing(executor) : "deleted";
-        const standing = { open: now, waits: "done: its report comes to you in a moment", more: `told once, more to come · ${now}` }[w.state];
+        const standing = { open: now, untaken: `not begun yet · ${now}`, waits: "done: its report comes to you in a moment", more: `told once, more to come · ${now}` }[w.state];
         return { session: w.session, name: w.name, place: w.topic === session.topic ? "" : decisions.titleOf(w.topic), asked: w.asked, standing };
       }),
       reports,

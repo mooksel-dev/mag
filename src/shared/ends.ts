@@ -35,19 +35,29 @@ export type End = {
 export type EndLine = { readonly name: string; readonly place: string; readonly asked: string; readonly end: End };
 
 /**
+ * Whether an end was told with a later one of its session. What wakes nobody is told in the order it came; a report goes
+ * before all of that, so for want of room it may have been told without a stop from before it.
+ */
+const isToldWith = (end: End, told: End): boolean => end.session === told.session && !end.wake && !(told.wake && end.message);
+
+/**
  * Of the ends written to one session, in the order they were written, those it still has to be told: the last one of
  * each piece of work it gave, beside it that the person stopped that work, and the last one of what they did themself in
- * each session. An end before one that was told is told with it.
+ * each session.
  */
 export const waitingIn = (ends: readonly End[]): readonly End[] => {
   const last = new Map<string, End>();
   for (const end of ends) {
-    const [work, stopped, own] = [`${end.session} work ${end.message ?? ""}`, `${end.session} stopped ${end.message ?? ""}`, `${end.session} own`];
-    const kind = end.wake ? work : end.message ? stopped : own;
+    const [work, stopped] = [`${end.session} work ${end.message ?? ""}`, `${end.session} stopped ${end.message ?? ""}`];
+    const kind = end.wake ? work : end.message ? stopped : `${end.session} own`;
     // It went on after that, and what came of it is the news.
     if (end.wake) last.delete(stopped);
-    if (!end.given) last.set(kind, end);
-    else for (const told of [kind, own]) last.delete(told);
+    if (!end.given) {
+      last.set(kind, end);
+      continue;
+    }
+    last.delete(kind);
+    for (const [key, before] of last) if (isToldWith(before, end)) last.delete(key);
   }
   return [...last.values()];
 };

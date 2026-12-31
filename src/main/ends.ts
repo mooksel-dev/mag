@@ -402,7 +402,7 @@ export const createEnds = (deps: EndsDeps) => {
       const givenOut = (state: OwedWork["state"], of: (session: string) => readonly Message[]): readonly OwedWork[] =>
         deps.list().filter(s => s.id !== id).flatMap(s =>
           of(s.id).filter(m => given.giverOf(m) === id).map((m): OwedWork => ({ session: s.id, message: m.id, name: s.name, topic: s.topic, asked: firstWords(m), at: m.at, state })));
-      const unfinished = givenOut("open", own => [...given.unfinished(own), ...untaken(own).filter(given.isWork)]);
+      const unfinished = [...givenOut("open", given.unfinished), ...givenOut("untaken", own => untaken(own).filter(given.isWork))];
       const waiting = untoldTo(id).flatMap((e): readonly OwedWork[] => {
         if (!e.wake || !e.message || isIn(unfinished, { session: e.session, message: e.message })) return [];
         const from = sessionOf(e.session);

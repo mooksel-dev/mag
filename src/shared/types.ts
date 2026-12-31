@@ -281,16 +281,18 @@ export type SourceRef =
   | { readonly kind: "report"; readonly report: string };
 
 /**
- * Given work of a closed session that is owed to it. open: it is unfinished. waits: its report came, and nobody was told.
- * more: it was told while something still ran, and mag promised to tell what comes of that.
+ * Given work of a closed session that is owed to it. open: it is unfinished. untaken: Claude has not taken it up yet.
+ * waits: its report came, and nobody was told. more: it was told while something still ran, and mag promised to tell
+ * what comes of that.
  */
 export type OwedWork = WorkRef & {
   /** The session that does it, by its name, and the topic it is in. */
   readonly name: string;
   readonly topic: string;
   readonly asked: string;
+  /** When it was given; of one whose report waits, when that came. */
   readonly at: string;
-  readonly state: "open" | "waits" | "more";
+  readonly state: "open" | "untaken" | "waits" | "more";
 };
 
 /** A report a session was told: where it stands. `session` is "" for one that was deleted. */

@@ -598,6 +598,10 @@ test("ends: that the person stopped given work is told also when they went on th
   assert.deepEqual(ids(end("stopped", { message: "m1" }), end("done", { message: "m1", wake: true })), ["done"]);
   // What it came to before it was stopped is news of its own: only a server was left then.
   assert.deepEqual(ids(end("done", { message: "m1", wake: true }), end("stopped", { message: "m1" })), ["done", "stopped"]);
+  // Told in the order they came, an own turn is told with the stops before it: a mag up to 0.4 left those as if nobody had heard.
+  assert.deepEqual(ids(end("stopped", { message: "m1" }), end("own", { given: true })), []);
+  // A report goes before them, so there may have been no room for the stop.
+  assert.deepEqual(ids(end("stopped", { message: "m1" }), end("done", { message: "m2", wake: true, given: true })), ["stopped"]);
 });
 
 test("ends: a report to the one above gives it no work, so the two do not wake each other in turn", async () => {
@@ -1304,9 +1308,13 @@ test("ends: a report for a session the person closed wakes nobody, stands on its
   assert.deepEqual([told.length, handled], [0, []]);
   assert.deepEqual(reports(), [["a", "x1", "Session a", "Shop", "Fix the webhook", "Fixed."], ["", "", "The deleted one", "Shop", "Fix the webhook", "Fixed too."]]);
   assert.deepEqual(memory.page("shop/pay")?.reports, []);
-  // The page above only counts them, by the topic they stand in.
-  assert.deepEqual(memory.page("")?.reports.map(r => [r.topic, r.session]), [["shop", "a"], ["shop", ""]]);
-  set("giver", { hidden: false, status: "your-turn" });
+  // The page above only counts them, by the topic they stand in, also once the closed one was moved to another.
+  const above = memory.page("");
+  assert.deepEqual(above?.reports.map(r => [r.topic, r.session]), [["shop", "a"], ["shop", ""]]);
+  assert.equal(memory.page("", above?.stamp), null);
+  set("giver", { topic: "shop/mail" });
+  assert.deepEqual(memory.page("", above?.stamp)?.reports.map(r => r.topic), ["shop/mail", "shop/mail"]);
+  set("giver", { topic: "shop", hidden: false, status: "your-turn" });
   assert.match(memory.told("giver", event("UserPromptSubmit", { prompt: "Go on" })), /Fixed\.[\s\S]*Fixed too\./);
   assert.deepEqual(reports(), []);
 });
@@ -1957,6 +1965,14 @@ test("take over: a part ends after the one between was taken over: the new one h
   await wait(GATHER * 3);
   assert.deepEqual(toldTo.map(([to]) => to), ["next", "mid", "giver"]);
   assert.match(toldTo[2]?.[1] ?? "", /asked "Ship it"\) finished its turn:\n {2}Shipped\./);
+});
+
+test("work that Claude has not taken up is told apart from work it has begun, also when it ended its turn on that", () => {
+  const { memory, set, say } = setUp([GIVER, session("a", { status: "your-turn", unread: true })]);
+  say("a", "Fix the webhook", "agent", "giver");
+  memory.journal.said("a", { topic: "shop/pay", by: "agent", text: "Check the prices", from: "giver" });
+  set("giver", { hidden: true, status: "closed" });
+  assert.deepEqual(memory.ends.handedOut("giver").work.map(w => [w.asked, w.state]), [["Fix the webhook", "open"], ["Check the prices", "untaken"]]);
 });
 
 test("work that was told while something of it still ran is offered to the one that takes the place, as told once with more to come, and what comes goes there", async () => {

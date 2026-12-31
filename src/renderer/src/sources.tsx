@@ -150,7 +150,7 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
           ? (
               <Section title="Work it still waits for" note={`it reports to the new one; what you untick still reports to “${source.name}”`}>
                 {source.work.map(work => (
-                  <WorkRow key={keyOf(work)} work={work} session={props.sessions.find(s => s.id === work.session)} place={placeOf(work.topic)} given={isNamedAsAnother(work) ? `given ${clock(work.at)}` : ""} on={ticks.isTicked(work)} onToggle={() => ticks.toggle(work)} />
+                  <WorkRow key={keyOf(work)} work={work} session={props.sessions.find(s => s.id === work.session)} place={placeOf(work.topic)} given={work.state !== "waits" && isNamedAsAnother(work) ? `given ${clock(work.at)}` : ""} on={ticks.isTicked(work)} onToggle={() => ticks.toggle(work)} />
                 ))}
               </Section>
             )
@@ -193,8 +193,8 @@ const HOW: Readonly<Partial<Record<ReturnType<typeof markOf>, string>>> = { work
 
 const WorkRow: React.FC<WorkRowProps> = ({ work, session, place, given, on, onToggle }) => {
   const mark = session && markOf(session);
-  // Its session has done all it was at, and this is not done: Claude has not taken it up yet.
-  const isToBegin = work.state === "open" && (mark === "done" || mark === "unread");
+  // Of a session that is closed, stopped or waits for the person, that says more.
+  const isToBegin = work.state === "untaken" && mark !== "needs" && mark !== "failed" && mark !== "quiet";
   return (
     <label className="prow work" title={work.asked}>
       <input type="checkbox" checked={on} onChange={onToggle} />

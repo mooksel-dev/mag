@@ -860,7 +860,7 @@ export const createMemory = (deps: MemoryDeps) => {
       ...here.map(s => `${journal.stamp(s.id)}${isBusy(s) ? "!" : ""}`),
       ...questions.map(q => `${q.id}:${q.sides.map(s => s.text.length).join()}`),
       files.map(f => `${f.path}:${f.at}`).join(),
-      reports.map(r => `${r.id}:${r.session}:${r.name}:${r.toName}`).join(),
+      reports.map(r => `${r.id}:${r.topic}:${r.session}:${r.name}:${r.toName}`).join(),
       unreadable.join(),
       elsewhere ? `${elsewhere.since}:${[...elsewhere.added, ...elsewhere.gone, ...elsewhere.changed.map(c => c.after)].map(e => e.id).join()}` : "",
     ].join("|");
