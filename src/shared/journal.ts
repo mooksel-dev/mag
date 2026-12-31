@@ -129,12 +129,13 @@ export type BriefLine = {
 export type KeptLine = { readonly k: "kept"; readonly change: string; readonly at: string };
 
 /** The session's turn came to its end, and who has to know. */
-export type EndedLine = Omit<End, "session" | "book" | "given"> & {
+export type EndedLine = Omit<End, "session" | "book" | "given" | "told"> & {
   readonly k: "ended";
   /** The session that ended, when that one was deleted and the end is written down with the one it is for. */
   readonly of?: string;
 };
-export type GivenLine = { readonly k: "given"; readonly ids: readonly string[]; readonly at: string };
+/** These ends were told; `with`: beside which message or call of the session that was told, by its id. */
+export type GivenLine = { readonly k: "given"; readonly ids: readonly string[]; readonly at: string; readonly with?: string };
 
 /** One of two statements that cannot both hold: an entry of a topic, or something found to be so. */
 export type Side = {
@@ -321,7 +322,7 @@ export const readJournal = (session: string, source: string): Journal => {
       case "given":
         for (const id of line.ids) {
           const known = ends.get(id);
-          if (known) ends.set(id, { ...known, given: true });
+          if (known) ends.set(id, { ...known, given: true, told: { at: line.at, ...(line.with && { with: line.with }) } });
         }
         break;
       case "question": {

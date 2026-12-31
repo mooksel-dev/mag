@@ -24,6 +24,8 @@ export type End = {
   /** The first words of that work, when its message went with a deleted session. */
   readonly asked?: string;
   readonly given: boolean;
+  /** When it was told, and with what: the message or the call beside which it stood, by its id. A mag before did not write the second. */
+  readonly told?: { readonly at: string; readonly with?: string };
   /** What the session was called and where it was, for when it is deleted before anyone was told. */
   readonly name?: string;
   readonly topic?: string;
@@ -112,22 +114,12 @@ export type EndNote = { readonly name: string; readonly session: string; readonl
 /** A message with which mag itself begins a turn. The answer to it may be that nothing is needed. */
 export const isWake = (text: string): boolean => text.includes(ENDS_MARK) || isGoOn(text);
 
-const LINES = /^- "(.+?)" \(session ([\w-]+)(?:, in ".*?")?(?:, asked (?:"(.*?)"|by (the person)))?\) (finished its turn|stopped before it was done)(?:, but still has "(.+)" going)?:$/gm;
-
-/** What a line of such a message is about: the work, by its first words, or a turn of the person's own in that session. */
-export type Told = { readonly session: string; readonly asked: string; readonly isPersons: boolean };
-
-const toldBehind = (mark: string, text: string): readonly Told[] =>
-  text.includes(mark) ? [...text.matchAll(LINES)].map(([, , session = "", asked = "", person]): Told => ({ session, asked, isPersons: person !== undefined })) : [];
-
-/** What the message that woke a session told, and what a session at work was told along with a step. */
-export const toldIn = (text: string): readonly Told[] => toldBehind(ENDS_MARK, text);
-export const toldAlong = (text: string): readonly Told[] => toldBehind(ALONG_MARK, text.slice(Math.max(0, text.indexOf(ALONG_MARK))));
+const LINES = /^- "(.+?)" \(session ([\w-]+)(?:, in ".*?")?(?:, asked (?:".*?"|by the person))?\) (finished its turn|stopped before it was done)(?:, but still has "(.+)" going)?:$/gm;
 
 /** The sessions such a message is about; null when it is another message. */
 export const endsIn = (text: string): readonly EndNote[] | null =>
   text.includes(ENDS_MARK) || text.includes(ALONG_MARK)
     ? [...text.matchAll(LINES)].map(
-        ([, name = "", session = "", , , how = "", still = ""]): EndNote => ({ name, session, failed: how !== "finished its turn", still }),
+        ([, name = "", session = "", how = "", still = ""]): EndNote => ({ name, session, failed: how !== "finished its turn", still }),
       )
     : null;

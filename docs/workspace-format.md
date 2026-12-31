@@ -79,8 +79,10 @@ When a turn of a session comes to its end and another session has to know, the j
 gets a line: `{"k":"ended","id":"e1a2b3","at":"…","to":"…","wake":true,"failed":false,"text":"…","message":"m1a2b3",…}`.
 `to` is the session that is told, `message` the given work the turn was for, a line for each when it answered several;
 `still` names what was left running: when that ends, the work gets one more such line. A turn of your own has no
-`message` and `"wake":false`. `{"k":"given","ids":["e1a2b3"],"at":"…"}` says which
-of the ends in this journal were told: an id names an end only within its journal. When a session is deleted, its lines nobody was told go to the journal of the session they are for,
+`message` and `"wake":false`. `{"k":"given","ids":["e1a2b3"],"at":"…","with":"…"}` says which
+of the ends in this journal were told: an id names an end only within its journal. `with` is the id of what the session
+was told that beside, a message in its journal or a call in its transcript, so that a later look at that turn finds which
+work it was for. When a session is deleted, its lines nobody was told go to the journal of the session they are for,
 with `of`, the deleted one, and `asked`, the first words of the work. mag 0.4.0 and older knows no
 `message`: it reads each line with `wake` as the end of all the work that session had.
 

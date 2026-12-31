@@ -1422,3 +1422,23 @@ test("ends: what a deleted session had not told keeps apart from an end of the o
   assert.match(memory.told("mid", TOOL), /Of a\./);
   assert.deepEqual(memory.journal.of("mid").ends.map(e => e.given), [false, true]);
 });
+
+test("ends: a given line names what it was told with: the call, the person's message, the message that wakes", async () => {
+  const { memory, set, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  const reports = (text: string) => {
+    say("a", text, "agent", "giver");
+    memory.told("a", said(`${text}: done.`));
+  };
+  const withs = () => memory.journal.of("a").ends.map(e => e.told?.with);
+  set("giver", { status: "working" });
+  reports("One");
+  memory.told("giver", { ...TOOL, tool_use_id: "toolu_1" });
+  reports("Two");
+  const mine = memory.journal.said("giver", { topic: "shop", by: "owner", text: "Well?" });
+  memory.told("giver", event("UserPromptSubmit", { prompt: "Well?" }));
+  set("giver", { status: "your-turn" });
+  reports("Three");
+  await wait(GATHER * 3);
+  const woke = memory.journal.of("giver").messages.at(-1);
+  assert.deepEqual([woke?.by, withs()], ["mag", ["toolu_1", mine, woke?.id]]);
+});

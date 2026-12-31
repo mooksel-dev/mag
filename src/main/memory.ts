@@ -338,8 +338,11 @@ export const createMemory = (deps: MemoryDeps) => {
   /** Nothing is written while a session plans, so what waits is not brought up then: it would be shown its few times in vain. */
   const isPlanning = (session: Session, event?: HookEvent): boolean => (event?.permission_mode ?? session.info?.mode) === "plan";
 
-  /** What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one. */
-  const toldNow = (session: Session, unsorted: readonly Unsorted[]): string => {
+  /**
+   * What changed, what ended and what is not sorted, as much as one hook may say. The rest comes with the next one.
+   * `beside`: the id of the message or the call it is told with.
+   */
+  const toldNow = (session: Session, unsorted: readonly Unsorted[], beside: string): string => {
     const along = [session.id, `topic:${session.topic}`].flatMap(to => asides.get(to) ?? []).map(text => `mag: ${text}`).join("\n");
     const changed = news.told(session.id, session.topic, TOLD_MAX - along.length - "\n\n".length);
     for (const { file, before, after } of changed.rewritten) if (seen.has(session.id, file, before)) seen.got(session.id, file, after);
@@ -347,7 +350,7 @@ export const createMemory = (deps: MemoryDeps) => {
     asides.delete(session.id);
     asides.delete(`topic:${session.topic}`);
     const room = () => TOLD_MAX - parts.join("\n\n").length;
-    parts.push(ends.along(session.id, room()));
+    parts.push(ends.along(session.id, room(), beside));
     const head = "mag: earlier messages of the person that are not sorted yet. What one of them settles for good belongs in record_decision (with its id as `message`), without what was recorded from it already; the ids of those with nothing, or nothing more, go to no_decision, all in one call.";
     const { lines, fitting } = fitUnsorted(unsorted, room() - head.length);
     if (lines.length > 0) parts.push([head, ...lines].join("\n"));
@@ -1056,7 +1059,7 @@ export const createMemory = (deps: MemoryDeps) => {
         for (const note of lengthNotes(session, event)) tellAlong(id, note);
         news.own(id, writes(event));
         if (planned) refresh(id);
-        return toldNow(session, planned ? unsortedOf(session) : []);
+        return toldNow(session, planned ? unsortedOf(session) : [], event.tool_use_id ?? "");
       }
       if (name !== "UserPromptSubmit" || isCommand(event.prompt ?? "")) return "";
       stateLength.looked(id, topicPaths(root, session.topic).state);
@@ -1064,7 +1067,8 @@ export const createMemory = (deps: MemoryDeps) => {
       const isWoken = isWake(event.prompt ?? "");
       if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
       refresh(id);
-      const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt));
+      const message = journal.of(id).messages.filter(m => sameWords(m.text) === sameWords(event.prompt ?? "")).at(-1);
+      const told = toldNow(session, isPlanning(session, event) ? [] : unsortedOf(session, event.prompt), message?.id ?? "");
       if (isWoken) return told;
       return [pasteNote(id, event.prompt ?? ""), told].filter(Boolean).join("\n\n");
     },

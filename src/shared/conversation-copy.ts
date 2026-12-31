@@ -69,8 +69,7 @@ const keptItem = (item: ChatItem): readonly ChatItem[] => {
   }
 };
 
-export const keptItems = (items: readonly ChatItem[]): readonly ChatItem[] =>
-  items.flatMap(item => keptItem(item).map(kept => (item.told ? { ...kept, told: item.told } : kept)));
+export const keptItems = (items: readonly ChatItem[]): readonly ChatItem[] => items.flatMap(keptItem);
 
 /** Whether a transcript has the line or the call with this id. */
 type Holds = (id: string) => boolean;
