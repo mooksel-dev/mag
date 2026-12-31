@@ -446,7 +446,7 @@ For development and tests; in everyday use none of them is needed.
 | `MAG_BACKGROUND=1` | starts without showing the window |
 | `MAG_LOGIN_ENV=1` | asks the shell for its environment also when mag was started from a terminal |
 | `MAG_GATHER_MS` | how long ends of work are gathered before a session is told of them, in place of twenty seconds |
-| `MAG_OPENS` | a file: what mag would open in another app or show in Finder is written there, a line each, and nothing leaves mag |
+| `MAG_OPENS` | a file: what mag would open in another app or show in Finder is written there, a line each, and nothing leaves mag; what it would put into the Trash goes to a folder beside that file |
 | `MAG_CHOOSES` | a file: the folder it names is what the person "chose" where mag would show the system's folder dialog (for the workspace, for a topic or a session), and the dialog is not shown |
 | `MAG_SHOTS_KEEP` | for `site/shots/shoot.mjs`: keeps the folder it made, to look into |
 

@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, join } from "node:path";
-import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, protocol, shell } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, protocol } from "electron";
 import electronUpdater from "electron-updater";
 import { rankFiles } from "../shared/at-files.ts";
 import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
@@ -23,7 +23,7 @@ import { lastRunNote, lostNote, relationNote, runNote, startedByNote } from "./c
 import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
-import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder } from "./leaves.ts";
+import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder, trash } from "./leaves.ts";
 import { createGoOn, type GoOn } from "./go-on.ts";
 import { createHeard } from "./heard.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
@@ -337,7 +337,7 @@ const openWorkspace = (root: string): Workspace => {
     sessions,
     memory,
     discard(path) {
-      return shell.trashItem(path);
+      return trash(path);
     },
     failed: unexpected,
   });
@@ -518,7 +518,7 @@ const runSchedule = (id: string): Session => {
 
 const deleteSchedule = async (id: string) => {
   const { schedules } = need();
-  await shell.trashItem(schedules.find(id).file);
+  await trash(schedules.find(id).file);
   schedules.forget(id);
 };
 
@@ -555,7 +555,7 @@ const deleteTopic = async (topic: string) => {
   // All at once: each is marked as deleted before the first file goes, so that a break in the middle leaves none behind.
   await Promise.all(sessions.list().filter(s => isWithin(topic, s.topic)).map(s => deleteSession(s.id)));
   const dir = topicDir(root, topic);
-  if (existsSync(dir)) await shell.trashItem(dir);
+  if (existsSync(dir)) await trash(dir);
   schedules.forgetIn(topic);
   memory.gone(topic);
   // A session somebody proposed to start there has nowhere to start.

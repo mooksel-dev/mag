@@ -1,5 +1,7 @@
 import { app, clipboard, shell } from "electron";
-import { appendFileSync, renameSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdirSync, renameSync } from "node:fs";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { nearestThere, runsWhenOpened } from "./files.ts";
 
@@ -12,6 +14,15 @@ const leave = (what: "open" | "show" | "copy" | "trash", path: string, go: () =>
   const log = process.env.MAG_OPENS;
   if (log) appendFileSync(log, `${what} ${path}\n`);
   else go();
+};
+
+/** Puts it into the Trash; in a check, into a folder beside the file that says so. */
+export const trash = async (path: string) => {
+  const log = process.env.MAG_OPENS;
+  if (!log) return shell.trashItem(path);
+  appendFileSync(log, `trash ${path}\n`);
+  mkdirSync(`${log}-trash`, { recursive: true });
+  renameSync(path, join(`${log}-trash`, `${randomUUID()}-${basename(path)}`));
 };
 
 /** Shows it in Finder; of what is not there, the nearest folder that is. */
