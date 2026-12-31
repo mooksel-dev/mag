@@ -884,6 +884,26 @@ test("the words of the person count for a session under theirs; a short answer o
   assert.equal(memory.personSaid("giver", "yes"), null);
 });
 
+test("words the person said more than once mean what the newest message with them says, wherever it was written", () => {
+  const { memory, say, clock } = setUp([GIVER, session("work", { by: "giver" })]);
+  const newest = () => {
+    const found = memory.personSaid("work", "check the receipts of Friday");
+    return [found?.session, found?.text];
+  };
+  say("giver", "Check the receipts of Friday on Fable");
+  say("work", "Check the receipts of Friday on Opus only");
+  assert.deepEqual(newest(), ["work", "Check the receipts of Friday on Opus only"]);
+  clock.minute += 1;
+  say("giver", "Check the receipts of Friday, on Sonnet");
+  assert.deepEqual(newest(), ["giver", "Check the receipts of Friday, on Sonnet"]);
+  clock.minute += 1;
+  say("work", "Check the receipts of Friday yourself");
+  assert.deepEqual(newest(), ["work", "Check the receipts of Friday yourself"]);
+  // One they took back permits nothing.
+  memory.journal.drop("work", memory.personSaid("work", "check the receipts of Friday")?.id ?? "");
+  assert.equal(newest()[0], "giver");
+});
+
 test("something said along comes with the next step, once", () => {
   const { memory, start } = setUp([GIVER]);
   start("giver");

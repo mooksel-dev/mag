@@ -366,8 +366,9 @@ export const createMemory = (deps: MemoryDeps) => {
     !isFromHarness(prompt) && authorOf(prompt) === "owner" && !journal.of(id).messages.some(m => sameWords(m.text) === sameWords(prompt));
 
   /**
-   * The person's message with these words, for what only they may order: in this session, or in one it comes from. A
-   * schedule's recipe is their order to its runs.
+   * The person's message with these words, for what only they may order: in this session, or in one it comes from. When
+   * they said them more than once, the newest message decides what they mean, and of two at one time the nearest. A
+   * schedule's recipe is their order to its runs; what they took back is none.
    */
   const personSaid = (id: string, quote: string): Message | null => {
     refresh(id);
@@ -377,9 +378,13 @@ export const createMemory = (deps: MemoryDeps) => {
       const next = session.parent ?? session.by;
       return next ? line(next, [...seen, own]) : [...seen, own];
     };
-    const theirs = line(id).flatMap(own => journal.of(own).messages.filter(m => m.by === "owner" || (m.by === "schedule" && own === id)));
+    // The nearest session comes last, so that its message is the last of those from one time.
+    const theirs = [...line(id)]
+      .reverse()
+      .flatMap(own => journal.of(own).messages.filter(m => !m.dropped && (m.by === "owner" || (m.by === "schedule" && own === id))))
+      .sort((a, b) => a.at.localeCompare(b.at));
     const holds = (m: Message) => isQuoted(quote, ownWords(m.text));
-    if (wordCount(quote) >= WORDS_BY_THEMSELVES) return [...theirs].reverse().find(holds) ?? null;
+    if (wordCount(quote) >= WORDS_BY_THEMSELVES) return theirs.filter(holds).at(-1) ?? null;
     const last = theirs.filter(m => m.session === id && !isCommand(m.text)).at(-1);
     return last && holds(last) ? last : null;
   };

@@ -38,11 +38,11 @@ const MODELS: readonly ModelChoice[] = [
 type Answer = { readonly result?: { readonly content: readonly { readonly text: string }[]; readonly isError: boolean } };
 
 /** The tools of session "me" in this mode, over a workspace on disk and sessions that only write down what is asked. */
-const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}, models = MODELS) => {
+const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}, models = MODELS, own: Partial<Session> = {}) => {
   const root = mkdtempSync(join(tmpdir(), "mag-tools-"));
   ensureWorkspace(root);
   createTopic(root, "", "Pay");
-  const me = session("me", { info: { model: "", effort: "", mode, contextSize: 0 } });
+  const me = session("me", { info: { model: "", effort: "", mode, contextSize: 0 }, ...own });
   const log: unknown[] = [];
   const waits = new Map<string, readonly Need[]>(others.map(s => [s.id, s.needs ?? []]));
   const needsOf = (id: string): readonly Need[] => waits.get(id) ?? [];
@@ -241,6 +241,17 @@ test("a session starts by the word of the person: under this one, under another,
   assert.match(String(server.tools.find(t => t.name === "start_session")?.input.mode?.description), /Left out: the one this session/);
   assert.match((await call("start_session", { ...PIECE, quote, mode: "auto" })).text, /cannot give "auto"/);
   assert.match((await call("start_session", { ...PIECE, quote, under: "en", topic: "" })).text, /is in its topic/);
+});
+
+test("Fable said earlier in the session above gives none when the newer words here ask for another model", async () => {
+  const { log, call, said, needs } = setUp("default", [session("above")], {}, MODELS, { by: "above" });
+  said("Open a session for refunds on Fable", "owner", "above");
+  const message = said("Open a session for refunds on Opus only");
+  const quote = "Open a session for refunds";
+  assert.match((await call("start_session", { ...PIECE, model: "fable", quote })).text, /did not name Fable there\. Proposed/);
+  assert.deepEqual([log, needs().length], [[], 1]);
+  await call("start_session", { ...PIECE, quote });
+  assert.deepEqual((log[0] as readonly unknown[]).at(-1), { name: "Refunds", by: "me", agentPick: AGENT_PICK, asked: { session: "me", message } });
 });
 
 test("the agent picks the model and the effort of what it starts and says why; a fork goes on with its parent's", async () => {
