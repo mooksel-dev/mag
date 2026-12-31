@@ -67,6 +67,16 @@ export const harnessTitle = (resumeId: string, cwd: string): string => {
   }
 };
 
+const readFrom = (file: string, from: number, size: number): Buffer => {
+  const bytes = Buffer.alloc(Math.max(0, size - from));
+  const fd = openSync(file, "r");
+  try {
+    return bytes.subarray(0, readSync(fd, bytes, 0, bytes.length, from));
+  } finally {
+    closeSync(fd);
+  }
+};
+
 /** How far a transcript is read. */
 type Reading = {
   readonly file: string;
@@ -75,17 +85,20 @@ type Reading = {
   /** How much of the file is read, and the start of a line whose end is not written yet. */
   readonly read: number;
   readonly rest: Buffer;
+  /** The last of what is read, to tell a file that was added to from one that was written anew. */
+  readonly tail: Buffer;
   readonly stamp: string;
 };
 
-const stampOf = (info: Stats): string => `${info.size}:${info.mtimeMs}`;
+/** Another file under the name, or one whose time was set back, is told by its number and the time of its last change. */
+const stampOf = (info: Stats): string => [info.size, info.mtimeMs, info.ctimeMs, info.ino].join(":");
 
-/**
- * Whether a file that is not as it was can be read on. Shorter than what is read, as long as that and written to since,
- * or another file under the name: from the start.
- */
+const TAIL = 1024;
+const tailOf = (before: Buffer, added: Buffer): Buffer => Buffer.concat([before, added.subarray(-TAIL)]).subarray(-TAIL);
+
+/** Whether a file that is not as it was only had something added, and can be read on; otherwise it is read from the start. */
 const hasGrown = <T extends Reading>(known: T | undefined, file: string, info: Stats): known is T =>
-  known?.file === file && known.inode === info.ino && info.size > known.read;
+  known?.file === file && known.inode === info.ino && info.size > known.read && readFrom(file, known.read - known.tail.length, known.read).equals(known.tail);
 
 const takeAll = (reader: Reader, line: Buffer): void => reader.line(line.toString("utf8"));
 
@@ -103,12 +116,14 @@ export const readOn = async (file: string, known: Reading | undefined, take: (re
   const handle = await open(file, "r");
   let at = on?.read ?? 0;
   let begun: readonly Buffer[] = on ? [on.rest] : [];
+  let tail = on?.tail ?? Buffer.alloc(0);
   try {
     while (at < info.size) {
       const bytes = Buffer.allocUnsafe(Math.min(PIECE, info.size - at));
       const { bytesRead } = await handle.read(bytes, 0, bytes.length, at);
       if (bytesRead === 0) break;
       at += bytesRead;
+      tail = tailOf(tail, bytes.subarray(0, bytesRead));
       let start = 0;
       for (let end = bytes.indexOf(NEWLINE); end >= 0 && end < bytesRead; end = bytes.indexOf(NEWLINE, start)) {
         const line = Buffer.concat([...begun, bytes.subarray(start, end)]);
@@ -121,7 +136,7 @@ export const readOn = async (file: string, known: Reading | undefined, take: (re
   } finally {
     await handle.close();
   }
-  return { file, inode: info.ino, stamp: stampOf(info), read: at, rest: Buffer.concat(begun), reader };
+  return { file, inode: info.ino, stamp: stampOf(info), read: at, rest: Buffer.concat(begun), tail, reader };
 };
 
 /** What a transcript shows, and what it holds beside that. */
@@ -151,16 +166,6 @@ const EMPTY: Transcript = {
   },
 };
 
-const readFrom = (file: string, from: number, size: number): Buffer => {
-  const bytes = Buffer.alloc(Math.max(0, size - from));
-  const fd = openSync(file, "r");
-  try {
-    return bytes.subarray(0, readSync(fd, bytes, 0, bytes.length, from));
-  } finally {
-    closeSync(fd);
-  }
-};
-
 export const createTranscripts = () => {
   const cache = new Map<string, Known>();
 
@@ -188,6 +193,7 @@ export const createTranscripts = () => {
       reader,
       read: (on?.read ?? 0) + added.length,
       rest: Buffer.from(bytes.subarray(end)),
+      tail: tailOf(on?.tail ?? Buffer.alloc(0), added),
       stamp,
       chat,
     });
