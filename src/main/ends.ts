@@ -4,6 +4,7 @@ import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
 import { remembered } from "../shared/remembered.ts";
 import { comesBack } from "../shared/status.ts";
+import { isWithin } from "../shared/tree.ts";
 import { itemAt } from "../shared/turns.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { Awaited, BackgroundTask, OwedWork, Report, Session, ToldReport, WorkRef } from "../shared/types.ts";
@@ -439,15 +440,15 @@ export const createEnds = (deps: EndsDeps) => {
     askedOf,
     answerAt,
 
-    /** The reports that wait for a session of the topic the person closed: nothing wakes that one. Those of an older mag name no work, and stay as they were. */
+    /** The reports that wait for sessions of the topic, or of one under it, that the person closed: nothing wakes those. Those of an older mag name no work, and stay as they were. */
     reports(topic: string): readonly Report[] {
-      const closed = deps.list().filter(s => s.hidden && s.topic === topic);
+      const closed = deps.list().filter(s => s.hidden && isWithin(topic, s.topic));
       const all = deps.list();
       const untold = new Set(journal.ends().filter(e => !e.given && e.wake && e.message).map(e => hearsOf(e, all)));
       return closed.filter(to => untold.has(to.id)).flatMap(to =>
         waitingFor(to.id).filter(e => e.wake && e.message).map((end): Report => {
           const from = sessionOf(end.session);
-          return { id: endName(end), session: from?.id ?? "", item: from ? answerAt(end) : "", name: from?.name ?? end.name ?? "", to: to.id, toName: to.name, asked: askedOf(end), said: end.text, at: end.at };
+          return { id: endName(end), session: from?.id ?? "", item: from ? answerAt(end) : "", name: from?.name ?? end.name ?? "", to: to.id, toName: to.name, topic: to.topic, asked: askedOf(end), said: end.text, at: end.at };
         }));
     },
 

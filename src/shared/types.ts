@@ -169,9 +169,10 @@ export type Report = {
   readonly session: string;
   readonly item: string;
   readonly name: string;
-  /** The closed session that gave the work. */
+  /** The closed session that gave the work, and the topic it is in: the report stands on that one's page. */
   readonly to: string;
   readonly toName: string;
+  readonly topic: string;
   /** The first words of the work. */
   readonly asked: string;
   readonly said: string;
@@ -202,7 +203,7 @@ export type TopicPage = {
   readonly offers: readonly { readonly key: FileKey; readonly path: string }[];
   /** Open questions about statements that do not agree, one of them from here. */
   readonly questions: readonly Disagreement[];
-  /** What waits for a session of the topic that the person closed. */
+  /** What waits for sessions that the person closed, here and in the topics under this one. */
   readonly reports: readonly Report[];
   readonly elsewhere: Elsewhere | null;
   /** The files it keeps its decisions, its state and its backlog in that cannot be read now. */

@@ -36,16 +36,18 @@ export type EndLine = { readonly name: string; readonly place: string; readonly 
 
 /**
  * Of the ends written to one session, in the order they were written, those it still has to be told: the last one of
- * each piece of work it gave, and beside them the last one of what the person did in each session. An end before one
- * that was told is told with it.
+ * each piece of work it gave, beside it that the person stopped that work, and the last one of what they did themself in
+ * each session. An end before one that was told is told with it.
  */
 export const waitingIn = (ends: readonly End[]): readonly End[] => {
   const last = new Map<string, End>();
   for (const end of ends) {
-    const quiet = `${end.session} quiet`;
-    const kind = end.wake ? `${end.session} work ${end.message ?? ""}` : quiet;
+    const [work, stopped, own] = [`${end.session} work ${end.message ?? ""}`, `${end.session} stopped ${end.message ?? ""}`, `${end.session} own`];
+    const kind = end.wake ? work : end.message ? stopped : own;
+    // It went on after that, and what came of it is the news.
+    if (end.wake) last.delete(stopped);
     if (!end.given) last.set(kind, end);
-    else for (const told of [kind, quiet]) last.delete(told);
+    else for (const told of [kind, own]) last.delete(told);
   }
   return [...last.values()];
 };

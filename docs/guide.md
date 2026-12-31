@@ -167,12 +167,12 @@ How mag looks and what each part does. The memory of a topic and how its session
   which starts from the report, and Dismiss, for one you do not need: it leaves the page and nobody is told. Going on is
   what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Stopped, Unread and
   Going on are about the topics under this one too, with the topic's name before the session's. Each subtopic with any
-  of that is a line that says how many of its sessions need you, stopped, are unread or work, and how much there only
-  you can do; the others are one line of names, "Nothing new in Refunds, Search". Then come the topic's other sessions,
-  a line each with what the session said last, and those you closed behind a line; the workspace's page has instead what
-  the work came to in all topics, by the day. Schedules lists every schedule of the topic and of the topics under it,
-  with where it is and when it runs; with none there is one line that makes one. A long part shows its first rows, and a
-  line brings the rest.
+  of that is a line that says how many of its sessions need you, stopped, are unread or work, with the reports that wait
+  there among the unread, and how much there only you can do; the others are one line of names, "Nothing new in Refunds,
+  Search". Then come the topic's other sessions, a line each with what the session said last, and those you closed
+  behind a line; the workspace's page has instead what the work came to in all topics, by the day. Schedules lists every
+  schedule of the topic and of the topics under it, with where it is and when it runs; with none there is one line that
+  makes one. A long part shows its first rows, and a line brings the rest.
 - **What sessions here know** is the last line of the page: the decisions, the state, the files in the topic's folder
   and what holds from the topics above. The sessions read and keep all that; you need it only to look something up, so
   it is closed until you click it, or until a hit in Find anything or a receipt leads you to a decision. A decision

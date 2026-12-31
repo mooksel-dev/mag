@@ -2,7 +2,7 @@ import { needWords, openNeeds } from "./needs.ts";
 import { markOf, waitsOf, type Mark, type Wait } from "./status.ts";
 import { dayLabel } from "./time.ts";
 import { countMarks, currentIn, isLive, isWithin, workIn } from "./tree.ts";
-import type { Schedule, Session, Topic } from "./types.ts";
+import type { Report, Schedule, Session, Topic } from "./types.ts";
 import { isOf } from "./whose.ts";
 
 // What came of the work in a topic and in the topics under it: the tree beside the page says which sessions there are,
@@ -115,15 +115,19 @@ export const waitsIn = (session: Session): readonly Wait[] => {
 export type Branch = {
   /** The sessions the person works with there. */
   readonly live: readonly Session[];
-  /** How many of them wait for the person, broke off, were not read, work: only those there are. */
+  /** How many of them wait for the person, broke off, were not read, work: only those there are. A report that waits there for a session the person closed is unread too. */
   readonly marks: readonly { readonly mark: "needs" | "failed" | "unread" | "working"; readonly count: number }[];
 };
 
-export const branchOf = (topic: Topic, sessions: readonly Session[], schedules: readonly Schedule[]): Branch => {
+export const branchOf = (topic: Topic, sessions: readonly Session[], schedules: readonly Schedule[], reports: readonly Report[] = []): Branch => {
   const live = currentIn(sessions.filter(s => isWithin(topic.path, s.topic)), schedules).filter(isLive);
   const counted = countMarks(live);
+  const waiting = reports.filter(r => isWithin(topic.path, r.topic));
+  // The session a report is of stands there once, with the report.
+  const both = live.filter(s => markOf(s) === "unread" && waiting.some(r => r.session === s.id));
+  const counts = { ...counted, unread: counted.unread - both.length + waiting.length };
   return {
     live,
-    marks: (["needs", "failed", "unread", "working"] as const).map(mark => ({ mark, count: counted[mark] })).filter(m => m.count > 0),
+    marks: (["needs", "failed", "unread", "working"] as const).map(mark => ({ mark, count: counts[mark] })).filter(m => m.count > 0),
   };
 };

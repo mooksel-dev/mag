@@ -872,7 +872,7 @@ export const createSessions = (deps: SessionsDeps) => {
       clearInterval(timer);
       compacting.delete(id);
       update(id, r => ({ ...r, status: r.status === "working" ? "your-turn" : r.status }));
-    }, COMPACT_LOOK_MS);
+    }, COMPACT_LOOK_MS).unref();
   };
 
   const setNeeds = (id: string, next: (needs: readonly Need[]) => readonly Need[]) => {
@@ -1200,9 +1200,7 @@ export const createSessions = (deps: SessionsDeps) => {
   if (deps.alone) sync(list.filter(r => r.ended?.leftToPerson || r.goesOn || waitsToGoOn(r.id)).map(r => r.id));
 
   return {
-    list(): readonly Session[] {
-      return list.map(asCounted).map(withDialog).map(withStart);
-    },
+    list: shown,
     shown,
 
     /** For good: a session that is only not in the list may be back with the next look at the file. */

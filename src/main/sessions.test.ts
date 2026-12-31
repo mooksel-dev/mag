@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { openNeeds } from "../shared/needs.ts";
 import { EMPTY_INFO } from "../shared/session-info.ts";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -202,7 +203,10 @@ test("a /compact begins no turn; a message taken before the harness said that it
   sessions.hook("1", event("Stop", "h1"));
   const first = began();
   await new Promise(done => setTimeout(done, 5));
+  sessions.setNeeds("1", () => [{ id: "n1", kind: "start", text: "The till", at: new Date().toISOString() }]);
   sessions.hook("1", event("PreCompact", "h1", { trigger: "manual" }));
+  // It still waits for the person, who may write past it now.
+  assert.deepEqual(openNeeds(sessions.list()[0] as Session).map(n => n.text), ["The till"]);
   sessions.hook("1", event("PostCompact", "h1", { trigger: "manual" }));
   assert.equal(began(), first);
   sessions.hook("1", event("PreCompact", "h1", { trigger: "manual" }));

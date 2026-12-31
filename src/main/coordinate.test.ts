@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { endsIn } from "../shared/ends.ts";
+import { endsIn, waitingIn, type End } from "../shared/ends.ts";
 import { newsNote } from "../shared/news.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { HookEvent, Need, Session } from "../shared/types.ts";
@@ -576,6 +576,28 @@ test("ends: one that was interrupted wakes nobody, and is told along with the ne
   await wait(GATHER * 3);
   assert.equal(told.length + handled.length, 0);
   assert.match(memory.told("giver", event("UserPromptSubmit", { prompt: "Well?" })), /stopped before it was done:\n {2}It was interrupted\./);
+});
+
+test("ends: that the person stopped given work is told also when they went on there before anyone heard of it, and not once the work came to its end", async () => {
+  const { memory, told, set, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  say("a", "Fix the webhook", "agent", "giver");
+  say("a", "Check the prices", "agent", "giver");
+  memory.told("a", event("Interrupt"));
+  say("a", "Go on from where you were stopped.");
+  memory.told("a", said("The webhook works."));
+  await wait(GATHER * 3);
+  assert.equal(told.length, 0);
+  set("giver", { status: "working" });
+  const text = memory.told("giver", TOOL);
+  assert.match(text, /asked "Fix the webhook"\) stopped before it was done:\n {2}It was interrupted\./);
+  assert.match(text, /asked "Check the prices"\) stopped before it was done:\n {2}It was interrupted\./);
+  assert.match(text, /asked by the person\) finished its turn:\n {2}The webhook works\./);
+  assert.equal(memory.told("giver", TOOL), "");
+  const end = (id: string, more: Partial<End>): End => ({ id, at: at(1), session: "a", book: "a", to: "giver", wake: false, failed: true, text: "", given: false, ...more });
+  const ids = (...ends: readonly End[]) => waitingIn(ends).map(e => e.id);
+  assert.deepEqual(ids(end("stopped", { message: "m1" }), end("done", { message: "m1", wake: true })), ["done"]);
+  // What it came to before it was stopped is news of its own: only a server was left then.
+  assert.deepEqual(ids(end("done", { message: "m1", wake: true }), end("stopped", { message: "m1" })), ["done", "stopped"]);
 });
 
 test("ends: a report to the one above gives it no work, so the two do not wake each other in turn", async () => {
@@ -1282,6 +1304,8 @@ test("ends: a report for a session the person closed wakes nobody, stands on its
   assert.deepEqual([told.length, handled], [0, []]);
   assert.deepEqual(reports(), [["a", "x1", "Session a", "Shop", "Fix the webhook", "Fixed."], ["", "", "The deleted one", "Shop", "Fix the webhook", "Fixed too."]]);
   assert.deepEqual(memory.page("shop/pay")?.reports, []);
+  // The page above only counts them, by the topic they stand in.
+  assert.deepEqual(memory.page("")?.reports.map(r => [r.topic, r.session]), [["shop", "a"], ["shop", ""]]);
   set("giver", { hidden: false, status: "your-turn" });
   assert.match(memory.told("giver", event("UserPromptSubmit", { prompt: "Go on" })), /Fixed\.[\s\S]*Fixed too\./);
   assert.deepEqual(reports(), []);

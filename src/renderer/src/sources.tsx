@@ -2,7 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { hasHandedOut, sourceWords } from "../../shared/source.ts";
 import { markOf } from "../../shared/status.ts";
-import { dayOf, shortClock } from "../../shared/time.ts";
+import { clock, dayOf, shortClock } from "../../shared/time.ts";
 import type { OwedWork, Session, Source, SourceRef, Takes } from "../../shared/types.ts";
 import { Clamp } from "./clamp.tsx";
 import { FileActsContext } from "./file-acts.ts";
@@ -128,6 +128,7 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
   const acts = React.useContext(FileActsContext);
   const children = source.children.flatMap(id => props.sessions.find(s => s.id === id) ?? []);
   const placeOf = (topic: string): string => (topic === source.topic ? "" : props.titleOf(topic));
+  const isNamedAsAnother = (work: OwedWork): boolean => source.work.some(w => w.message !== work.message && w.session === work.session && w.asked === work.asked);
   return (
     <div className="tpage take-over">
       <h1><span>Take over coordination</span></h1>
@@ -149,7 +150,7 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
           ? (
               <Section title="Work it still waits for" note={`it reports to the new one; what you untick still reports to “${source.name}”`}>
                 {source.work.map(work => (
-                  <WorkRow key={keyOf(work)} work={work} session={props.sessions.find(s => s.id === work.session)} place={placeOf(work.topic)} on={ticks.isTicked(work)} onToggle={() => ticks.toggle(work)} />
+                  <WorkRow key={keyOf(work)} work={work} session={props.sessions.find(s => s.id === work.session)} place={placeOf(work.topic)} given={isNamedAsAnother(work) ? `given ${clock(work.at)}` : ""} on={ticks.isTicked(work)} onToggle={() => ticks.toggle(work)} />
                 ))}
               </Section>
             )
@@ -182,20 +183,27 @@ type WorkRowProps = {
   readonly session: Session | undefined;
   /** The topic it is in, when it is another one. */
   readonly place: string;
+  /** When it was given, where another piece begins with the same words. */
+  readonly given: string;
   readonly on: boolean;
   onToggle(): void;
 };
 
 const HOW: Readonly<Partial<Record<ReturnType<typeof markOf>, string>>> = { working: "working", needs: "waits for you", failed: "stopped", quiet: "closed" };
 
-const WorkRow: React.FC<WorkRowProps> = ({ work, session, place, on, onToggle }) => (
-  <label className="prow work" title={work.asked}>
-    <input type="checkbox" checked={on} onChange={onToggle} />
-    {session ? <SessionDot session={session} /> : <Dot mark="quiet" />}
-    <span className="x">
-      {[place, work.name].filter(Boolean).join(" › ")}
-      <span className="came">{work.asked}</span>
-    </span>
-    <span className="m">{work.state === "waits" ? "its report waits" : work.state === "more" ? "told once, more to come" : session ? HOW[markOf(session)] ?? "" : ""}</span>
-  </label>
-);
+const WorkRow: React.FC<WorkRowProps> = ({ work, session, place, given, on, onToggle }) => {
+  const mark = session && markOf(session);
+  // Its session has done all it was at, and this is not done: Claude has not taken it up yet.
+  const isToBegin = work.state === "open" && (mark === "done" || mark === "unread");
+  return (
+    <label className="prow work" title={work.asked}>
+      <input type="checkbox" checked={on} onChange={onToggle} />
+      {isToBegin ? <Dot mark="waits" title="Not begun yet" /> : session ? <SessionDot session={session} /> : <Dot mark="quiet" />}
+      <span className="x">
+        {[place, work.name].filter(Boolean).join(" › ")}
+        <span className="came">{[work.asked, given].filter(Boolean).join(" · ")}</span>
+      </span>
+      <span className="m">{work.state === "waits" ? "its report waits" : work.state === "more" ? "told once, more to come" : isToBegin ? "not begun yet" : mark ? HOW[mark] ?? "" : ""}</span>
+    </label>
+  );
+};

@@ -96,11 +96,12 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const acts = React.useContext(FileActsContext);
   const brief = briefLine(page.brief);
   const onlyYou = page.onlyYou.filter(item => item.topic === topic.path);
+  const reports = page.reports.filter(r => r.topic === topic.path);
   const parts = sessionsByPart(topic.path, sessions, schedules);
   // One that asked which of two statements holds stands there with its question.
   const needYou = parts.needYou.filter(s => !page.questions.some(q => q.session === s.id));
   // One whose report waits for a session that is closed stands there with that.
-  const unread = parts.unread.filter(s => !page.reports.some(r => r.session === s.id));
+  const unread = parts.unread.filter(s => !reports.some(r => r.session === s.id));
   const above = new Set([...parts.needYou, ...parts.stopped, ...parts.unread, ...parts.goingOn]);
   const bare = isBare(page, topic, sessions, schedules);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
@@ -168,10 +169,10 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               </FoldedSection>
             )
           : null}
-        {unread.length + page.reports.length > 0
+        {unread.length + reports.length > 0
           ? (
               <Section title="Unread">
-                <Rows shown={NEWS_SHOWN}>{[...page.reports.map(r => <ReportRow key={r.id} report={r} onOpen={props.onSession} onContinue={() => props.onContinue(r.id)} />), ...unread.map(s => row(s))]}</Rows>
+                <Rows shown={NEWS_SHOWN}>{[...reports.map(r => <ReportRow key={r.id} report={r} onOpen={props.onSession} onContinue={() => props.onContinue(r.id)} />), ...unread.map(s => row(s))]}</Rows>
               </Section>
             )
           : null}
@@ -416,7 +417,7 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
   const { topic } = props;
   if (topic.children.length === 0) return null;
   const kids = topic.children.map((kid) => {
-    const { live, marks } = branchOf(kid, props.sessions, props.schedules);
+    const { live, marks } = branchOf(kid, props.sessions, props.schedules, props.page.reports);
     return { kid, live, marks, onlyYou: props.page.onlyYou.filter(item => isWithin(kid.path, item.topic)).length };
   });
   const isQuiet = ({ marks, onlyYou }: (typeof kids)[number]): boolean => marks.length + onlyYou === 0;
@@ -425,7 +426,7 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
     <Section title={topic.path === "" ? "Topics" : "Subtopics"}>
       <Rows shown={TOPICS_SHOWN}>
         {news.map(({ kid, live, marks, onlyYou }) => (
-          <button key={kid.path} className={`prow ${live.length > 0 ? "" : "dim"}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
+          <button key={kid.path} className={`prow ${live.length + marks.length > 0 ? "" : "dim"}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
             <TopicIcon />
             <span className="x">
               {kid.title}

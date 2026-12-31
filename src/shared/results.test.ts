@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { branchOf, waitsIn, waitsWith, resultsOf, sessionsOf, sessionsByPart, sessionsFrom, type Results } from "./results.ts";
 import { buildTree } from "./tree.ts";
-import type { Need, Schedule, Session, Topic } from "./types.ts";
+import type { Need, Report, Schedule, Session, Topic } from "./types.ts";
 
 const NOW = new Date("2026-12-26T18:00:00");
 const at = (day: number, hour: number): string => new Date(2026, 11, day, hour).toISOString();
@@ -130,6 +130,21 @@ test("A topic under the page says how it stands with all that is under it", () =
   assert.deepEqual(branch.marks, [{ mark: "needs", count: 1 }, { mark: "unread", count: 1 }, { mark: "working", count: 1 }]);
   assert.equal(branch.live.length, 4);
   assert.deepEqual(branchOf(topic("empty"), sessions, []), { live: [], marks: [] });
+});
+
+test("A topic under this one says of a report that waits there for a closed session, once with the session it is of", () => {
+  const sessions = [
+    session("asked", "audit", at(26, 8), { hidden: true }),
+    session("did", "shop", at(26, 9), { unread: true }),
+    session("read", "audit/prices", at(26, 9)),
+  ];
+  const report = (of: string, where: string) => ({ id: of, session: of, to: "asked", topic: where }) as Report;
+  const reports = [report("did", "audit"), report("read", "audit/prices")];
+  const unread = (path: string) => branchOf(topic(path), sessions, [], reports).marks;
+  assert.deepEqual(unread("audit"), [{ mark: "unread", count: 2 }]);
+  assert.deepEqual(unread("audit/prices"), [{ mark: "unread", count: 1 }]);
+  assert.deepEqual(unread("shop"), [{ mark: "unread", count: 1 }]);
+  assert.deepEqual(branchOf(topic("shop"), sessions, [], [report("did", "shop")]).marks, [{ mark: "unread", count: 1 }]);
 });
 
 test("What a session handed out: started from it, by the person or its agent, or given work, those that need the person first", () => {
