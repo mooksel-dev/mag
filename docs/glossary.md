@@ -105,7 +105,7 @@ to the one in bold.
   conversation, nor as going on by itself. In the code: `StartedFrom.continues`; `Source`, `SourceRef`;
   `src/main/sources.ts`, `src/renderer/src/sources.tsx`.
 - **take over:** To put a new session in the place of a closed one that gave work out: its open child sessions in that
-  topic stand under the new one, and the given work you tick reports to it. It counts once the new session's first
+  topic stand under the new one, and the given work you leave ticked reports to it. It counts once the new session's first
   message was taken. In the code: `StartedFrom.tookOver`, `StartedFrom.tookWork`; the kind `coordinator` of a source.
 - **whose it is:** A session is the one's that took it over last, else the one's it was started from; given work is the
   one's that took it over last, else the one's that gave it. In the code: `src/shared/whose.ts`, which every reader asks.

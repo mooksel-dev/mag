@@ -27,32 +27,47 @@ export const Words: React.FC<{ readonly text: string; readonly item?: string }> 
           part.replace(/\n+$/, "")
         ));
 
-/** Six lines of a long message; the rest when it is asked for. `children`: the text as it is drawn, when that is not a message of the person's. */
-export const Clamp: React.FC<{ readonly text: string; readonly item?: string; readonly children?: React.ReactNode }> = (props) => {
+type ClampProps = {
+  readonly text: string;
+  readonly item?: string;
+  /** The end of it stays in sight and not its beginning: there an answer says what is open, and asks. */
+  readonly keeps?: "end";
+  /** The text as it is drawn, when that is not a message of the person's. */
+  readonly children?: React.ReactNode;
+};
+
+/** Some lines of a long text; the rest when it is asked for. */
+export const Clamp: React.FC<ClampProps> = (props) => {
   const ref = React.useRef<HTMLDivElement>(null);
   const [more, setMore] = React.useState(false);
   const [open, setOpen] = React.useState(false);
+  const isEnd = props.keeps === "end";
   React.useLayoutEffect(() => {
     const el = ref.current;
     if (!el || open) return;
-    const measure = () => setMore(el.scrollHeight > el.clientHeight + 1);
+    const measure = () => {
+      setMore(el.scrollHeight > el.clientHeight + 1);
+      if (isEnd) el.scrollTop = el.scrollHeight;
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, [props.text, open]);
+  const button = more || open
+    ? (
+        <button className="link" onClick={() => setOpen(!open)}>
+          {open ? "Show less" : "Show all"}
+        </button>
+      )
+    : null;
   return (
     <>
-      <div ref={ref} className={open ? "" : "six"}>
+      {isEnd ? button : null}
+      <div ref={ref} className={open ? "" : isEnd ? `end ${more ? "cut" : ""}` : "six"}>
         {props.children ?? <Words text={props.text} item={props.item} />}
       </div>
-      {more || open
-        ? (
-            <button className="link" onClick={() => setOpen(!open)}>
-              {open ? "Show less" : "Show all"}
-            </button>
-          )
-        : null}
+      {isEnd ? null : button}
     </>
   );
 };

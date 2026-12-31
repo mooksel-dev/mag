@@ -167,8 +167,8 @@ and what you send meanwhile goes in after it.
   after it, is told to the new session, and not to the closed one when you open it again.
 - **A new session can take over coordination.** For a closed session that gave work or has open child sessions, mag
   first shows what it said last, its open child sessions, the work it still waits for, and the reports it already got.
-  You tick the work that is to report to the new one; nothing is ticked for you. Its child sessions stand under the new
-  session, and your words in that one count for them too. Work you did not tick reports to the closed session as
+  All its unfinished work is to report to the new one; you untick what is not. Its child sessions stand under the new
+  session, and your words in that one count for them too. Work you unticked reports to the closed session as
   before, and work another session gave is not touched. All of it counts once Claude has the first message: a draft you
   leave, or a start that fails, changes nothing. Opening the closed one again takes nothing back. Its agents and
   commands are not started again. If you delete the new session, what it took over goes back.

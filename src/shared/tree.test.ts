@@ -263,10 +263,11 @@ const FAILED: Partial<Session> = { failed: true };
 const UNREAD: Partial<Session> = { unread: true };
 const WORKS: Partial<Session> = { status: "working" };
 
-const shopRows = (patch: Partial<TreeInput>, at = "shop"): readonly SessionRow[] => {
+const shopNode = (patch: Partial<TreeInput>, at = "shop"): TopicNode | undefined => {
   const all = (nodes: readonly TopicNode[]): readonly TopicNode[] => nodes.flatMap(n => [n, ...all(n.kids)]);
-  return all(buildTree(input({ root: SHOP, now: NOW, ...patch })).nodes).find(n => n.topic.path === at)?.rows ?? [];
+  return all(buildTree(input({ root: SHOP, now: NOW, ...patch })).nodes).find(n => n.topic.path === at);
 };
+const shopRows = (patch: Partial<TreeInput>, at?: string): readonly SessionRow[] => shopNode(patch, at)?.rows ?? [];
 const shut = (sessions: readonly string[]): Readonly<Record<string, boolean>> => Object.fromEntries(sessions.map(id => [id, true]));
 const ids = (rows: readonly SessionRow[]): readonly string[] => rows.map(r => r.session.id);
 
@@ -348,6 +349,24 @@ test("Day lists what was active in the last 24 hours, Last 15 where the person w
   assert.deepEqual(ids(shopRows({ sessions, filter: "last" })), Array.from({ length: 14 }, (_, n) => `talk ${n + 1}`));
   assert.deepEqual(ids(shopRows({ sessions, filter: "last" }, "shop/returns")), signals);
   assert.equal(shopRows({ sessions, filter: "all" }).length, 19);
+});
+
+test("the open sessions a filter leaves out are counted under their topic, and listed once the person asks; a topic it leaves empty stays shut", () => {
+  const sessions = [
+    session("today", "shop", { ...OLD, lastActiveAt: hoursAgo(2), wrote: hoursAgo(2) }),
+    session("last week", "shop", OLD),
+    session("last month", "shop", OLD),
+    session("closed", "shop", { ...OLD, hidden: true }),
+    session("alone", "shop/returns", OLD),
+  ];
+  const listed = (patch: Partial<TreeInput>) => [ids(shopRows({ sessions, ...patch })), shopNode({ sessions, ...patch })?.rest];
+  for (const filter of ["day", "last"] as const) {
+    assert.deepEqual(listed({ filter }), [["today"], 2]);
+    assert.deepEqual(listed({ filter, expanded: new Set(["shop"]) }), [["today", "last week", "last month"], 0]);
+    const empty = shopNode({ sessions, filter }, "shop/returns");
+    assert.deepEqual([empty?.open, empty?.foldable, empty?.live.length], [false, false, 1]);
+  }
+  assert.deepEqual(listed({ filter: "all" }), [["today", "last week", "last month", "closed"], 0]);
 });
 
 test("a quiet parent is there for the way down to a listed child, and says so", () => {

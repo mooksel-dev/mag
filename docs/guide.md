@@ -79,10 +79,12 @@ How mag looks and what each part does. The memory of a topic and how its session
   Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, has
   stopped or has something you have not read, however old. Older runs of a schedule that stopped or were not read have
   no row of their own: the latest run is listed with their number, as "+2". An open session that is there only because a
-  listed one stands under it is dimmer. A session that would leave the list stays while you have it open, while the
-  pointer is over the tree, and while its menu or the field for its name is open. All lists every session, the closed
-  ones dimmer, with the time since they were last used. In each of them a session whose parent was closed, deleted or
-  moved to another topic stands by itself, until a new session takes it over.
+  listed one stands under it is dimmer. How many more open sessions a topic has is a line under those that are listed,
+  "7 more…": a click lists them too, until you press the switch again. A topic with nothing to list stays shut, and its
+  row has their number. A session that would leave the list stays while you have it open, while the pointer is over the
+  tree, and while its menu or the field for its name is open. All lists every session with the time since it was last
+  used, the closed ones dimmer. In each of them a session whose parent was closed, deleted or moved to another topic
+  stands by itself, until a new session takes it over.
 - **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them
   into its row, and mag remembers that on this computer. Nothing else changes: they go on, and what you have not read
   stays unread. The row then says how many sessions it hides. Beside that stands the most important of what they have,
@@ -163,12 +165,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   where it was said, and that session is told with your next message there. Under it are Continue in a new session,
   which starts from the report, and Dismiss, for one you do not need: it leaves the page and nobody is told. Going on is
   what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Stopped, Unread and
-  Going on are about the topics under this one too, with the topic's name before the session's. Each subtopic is a line
-  that says how many of its sessions need you, stopped, are unread or work, and how much there only you can do; the
-  quiet ones come last. Then come the topic's other sessions, a line each with what the session said last, and those you
-  closed behind a line; the workspace's page has instead what the work came to in all topics, by the day. Schedules
-  lists every schedule of the topic and of the topics under it, with where it is and when it runs; with none there is
-  one line that makes one. A long part shows its first rows, and a line brings the rest.
+  Going on are about the topics under this one too, with the topic's name before the session's. Each subtopic with any
+  of that is a line that says how many of its sessions need you, stopped, are unread or work, and how much there only
+  you can do; the others are one line of names, "Nothing new in Refunds, Search". Then come the topic's other sessions,
+  a line each with what the session said last, and those you closed behind a line; the workspace's page has instead what
+  the work came to in all topics, by the day. Schedules lists every schedule of the topic and of the topics under it,
+  with where it is and when it runs; with none there is one line that makes one. A long part shows its first rows, and a
+  line brings the rest.
 - **What sessions here know** is the last line of the page: the decisions, the state, the files in the topic's folder
   and what holds from the topics above. The sessions read and keep all that; you need it only to look something up, so
   it is closed until you click it, or until a hit in Find anything or a receipt leads you to a decision. A decision

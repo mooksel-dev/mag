@@ -94,21 +94,20 @@ type Ticks = {
   takes(source: Source): Takes;
 };
 
-/** Nothing is ticked until the person does, and other pieces are ticked for another source. */
+/** All of it is ticked, for the new session takes the place of the one before it, but for what the person unticks here, of this source. */
 export const useTicks = (from: SourceRef | null): Ticks => {
   const of = JSON.stringify(from);
-  const [ticked, setTicked] = React.useState<{ readonly of: string; readonly keys: readonly string[] }>({ of, keys: [] });
-  const keys = ticked.of === of ? ticked.keys : [];
+  const [unticked, setUnticked] = React.useState<{ readonly of: string; readonly keys: readonly string[] }>({ of, keys: [] });
+  const keys = unticked.of === of ? unticked.keys : [];
+  const isTicked = (work: OwedWork): boolean => !keys.includes(keyOf(work));
   return {
-    isTicked(work) {
-      return keys.includes(keyOf(work));
-    },
+    isTicked,
     toggle(work) {
       const key = keyOf(work);
-      setTicked({ of, keys: keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key] });
+      setUnticked({ of, keys: isTicked(work) ? [...keys, key] : keys.filter(k => k !== key) });
     },
     takes(source) {
-      return { children: source.children, work: source.work.filter(w => keys.includes(keyOf(w))).map(({ session, message }) => ({ session, message })) };
+      return { children: source.children, work: source.work.filter(isTicked).map(({ session, message }) => ({ session, message })) };
     },
   };
 };
@@ -137,7 +136,7 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
       </p>
       <div className="parts">
         <Section title="What it said last" note={source.said ? dayOf(source.at) : undefined} action={source.item ? <Link onClick={() => props.onSession(source.session, source.item)}>Go to it</Link> : null}>
-          {source.said ? <div className="said-last"><Clamp text={source.said}><Prose text={source.said} onFile={(path, how) => acts.ask(path, { session: source.session }, how)} /></Clamp></div> : <p className="none">It said nothing.</p>}
+          {source.said ? <div className="said-last"><Clamp text={source.said} keeps="end"><Prose text={source.said} onFile={(path, how) => acts.ask(path, { session: source.session }, how)} /></Clamp></div> : <p className="none">It said nothing.</p>}
         </Section>
         {children.length > 0
           ? (
@@ -148,7 +147,7 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
           : null}
         {source.work.length > 0
           ? (
-              <Section title="Work it still waits for" note={`tick what reports to the new one: the rest still reports to “${source.name}”`}>
+              <Section title="Work it still waits for" note={`it reports to the new one; what you untick still reports to “${source.name}”`}>
                 {source.work.map(work => (
                   <WorkRow key={keyOf(work)} work={work} session={props.sessions.find(s => s.id === work.session)} place={placeOf(work.topic)} on={ticks.isTicked(work)} onToggle={() => ticks.toggle(work)} />
                 ))}

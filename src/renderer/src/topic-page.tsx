@@ -406,7 +406,12 @@ const STAND_WORDS: Readonly<Record<Branch["marks"][number]["mark"], string>> = {
 
 const standWords = ({ mark, count }: Branch["marks"][number]): string => (mark === "needs" && count === 1 ? "1 needs you" : `${count} ${STAND_WORDS[mark]}`);
 
-/** The topics right under this one, a line each: how the sessions in it stand, what only the person can do there, and how many sessions there are. */
+const countWords = ({ length }: readonly Session[]): string => (length === 0 ? "" : length === 1 ? "1 session" : `${length} sessions`);
+
+/**
+ * The topics right under this one: a line for each that has something to say (how the sessions in it stand, what only the
+ * person can do there, how many sessions there are), and one line with the names of the others.
+ */
 const Topics: React.FC<TopicSectionsProps> = (props) => {
   const { topic } = props;
   if (topic.children.length === 0) return null;
@@ -415,10 +420,11 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
     return { kid, live, marks, onlyYou: props.page.onlyYou.filter(item => isWithin(kid.path, item.topic)).length };
   });
   const isQuiet = ({ marks, onlyYou }: (typeof kids)[number]): boolean => marks.length + onlyYou === 0;
+  const [quiet, news] = [kids.filter(isQuiet), kids.filter(k => !isQuiet(k))];
   return (
     <Section title={topic.path === "" ? "Topics" : "Subtopics"}>
       <Rows shown={TOPICS_SHOWN}>
-        {[...kids.filter(k => !isQuiet(k)), ...kids.filter(isQuiet)].map(({ kid, live, marks, onlyYou }) => (
+        {news.map(({ kid, live, marks, onlyYou }) => (
           <button key={kid.path} className={`prow ${live.length > 0 ? "" : "dim"}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
             <TopicIcon />
             <span className="x">
@@ -438,10 +444,23 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
                   )
                 : null}
             </span>
-            <span className="m">{live.length === 0 ? "" : live.length === 1 ? "1 session" : `${live.length} sessions`}</span>
+            <span className="m">{countWords(live)}</span>
           </button>
         ))}
       </Rows>
+      {quiet.length > 0
+        ? (
+            <p className="names">
+              {news.length > 0 ? "Nothing new in " : null}
+              {quiet.map(({ kid, live }, i) => (
+                <React.Fragment key={kid.path}>
+                  {i > 0 ? ", " : null}
+                  <button title={[kid.summary, countWords(live)].filter(Boolean).join("\n")} onClick={() => props.onTopic(kid.path)}>{kid.title}</button>
+                </React.Fragment>
+              ))}
+            </p>
+          )
+        : null}
     </Section>
   );
 };

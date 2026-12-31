@@ -34,7 +34,7 @@ export type TopicNode = {
   readonly open: boolean;
   readonly foldable: boolean;
   readonly rows: readonly SessionRow[];
-  /** Closed sessions not listed yet. */
+  /** Its own sessions that are not listed: the open ones the filter leaves out, and on "all" the older closed ones. */
   readonly rest: number;
   readonly kids: readonly TopicNode[];
   /** The open sessions at or below the topic, for a folded one to count; of a schedule's runs those of `currentIn`, as on the topic's page. */
@@ -62,7 +62,7 @@ export type TreeInput = {
   readonly folded: Readonly<Record<string, boolean>>;
   /** The sessions whose children the person folded, by id. */
   readonly foldedSessions: Readonly<Record<string, boolean>>;
-  /** Topics whose sessions are all listed. */
+  /** Topics whose sessions are all listed, whatever the filter leaves out. */
   readonly expanded: ReadonlySet<string>;
   readonly selectedTopic: string | null;
   /** The session on screen: listed whatever the filter and the folds say, with the way down to it. */
@@ -326,7 +326,8 @@ export const buildTree = (input: TreeInput): Tree => {
       .filter(s => s.topic === path)
       .map(schedule => ({ schedule, runs: runsOf(schedule, sessions).filter(r => isLive(r) || (r.id === input.keep && !r.talked)) }));
     const inOrder = [...open.filter(s => plain.has(s)), ...scheduled.flatMap(s => s.runs)];
-    const isAsked = (s: Session): boolean => s.id === input.keep || (current.has(s) && (input.filter === "all" || isPicked(s)));
+    const listsAll = input.filter === "all" || input.expanded.has(path);
+    const isAsked = (s: Session): boolean => s.id === input.keep || (current.has(s) && (listsAll || isPicked(s)));
     const picked = inOrder.filter(s => isAsked(s) || input.held.includes(s.id));
     const among: Among = { known: byId(open), all: takers };
     const withRow = new Set([...picked, ...parentsAbove(picked, among)]);
@@ -348,13 +349,13 @@ export const buildTree = (input: TreeInput): Tree => {
   const openRowsOf = new Map([...known].map(path => [path, openRows(path)]));
 
   const own = (path: string): Pick<Tree, "rows" | "rest"> => {
+    const open = openRowsOf.get(path) ?? [];
+    const withRow = new Set(open.map(r => r.session));
+    const leftOut = sessions.filter(s => s.topic === path && isLive(s) && current.has(s) && !withRow.has(s));
     const { listed, rest } = awayOf(sessions.filter(s => s.topic === path && work.has(s)), path);
     return {
-      rows: [
-        ...foldRows(openRowsOf.get(path) ?? [], input.foldedSessions, input.keep),
-        ...listed.map((session): SessionRow => ({ session, depth: 0 })),
-      ],
-      rest,
+      rows: [...foldRows(open, input.foldedSessions, input.keep), ...listed.map((session): SessionRow => ({ session, depth: 0 }))],
+      rest: leftOut.length + rest,
     };
   };
 
@@ -365,7 +366,8 @@ export const buildTree = (input: TreeInput): Tree => {
     // Any session of its own counts, listed or not: a filter must not move a topic to another line.
     const only = kids.length === 1 && !sessions.some(s => s.topic === topic.path) ? kids[0] : undefined;
     if (only && open && topic.path !== input.selectedTopic) return node(only, depth, [...lead, topic]);
-    const foldable = mine.rows.length > 0 || mine.rest > 0 || kids.length > 0;
+    // One the filter leaves empty stays shut: the number on its row says what is in it.
+    const foldable = mine.rows.length > 0 || kids.length > 0 || (input.filter === "all" && mine.rest > 0);
     return {
       topic,
       lead,

@@ -145,8 +145,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   held.current = tree.listed;
 
   const pickFilter = (next: Filter) => {
-    // Another list: what this one held is not a part of it.
+    // Another list, or the same one as it begins: what this one held, and what was opened in it, is not a part of it.
     held.current = [];
+    setExpanded(new Set());
     setFilter(next);
   };
 
@@ -228,6 +229,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     selected,
     sessionId,
     here,
+    filter,
     ...drag,
     onFold: fold,
     onFoldSession(id, closed) {
@@ -352,9 +354,10 @@ type RowProps = SidebarProps & DragProps & {
   readonly selected: string | null;
   readonly sessionId: string | null;
   readonly here: string;
+  readonly filter: Filter;
   onFold(path: string, closed: boolean): void;
   onFoldSession(id: string, closed: boolean): void;
-  /** Lists every closed session of a topic. */
+  /** Lists every session of a topic, until a filter is picked. */
   onMore(key: string): void;
 };
 
@@ -434,6 +437,7 @@ const SessionRows: React.FC<SessionRowsProps> = (props) => {
             <button
               className="row more"
               style={{ "--d": props.depth } as React.CSSProperties}
+              title={props.filter === "all" ? "Closed sessions" : "Open sessions this list leaves out"}
               onClick={() => props.onMore(props.topic)}
             >
               {props.rest}
@@ -561,7 +565,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
                       {shortClock(session.createdAt)}
                     </button>
                   )
-                : session.hidden ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
+                : session.hidden || (props.filter === "all" && !group?.hidden.length) ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
               {group && group.hidden.length > 0
                 ? (
                     <>
@@ -760,7 +764,7 @@ const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
 
 type Beyond = { readonly up: number; readonly down: number };
 
-/** What needs the person and is scrolled out of sight is named at the edge it left by. */
+/** What needs the person and is scrolled out of sight is named in a line under the tree, with the way it went. */
 const Edges: React.FC<{ readonly list: React.RefObject<HTMLDivElement | null> }> = (props) => {
   const [beyond, setBeyond] = React.useState<Beyond>({ up: 0, down: 0 });
 
@@ -797,28 +801,25 @@ const Edges: React.FC<{ readonly list: React.RefObject<HTMLDivElement | null> }>
   }, []);
 
   const go = (row: Element | undefined) => row?.scrollIntoView({ block: "center", behavior: "smooth" });
+  if (beyond.up + beyond.down === 0) return null;
   return (
-    <>
+    <div className="edges">
       {beyond.up > 0
         ? (
-            <button className="edge up" onClick={() => go(find().up.at(-1))}>
+            <button onClick={() => go(find().up.at(-1))}>
               <Dot mark="needs" />
-              {beyond.up}
-              {" "}
-              above ↑
+              {`${beyond.up} above ↑`}
             </button>
           )
         : null}
       {beyond.down > 0
         ? (
-            <button className="edge down" onClick={() => go(find().down[0])}>
+            <button onClick={() => go(find().down[0])}>
               <Dot mark="needs" />
-              {beyond.down}
-              {" "}
-              below ↓
+              {`${beyond.down} below ↓`}
             </button>
           )
         : null}
-    </>
+    </div>
   );
 };
