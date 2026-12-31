@@ -168,6 +168,7 @@ const TOOLS: readonly Tool[] = [
     name: "write_state",
     title: "Write where the work stands",
     free: true,
+    long: true,
     description: "Rewrites the topic's state.md: what is done, what is open, what is next, in a few short lines that a new session can start from. The whole text goes in; what it leaves out is gone from it. Decisions do not belong here, nor how other sessions and subtopics stand: mag shows that as it is at the moment. mag refuses it when the file changed since you last saw it, and shows you what it says.",
     input: { state: text("The whole new text, markdown"), topic: text("Left out: this topic") },
     required: ["state"],
@@ -176,6 +177,7 @@ const TOOLS: readonly Tool[] = [
     name: "write_context",
     title: "Write what the topic is",
     free: true,
+    long: true,
     description: "Rewrites the topic's context.md: what it is, and in the first paragraph what it is for, for whom, and what it must not be or look like. Every new session here and in the subtopics reads it first, so all of it has to be true now. The whole text goes in, without the front matter; what it leaves out is gone. Not for decisions, quotes of the person, or where the work stands and what is aimed at just now: those have files of their own. The person sees what changed, with Undo, so it needs no question. mag refuses it when the file says something you have not seen, and shows you what.",
     input: {
       description: text("The whole new text, markdown"),

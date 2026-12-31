@@ -33,7 +33,7 @@ sessions here know", opens the decisions and the state.
 - **The state says how old it is.** Each session that starts is given `state.md` whole, up to about 18,600 characters,
   with when it was written, by which session while nobody wrote there past mag, and how many sessions of the topic
   ended a turn since. A session may make it as long as it wants, and hears once what that costs when it goes over 4,800
-  characters, whether it wrote with `write_state`, Edit, Write or a command that names the file: every session reads all
+  characters, whether it wrote with `write_state`, Edit, Write or a command it ran meanwhile: every session reads all
   of it, so details and what is finished belong in a file of their own that the state names. When a session rewrote it
   with `write_state`, the chat shows which lines came and went, with Undo as long as nobody wrote there since.
 - **What a session does not have is named.** mag counts as known to a session only what stood in the parts it was given,

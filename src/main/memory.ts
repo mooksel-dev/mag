@@ -15,7 +15,7 @@ import { AGENT_WROTE, spokenIn } from "../shared/tail.ts";
 import { isWake } from "../shared/ends.ts";
 import type { GoesOn, LeftAtLimit } from "../shared/process-end.ts";
 import { promptsFrom } from "../shared/go-back.ts";
-import { isFromHarness, takenBackAt, USAGE_LIMIT, type ChatItem } from "../shared/transcript.ts";
+import { isFromHarness, NOT_WRITTEN, takenBackAt, USAGE_LIMIT, type ChatItem } from "../shared/transcript.ts";
 import { itemAt } from "../shared/turns.ts";
 import { aboveHeading, BRIEF_SHARE, buildCompacted, buildContext, buildOpen, contextText, fitUnsorted, isGivenWhole, STATE_SHORT, UNSORTED_SHARE, WHAT_IT_IS, type Context, type ContextInput, type ContextName, type ContextTopic, type Unsorted } from "./context.ts";
 import { createCopies } from "./copies.ts";
@@ -24,6 +24,7 @@ import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { hasSkillOrCommand } from "./folder.ts";
+import { ANSWER_MAX } from "./mcp.ts";
 import { afterLimit, refusalIn, refusedAt } from "./go-on.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
@@ -77,6 +78,8 @@ type AskWhich = {
 const SHOWN_MAX = 3;
 /** The hooks of one start come one after another: they read the files once. */
 const SAME_START_MS = 4000;
+/** A file is shown in the answer of a tool up to this length; the rest is for the words around it. */
+const IN_ANSWER_MAX = ANSWER_MAX - 1000;
 /** An older mag wrote its line about a state down so long after the file, at most. */
 const STATE_LINE_MS = 1000;
 /** The first message of a process is written down a moment before the process is there. */
@@ -468,8 +471,6 @@ export const createMemory = (deps: MemoryDeps) => {
   /** The file a call of the harness's own tools wrote to. A command says of none that it wrote there: it may only read it. */
   const writes = (event: HookEvent) => (file: string): boolean =>
     ["Edit", "Write", "MultiEdit"].includes(event.tool_name ?? "") && event.tool_input?.file_path === file;
-  const isNamedIn = (event: HookEvent, file: string): boolean =>
-    event.tool_name === "Bash" && typeof event.tool_input?.command === "string" && event.tool_input.command.includes(basename(file));
 
   /** The person's own message came as a paste: its marks say otherwise to the model. */
   const pasteNote = (id: string, prompt: string): string => {
@@ -605,6 +606,13 @@ export const createMemory = (deps: MemoryDeps) => {
     }
   };
 
+  /** Why a session's text was not written, with what the file says now: from then on it has that, when it was given all of it. */
+  const refusalWith = (session: string, file: string, text: string, why: string): string => {
+    if (text.length > IN_ANSWER_MAX) return `${NOT_WRITTEN} ${why}. It is ${text.length} characters long, too much to be shown here: read all of ${file}, and write it with your own Write tool`;
+    seen.got(session, file, text);
+    return `${NOT_WRITTEN} ${why}. It says now:\n\n${text.trim()}\n\nCall again with the text that takes this into account.`;
+  };
+
   /** The session wrote a description or a state with a tool of the harness: it has it, unless somebody else wrote there too. */
   const noteWritten = (session: Session, event: HookEvent) => {
     const { file_path: file, ...input } = event.tool_input ?? {};
@@ -623,14 +631,14 @@ export const createMemory = (deps: MemoryDeps) => {
     return buildOpen({ ...input, work: workIn(session), unsorted: lines });
   };
 
-  /** The states this call of a harness's tool made long. */
+  /** What there is to say of a state that is long since this call of a harness's tool. */
   const lengthNotes = (session: Session, event: HookEvent): readonly string[] => {
     const own = topicPaths(root, session.topic).state;
-    const isByCommand = stateLength.isOther(session.id, own) && isNamedIn(event, own);
+    const isByCommand = stateLength.grew(session.id, own) && event.tool_name === "Bash";
     const { file_path: named } = event.tool_input ?? {};
     const isState = (file: string): boolean => file === own || (basename(file) === STATE_FILE && inTopicDir(root, "")(file));
     const file = isByCommand ? own : typeof named === "string" && writes(event)(named) && isState(named) ? named : "";
-    return file ? [stateLength.wrote(session.id, file, read(file))].filter(Boolean) : [];
+    return file ? [stateLength.noteFor(session.id, file, read(file))].filter(Boolean) : [];
   };
 
   const receiptOf = (change: Recorded): Receipt => {
@@ -1082,7 +1090,7 @@ export const createMemory = (deps: MemoryDeps) => {
         return toldNow(session, planned ? unsortedOf(session) : []);
       }
       if (name !== "UserPromptSubmit" || isCommand(event.prompt ?? "")) return "";
-      stateLength.looked(id, topicPaths(root, session.topic).state);
+      stateLength.look(id, topicPaths(root, session.topic).state);
       ends.taken(id, event.prompt ?? "");
       const isWoken = isWake(event.prompt ?? "");
       if (!isWoken && isTypedThere(id, event.prompt ?? "")) wroteOn(id, event.prompt ?? "");
@@ -1155,6 +1163,8 @@ export const createMemory = (deps: MemoryDeps) => {
     /** Its process is gone, however it went. */
     closed(id: string) {
       refused.delete(id);
+      // Opened again it is given everything anew, however soon.
+      starts.delete(id);
       planAccepted.delete(id);
       news.forget(id);
       seen.forget(id);
@@ -1277,8 +1287,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const after = changeFile(file, (current) => {
         const body = parseContext(current).body;
         if (body !== "" && !seen.has(session, file, body)) {
-          seen.got(session, file, body);
-          throw new Error(`Not written: this session has not seen all it says, or it changed since. It says now:\n\n${body}\n\nCall again with the text that takes this into account.`);
+          throw new Error(refusalWith(session, file, body, "this session has not seen all it says, or it changed since"));
         }
         before = current;
         const written = withBody(current, next);
@@ -1373,8 +1382,7 @@ export const createMemory = (deps: MemoryDeps) => {
       let before = "";
       changeFile(file, (current) => {
         if (current.trim() !== "" && !seen.has(session, file, current)) {
-          seen.got(session, file, current);
-          throw new Error(`Not written: it changed since this session last saw it. It says now:\n\n${current.trim()}\n\nCall again with the text that takes this into account.`);
+          throw new Error(refusalWith(session, file, current, "it changed since this session last saw it"));
         }
         before = current;
         return next;
@@ -1383,7 +1391,7 @@ export const createMemory = (deps: MemoryDeps) => {
       if (next === before) return "It says that already.";
       refresh(session);
       journal.append(session, { k: "state", at: writtenAt(file), topic, file, before, wrote: hash(next) });
-      return [`Written: ${file}. The person sees what changed, with Undo.`, stateLength.wrote(session, file, next)].filter(Boolean).join("\n");
+      return [`Written: ${file}. The person sees what changed, with Undo.`, stateLength.noteFor(session, file, next)].filter(Boolean).join("\n");
     },
   };
 };

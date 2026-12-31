@@ -176,6 +176,8 @@ type Line = {
   };
 };
 
+/** How the answer begins of a tool of mag that wrote nothing, for the file says something else than the session knows. A long one comes as no error. */
+export const NOT_WRITTEN = "Not written:";
 const RESULT_LIMIT = 4000;
 const INPUT_LIMIT = 4000;
 
@@ -673,11 +675,13 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
         if (block.type !== "tool_result") continue;
         const index = tools.get(block.tool_use_id ?? "");
         if (index === undefined) continue;
-        const written = Date.parse((items[index] as ChatTool).startedAt);
+        const tool = items[index] as ChatTool;
+        const written = Date.parse(tool.startedAt);
+        const result = resultText(block.content);
         const started = Math.max(written, wholeAt.get(answerOf.get(block.tool_use_id ?? "") ?? "") ?? 0);
         set(index, {
-          result: cut(resultText(block.content), RESULT_LIMIT),
-          failed: block.is_error === true,
+          result: cut(result, RESULT_LIMIT),
+          failed: block.is_error === true || (tool.name.startsWith("mcp__mag__write_") && result.startsWith(NOT_WRITTEN)),
           done: true,
           tookMs: Math.max(0, Date.parse(at) - started) || 0,
         });
