@@ -11,8 +11,14 @@ import type { ChatItem } from "./transcript.ts";
 const isPrompt = (item: ChatItem): item is Extract<ChatItem, { readonly kind: "user" | "command" }> =>
   item.kind === "user" || (item.kind === "command" && !item.text.startsWith("!"));
 
-/** The harness's list reaches back to the last compaction at most, once it was started again. */
-const inReach = (items: readonly ChatItem[]): readonly ChatItem[] => items.slice(items.map(i => i.kind === "note" && i.cut === true).lastIndexOf(true) + 1);
+/**
+ * The harness's list reaches back to the last compaction at most, once it was started again. It has nothing of a
+ * conversation that is read from mag's copy.
+ */
+const inReach = (items: readonly ChatItem[]): readonly ChatItem[] => {
+  const reach = items.slice(items.map(i => i.kind === "note" && i.cut === true).lastIndexOf(true) + 1);
+  return reach.some(i => i.kind === "note" && i.source === "copy") ? [] : reach;
+};
 
 /**
  * The items one can go back to, each with the message that is the first to leave the conversation then: a message of the

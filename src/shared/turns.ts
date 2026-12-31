@@ -27,7 +27,7 @@ export type Row =
 const SILENT: ReadonlySet<string> = new Set(["mcp__mag__record_decision", "mcp__mag__no_decision"]);
 
 /** The person answered these, so they are a part of the talk. */
-const TALK: ReadonlySet<string> = new Set(["AskUserQuestion", "ExitPlanMode"]);
+export const TALK: ReadonlySet<string> = new Set(["AskUserQuestion", "ExitPlanMode"]);
 
 /** Keeping of notes: what was said before such a call is still the answer. */
 const KEEPING: ReadonlySet<string> = new Set([
@@ -137,7 +137,7 @@ const isForPerson = (tool: ChatTool): boolean => isDrawn(tool) || isStart(tool) 
 /** What of a finished turn is said to the person; the rest of it is work. */
 const isShown = (item: ChatItem, i: number, answer: number): boolean => {
   if (item.kind === "user" || item.kind === "command" || item.kind === "left") return true;
-  if (item.kind === "note") return item.stopped === true || item.failed === true;
+  if (item.kind === "note") return item.stopped === true || item.failed === true || item.source !== undefined;
   if (item.kind === "assistant") return i > answer || item.text.length >= LONG_SAID;
   return isForPerson(item);
 };
