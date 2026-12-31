@@ -185,7 +185,7 @@ export type Journal = {
   readonly briefs: readonly Brief[];
   readonly ends: readonly End[];
   readonly questions: readonly Question[];
-  /** The messages the harness took that did not end for good, in the order it took them: an end takes out the one it is for, unless something still runs. */
+  /** The messages of other sessions' agents the harness took, and whose work did not end for good, in the order it took them: an end takes out the one it is for, unless something still runs. */
   readonly open: ReadonlySet<string>;
 };
 
@@ -220,10 +220,10 @@ export const readJournal = (session: string, source: string): Journal => {
   const open = new Set<string>();
   /** The harness's ids of what ended for good: when mag finds only later what a message was made of, that does not open it again. */
   const over = new Set<string>();
-  /** The message written down as the harness has it, by its id there. */
+  /** The message written down as the harness has it, by its id there; "" for one that has only parts so far. */
   const found = new Map<string, string>();
   const take = (id: string, uuid: string) => {
-    if (!over.has(uuid)) open.add(id);
+    if (messages.get(id)?.by === "agent" && !over.has(uuid)) open.add(id);
   };
   const close = (id: string) => {
     open.delete(id);
@@ -243,13 +243,14 @@ export const readJournal = (session: string, source: string): Journal => {
         if (messages.has(line.id)) break;
         messages.set(line.id, messageOf(line, session));
         if (!line.uuid) break;
-        found.set(line.uuid, line.id);
-        if ([...messages.values()].some(m => m.uuid === line.uuid && m.id !== line.id)) join(line.id);
+        if (found.has(line.uuid)) join(line.id);
         else take(line.id, line.uuid);
+        found.set(line.uuid, line.id);
         break;
       }
       case "taken":
         join(found.get(line.uuid) ?? "");
+        found.set(line.uuid, found.get(line.uuid) ?? "");
         take(line.id, line.uuid);
         patch(line.id, { uuid: line.uuid, ...(line.answers !== undefined && { answers: line.answers }) });
         break;

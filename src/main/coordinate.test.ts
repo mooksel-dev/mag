@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -944,7 +944,7 @@ test("ends: a report for a session the person closed wakes nobody, stands on its
   await wait(GATHER * 3);
   // It is theirs to read: nobody else will tell of it.
   assert.deepEqual([told.length, handled], [0, []]);
-  assert.deepEqual(reports(), [["a", "x1", "Session a", "Shop", "Fix the webhook", "Fixed."], ["", "", "The deleted one", "Shop", "", "Fixed too."]]);
+  assert.deepEqual(reports(), [["a", "x1", "Session a", "Shop", "Fix the webhook", "Fixed."], ["", "", "The deleted one", "Shop", "Fix the webhook", "Fixed too."]]);
   assert.deepEqual(memory.page("shop/pay")?.reports, []);
   set("giver", { hidden: false, status: "your-turn" });
   assert.match(memory.told("giver", event("UserPromptSubmit", { prompt: "Go on" })), /Fixed\.[\s\S]*Fixed too\./);
@@ -963,4 +963,48 @@ test("ends: one that gave work and is not in the list for a moment is told once 
   await wait(GATHER * 3);
   assert.deepEqual(told.map(([to]) => to), ["giver"]);
   assert.match(told[0]?.[1] ?? "", /asked "Check the prices"\) finished its turn:\n {2}Both are right\./);
+});
+
+test("ends: of a deleted session only what was not told goes over, and nothing when the one that gave the work is deleted too", async () => {
+  const { memory, live, deleted, told, say } = setUp([GIVER, session("lead"), session("a", { by: "lead" })]);
+  const remove = (id: string) => {
+    memory.removed(id, "your-turn");
+    live.sessions = live.sessions.filter(s => s.id !== id);
+    deleted.add(id);
+    rmSync(memory.journal.fileOf(id), { force: true });
+  };
+  say("a", "Check the prices", "agent", "giver");
+  memory.told("a", event("Interrupt"));
+  memory.told("a", said("Prices."));
+  assert.match(memory.told("giver", TOOL), /Prices\./);
+  say("a", "Check the taxes", "agent", "giver");
+  memory.told("a", said("Taxes."));
+  say("a", "Check the stock", "agent", "lead");
+  memory.told("a", said("Stock."));
+  remove("lead");
+  remove("a");
+  assert.deepEqual(memory.journal.of("giver").ends.map(e => [e.session, e.asked, e.text]), [["a", "Check the taxes", "Taxes."]]);
+  // No journal is made again for the one that is gone.
+  assert.equal(existsSync(memory.journal.fileOf("lead")), false);
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["giver"]);
+  assert.match(told[0]?.[1] ?? "", /asked "Check the taxes"\)/);
+});
+
+test("ends: work of two sessions given in turns, and in one turn, comes back to each that gave it, also when one is away", async () => {
+  const { memory, live, told, say } = setUp([GIVER, session("lead"), session("a", { by: "giver" })]);
+  for (const [from, work] of [["giver", "Rail"], ["lead", "Tax"], ["giver", "Stock"]] as const) {
+    live.sessions = live.sessions.filter(s => s.id !== "lead");
+    say("a", work, "agent", from);
+    memory.told("a", said(`${work} report`));
+    live.sessions = [...live.sessions, session("lead")];
+  }
+  assert.deepEqual(memory.journal.of("a").ends.map(e => [e.to, e.text]), [["giver", "Rail report"], ["lead", "Tax report"], ["giver", "Stock report"]]);
+  assert.match(memory.told("giver", TOOL), /asked "Rail"\)[^]*Rail report[^]*asked "Stock"\)[^]*Stock report/);
+  assert.match(memory.told("lead", TOOL), /asked "Tax"\)[^]*Tax report/);
+  say("a", "Shelves", "agent", "giver");
+  say("a", "Till", "agent", "lead");
+  memory.told("a", said("Both are right."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to, text]) => [to, /asked "(\w+)"/.exec(text)?.[1]]).sort(), [["giver", "Shelves"], ["lead", "Till"]]);
 });

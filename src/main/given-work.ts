@@ -81,7 +81,9 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
   /** Taken, and not ended for good yet, in the order it was taken; `until`: only what was given by then. */
   const unfinished = (id: string, until = ""): readonly Message[] => {
     const { messages, open } = journal.of(id);
-    return [...open].flatMap(own => messages.find(m => m.id === own) ?? []).filter(m => isWork(m) && !isOwnCommand(m) && (until === "" || m.at <= until));
+    if (open.size === 0) return [];
+    const known = new Map(messages.map(m => [m.id, m]));
+    return [...open].flatMap(own => known.get(own) ?? []).filter(m => isWork(m) && !isOwnCommand(m) && (until === "" || m.at <= until));
   };
 
   const takenLast = (id: string, until?: string): readonly Message[] => unfinished(id, until).slice(-1);
@@ -177,8 +179,11 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     lastSaid(id: string, work: Message): string {
       const turns = turnsIn(itemsOf(id));
       const isFor = (turn: Turn, at: number): boolean => (turn[0] !== undefined && !opens(turn[0])) || worksIn(id, turns, at).some(m => m.id === work.id);
-      const said = turns.filter(isFor).flat().filter(i => i.kind === "assistant").filter(i => !isNothingNeeded(i.text));
-      return said.at(-1)?.text ?? "";
+      for (const [at, turn] of [...turns.entries()].reverse()) {
+        const said = turn.filter(i => i.kind === "assistant").filter(i => !isNothingNeeded(i.text)).at(-1);
+        if (said && isFor(turn, at)) return said.text;
+      }
+      return "";
     },
 
     /** That turn is over: what comes from now on is of another one. */

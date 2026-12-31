@@ -99,10 +99,12 @@ export const createEnds = (deps: EndsDeps) => {
     }
   };
 
+  const firstWords = (work: Message): string => firstLine(work.text.replace(AGENT_WROTE, ""), ASKED_MAX);
+
   /** The first words of the work an end answers; "" for the person's own turn, and for an end of an older mag. */
   const askedOf = (end: End): string => {
     const work = end.message ? journal.of(end.session).messages.find(m => m.id === end.message) : undefined;
-    return end.asked ?? firstLine((work?.text ?? "").replace(AGENT_WROTE, ""), ASKED_MAX);
+    return end.asked ?? (work ? firstWords(work) : "");
   };
 
   const asLines = (ends: readonly End[], to: Session): readonly EndLine[] =>
@@ -168,6 +170,7 @@ export const createEnds = (deps: EndsDeps) => {
       text: text.slice(0, TEXT_MAX),
       ...(still && { still }),
       ...(work && { message: work.id }),
+      ...(work && isGoing && { asked: firstWords(work) }),
       name: session.name,
       topic: session.topic,
     });
@@ -323,13 +326,15 @@ export const createEnds = (deps: EndsDeps) => {
     removed(id: string, status: Session["status"]) {
       const session = sessionOf(id);
       if (!session) return;
-      const untold = journal.of(id).ends.filter(e => !e.given && e.session === id);
-      for (const { session: _session, book: _book, given: _given, ...end } of untold) {
-        journal.append(end.to, { k: "ended", ...end, name: session.name, topic: session.topic, of: id });
+      const own = journal.of(id).ends.filter(e => e.session === id);
+      const givers = [...new Set(own.map(e => e.to))].filter(to => sessionOf(to) || !deps.isDeleted(to));
+      for (const end of givers.flatMap(to => waitingIn(own.filter(e => e.to === to)))) {
+        const { session: _session, book: _book, given: _given, ...line } = end;
+        journal.append(end.to, { k: "ended", ...line, ...(end.message && { asked: askedOf(end) }), name: session.name, topic: session.topic, of: id });
       }
       const isAtWork = status === "working" || status === "starting" || status === "needs-you";
       for (const work of isAtWork ? cutOff(id, status) : []) note(session, work, "It was deleted before it was done.", true, { quiet: true, isGoing: true });
-      for (const to of new Set(untold.map(e => e.to))) look(to);
+      for (const to of givers) look(to);
     },
 
     /** What a session that does something now is told along with it; "" for nothing. */
