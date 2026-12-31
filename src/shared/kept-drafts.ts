@@ -1,7 +1,33 @@
+import { putIn } from "./pictures.ts";
+import { movedPath } from "./tree.ts";
+import type { SourceRef } from "./types.ts";
+
 // What is typed and not sent, as the window keeps it between two runs of the app: one text for all places.
 
 /** A message not sent yet: its words, and the pictures and the files put to it. */
 export type Written = { readonly text: string; readonly pictures: readonly string[]; readonly files: readonly string[] };
+
+/** The place of the box on a topic's page. Two workspaces may each have a topic at the same path. */
+export const topicDraft = (root: string, topic: string): string => `topic:${root}\n${topic}`;
+
+/** The place of that box while it goes on from something: what is written there is about that, wherever its topic goes. */
+export const sourceDraft = (from: SourceRef): string => `from:${from.kind}:${from.kind === "report" ? from.report : from.session}`;
+
+/** The place once the topic `from` became `to`. */
+export const movedDraft = (place: string, root: string, from: string, to: string): string => {
+  const start = topicDraft(root, "");
+  return place.startsWith(start) ? topicDraft(root, movedPath(place.slice(start.length), from, to)) : place;
+};
+
+/** What is written, with a message that did not go over it: its pictures and files are put to it again, not lines of its text. */
+export const withGivenBack = (now: Written, message: string): Written => {
+  const { text, pictures, files } = putIn(message);
+  return {
+    text: [text, now.text].filter(part => part.trim()).join("\n"),
+    pictures: [...pictures, ...now.pictures],
+    files: [...new Set([...files, ...now.files])],
+  };
+};
 
 /** Sessions come and go; the places written at last are the ones that matter. */
 const KEPT_MAX = 200;

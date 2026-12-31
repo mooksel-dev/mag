@@ -3,15 +3,16 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, openUnder, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
 import { closingWords, deletingWords, restartingWords } from "../../shared/closing.ts";
+import { sourceDraft, topicDraft } from "../../shared/kept-drafts.ts";
 import { markOf } from "../../shared/status.ts";
-import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, SourceRef, StartOptions, Takes, Workspace } from "../../shared/types.ts";
+import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, SourceRef, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
 import { ConnectorsPage } from "./connectors-page.tsx";
 import { ContextMenu, type MenuItem, type MenuState } from "./context-menu.tsx";
 import { FileActsContext, fileItems, type FileActs } from "./file-acts.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { focusComposer, giveBack } from "./drafts.ts";
+import { dropSent, focusComposer, giveBack } from "./drafts.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
 import { isKeptApart, keepApart } from "./apart.ts";
@@ -256,7 +257,8 @@ export const App: React.FC = () => {
     const message = await api().invoke("session:interrupt", id);
     if (!message) return;
     setStarted(now => (now?.id === id ? null : now));
-    giveBack(id, message);
+    dropSent(id, message);
+    giveBack(`session:${id}`, message);
     readAgain();
     focusComposer();
   };
@@ -292,6 +294,8 @@ export const App: React.FC = () => {
     if (!opened) return;
     setChosen(null);
     setWorkspace(opened.workspace);
+    // A move in the workspace before is not one in this.
+    setMoved(null);
     setSessions(await api().invoke("session:list"));
     setSchedules(await api().invoke("schedule:list"));
     if (opened.joined.length > 0) setToast({ text: joinedWords(opened.joined) });
@@ -350,24 +354,16 @@ export const App: React.FC = () => {
     setView(next);
   };
 
-  const start = async (topic: string, text: string, options: StartOptions) => {
-    const next = await api().invoke("session:start", topic, text, options);
-    setStarted({ id: next.id, text });
-    chooseView("chat");
-    go({ kind: "session", id: next.id });
-  };
-
-  /** Starts a session that goes on from another one; says whether it did. */
-  const continueFrom = async (from: SourceRef, text: string, options: StartOptions, takes: Takes): Promise<boolean> => {
+  /** Goes to a session that is being started. One that is refused gives its first message back to the box it was written in. */
+  const begin = async (draft: string, text: string, starting: Promise<Session>) => {
     try {
-      const next = await api().invoke("session:continue", from, text, options, takes);
+      const next = await starting;
       setStarted({ id: next.id, text });
       chooseView("chat");
       go({ kind: "session", id: next.id });
-      return true;
     } catch (error) {
+      giveBack(draft, text);
       setToast({ text: reasonOf(error) });
-      return false;
     }
   };
 
@@ -753,6 +749,7 @@ export const App: React.FC = () => {
     <Around.Provider value={around}>
       <div className={`app ${doc || agentOf ? "viewing" : ""}`} style={rail.style}>
         <Sidebar
+          key={workspace.root}
           workspace={workspace}
           sessions={sessions}
           schedules={schedules}
@@ -819,7 +816,7 @@ export const App: React.FC = () => {
                       fork={place.fork}
                       tree={workspace.tree}
                       onFork={fork => setPlace({ ...place, fork })}
-                      onStart={(text, options) => void start(childOf.topic, text, { ...options, parent: childOf.id, fork: place.fork })}
+                      onStart={(text, options) => void begin(`child:${childOf.id}`, text, api().invoke("session:start", childOf.topic, text, { ...options, parent: childOf.id, fork: place.fork }))}
                       onFile={(path, how) => fileActs.ask(path, { session: childOf.id }, how)}
                     />
                   </>
@@ -897,13 +894,13 @@ export const App: React.FC = () => {
                           onNewSchedule={() => go({ kind: "new-schedule", topic: here.path })}
                           onMenu={(x, y) => openMenu("topic", here.path, x, y)}
                           onDoc={setDoc}
-                          onStart={(text, options) => void start(here.path, text, options)}
+                          onStart={(text, options) => void begin(topicDraft(workspace.root, here.path), text, api().invoke("session:start", here.path, text, options))}
                           source={place.kind === "topic" ? place.source ?? null : null}
                           onSource={(source) => {
                             setPlace({ kind: "topic", path: here.path, ...(source && { source }) });
                             focusComposer();
                           }}
-                          onContinue={continueFrom}
+                          onContinue={(from, text, options, takes) => void begin(sourceDraft(from), text, api().invoke("session:continue", from, text, options, takes))}
                         />
                       )}
         </main>

@@ -79,8 +79,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, broke
   off or has something you have not read, however old. Older runs of a schedule that broke off or were not read have no
   row of their own: the latest run is listed with their number, as "+2". An open session that is there only because a
-  listed one stands under it is dimmer. A session that would leave the list stays while you have it open or the pointer
-  is over the tree. All lists every session, the closed ones dimmer, with the time since they were last used. In each of
+  listed one stands under it is dimmer. A session that would leave the list stays while you have it open, while the pointer
+  is over the tree, and while its menu or the field for its name is open. All lists every session, the closed ones dimmer, with the time since they were last used. In each of
   them a session whose parent was closed, deleted or moved to another topic stands by itself, until a new session takes it
   over.
 - **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them
@@ -126,7 +126,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   new session, which starts from its last answer, and, when it gave work or has open child sessions, Take over
   coordination, which shows first what the new one takes over
   ([how a topic coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the closed session
-  named above it; × there makes it a plain new session.
+  named above it; × there makes it a plain new session. What you write there, and the folder you pick, is for that one
+  only: the topic's own box does not get it, and what you wrote is there again when you open the same one again.
   Delete takes it out of mag and moves its transcript and mag's copies of it to the Trash; its child sessions stay.
 - **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
   workspace's name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The

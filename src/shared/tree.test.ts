@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findTargets } from "./search.ts";
-import { buildTree, canDrop, countMarks, flatten, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, openUnder, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
+import { buildTree, canDrop, countMarks, flatten, isHeldStill, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, openUnder, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 const topic = (path: string, ...children: readonly Topic[]): Topic => ({
@@ -395,6 +395,18 @@ const stockTree = (sessions: readonly Session[], patch: Partial<TreeInput> = {})
   const tree = buildTree(input({ root: SHOP, now: NOW, sessions, schedules: [STOCK], ...patch }));
   return { listed: tree.listed, rows: tree.nodes[0].rows };
 };
+
+test("a row that is there only because the pointer is stays while its menu or the field for its name is open", () => {
+  const sessions = [session("read", "shop", OLD), session("other", "shop", { lastActiveAt: hoursAgo(1) })];
+  const before = buildTree(input({ root: SHOP, now: NOW, filter: "day", sessions, held: ["read"] })).listed;
+  assert.deepEqual([...before].sort(), ["other", "read"]);
+  const now = { over: false, menuKey: null, naming: null };
+  const after = (patch: Partial<Parameters<typeof isHeldStill>[1]>) =>
+    ids(shopRows({ sessions, held: isHeldStill(before, { ...now, ...patch }) ? before : [] }));
+  for (const at of [{ over: true }, { menuKey: "session:read" }, { naming: "read" }]) assert.deepEqual(after(at), ["read", "other"]);
+  // The menu of a file, of a topic, or of a session that has no row here holds nothing.
+  for (const at of [{}, { menuKey: "file:/shop/read" }, { menuKey: "topic:read" }, { menuKey: "session:gone" }, { naming: "gone" }]) assert.deepEqual(after(at), ["other"]);
+});
 
 test("no row goes from under the pointer: every open session that has a row is held, however it came by it", () => {
   const latest = stockRun(9);

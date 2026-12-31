@@ -16,11 +16,11 @@ export const useStored = <T>(key: string, start: T): readonly [T, (next: T) => v
 };
 
 /**
- * The value as it was when the pointer came over the list, so no row moves from under it; the newest again when the
- * pointer leaves, or when `release` says the person's own action needs it.
+ * The value as it was when the person came to the list, so no row moves from under them; the newest again when they
+ * leave it, or when `release` says their own action needs it.
  */
-export const useHeld = <T>(value: T, over: boolean, release: (held: T) => boolean): T => {
+export const useHeld = <T>(value: T, isAtIt: boolean, release: (held: T) => boolean): T => {
   const held = React.useRef(value);
-  if (!over || release(held.current)) held.current = value;
+  if (!isAtIt || release(held.current)) held.current = value;
   return held.current;
 };

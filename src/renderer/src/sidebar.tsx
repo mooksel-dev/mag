@@ -10,6 +10,7 @@ import {
   countMarks,
   findTopic,
   flatten,
+  isHeldStill,
   isOpen,
   movedKeys,
   olderRunWith,
@@ -116,17 +117,18 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   const selected = props.place.kind === "topic" ? props.place.path : null;
   const sessionId = props.place.kind === "session" ? props.place.id : null;
   const tree0 = props.workspace.tree;
+  /** The sessions listed since the person came to the list: none of them goes while they are at it. */
+  const held = React.useRef<readonly string[]>([]);
+  const isAtIt = isHeldStill(held.current, { over, menuKey: props.menuKey, naming: props.naming });
   // A topic that is gone or moved leaves at once: the person did that, and its sessions are somewhere else already.
-  const root = useHeld(tree0, over, held => findTopic(held, here) === null || pathsIn(held) === pathsIn(tree0) || flatten(held).some(t => findTopic(tree0, t.path) === null));
+  const root = useHeld(tree0, isAtIt, held => findTopic(held, here) === null || pathsIn(held) === pathsIn(tree0) || flatten(held).some(t => findTopic(tree0, t.path) === null));
   /** The row that is being dragged, and where it goes when it is let go now. */
   const dragged = React.useRef<Dragged | null>(null);
   const [spot, setSpot] = React.useState<Spot | null>(null);
 
   const needs = props.sessions.filter(s => markOf(s) === "needs").length;
-  const needsShown = useHeld(needs > 0, over, () => false);
+  const needsShown = useHeld(needs > 0, isAtIt, () => false);
 
-  /** The sessions listed since the pointer came over the list: none of them goes from under it. */
-  const held = React.useRef<readonly string[]>([]);
   const tree = buildTree({
     root,
     sessions: props.sessions,
@@ -138,7 +140,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     expanded,
     selectedTopic: selected,
     keep: props.place.kind === "child" ? props.place.parent : sessionId,
-    held: over ? held.current : [],
+    held: isAtIt ? held.current : [],
   });
   held.current = tree.listed;
 

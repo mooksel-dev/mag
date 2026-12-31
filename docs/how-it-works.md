@@ -412,7 +412,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures and files in a message; a drawing's page |
 | `page.ts` | an HTML file shown as a page: its address, what it may load, where its links lead |
 | `at-files.ts` | a file being named with `@` in a message: where it is typed, which files fit, the best first |
-| `kept-drafts.ts` | what is typed and not sent, as it is kept between two runs of the app |
+| `kept-drafts.ts` | what is typed and not sent, as it is kept between two runs of the app, and by which place: a topic's box, or what it goes on from |
 | `outside-steps.ts` | which steps changed something outside this computer |
 | `topic-files.ts`, `quit.ts`, `time.ts` | the backlog as a list; what quitting cuts off; times in words |
 

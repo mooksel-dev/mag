@@ -1,6 +1,6 @@
 import React from "react";
 import { sameWords } from "../../shared/journal.ts";
-import { keptText, readKept, type Written } from "../../shared/kept-drafts.ts";
+import { keptText, readKept, withGivenBack, type Written } from "../../shared/kept-drafts.ts";
 import { putIn } from "../../shared/pictures.ts";
 
 // What is typed and not sent yet, kept per place (a session, a topic, a new child), so looking at something else loses
@@ -140,15 +140,12 @@ export const setSent = (session: string, messages: readonly Pending[]) => {
 
 export const useSent = (session: string): readonly Pending[] => React.useSyncExternalStore(subscribe, () => SENT.get(session) ?? NOTHING);
 
-/** Puts a message that was stopped before its answer began into the chat's box again, over what is written there. */
-export const giveBack = (session: string, message: string) => {
-  const key = `session:${session}`;
-  const { text, pictures: paths, files } = putIn(message);
+/** The message is not in the chat after all. */
+export const dropSent = (session: string, message: string) =>
   setSent(session, (SENT.get(session) ?? NOTHING).filter(p => sameWords(p.text) !== sameWords(message)));
-  setPictures(key, now => [...paths, ...now]);
-  setFilesPut(key, now => [...files, ...now]);
-  setDraft(key, [text, writtenAt(key).text].filter(part => part.trim()).join("\n"));
-};
+
+/** Puts a message that did not go into its box again, over what is written there. */
+export const giveBack = (key: string, message: string) => write(key, withGivenBack(writtenAt(key), message));
 
 export const focusComposer = () =>
   requestAnimationFrame(() => {

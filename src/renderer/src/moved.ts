@@ -1,4 +1,5 @@
-import { movedKeys, movedPath } from "../../shared/tree.ts";
+import { movedDraft } from "../../shared/kept-drafts.ts";
+import { movedKeys } from "../../shared/tree.ts";
 import { moveDrafts } from "./drafts.ts";
 
 // What the window keeps by a topic's path, after the topic `from` became `to`: the model, effort and permission mode
@@ -13,7 +14,5 @@ export const carryOver = (root: string, from: string, to: string) => {
     const raw = localStorage.getItem(key);
     if (raw !== null) localStorage.setItem(key, JSON.stringify(movedKeys(JSON.parse(raw) as Readonly<Record<string, unknown>>, from, to)));
   }
-  // As topic-view.tsx names the box of a topic's page.
-  const draft = `topic:${root}\n`;
-  moveDrafts(key => (key.startsWith(draft) ? `${draft}${movedPath(key.slice(draft.length), from, to)}` : key));
+  moveDrafts(key => movedDraft(key, root, from, to));
 };
