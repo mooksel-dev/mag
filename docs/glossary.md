@@ -118,10 +118,11 @@ to the one in bold.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
 - **status:** Where a session stands, as its hooks say: `starting`, `working`, `needs-you`, `your-turn`, `closed`. In
   the code: `SessionStatus`, `nextStatus`.
-- **mark:** The one sign a session has in every list: needs you, works, broke off, unread, waits, done. In the code:
-  `Mark`, `markOf` in `src/shared/status.ts`.
-- **signal:** A mark you must not miss: needs you, broke off, unread or at work, in this order. Sessions with one are
-  always listed, but for older runs of a schedule that broke off or were not read: they are a number on the latest run. A
+- **mark:** The one sign a session has in every list: needs you, works, stopped, unread, waits, done. Stopped is one whose
+  last turn broke off on an error, and one that was cut off. In the code: `Mark` (there it is `failed`), `markOf` in
+  `src/shared/status.ts`.
+- **signal:** A mark you must not miss: needs you, stopped, unread or at work, in this order. Sessions with one are
+  always listed, but for older runs of a schedule that stopped or were not read: they are a number on the latest run. A
   folded session shows the first of these its hidden ones have. In the code: `SIGNALS`, `signalOf` in
   `src/shared/tree.ts`.
 - **folded session:** One whose sessions under it you put away into its row in the tree. A folded topic is apart from it.

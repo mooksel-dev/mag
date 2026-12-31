@@ -73,11 +73,11 @@ How mag looks and what each part does. The memory of a topic and how its session
   one of the marks below, or none. Every topic is always there, in your order; one with no open session in it is dimmer.
   A session stands under the one that started it, a run of a schedule under its topic with a clock. Rows stay where they
   are when a status changes. A folded topic shows the marks of what is inside it, also of an older run of a
-  schedule that broke off or was not read, and how many open sessions are in it.
+  schedule that stopped or was not read, and how many open sessions are in it.
 - **Which sessions are listed** is the switch above the tree; it hides no topic. Day lists those that were active in the
   last 24 hours. Last 15 lists the open sessions you wrote in last, fifteen at most, by your own last message and not by
-  Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, broke
-  off or has something you have not read, however old. Older runs of a schedule that broke off or were not read have no
+  Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, has
+  stopped or has something you have not read, however old. Older runs of a schedule that stopped or were not read have no
   row of their own: the latest run is listed with their number, as "+2". An open session that is there only because a
   listed one stands under it is dimmer. A session that would leave the list stays while you have it open, while the pointer
   is over the tree, and while its menu or the field for its name is open. All lists every session, the closed ones dimmer, with the time since they were last used. In each of
@@ -86,7 +86,7 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them
   into its row, and mag remembers that on this computer. Nothing else changes: they go on, and what you have not read
   stays unread. The row then says how many sessions it hides. Beside that stands the most important of what they have,
-  with how many have it: needs you, then broke off, then not read, then works. A click there, or Tab from the row and
+  with how many have it: needs you, then stopped, then not read, then works. A click there, or Tab from the row and
   Enter, leads to the first of them. The session you have open stays in sight under a folded one, with those between
   them, until you go elsewhere. These rows have no arrow and no number of their own: all that is hidden is counted once,
   on the folded row above them.
@@ -94,9 +94,10 @@ How mag looks and what each part does. The memory of a topic and how its session
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes
   to start or close, which of two decisions holds), or it did not get a message of yours, or may not have got it, and
   you send that one again or drop it. A green ring
-  works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
-  you have not read, and stands inside the green ring while an agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
-  for is done. That is work it gave to another session, a command it left running, a timer it set, or the end of the
+  works: its own turn goes on, or an agent it sent is at it. A red `!` stopped: its last turn broke off
+  on an error, or its process ended while it worked. A blue dot has an answer you have not read, and stands inside the
+  green ring while an agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it
+  goes on by itself when what it waits for is done. That is work it gave to another session, a command it left running, a timer it set, or the end of the
   usage limit that broke its turn off; the mark under
   the pointer and the end of its chat say which, in one sentence and in the same words, and its row on the topic's page in fewer. A clock
   is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has going. A check
@@ -155,14 +156,14 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **A topic's page** is for coming back to the work: what needs you, what is new, what goes on. It is one column, and
   what stands in one part is not listed again in another. Needs you has a line for each session that waits for you, and
   for each question about two decisions that cannot both hold: a click leads into the session, where you answer. Stopped
-  has those that broke off or were cut off, with the red `!`. Only you can do is a line that opens to what is to be done outside mag (sign a contract, ask a
-  customer), as a session wrote it down for you; a click on one puts it in the box. Unread is what you have not read
+  has those with the red `!`. Only you can do is a line that opens to what is to be done outside mag (sign a contract, ask
+  a customer), as a session wrote it down for you; a click on one puts it in the box. Unread is what you have not read
   yet, with what came of it under the name, and each report for a session of the topic you closed: a click leads to
   where it was said, and that session is told with your next message there. Under it are Continue in a new session,
   which starts from the report, and Dismiss, for one you do not need: it leaves the page and nobody is told. Going on
-  is what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Stopped, Unread and Going on are about the topics under this one too, with the topic's
-  name before the session's. Each subtopic is a line that says how many of its sessions need you, broke off, are
-  unread or work, and how much there only you can do; the quiet ones come last. Then come the topic's other sessions,
+  is what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Stopped,
+  Unread and Going on are about the topics under this one too, with the topic's name before the session's. Each subtopic
+  is a line that says how many of its sessions need you, stopped, are unread or work, and how much there only you can do; the quiet ones come last. Then come the topic's other sessions,
   a line each with what the session said last, and those you closed behind a line; the workspace's page has instead
   what the work came to in all topics, by the day. Schedules lists every schedule of the topic and of the topics under
   it, with where it is and when it runs; with none there is one line that makes one. A long part shows its first rows,
@@ -339,7 +340,7 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   last one said. Its own page lists the runs by day,
   also the old ones, and any of them opens as it was; Settings is there too.
 - **In the tree** a run stands among the topic's sessions, with a clock that leads to the schedule. All always has the
-  latest open one; Day and Last 15 list it by the same rule as any session. Older ones that broke off or were not read
+  latest open one; Day and Last 15 list it by the same rule as any session. Older ones that stopped or were not read
   are a number on the latest. The schedule's line on the topic's page says what the last run came to. A run is an
   ordinary session: open it, write to it, fork it.
 - **Runs know the ones before them:** each is given the whole answer the last one ended its recipe with (up to 8,000
@@ -347,7 +348,7 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   What you talked about with a run afterwards is not in it. mag marks nothing there as done: say in the recipe what a run
   does with what the last one left open ("check what is still open and tell me again").
 - **Tidying up:** when a new run starts, the earlier ones that are done and read are closed. One you have not read, one
-  that broke off and one that still asks you something stay in the tree, without a process. One you wrote to, one that
+  that stopped and one that still asks you something stay in the tree, without a process. One you wrote to, one that
   still works or waits for a permission, and one that waits for a timer, for work it gave out or for the end of the usage
   limit stay as they are.
 - **While mag runs,** with its window open or closed. A time missed while mag was quit or the computer slept is made up

@@ -402,7 +402,7 @@ const Sessions: React.FC<OwnProps> = (props) => {
   );
 };
 
-const STAND_WORDS: Readonly<Record<Branch["marks"][number]["mark"], string>> = { needs: "need you", failed: "broke off", unread: "unread", working: "working" };
+const STAND_WORDS: Readonly<Record<Branch["marks"][number]["mark"], string>> = { needs: "need you", failed: "stopped", unread: "unread", working: "working" };
 
 const standWords = ({ mark, count }: Branch["marks"][number]): string => (mark === "needs" && count === 1 ? "1 needs you" : `${count} ${STAND_WORDS[mark]}`);
 

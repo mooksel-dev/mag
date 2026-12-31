@@ -60,7 +60,7 @@ type SidebarProps = {
 
 const STICKY_DEPTH = 3;
 
-const AND_MORE = "and every one that works, needs you, broke off or was not read";
+const AND_MORE = "and every one that works, needs you, has stopped or was not read";
 
 /**
  * Day and Last 15 are two tries at the same thing, to be compared: one of them goes, here, in `Filter` and in the guide.

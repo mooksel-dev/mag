@@ -18,7 +18,7 @@ plugins, MCP servers and modes.
 - **It remembers what you decided.** What you settle in a session is written into the topic's list of decisions, resting on
   your own words, with Undo. Every later session is told.
 - **You see what needs you.** One mark per session: it works, it waits for you, it has an answer you have not read, it
-  broke off.
+  stopped.
 - **Sessions know of each other.** Work that ends comes back to the one that gave it; a decision that changes reaches the
   sessions that work by it.
 - **Schedules** start a session at their times, with a recipe you wrote.
