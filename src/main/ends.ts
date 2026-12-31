@@ -73,7 +73,18 @@ export const createEnds = (deps: EndsDeps) => {
     return to && to !== session.id && (sessionOf(to) || !deps.isDeleted(to)) ? to : null;
   };
 
-  /** The ends this session was not told yet, but for those of a session that is at work again: they are told when it is done. */
+  /**
+   * Whether the turn a session is on may still belong to this end: until it is known to be for another piece of given
+   * work. What the person says there now may change what the end said.
+   */
+  const mayGoOn = (session: Session, end: End): boolean => {
+    if (!isBusy(session)) return false;
+    if (!end.wake || end.still) return true;
+    const { works, isPersons } = given.ofTurn(session.id);
+    return isPersons || works.length === 0 || works.some(m => m.id === end.message);
+  };
+
+  /** The ends this session was not told yet, but for those that may not be the last word: they are told when that turn is over. */
   const waitingFor = (to: string): readonly End[] => {
     const onTheirWay = new Set(telling.get(to)?.flatMap(t => t.ends));
     // What a deleted session had not told went over; its own journal only waits for the Trash, and takes no line any more.
@@ -82,7 +93,7 @@ export const createEnds = (deps: EndsDeps) => {
       .filter((end) => {
         const session = sessionOf(end.session);
         const isGone = end.book !== end.session || !session;
-        return !onTheirWay.has(end.id) && (isGone ? end.name !== undefined : !isBusy(session));
+        return !onTheirWay.has(end.id) && (isGone ? end.name !== undefined : !mayGoOn(session, end));
       })
       .sort((a, b) => a.at.localeCompare(b.at));
   };
@@ -145,6 +156,15 @@ export const createEnds = (deps: EndsDeps) => {
     );
   };
 
+  /**
+   * Whether the session that began this one has still to hear what came of its work there: that ended for good, maybe
+   * with a question to the person, who answers it in this session. The first turn after it that ends well tells that.
+   */
+  const owesAnswer = (session: Session): boolean => {
+    const last = journal.of(session.id).ends.filter(e => e.session === session.id && e.to === session.by && e.wake && (e.by === "owner" || (e.message !== undefined && !e.still))).at(-1);
+    return last?.message !== undefined;
+  };
+
   type NoteMore = {
     readonly quiet?: boolean;
     readonly isGoing?: boolean;
@@ -159,7 +179,7 @@ export const createEnds = (deps: EndsDeps) => {
   const note = (session: Session, work: Message | null, text: string, failed: boolean, { quiet = false, isGoing = false, still = "", isPersons = false }: NoteMore = {}) => {
     const to = receiverOf(session, work);
     if (!to || (quiet && !work)) return;
-    const wake = work !== null && (!quiet || given.unfinished(to).length > 0);
+    const wake = work ? !quiet || given.unfinished(to).length > 0 : !failed && owesAnswer(session);
     // What is written down of a deleted session goes with it, so this stands with the one it is for.
     journal.append(isGoing ? to : session.id, {
       ...(isGoing && { of: session.id }),
@@ -171,12 +191,12 @@ export const createEnds = (deps: EndsDeps) => {
       failed,
       text: text.slice(0, TEXT_MAX),
       ...(still && { still }),
-      ...(work && { message: work.id }),
+      ...(work ? { message: work.id } : { by: "owner" as const }),
       ...(work && isGoing && { asked: firstWords(work) }),
       name: session.name,
       topic: session.topic,
     });
-    if (wake && !isPersons && listens(sessionOf(to))) deps.onHandled(session.id);
+    if (wake && work && !isPersons && listens(sessionOf(to))) deps.onHandled(session.id);
     look(to);
   };
 
@@ -258,7 +278,11 @@ export const createEnds = (deps: EndsDeps) => {
     },
 
     /** The harness says that a turn begins, and with what. */
-    began: given.began,
+    began(id: string, prompt: string) {
+      given.began(id, prompt);
+      // It may be at another piece of work now, and what it did before that was held until this was known.
+      for (const to of new Set(journal.of(id).ends.filter(e => !e.given).map(e => e.to))) look(to);
+    },
 
     /** The harness took a message: when it was mag's about ended work, that work is told now. */
     taken(id: string, prompt: string) {
