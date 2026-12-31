@@ -386,7 +386,6 @@ export const App: React.FC = () => {
   const startAgain = async (target: Session) => {
     const what = restartingWords(target);
     if (what.length > 0 && !window.confirm(`Go by ${titleOf(target.topic)} now?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
-    TERMINALS.reset(target.id);
     await api().invoke("session:start-again", target.id);
   };
 

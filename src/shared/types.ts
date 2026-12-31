@@ -391,6 +391,8 @@ export type Session = StartedFrom & {
   readonly needs?: readonly Need[];
   /** The sessions it gave work to that are not done: the end of one brings it back by itself. */
   readonly waits?: readonly Awaited[];
+  /** A run of a schedule: when its process ended in the middle of a turn. What that turn said last is no answer. */
+  readonly turnsCutAt?: readonly string[];
   /** The topic it stands in was made of it, and it was not asked yet to write what that is. */
   readonly describes?: true;
   /** It was moved, and its process still goes by the topic it started in: null when that one is deleted. `isIdle`: the next message starts it again. */

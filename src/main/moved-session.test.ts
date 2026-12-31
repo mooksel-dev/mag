@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { restartingWords } from "../shared/closing.ts";
 import type { HookEvent } from "../shared/types.ts";
 import type { Mag } from "./stand-in/mag.ts";
 import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
@@ -12,6 +13,7 @@ import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
 const { home: HOME } = useStandIn("mag-moved-");
 const { fresh, RUNNING } = await import("./stand-in/mag.ts");
 const { answered, heard, later, refused, TAKEN_MS, waitsFor, WENT_ON, words } = await import("./stand-in/limit.ts");
+const { cameTo } = await import("./last-run.ts");
 const { createTopic, moveTopic, renameTopic, topicDir, topicPaths, topicsDir } = await import("./workspace.ts");
 
 after(() => {
@@ -32,7 +34,7 @@ const shop = async (takenMs?: number): Promise<Mag> => {
   return mag;
 };
 /** What the stand-in does on a message with these words. */
-const script = (mag: Mag, ...does: readonly { readonly on: string; readonly calls?: readonly (readonly [string, object])[]; readonly say?: string; readonly wait?: number; readonly leaves?: object }[]) =>
+const script = (mag: Mag, ...does: readonly { readonly on: string; readonly calls?: readonly (readonly [string, object])[]; readonly first?: string; readonly say?: string; readonly wait?: number; readonly leaves?: object }[]) =>
   writeFileSync(join(mag.root, "script"), JSON.stringify(does));
 const decides = (decision: string, quote: string) => ["record_decision", { decision, reason: "", quote, place: "mag", replaces: [], amends: [], last: true }] as const;
 const answers = (mag: Mag): readonly { readonly name: string; readonly result: string }[] =>
@@ -328,4 +330,79 @@ test("a topic whose folder was taken away past mag is not made again by a sessio
   await mag.sessions.startAgain(id);
   await settled(mag, id);
   assert.equal(mag.memory.goesBy(id), "returns");
+});
+
+test("a session told to make a topic and move there writes the description of the new one, and the old one keeps its own", async () => {
+  const mag = await shop();
+  const { context } = topicPaths(mag.root, "refunds");
+  writeFileSync(context, "---\ntitle: Refunds\n---\nMoney back to the buyers.\n");
+  const id = await begin(mag);
+  script(mag, {
+    on: "Make a topic",
+    calls: [
+      ["create_topic", { title: "By post", parent: "refunds" }],
+      ["update_session", { session: id, topic: "refunds/by-post" }],
+      ["write_context", { description: "What buyers send back by post.", topic: "refunds/by-post" }],
+      ["update_session", { session: id, topic: "refunds" }],
+    ],
+  });
+  mag.sessions.send(id, "Make a topic", "owner");
+  await said(mag, id, "Make a topic");
+  assert.deepEqual(answers(mag).map(a => a.result.split("\n")[0]?.replace(mag.root, "")).slice(0, 2), [
+    "Created \"refunds/by-post\". Say what it is about with write_context and `topic: \"refunds/by-post\"`.",
+    "This session stands in \"refunds/by-post\" now. Until it starts again it still reads and records by \"refunds\": what belongs to \"refunds/by-post\" is written with `topic: \"refunds/by-post\"`.",
+  ]);
+  assert.match(answers(mag)[2]?.result ?? "", /^Written: /);
+  // Back where it goes by, there is nothing to say of that.
+  assert.equal(answers(mag)[3]?.result, "Done.");
+  assert.match(readFileSync(topicPaths(mag.root, "refunds/by-post").context, "utf8"), /What buyers send back by post\./);
+  assert.match(readFileSync(context, "utf8"), /Money back to the buyers\./);
+});
+
+test("while a session starts again nothing else starts it: one process has the conversation, as wide as its terminal was", async () => {
+  const mag = await shop();
+  const id = await begin(mag);
+  mag.sessions.resize(id, 91, 40);
+  mag.sessions.move(id, "returns");
+  const again = mag.sessions.startAgain(id);
+  assert.match(await mag.sessions.goBack(id, "any", false), /just starting again/);
+  mag.sessions.open(id);
+  mag.goOn.haveItGoOn(id);
+  mag.sessions.send(id, "Go on", "owner");
+  await again;
+  await said(mag, id, "Go on");
+  assert.deepEqual(starts(mag).map(s => [s.args[0], s.columns]).slice(1), [["--resume", 91]]);
+});
+
+test("a timer that repeats is kept when a session starts again, and nobody is told that it stops", async () => {
+  const mag = await shop();
+  const id = await begin(mag);
+  const timer = { id: "c1", schedule: "*/5 * * * *", recurring: true, prompt: "Look at the till" };
+  heard(mag, id, { hook_event_name: "Stop", session_crons: [timer], background_tasks: [{ id: "b1", type: "shell", command: "pnpm dev" }] } as Partial<HookEvent>);
+  assert.equal(now(mag, id).background?.length, 2);
+  mag.sessions.move(id, "returns");
+  assert.deepEqual(restartingWords(now(mag, id)), ["Stops: the command “pnpm dev”."]);
+  const kept = now(mag, id).background?.filter(t => t.repeats);
+  await mag.sessions.startAgain(id);
+  await settled(mag, id);
+  assert.deepEqual([kept?.length, now(mag, id).background], [1, kept]);
+  assert.deepEqual(restartingWords(now(mag, id)), []);
+});
+
+test("a run that was closed, or started again, in the middle of its turn came to no answer, also once it goes on", async () => {
+  const mag = await shop();
+  for (const stop of ["closed", "started again"]) {
+    script(mag, { on: "LONG look", first: "Let me look at the list." });
+    const { id } = mag.sessions.start("refunds", "LONG look", {}, { schedule: "refunds/schedules/look.md" });
+    const items = () => mag.memory.chat(id)?.items ?? [];
+    await until("it said something", () => items().at(-1)?.kind === "assistant");
+    if (stop === "closed") mag.sessions.putAway(id);
+    else await mag.sessions.startAgain(id);
+    assert.deepEqual(cameTo(now(mag, id), items()), { kind: stop === "closed" ? "broke-off" : "going" }, stop);
+    await settled(mag, id, stop === "closed" ? "closed" : undefined);
+    assert.deepEqual(cameTo(now(mag, id), items()), { kind: "broke-off" }, stop);
+    mag.sessions.send(id, "Well?", "owner");
+    await said(mag, id, "Well?");
+    assert.deepEqual(cameTo(now(mag, id), items()), { kind: "broke-off" }, stop);
+  }
 });

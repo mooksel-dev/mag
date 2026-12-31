@@ -52,6 +52,17 @@ test("a run that broke off before an answer, one that still goes on, and one who
   assert.deepEqual(cameTo(run(), []), { kind: "lost", text: "Two refunds are late" });
 });
 
+test("what a run said last in a turn that was cut off is no answer, also when it went on or was written to after that", () => {
+  const at = (minute: number) => `2030-01-07T09:0${minute}:00.000Z`;
+  const cut = run({ turnsCutAt: [at(1)] });
+  assert.deepEqual(cameTo(cut, [RECIPE, said("Let me look.")]), BROKE_OFF);
+  assert.deepEqual(cameTo(cut, [RECIPE, said("Let me look."), asked("What came of it?", { at: at(2) }), said("One is late.")]), BROKE_OFF);
+  const goOn = asked(goOnText({ why: "mag", said: "", at: AT, was: { status: "working", background: [] } }, { gaveWork: false }), { at: at(2) });
+  assert.deepEqual(cameTo(cut, [RECIPE, said("Let me look."), goOn, said("One is late.")]), { kind: "answer", text: "One is late." });
+  // A later turn with the person was cut off, and the recipe had its answer before.
+  assert.deepEqual(cameTo(run({ turnsCutAt: [at(3)] }), [RECIPE, said("One is late."), asked("Write to them", { at: at(2) }), said("I begin.")]), { kind: "answer", text: "One is late." });
+});
+
 test("a run is told the last answer whole up to 8,000 characters, and the ones before it in a line each", () => {
   const [last, before] = [{ at: AT, said: "Written.", session: "r2", transcript: null }, { at: "2030-01-01", said: "Nothing new", session: "r1", transcript: null }];
   const schedule = { title: "Weekly look", when: "0 9 * * 1", file: "/weekly.md" };

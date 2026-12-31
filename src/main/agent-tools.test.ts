@@ -214,11 +214,11 @@ test("every tool that is listed is there, and wrong arguments are told", async (
 test("a topic made with a folder runs its sessions there, and is told when the folder is not there yet", async () => {
   const { root, call } = setUp("default");
   mkdirSync(join(root, "shop"));
-  assert.equal((await call("create_topic", { title: "Shop", folder: "shop" })).text, `Created "shop". Its sessions run in ${join(root, "shop")}. Say what it is about with write_context.`);
+  assert.equal((await call("create_topic", { title: "Shop", folder: "shop" })).text, `Created "shop". Its sessions run in ${join(root, "shop")}. Say what it is about with write_context and \`topic: "shop"\`.`);
   assert.match(readFileSync(join(topicsDir(root), "shop", "context.md"), "utf8"), /^cwd: shop$/m);
   assert.match((await call("read_topic", { topic: "shop" })).text, new RegExp(`sessions run in ${join(root, "shop")}\n`));
   assert.match((await call("create_topic", { title: "Mail", folder: join(root, "mail") })).text, /mail, which is not there yet: until it is, they run in the workspace folder\./);
-  assert.equal((await call("create_topic", { title: "Notes" })).text, "Created \"notes\". Say what it is about with write_context.");
+  assert.equal((await call("create_topic", { title: "Notes" })).text, "Created \"notes\". Say what it is about with write_context and `topic: \"notes\"`.");
   assert.doesNotMatch(readFileSync(join(topicsDir(root), "notes", "context.md"), "utf8"), /^cwd:/m);
 });
 

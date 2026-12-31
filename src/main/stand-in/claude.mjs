@@ -12,7 +12,7 @@ const arg = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefi
 const at = args.indexOf("--");
 const prompt = at < 0 ? "" : args[at + 1];
 const shown = (at < 0 ? args : args.slice(0, at)).filter((a, i, all) => ![a, all[i - 1]].some(x => x === "--settings" || x === "--mcp-config"));
-appendFileSync(join(home, "starts"), `${JSON.stringify({ args: shown, prompt, cwd: process.cwd() })}\n`);
+appendFileSync(join(home, "starts"), `${JSON.stringify({ args: shown, prompt, cwd: process.cwd(), columns: process.stdout.columns })}\n`);
 
 const die = (text, code) => {
   process.stdout.write(`${text}\r\n`);
@@ -227,15 +227,17 @@ const turn = async (text) => {
     const answer = await fire("PermissionRequest", { tool_name: "Write", tool_input: { file_path: "order.txt" } });
     if (!answer.includes("allow")) return;
   }
-  // What it does, when a test says so: calls of tools, its last words, and what it leaves running. "\\n" there is a new line.
+  // What it does, when a test says so: calls of tools, words on its way (`first`), its last words, and what it leaves running. "\\n" there is a new line.
   const does = existsSync(join(home, "script")) ? JSON.parse(readFileSync(join(home, "script"), "utf8")).find(s => order.includes(s.on)) : undefined;
   for (const [name, input] of does?.calls ?? []) await callTool(name, input);
+  const says = said => line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: said }], usage: { input_tokens: 10 } } });
+  if (does?.first) says(does.first);
   const end = Date.now() + (order.includes("LONG") ? Infinity : does?.wait ?? 0);
   while (open && Date.now() < end) await sleep(20);
   if (!open) return;
   open = null;
   const answer = does?.say ?? `Answer to: ${text}`;
-  line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: answer }], usage: { input_tokens: 10 } } });
+  says(answer);
   await fire("Stop", { last_assistant_message: answer, ...(model && { model }), ...does?.leaves });
   await offer(order);
 };

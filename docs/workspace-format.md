@@ -69,6 +69,9 @@ quoted, which is one only in the session it was written in. An older mag keeps t
 A session a topic was made of has `"describes":true` in its row until it starts there and is asked to write what the topic
 is. An older mag keeps the line and asks nothing.
 
+A run of a schedule has `turnsCutAt` in its row: the times its process ended in the middle of a turn. What such a turn
+said last is no answer for the next run. An older mag keeps the line and takes no notice of it.
+
 A copy of a conversation is a JSON list of the chat's items in their order, each with its `kind` and `id`: `user`,
 `assistant`, `command`, `tool`, `note`, and `left` with the `items` the conversation went back from. Of a `tool` the
 `input` and `result` are empty, but for a question or a plan you answered: empty means not kept. mag changes a copy only

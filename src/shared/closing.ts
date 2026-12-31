@@ -115,8 +115,9 @@ export const deletingWords = (session: Session, sessions: readonly Session[], ti
   ];
 };
 
-/** What stops when its process ends and it goes on at once: what it proposed, and its wait for the usage limit, stay. */
-export const restartingWords = (session: Session): readonly string[] => leaving({ ...session, goesOn: undefined, needs: undefined });
+/** What stops when its process ends and it goes on at once: what it proposed, its wait for the usage limit and the timers that repeat stay. */
+export const restartingWords = (session: Session): readonly string[] =>
+  leaving({ ...session, goesOn: undefined, needs: undefined, background: session.background?.filter(t => !t.repeats) });
 
 const leaving = (session: Session): readonly string[] => {
   // One that is only opened to look at has no turn; one that mag has go on does what it did before.

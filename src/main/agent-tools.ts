@@ -454,6 +454,14 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     return topic;
   };
 
+  /** What this session has to know once it stands in this topic: its rules and its files are still those of the one it started in. */
+  const stillGoesBy = (topic: string): string => {
+    const old = deps.memory.goesBy(me.id);
+    if (old === topic) return "";
+    const by = old === null ? "the topic it started in, which is not there any more" : JSON.stringify(old);
+    return `This session stands in ${JSON.stringify(topic)} now. Until it starts again it still reads and records by ${by}: what belongs to ${JSON.stringify(topic)} is written with \`topic: ${JSON.stringify(topic)}\`.`;
+  };
+
   const sessionAt = (id: string): Session => {
     const found = sessions.list().find(s => s.id === id);
     if (!found) throw new Error(`There is no session "${id}": list_sessions has them`);
@@ -711,7 +719,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const path = createTopic(root, topicOr(args, "parent", ""), str(args, "title"), folder);
       const runs = folder ? resolveCwd(root, path) : "";
       const where = runs ? ` Its sessions run in ${runs}${existsSync(runs) ? "" : ", which is not there yet: until it is, they run in the workspace folder"}.` : "";
-      return `Created "${path}".${where} Say what it is about with write_context.`;
+      return `Created "${path}".${where} Say what it is about with write_context and \`topic: ${JSON.stringify(path)}\`.`;
     },
     rename_topic(args) {
       const topic = topicAt(str(args, "topic"));
@@ -805,7 +813,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const proposed = unsaid ? propose({ kind: args.active === false ? "close" : "open", text: session.name, target: session.id }, unsaid) : "";
       const got = mode && (await sessions.mode(session.id, mode));
       const hasOther = got === mode ? "" : `Its permission mode is "${got || "unknown"}": it can be switched only while the session runs and asks nothing.`;
-      return [proposed, switched, hasOther].filter(Boolean).join("\n") || "Done.";
+      return [proposed, switched, hasOther, session.id === me.id && topic !== undefined ? stillGoesBy(topic) : ""].filter(Boolean).join("\n") || "Done.";
     },
     async delete_session(args) {
       const session = notWorking(another(str(args, "session")));
