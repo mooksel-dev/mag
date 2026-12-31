@@ -41,7 +41,9 @@ sessions here know", opens the decisions and the state.
   words and how many not at all. One that was left out is told whole when it changes, and so are those closest to what a
   session is asked: with your message, or with work another session gives, come up to 1,500 characters of the decisions
   most like it that the session has not whole, each once. mag goes by the words they share, so it can miss one: the
-  whole list is a file away. A session cannot write over a state or a description it has not got whole: it is shown what
+  whole list is a file away. A decision always comes with the headings it stands under and with its kind. When either
+  changes in the file, an open session is told what became of it: "turned down now", "only leaned to now", "holds
+  again", or "now under" another heading. What a heading means for it mag does not guess. A session cannot write over a state or a description it has not got whole: it is shown what
   the file says first.
 - **A file that cannot be read is not an empty one.** When a `context.md` names a file for the decisions, the state or
   the backlog and it is not there now, as on another branch, or a file does not open, the topic's page and the

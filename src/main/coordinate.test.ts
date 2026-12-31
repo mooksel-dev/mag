@@ -256,7 +256,76 @@ test("an option that was turned down comes as one, and the news go first", () =>
   start("work");
   writeFileSync(file("shop/pay"), `${readFileSync(file("shop/pay"), "utf8").replace(ruleOf(0), () => ruleOf(0, "The scales are new"))}`);
   const told = memory.told("work", event("UserPromptSubmit", { prompt: "Why not refund every late parcel by itself?" }));
-  assert.match(told, /^mag: what holds for this topic changed[\s\S]*The scales are new[\s\S]*\n\nmag: decisions closest to this message, in full:\n- turned down: \*\*A refund by itself/);
+  assert.match(told, /^mag: what holds for this topic changed[\s\S]*The scales are new[\s\S]*\n\nmag: decisions closest to this message, in full:\n- turned down, under "Dropped": \*\*A refund by itself/);
+});
+
+const BIKE = "- **Approve refunds for damaged bicycles.** Do not wait for inspection. (2020-01-01) ^bike";
+const under = (...sections: readonly string[]): string => `# Decisions\n\n${sections.join("\n\n")}\n`;
+
+test("news: a decision moved to another list of the file is told as what it is there, never as one that holds", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  const now = (...sections: readonly string[]): string => {
+    writeFileSync(file("shop/pay"), under(...sections));
+    return memory.told("work", TOOL);
+  };
+  now(BIKE);
+  start("work");
+  const words = BIKE.slice(2);
+  const dropped = now("## Dropped", BIKE);
+  assert.ok(dropped.includes(`:\n- turned down now, under "Dropped": ${words}\nFrom here on it stands as said here. `), dropped);
+  assert.doesNotMatch(dropped, /reads now|now holds|these hold/);
+  assert.equal(memory.told("work", TOOL), "");
+  assert.ok(now(BIKE).includes(`\n- holds again: ${words}\n`));
+  assert.ok(now("## Leaning", BIKE).includes(`\n- only leaned to now, under "Leaning": ${words}\n`));
+  assert.ok(now(BIKE).includes(`\n- now holds: ${words}\n`));
+  // Turned down before and after: other words do not make it a rule.
+  now("## Dropped", BIKE);
+  const other = BIKE.replace("Do not wait for", "Skip the");
+  const reworded = now("## Dropped", other);
+  assert.ok(reworded.includes(`\n- turned down, reads now, under "Dropped": ${other.slice(2)}\n`), reworded);
+  assert.equal(newsNote(reworded), "Was told what changed: Approve refunds for damaged bicycles.");
+});
+
+test("news: another heading above a decision is told, and its path stands with every one that comes", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  const now = (...sections: readonly string[]): string => {
+    writeFileSync(file("shop/pay"), under(...sections));
+    return memory.told("work", TOOL);
+  };
+  now("## All stores", BIKE);
+  start("work");
+  const words = BIKE.slice(2);
+  const narrowed = now("## Sandbox only", BIKE);
+  assert.ok(narrowed.includes(`:\n- now under "Sandbox only": ${words}\nFrom here on`), narrowed);
+  assert.equal(newsNote(narrowed), "Was told what changed: Approve refunds for damaged bicycles.");
+  assert.equal(memory.told("work", TOOL), "");
+  const deeper = now("## Sandbox only", "### Live: EU", BIKE, "- **Weigh every parcel.** ^weig");
+  assert.ok(deeper.includes(`\n- now holds, under "Sandbox only › Live: EU": **Weigh every parcel.** ^weig\n- now under "Sandbox only › Live: EU": ${words}\n`), deeper);
+  assert.equal(newsNote(deeper), "Was told what changed: Weigh every parcel. · Approve refunds for damaged bicycles.");
+  assert.ok(now(BIKE, "- **Weigh every parcel.** ^weig").includes(`\n- now under no heading: ${words}\n`));
+  // The session that moved it itself knows.
+  writeFileSync(file("shop/pay"), under("## Dropped", BIKE, "- **Weigh every parcel.** ^weig"));
+  assert.equal(memory.told("work", event("PostToolUse", { tool_name: "Edit", tool_input: { file_path: file("shop/pay") } })), "");
+  assert.equal(memory.told("work", TOOL), "");
+});
+
+test("a decision left out after a compaction comes with its heading, and what became of it since is told", () => {
+  const { memory, file } = setUp([session("work")]);
+  const write = (heading: string) => writeFileSync(file("shop/pay"), under(heading, BIKE, "## Parcels", rules(300).replace("# Decisions\n\n", "")));
+  const compacted = () => {
+    memory.told("work", event("PreCompact"));
+    return CONTEXT_PARTS.map(part => memory.context("work", part, () => "", "work", true)).join("\n");
+  };
+  const ask = () => memory.told("work", event("UserPromptSubmit", { prompt: "May we approve refunds for damaged bicycles?" }));
+  write("## Sandbox only");
+  assert.doesNotMatch(compacted(), /\^bike/);
+  const closest = ask();
+  assert.equal(closest, `${CLOSEST}\n- under "Sandbox only": ${BIKE.slice(2)}`);
+  assert.doesNotMatch(compacted(), /\^bike/);
+  write("## Dropped");
+  const told = ask();
+  assert.ok(told.includes(`\n- turned down now, under "Dropped": ${BIKE.slice(2)}\n`), told);
+  assert.equal(told.match(/\^bike/g)?.length, 1);
 });
 
 test("news: a command that names the list wrote nothing there as far as mag knows: what changed is told with its result", () => {

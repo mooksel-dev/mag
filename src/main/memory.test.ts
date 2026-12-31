@@ -1156,6 +1156,14 @@ test("a new decision is held against whole entries, of the topics beside too, an
   assert.match(told, new RegExp(`\\^${lean.change.entry} was only leaned to\\.`));
 });
 
+test("a new decision is shown next to one that holds only under its heading, with that heading", () => {
+  const { memory, talks, root } = setUp([session("a")]);
+  writeFileSync(join(root, ".mag/topics/pay/decisions.md"), "# Decisions\n\n## Sandbox only\n\n- 2026-01-02 **Refunds are approved by themselves.** ^aut1\n");
+  talks.a = [user("u1", "every refund waits for me", 1)];
+  const told = memory.record("a", { decision: "Refunds are approved by a person", reason: "", quote: "every refund waits for me", topic: "pay", kind: "force", replaces: [] });
+  assert.ok(told.includes("- ^aut1 (under \"Sandbox only\") Refunds are approved by themselves."), told);
+});
+
 test("what is like a replaced entry is shown too, though it shares no word with the new decision", () => {
   const { memory, talks, record } = setUp([session("a")]);
   talks.a = [user("u1", "yes", 1), user("u2", "I cannot stand it", 2)];

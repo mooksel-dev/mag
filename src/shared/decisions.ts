@@ -570,7 +570,8 @@ export const withWords = (source: string, id: string, words: string, given = "")
 export type Change = { readonly before: Entry; readonly after: Entry; readonly alike?: true };
 export type EntryDiff = { readonly added: readonly Entry[]; readonly gone: readonly Entry[]; readonly changed: readonly Change[] };
 
-const sameWords = (a: Entry, b: Entry): boolean => a.text.replace(/\s+/g, " ") === b.text.replace(/\s+/g, " ") && a.kind === b.kind;
+/** The same words, of the same kind. */
+export const saysTheSame = (a: Entry, b: Entry): boolean => a.text.replace(/\s+/g, " ") === b.text.replace(/\s+/g, " ") && a.kind === b.kind;
 
 /** Written with an id of its own, not one made from its words. */
 export const isMarked = (e: Entry): boolean => e.id !== wordsId(e.text) && e.id !== wordsId(`${e.text}#${e.from}`);
@@ -578,12 +579,12 @@ export const isMarked = (e: Entry): boolean => e.id !== wordsId(e.text) && e.id 
 const mayBe = (a: Entry, b: Entry): boolean => !(isMarked(a) && isMarked(b));
 
 /** What became of the entries: matched by id, else by the same words, else by the same lead, else by most of the words. */
-export const diffEntries = (before: readonly Entry[], after: readonly Entry[]): EntryDiff => {
+export const diffEntries = (before: readonly Entry[], after: readonly Entry[], isSame = saysTheSame): EntryDiff => {
   const left = new Set(after);
   const changed: Change[] = [];
   const take = (e: Entry, f: Entry, byWords = false) => {
     left.delete(f);
-    if (!sameWords(e, f)) changed.push({ before: e, after: f, ...(byWords && { alike: true as const }) });
+    if (!isSame(e, f)) changed.push({ before: e, after: f, ...(byWords && { alike: true as const }) });
   };
   const rest = before.filter((e) => {
     const same = [...left].find(f => f.id === e.id) ?? [...left].find(f => mayBe(e, f) && f.text === e.text) ?? [...left].find(f => mayBe(e, f) && f.lead === e.lead);
