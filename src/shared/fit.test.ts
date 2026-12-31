@@ -51,6 +51,8 @@ test("prose ends with a whole block and says where the rest is", () => {
   assert.equal(text, "First paragraph.\n\n- item one\n  still one\n… (the rest is in state.md)");
   assert.equal(fitProse("short", 100, "x"), "short");
   assert.match(fitProse(`One sentence. ${"word ".repeat(100)}`, 60, "x"), /^One sentence\.\n…/);
+  assert.equal(fitProse("word ".repeat(100), 40, "x"), "word word word word\n… (the rest is in x)");
+  assert.equal(fitProse("w".repeat(100), 40, "x"), "… (the rest is in x)");
 });
 
 test("two pages hold a file whole that one could not, and break between entries", () => {
