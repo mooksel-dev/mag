@@ -56,14 +56,26 @@ const mainCheckout = (repo: string): string => {
 const namedIn = (dir: string, names: readonly string[]): readonly string[] =>
   names.filter(name => existsSync(join(dir, name)) && resolve(dir, dirname(name)) !== resolve(configDir()));
 
+const repoIn = (chain: readonly string[]): string => chain.find(dir => existsSync(join(dir, ".git"))) ?? "";
+
+// Skills, agents, commands and servers are a project's: of the folder, and of those above it as far as its checkout.
+// What the person keeps for every project, in the harness's own folder, is no folder's.
+const projectIn = (chain: readonly string[], repo: string): readonly string[] =>
+  (repo ? chain.slice(0, chain.indexOf(repo) + 1) : chain.slice(0, 1)).filter(dir => resolve(dir, ".claude") !== resolve(configDir()));
+
+/** Whether a session in the folder has a skill or a command of this name, the person's own or the project's. */
+export const hasSkillOrCommand = (folder: string, name: string): boolean => {
+  const chain = upFrom(resolve(folder));
+  return [configDir(), ...projectIn(chain, repoIn(chain)).map(dir => join(dir, ".claude"))]
+    .some(dir => existsSync(join(dir, "skills", name, "SKILL.md")) || existsSync(join(dir, "commands", `${name}.md`)));
+};
+
 export const folderFacts = (root: string, folder: string): Folder => {
   const path = resolve(folder);
   const exists = isFolder(path);
   const chain = upFrom(path);
-  const repo = exists ? (chain.find(dir => existsSync(join(dir, ".git"))) ?? "") : "";
-  // Skills, agents, commands and servers are a project's: of the folder, and of those above it as far as its checkout.
-  // What the person keeps for every project, in the harness's own folder, is no folder's.
-  const project = (repo ? chain.slice(0, chain.indexOf(repo) + 1) : [path]).filter(dir => resolve(dir, ".claude") !== resolve(configDir()));
+  const repo = exists ? repoIn(chain) : "";
+  const project = projectIn(chain, repo);
   const kinds = [RULES, OTHER_RULES].find(names => chain.some(dir => namedIn(dir, names).length > 0)) ?? [];
   const whole = path === resolve(root);
   return {

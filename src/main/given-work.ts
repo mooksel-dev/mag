@@ -79,14 +79,14 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
   const isNobodys = (m: Message): boolean => m.from !== undefined && !sessionOf(m.from) && deps.isDeleted(m.from);
 
   /** A command the harness ran by itself ends no turn, so it would never be done. */
-  const isOwnCommand = (m: Message): boolean => m.quiet === true && itemsOf(m.session).some(i => i.id === m.uuid && i.kind === "command" && !i.prompt);
+  const beginsNoTurn = (m: Message): boolean => m.quiet === true && itemsOf(m.session).some(i => i.id === m.uuid && i.kind === "command" && !i.prompt);
 
   /** Taken, and not ended for good yet, in the order it was taken; `until`: only what was given by then. */
   const unfinished = (id: string, until = ""): readonly Message[] => {
     const { messages, open } = journal.of(id);
     if (open.size === 0) return [];
     const known = new Map(messages.map(m => [m.id, m]));
-    return [...open].flatMap(own => known.get(own) ?? []).filter(m => isWork(m) && !isNobodys(m) && !isOwnCommand(m) && (until === "" || m.at <= until));
+    return [...open].flatMap(own => known.get(own) ?? []).filter(m => isWork(m) && !isNobodys(m) && !beginsNoTurn(m) && (until === "" || m.at <= until));
   };
 
   const takenLast = (id: string, until?: string): readonly Message[] => unfinished(id, until).slice(-1);

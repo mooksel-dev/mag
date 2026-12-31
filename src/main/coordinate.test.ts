@@ -6,8 +6,9 @@ import { test } from "node:test";
 import { endsIn } from "../shared/ends.ts";
 import { newsNote } from "../shared/news.ts";
 import type { ChatItem } from "../shared/transcript.ts";
-import type { Chat, HookEvent, Need, Session } from "../shared/types.ts";
+import type { HookEvent, Need, Session } from "../shared/types.ts";
 import { createMemory } from "./memory.ts";
+import type { Transcript } from "./transcript.ts";
 import { openedBy } from "./one-mag.ts";
 import { createTopic, ensureWorkspace, topicsDir } from "./workspace.ts";
 
@@ -40,6 +41,7 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
   const live = { sessions: list };
   const deleted = new Set<string>();
   const talks: Record<string, readonly ChatItem[]> = {};
+  const held = new Map<string, readonly string[]>();
   const told: (readonly [string, string])[] = [];
   const handled: string[] = [];
   const clock = { minute: 0 };
@@ -61,8 +63,20 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
         return "";
       },
     } as never,
-    readChat(id): Chat {
-      return { stamp: `${id}:${talks[id]?.length ?? 0}`, items: talks[id] ?? [], tokens: 0, model: "" };
+    readChat(id): Transcript {
+      const items = talks[id] ?? [];
+      // A transcript keeps the line of what its chat does not show any more, until all of it is gone.
+      const lines = items.length === 0 ? [] : [...(held.get(id) ?? []), ...items.map(i => i.id)];
+      held.set(id, lines);
+      return {
+        stamp: `${id}:${items.length}`,
+        items,
+        tokens: 0,
+        model: "",
+        holds(line) {
+          return lines.includes(line);
+        },
+      };
     },
     standing(s) {
       return s.status;
@@ -982,6 +996,8 @@ test("ends: of a deleted session only what was not told goes over, and nothing w
   say("a", "Check the stock", "agent", "lead");
   memory.told("a", said("Stock."));
   remove("lead");
+  const file = memory.journal.fileOf("a");
+  const before = readFileSync(file, "utf8");
   remove("a");
   assert.deepEqual(memory.journal.of("giver").ends.map(e => [e.session, e.asked, e.text]), [["a", "Check the taxes", "Taxes."]]);
   // No journal is made again for the one that is gone.
@@ -989,6 +1005,9 @@ test("ends: of a deleted session only what was not told goes over, and nothing w
   await wait(GATHER * 3);
   assert.deepEqual(told.map(([to]) => to), ["giver"]);
   assert.match(told[0]?.[1] ?? "", /asked "Check the taxes"\)/);
+  // Its own journal is not in the Trash yet: what is told is told.
+  writeFileSync(file, before);
+  assert.equal(memory.told("giver", TOOL), "");
 });
 
 test("ends: work of two sessions given in turns, and in one turn, comes back to each that gave it, also when one is away", async () => {

@@ -95,9 +95,13 @@ body.resizing { cursor: col-resize; user-select: none }
 .row:hover .rowbtn, .row.menu-on .rowbtn { display: grid }
 .row:hover .meta, .row.menu-on .meta { display: none }
 /* What stands in a topic, sessions and subtopics, has its marks on one line and its names on another. */
-.row.session { padding-left: calc(4px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)) }
+.row.session { position: relative; padding-left: calc(4px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)) }
+/* The arrow of a session with others under it stands before its mark, so that the marks keep to one line. */
+.row.session .tw { position: absolute; top: 5px; left: calc(-7px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)); height: 17px }
+.row.session .tw.open .ic { transform: rotate(90deg) }
+.row.session .tw:hover { background: var(--press); color: var(--text) }
 .row.session:is(.quiet, .done, .waits) .name { color: var(--muted) }
-.row.session.old .name { color: var(--faint) }
+.row.session:is(.old, .way) .name { color: var(--faint) }
 .row.session:is(.unread, .needs, .failed) .name { font-weight: 500 }
 .row.session.sel .name { color: var(--text) }
 .row.session.new .name { color: var(--muted); font-style: italic }
@@ -131,6 +135,9 @@ body.resizing { cursor: col-resize; user-select: none }
 .tw.can { border-radius: 4px } .row.topic .tw.can:hover { background: var(--press); color: var(--text) }
 .marks { display: inline-flex; align-items: center; gap: 4px; flex: none }
 .marks b { font: 600 11.5px/14px var(--f-body); color: var(--sun-text); margin-left: -1px }
+.signal { display: inline-flex; align-items: center; gap: 2px; flex: none; height: 20px; padding: 0 5px 0 3px; border-radius: 5px; background: var(--hover) }
+.signal:hover { background: var(--press) }
+.signal b { font: 600 11.5px/14px var(--f-body); color: var(--muted); font-variant-numeric: tabular-nums } .signal.needs b { color: var(--sun-text) }
 .kids { position: relative }
 .kids::before { content: ''; position: absolute; left: calc(10.5px + var(--d) * var(--in)); top: 0; bottom: 3px; width: 1px; background: var(--line); pointer-events: none }
 .row.more { height: 24px; padding-left: calc(24px + (var(--d) + 1) * var(--in)); color: var(--faint); font-size: 12px; width: 100% }

@@ -53,7 +53,7 @@ test("Of a schedule's runs there is the latest, and each that works, waits for t
   assert.deepEqual([support.live.length, support.marks], [1, [{ mark: "unread", count: 1 }]]);
   // The folded branch in the tree says the same.
   const runs = [run(24, { failed: true }), run(25, { unread: true }), run(26)];
-  const [branch] = buildTree({ root: topic("", [topic("support")]), sessions: runs, schedules: [daily], filter: "all", folded: { support: true }, expanded: new Set(), fresh: [], here: "", selectedTopic: null, keep: null }).nodes;
+  const [branch] = buildTree({ root: topic("", [topic("support")]), sessions: runs, schedules: [daily], filter: "all", folded: { support: true }, expanded: new Set(), foldedSessions: {}, now: 0, selectedTopic: null, keep: null, held: [] }).nodes;
   assert.deepEqual(ids(branch?.live ?? []), ids(branchOf(topic("support"), runs, [daily]).live));
 });
 
@@ -99,7 +99,8 @@ test("What a session proposed stands in a line, and a question of before is none
   assert.equal(waitsWith(session("pay", "shop", at(26, 9), { needs: [ask("Which bank?", 9), start] })), "Start a session “Refunds”?");
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { needs: [ask("Send it?", 10)] })), "");
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { dialog: true })), "Claude Code asks something in its terminal");
-  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: true })), "A message did not reach Claude");
+  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: "lost" })), "A message did not reach Claude");
+  assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: "unclear" })), "A message may not have reached Claude");
 });
 
 test("What a session left going is told once its turn is over, and the sessions it waits for until it works again or is closed", () => {

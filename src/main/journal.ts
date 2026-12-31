@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { alike } from "../shared/decisions.ts";
 import type { End } from "../shared/ends.ts";
@@ -7,6 +7,7 @@ import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { cardOf, EMPTY_JOURNAL, messageOf, putAt, readJournal, sameWords, withMoved, type Author, type Brief, type Journal, type JournalLine, type Message, type Moved, type PutLine, type Question, type Recorded, type SaidLine } from "../shared/journal.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import { changeFile } from "./safe-write.ts";
+import { isDeletedNow } from "./session-file.ts";
 import { journalDir } from "./workspace.ts";
 
 // Writes the journal (shared/journal.ts): <workspace>/.mag/journal/<session>.jsonl. A message mag sends is written down
@@ -43,6 +44,29 @@ const newId = (): string => `m${randomBytes(3).toString("hex")}`;
 
 /** "/compact", "! ls": words to the harness, not to the agent. */
 export const isCommand = (text: string): boolean => /^\/[\w:-]+(\s|$)|^!/.test(text.trim());
+
+/**
+ * Claude Code's own commands and their aliases that begin no turn: it runs them itself, and not each of them leaves a line
+ * in the transcript. Any other command is a prompt or a program: what is not in this list has its line, as a message has.
+ */
+const OWN_COMMANDS: ReadonlySet<string> = new Set(
+  ("access add-dir advisor agents allowed-tools android app artifacts auto-mode-setup autocompact autofix-pr background bashes bg "
+    + "big-bets branch btw buddy bug cd changelog checkpoint chrome clear color compact config context continue copy cost desktop diff "
+    + "effort exit export extra-usage fast feedback focus fork heapdump help hooks ide import install-github-app install-slack-app ios "
+    + "keybindings list-agents login logout mcp memory mobile model new notifications output-style passes peers permissions plugin "
+    + "powerup privacy-settings project quit radio rate-limit-options rc release-notes reload-plugins reload-skills remote-control "
+    + "remote-env rename reset restart resume rewind sandbox scroll-speed settings setup-bedrock setup-vertex share skill-doctor skills "
+    + "stats status stickers stop tags tasks teleport terminal-setup theme tp tui undo update upgrade usage usage-credits vim voice "
+    + "web-setup workflows").split(" "),
+);
+/** `isReplaced`: whether a skill or command of the person or the project runs under that name instead. */
+export const isOwnCommand = (text: string, isReplaced: (name: string) => boolean): boolean => {
+  const name = /^\/([\w-]+)(?:\s|$)/.exec(text.trim())?.[1] ?? "";
+  return OWN_COMMANDS.has(name) && !isReplaced(name);
+};
+
+/** "!ls" stands in the transcript as "! ls". */
+const asWritten = (words: string): string => words.replace(/^!\s*/, "! ");
 
 /** Messages mag wrote before it kept a journal, by how they begin. */
 const AGENT_WROTE = /^\[Written by the agent of the session "/;
@@ -105,7 +129,7 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
   if (!existsSync(join(dir, BEGAN_FILE))) writeFileSync(join(dir, BEGAN_FILE), now().toISOString());
   const began = readFileSync(join(dir, BEGAN_FILE), "utf8").trim();
   /** This mag, among those that write to the journal. */
-  const by = randomBytes(4).toString("hex");
+  const mag = randomBytes(4).toString("hex");
 
   type Known = { readonly stamp: string; readonly journal: Journal };
   const cache = new Map<string, Known>();
@@ -127,11 +151,15 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
   const putOf = (session: string, id: string): Message["put"] => of(session).messages.find(m => m.id === id)?.put;
 
   const append = (session: string, ...lines: readonly JournalLine[]) => {
-    if (lines.length === 0) return;
+    // What another mag deleted a moment ago must not begin again with a line.
+    if (lines.length === 0 || isDeletedNow(root, session)) return;
     const file = fileOf(session);
     // A line cut off by a crash must not swallow the next one.
     const torn = existsSync(file) && statSync(file).size > 0 && !readFileSync(file, "utf8").endsWith("\n");
-    appendFileSync(file, `${torn ? "\n" : ""}${lines.map(l => JSON.stringify(l)).join("\n")}\n`);
+    const added = `${torn ? "\n" : ""}${lines.map(l => JSON.stringify(l)).join("\n")}\n`;
+    appendFileSync(file, added);
+    // Deleted while this was on its way: the journal is in the Trash already, and this is all there is of another one.
+    if (isDeletedNow(root, session) && existsSync(file) && readFileSync(file, "utf8") === added) rmSync(file);
   };
 
   const sessions = (): readonly string[] =>
@@ -169,20 +197,21 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
       return messages().find(m => isSame(m, { session, id })) ?? null;
     },
 
-    /** Writes a message down as it is sent; returns its id. */
+    /** Writes a message down as it is sent, and that mag holds it; returns its id. */
     said(session: string, message: Send): string {
       const id = newId();
+      const at = now().toISOString();
       append(session, {
         k: "said",
         id,
-        at: now().toISOString(),
+        at,
         topic: message.topic,
         by: message.by,
         text: message.text,
         ...(message.from && { from: message.from }),
         ...(message.answers && { answers: message.answers.slice(-ANSWERS_MAX) }),
         ...(isCommand(message.text) && { quiet: true as const }),
-      });
+      }, { k: "held", id, at, n: 1, mag });
       return id;
     },
 
@@ -198,9 +227,9 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
      * first to go on from that one.
      */
     put(session: string, id: string, k: PutLine["k"], after: number = putOf(session, id)?.n ?? 0): number | false {
-      append(session, { k, id, at: now().toISOString(), n: after + 1, by });
+      append(session, { k, id, at: now().toISOString(), n: after + 1, mag });
       const put = putOf(session, id);
-      return put?.n === after + 1 && put.by === by && after + 1;
+      return put?.n === after + 1 && put.mag === mag && after + 1;
     },
 
     /** An id is only sure within its session. */
@@ -281,7 +310,7 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
           continue;
         }
         const text = sameWords(item.text);
-        const match = waiting(words => words === text) ?? waiting(words => almostSame(words, text));
+        const match = waiting(words => asWritten(words) === asWritten(text)) ?? waiting(words => almostSame(words, text));
         if (match) {
           take(match, item.id);
           continue;

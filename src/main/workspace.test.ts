@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildCompacted, contextText, CONTEXT_PARTS, fitUnsorted, PART_MAX, relationNote, UNSORTED_SHARE } from "./context.ts";
+import { buildCompacted, contextText, CONTEXT_PARTS, fitUnsorted, lostNote, PART_MAX, relationNote, runNote, UNSORTED_SHARE } from "./context.ts";
 import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
 import { firstProse, parseContext, withBody, withTitle } from "./frontmatter.ts";
 import { createTopic, cwdText, cwdTopic, ensureWorkspace, folderName, movedFile, moveTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, setTopicFolder, topicContext, topicPaths } from "./workspace.ts";
@@ -257,18 +257,18 @@ test("renaming changes the title only", () => {
 
 test("a child learns about its parent, and a fork of a working one not to repeat it", () => {
   const root = workspace();
-  const relation = relationNote({ parent: "Fix it", fork: false, busy: false, transcripts: ["/t.jsonl"] });
+  const relation = relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: false, busy: false, transcripts: ["/t.jsonl"] });
   assert.match(topicContext(root, "payments", { relation }).topic, /started from the session "Fix it" and starts clean.*\/t\.jsonl/);
-  assert.match(relationNote({ parent: "Fix it", fork: true, busy: true, transcripts: [] }), /Do not run it again/);
-  assert.doesNotMatch(relationNote({ parent: "Fix it", fork: true, busy: false, transcripts: [] }), /Do not run it again/);
+  assert.match(relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: true, busy: true, transcripts: [] }), /Do not run it again/);
+  assert.doesNotMatch(relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: true, busy: false, transcripts: [] }), /Do not run it again/);
 });
 
 test("a fork learns that what stands above its beginning was its parent's, and stays with it", () => {
-  const fresh = relationNote({ parent: "Fix it", fork: true, here: true, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
+  const fresh = relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: true, here: true, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
   assert.match(fresh, /fork of the session "Fix it", and it begins here\. Everything above this point is a copy/);
   assert.match(fresh, /was the original's.*what it asked the person and waits for.*stay with it\. What is this session's own begins with the next message\.$/);
   // Started again later, or compacted: where it began is no longer the end of what it has.
-  const later = relationNote({ parent: "Fix it", fork: true, here: false, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
+  const later = relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: true, here: false, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
   assert.match(later, /fork of the session "Fix it", made at 2026-03-01 10:00 UTC\. What its conversation holds from before that is a copy/);
   assert.doesNotMatch(later, /begins here|the next message/);
 });
@@ -340,4 +340,17 @@ test("a file put to a message is told by its size, a folder as a folder, and one
   assert.deepEqual(aboutFile(join(dir, "receipts.zip")), { size: 5, folder: false });
   assert.equal(aboutFile(dir)?.folder, true);
   assert.equal(aboutFile(join(dir, "gone.zip")), null);
+});
+
+test("a session is told of a transcript while there is one, and of the session and read_session when there is none", () => {
+  const relation = (transcripts: readonly string[], hasLost: boolean) => relationNote({ parent: "Shop", session: "s1", fork: false, busy: false, transcripts, hasLost });
+  assert.doesNotMatch(relation(["/t.jsonl"], false), /read_session/);
+  assert.match(relation([], true), /you do not have that conversation\. When you need something from it, look it up with read_session \(session "s1", `find`/);
+  assert.match(relation(["/t.jsonl"], true), /search its transcript, which can be long: \/t\.jsonl .* A part of it is in no transcript any more: look that up with read_session \(session "s1"/);
+
+  const schedule = { title: "Digest", when: "0 9 * * *", file: "/digest.md" };
+  const run = { at: "2030-01-01", said: "Nothing new", session: "r1" };
+  assert.match(runNote(schedule, [{ ...run, transcript: "/r.jsonl" }]), /- 2030-01-01: Nothing new \(transcript: \/r\.jsonl\)$/);
+  assert.match(runNote(schedule, [{ ...run, transcript: null }]), /- 2030-01-01: Nothing new \(read_session has it, as session "r1"\)$/);
+  assert.match(lostNote("s1"), /you do not have it, only the topic's files\. mag may have kept .* read_session \(session "s1", `find`/);
 });

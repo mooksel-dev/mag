@@ -618,3 +618,10 @@ test("what mag does not know for a dialog takes a message: it is known that it w
   await until("the list is told that it was silent for too long", () => mag.silent.has(id));
   assert.equal(now(mag, id).lastMessage, "Answer to: MUTE");
 });
+
+test("a session that is deleted while it starts is gone with its process, and its message is not held for it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "A LONG one");
+  await mag.sessions.remove(id, async () => undefined);
+  assert.deepEqual([mag.sessions.running(id), mag.sessions.list().some(s => s.id === id), mag.sessions.deleted()], [false, false, [id]]);
+});

@@ -14,8 +14,8 @@ import { focusComposer, giveBack } from "./drafts.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
 import { isKeptApart, keepApart } from "./apart.ts";
+import { CopiesTold } from "./copies-told.tsx";
 import { ChosenScreen, FirstScreen, OneOfMany } from "./first-screen.tsx";
-import { addFresh } from "./fresh.ts";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
 import { movedPlace, topicOf, type Place } from "./place.ts";
@@ -277,13 +277,12 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  /** Opens a folder that was looked at; the topics made for it on the way stay in sight until they have sessions. */
+  /** Opens a folder that was looked at. */
   const open = async (root: string, folders: readonly string[]) => {
     // A workspace that is opened as it is although it would be a topic of another one: that is not said again.
     if (chosen?.isWorkspace && chosen.root === root) keepApart(root);
     const opened = await api().invoke("workspace:open", root, folders);
     if (!opened) return;
-    for (const topic of opened.made) addFresh(root, topic);
     setChosen(null);
     setWorkspace(opened.workspace);
     setSessions(await api().invoke("session:list"));
@@ -393,7 +392,8 @@ export const App: React.FC = () => {
       await api().invoke("session:delete", target.id);
       setToast({ text: `“${target.name}” is deleted` });
     } catch {
-      setToast({ text: `“${target.name}” is not deleted: its conversation could not go to the Trash` });
+      const isThere = (await api().invoke("session:list")).some(s => s.id === target.id);
+      setToast({ text: isThere ? `“${target.name}” is not deleted: mag could not write that down` : `“${target.name}” is deleted, but not all of it could go to the Trash: mag tries again when it opens` });
     }
   };
 
@@ -784,7 +784,6 @@ export const App: React.FC = () => {
                           onDone={async (name, folder) => {
                             if (!name) return toTopic(here.path);
                             const made = await api().invoke("topic:create", here.path, name, folder);
-                            addFresh(workspace.root, made);
                             startIn(made);
                           }}
                         />
@@ -797,17 +796,24 @@ export const App: React.FC = () => {
                           sessions={sessions}
                           schedules={schedules}
                           naming={naming?.kind === "topic" && naming.id === here.path}
-                          note={here.path === "" && asFolder && !apart
+                          note={here.path === ""
                             ? (
-                                <OneOfMany
-                                  here={asFolder}
-                                  onJoin={(root, folder) => void open(root, [folder])}
-                                  onLook={folder => void look(folder)}
-                                  onLeave={() => {
-                                    keepApart(workspace.root);
-                                    setApart(true);
-                                  }}
-                                />
+                                <>
+                                  <CopiesTold />
+                                  {asFolder && !apart
+                                    ? (
+                                        <OneOfMany
+                                          here={asFolder}
+                                          onJoin={(root, folder) => void open(root, [folder])}
+                                          onLook={folder => void look(folder)}
+                                          onLeave={() => {
+                                            keepApart(workspace.root);
+                                            setApart(true);
+                                          }}
+                                        />
+                                      )
+                                    : null}
+                                </>
                               )
                             : null}
                           onNamed={(title) => {

@@ -54,7 +54,8 @@ to the one in bold.
 - **journal:** Your messages and what was recorded from them, in `.mag/journal`, one file per session, only added to. It
   stays on this computer. In the code: `src/shared/journal.ts` reads it, `src/main/journal.ts` writes it.
 - **held, handed:** Where mag has a message Claude has not confirmed. Held: it waits in mag, and Claude does not have it.
-  Handed: it went to Claude Code, and until the transcript has it nobody knows whether Claude began on it. In the code:
+  Handed: it went to Claude Code, and until the transcript has it nobody knows whether Claude began on it; the same is
+  so of one from an older mag, which did not write down where it had it. In the code:
   `PutLine`, `Message.put`; `Unsent.unclear` for one whose process is gone.
 - **not sorted:** A message of yours that no session has looked through yet for decisions; also one a session recorded
   something from without saying that this was all. In the code: `Waiting`, `Unsorted`; sorted by `record_decision` with
@@ -87,11 +88,20 @@ to the one in bold.
   out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's conversation.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
+- **copy of a conversation:** What mag keeps of a transcript, in `.mag/journal/copies`: all that was said, and a line for
+  each step. It is read when Claude Code has deleted the transcript, and no session goes on from it. In the code:
+  `createCopies` in `src/main/copies.ts`, `keptItems`, `withLost` in `src/shared/conversation-copy.ts`.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
 - **status:** Where a session stands, as its hooks say: `starting`, `working`, `needs-you`, `your-turn`, `closed`. In
   the code: `SessionStatus`, `nextStatus`.
 - **mark:** The one sign a session has in every list: needs you, works, broke off, unread, waits, done. In the code:
   `Mark`, `markOf` in `src/shared/status.ts`.
+- **signal:** A mark you must not miss: needs you, broke off, unread or at work, in this order. Sessions with one are
+  always listed, but for older runs of a schedule that broke off or were not read: they are a number on the latest run. A
+  folded session shows the first of these its hidden ones have. In the code: `SIGNALS`, `signalOf` in
+  `src/shared/tree.ts`.
+- **folded session:** One whose sessions under it you put away into its row in the tree. A folded topic is apart from it.
+  In the code: `TreeInput.foldedSessions`, `SessionRow.group`; kept in the window's `mag.folded-sessions`.
 - **going back:** Taking a conversation to before a message of yours, to say it in other words or to go on from an
   earlier answer. Claude Code does it, in its `/rewind`. In the code: `goBack`, `session:go-back`, `placesIn` in
   `src/shared/go-back.ts`; what the conversation went back from is a `ChatItem` of the kind `left`.
@@ -121,19 +131,19 @@ to the one in bold.
 
 Words that are easy to mix up. "Closed" means two things in the code; the docs use it only for the first.
 
-- **closed:** You chose Close, or said so in a session. Its process ends and it leaves Active; it is listed only under
+- **closed:** You chose Close, or said so in a session. Its process ends, and it is listed only under
   All. Its conversation, its journal and its row are kept. Open again, or a message to it, brings it back. In the code:
   put away (`putAway`, `session:put-away`); it sets `hidden: true` and the status `closed`.
-- **hidden:** Not in Active: a session you closed, or one that has not run here yet. It has no mark. In the code:
+- **hidden:** Not open: a session you closed, or one that has not run here yet. It has no mark. In the code:
   `Session.hidden`, `startsHidden`; the mark `quiet`.
 - **without a process:** The status `closed`: nothing runs, and the next message resumes the conversation
-  (`claude --resume`). Every session is so after mag quits, also one that is still in Active. In the code:
+  (`claude --resume`). Every session is so after mag quits, also one that is still open. In the code:
   `SessionStatus` `"closed"`; `rest` ends a process and changes nothing else.
 - **cut off:** Its process ended while it was going: mag was closed, or the process broke off. In the code:
   `Session.ended`, `CutOff`; `src/shared/process-end.ts`.
 - **going on by itself:** mag has a session it cut off go on after it was closed, without you. In the code:
   `haveItGoOn`, `toGoOn`, `createGoOn` in `src/main/go-on.ts`; `goOnText`, `isGoOn` for what the session is told.
-- **deleted:** Out of mag for good. Its transcripts and its journal go to the Trash, and its id stays in
+- **deleted:** Out of mag for good. Its transcripts, its copies and its journal go to the Trash, and its id stays in
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with
   `"deleted": true`.

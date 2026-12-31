@@ -30,12 +30,22 @@ export type SaidLine = {
 export type TakenLine = { readonly k: "taken"; readonly id: string; readonly uuid: string; readonly answers?: string };
 
 /**
- * Where mag has a message that is not taken yet. "held": Claude does not have it, and mag may send it. "handed": it goes
- * to Claude, written down before its first key; until it is taken, nobody knows whether Claude began on it. The last of
- * these lines counts. `n` counts them for the message: of two mags that go on from the same line each writes the next
- * one, the first in the file counts, and the other mag leaves the message alone. `by` tells the two apart.
+ * Where mag has a message that is not taken yet. "held": Claude does not have it, and mag may send it; written with the
+ * message itself. "handed": it goes to Claude, written down before its first key; until it is taken, nobody knows whether
+ * Claude began on it. The last line that counts holds.
  */
-export type PutLine = { readonly k: "held" | "handed"; readonly id: string; readonly at: string; readonly n: number; readonly by: string };
+export type PutLine = {
+  readonly k: "held" | "handed";
+  readonly id: string;
+  readonly at: string;
+  /**
+   * The `n` of this message's last counted line plus 1; 1 for the first. Of two mags that go on from the same line only
+   * the first in the file counts, and the other mag leaves the message alone.
+   */
+  readonly n: number;
+  /** The running mag that wrote it. */
+  readonly mag: string;
+};
 
 /** The sorting of these messages is over: what lasts in them is recorded, or nothing does. */
 export type SortedLine = { readonly k: "sorted"; readonly ids: readonly string[]; readonly at: string };
@@ -166,7 +176,7 @@ export type Message = Omit<SaidLine, "k"> & {
   readonly dropped: boolean;
   /** The harness took several messages as this one: they are here too, each by itself. */
   readonly joined?: true;
-  /** Nothing for one that was not sent yet, or by a mag up to 0.4. */
+  /** Nothing for one that a mag wrote down before there were such lines: whether Claude had it, it did not say. */
   readonly put?: Omit<PutLine, "id">;
 };
 
@@ -256,7 +266,7 @@ export const readJournal = (session: string, source: string): Journal => {
         break;
       case "held":
       case "handed":
-        if (line.n === (messages.get(line.id)?.put?.n ?? 0) + 1) patch(line.id, { put: { k: line.k, at: line.at, n: line.n, by: line.by } });
+        if (line.n === (messages.get(line.id)?.put?.n ?? 0) + 1) patch(line.id, { put: { k: line.k, at: line.at, n: line.n, mag: line.mag } });
         break;
       case "sorted":
         for (const id of line.ids) patch(id, { sorted: true });

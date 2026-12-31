@@ -84,10 +84,15 @@ export const sessionsFrom = (session: Session, sessions: readonly Session[]): Ow
   return { open: from.filter(isLive), closed: from.filter(s => !isLive(s)) };
 };
 
+const MISSED: Readonly<Record<NonNullable<Session["missed"]>, string>> = {
+  lost: "A message did not reach Claude",
+  unclear: "A message may not have reached Claude",
+};
+
 /** Why a session waits for the person, where a line can say it: what it proposed, a dialog, a lost message; "" for one that waits in its own chat only. */
 export const waitsWith = (session: Session): string =>
   [
-    ...(session.dialog ? ["Claude Code asks something in its terminal"] : session.missed ? ["A message did not reach Claude"] : []),
+    ...(session.dialog ? ["Claude Code asks something in its terminal"] : session.missed ? [MISSED[session.missed]] : []),
     ...(session.asksWhich ? ["Asks which of two statements holds"] : []),
     ...openNeeds(session).map(needWords),
   ].join(" · ");

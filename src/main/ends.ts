@@ -76,7 +76,9 @@ export const createEnds = (deps: EndsDeps) => {
   /** The ends this session was not told yet, but for those of a session that is at work again: they are told when it is done. */
   const waitingFor = (to: string): readonly End[] => {
     const onTheirWay = new Set(telling.get(to)?.flatMap(t => t.ends));
-    return waitingIn(journal.ends().filter(e => e.to === to))
+    // What a deleted session had not told went over; its own journal only waits for the Trash, and takes no line any more.
+    const isLeftover = (e: End): boolean => e.book === e.session && !sessionOf(e.session) && deps.isDeleted(e.session);
+    return waitingIn(journal.ends().filter(e => e.to === to && !isLeftover(e)))
       .filter((end) => {
         const session = sessionOf(end.session);
         const isGone = end.book !== end.session || !session;

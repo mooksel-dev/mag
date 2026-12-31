@@ -193,7 +193,7 @@ export const failedAfter = (current: boolean, event: HookEvent): boolean => {
   return WORKING_EVENTS.has(event.hook_event_name) || event.hook_event_name === "Stop" ? false : current;
 };
 
-/** The one mark a session carries in every list. Every active session has one; "quiet" is a closed session. */
+/** The one mark a session carries in every list. Every open session has one; "quiet" is one that is not open. */
 export type Mark = "needs" | "working" | "failed" | "unread" | "waits" | "done" | "quiet";
 
 /** `viewed`: the person is looking at it right now, so nothing in it is unread. */

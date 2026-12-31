@@ -19,7 +19,8 @@ import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
 import { isCommand } from "./journal.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
 import { screenAfter, type Size } from "./screen.ts";
-import { asSeen, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
+import { forgetRemoval, noteRemoval } from "./removals.ts";
+import { asSeen, markDeleted, readList, rowsToShow, rowsToWrite, writeList } from "./session-file.ts";
 import { commandOf } from "./login-shell.ts";
 
 // The sessions of a workspace. Each is the harness's own interactive session (claude) in a pseudo-terminal; mag keeps
@@ -56,7 +57,10 @@ type SessionsDeps = {
   onChange(sessions: readonly Session[]): void;
   /** The session's process ended. */
   onExit?(id: string): void;
-  /** A message is about to go into the session: written down first, so that a crash or a dead process cannot lose it. Returns its id. */
+  /**
+   * A message is about to go into the session: written down first, and that mag holds it, so that a crash or a dead
+   * process cannot lose it. Returns its id.
+   */
   onSay?(session: Session, text: string, by: Author, from?: string): string;
   /**
    * A message is held back, or is handed to the harness right after this. `after`: the count of its last such line, as
@@ -75,6 +79,8 @@ type SessionsDeps = {
   onPutAway?(id: string, status: Session["status"]): void;
   /** It is about to be deleted, with all that is written down of it. */
   onRemove?(id: string, status: Session["status"]): void;
+  /** It is deleted, by this mag or by another one. */
+  onDeleted?(id: string): void;
 };
 
 const SNAPSHOT_LIMIT = 400_000;
@@ -164,7 +170,7 @@ type Typed = {
   readonly own: boolean;
   /** Its id in the journal. */
   readonly id: string | undefined;
-  /** How often it was written down there where mag has it. */
+  /** The `n` of its last line there on where mag has it. */
   readonly n: number;
 };
 
@@ -216,7 +222,7 @@ const typeInto = (pty: Proc, typed: Typed, enter: () => void): number => {
   return whole;
 };
 
-/** Active are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
+/** Open are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
 export const startsHidden = (s: Session): boolean => s.hidden === true || !s.info;
 
 /** Something is asked of it that is not done. */
@@ -456,6 +462,9 @@ export const createSessions = (deps: SessionsDeps) => {
     looks.delete(id);
   };
 
+  /** The processes that were told to end, until they did. */
+  const ending = new Map<string, Promise<void>>();
+
   /** Ends the session's process, if it runs; done when the process is gone. */
   const end = (id: string): Promise<void> => {
     const pty = ptys.get(id);
@@ -465,14 +474,17 @@ export const createSessions = (deps: SessionsDeps) => {
     forget(id);
     deps.onExit?.(id);
     if (!pty) return Promise.resolve();
-    return new Promise((done) => {
+    const ended = new Promise<void>((done) => {
       const force = setTimeout(() => pty.kill("SIGKILL"), END_MS);
       pty.onExit(() => {
         clearTimeout(force);
+        ending.delete(id);
         done();
       });
       pty.kill();
     });
+    ending.set(id, ended);
+    return ended;
   };
 
   /** Brings the list and the file together. This mag speaks for the sessions it runs and those it just changed. */
@@ -480,7 +492,7 @@ export const createSessions = (deps: SessionsDeps) => {
     const file = readList<SessionRecord>(deps.root);
     // The file's order first, so that two mags do not keep rewriting each other's.
     deleted = new Set([...file.deleted, ...deleted]);
-    for (const id of ptys.keys()) if (deleted.has(id)) void end(id);
+    const gone = [...new Set([...list.map(r => r.id), ...ptys.keys()])].filter(id => deleted.has(id));
     const kept = (r: SessionRecord) => !deleted.has(r.id);
     const mine = new Set([...ptys.keys(), ...changed]);
     const rows = file.rows.filter(kept);
@@ -491,6 +503,11 @@ export const createSessions = (deps: SessionsDeps) => {
     if (!same) writeList(deps.root, { rows: next, deleted });
     seen = asSeen(next);
     deps.onChange(shown());
+    // Once the file says so: whatever hears of the end of its process finds it deleted.
+    for (const id of gone) {
+      if (ptys.has(id)) void end(id);
+      deps.onDeleted?.(id);
+    }
   };
 
   /** The sessions as the person sees them. */
@@ -563,8 +580,9 @@ export const createSessions = (deps: SessionsDeps) => {
   /** Starts the process of a session that is there already, with this message or to be looked at. */
   const goOn = (id: string, first?: Typed, behind: readonly Typed[] = []) => {
     if (first && !put(id, first, "handed")) return;
-    // Before the row says that a turn begins: a message of before that is not looked for any more.
-    for (const message of behind) hold(id, message);
+    // Before the row says that a turn begins: what was held before that is not sent by itself any more.
+    const held = behind.flatMap(message => put(id, message, "held") ?? []);
+    if (held.length > 0) queued.set(id, held);
     const how = wayOf(find(id), { kind: "resume" });
     // Not the id it had: the harness may still have a file by it, with nothing in it to go on from.
     const fresh = randomUUID();
@@ -653,6 +671,8 @@ export const createSessions = (deps: SessionsDeps) => {
     watchStart(record.id, pty);
     output.set(record.id, "");
     pty.onData((data) => {
+      // What a process still says after it was told to end is nobody's: its session may be deleted.
+      if (ptys.get(record.id) !== pty) return;
       const text = (output.get(record.id) ?? "") + data;
       output.set(record.id, text.length > SNAPSHOT_LIMIT ? text.slice(text.length - SNAPSHOT_LIMIT) : text);
       deps.onData(record.id, data);
@@ -752,29 +772,35 @@ export const createSessions = (deps: SessionsDeps) => {
     if (seen.mode || seen.effort) setInfo(id, info => ({ ...info, ...seen }));
   };
 
+  const carry = (id: string, { id: message }: Typed) => {
+    if (message) carried.set(id, new Set([...(carried.get(id) ?? []), message]));
+  };
+
   /** Writes down where the message is now; null when another mag has it. */
   const put = (id: string, message: Typed, k: PutLine["k"]): Typed | null => {
     if (!message.id) return message;
     const n = deps.onPut?.(id, message.id, k, message.n) ?? message.n;
     if (n === false) return null;
     const next = { ...message, n };
-    carried.set(id, new Set([...(carried.get(id) ?? []), message.id]));
+    carry(id, next);
     if (k === "handed") unheard.set(id, [...(unheard.get(id) ?? []), next]);
     return next;
   };
 
   /**
    * The process ends. What it was handed and answered with no word at all, it did not begin on: every turn begins with a
-   * hook. After any word, whatever it was about, that is not certain, and what was handed stays so.
+   * hook. After any word, whatever it was about, that is not certain, and what was handed stays so. A session that is
+   * deleted has nothing to be sent again.
    */
   const takeBack = (id: string) => {
-    const isSilent = list.find(r => r.id === id)?.deaf || (booting.has(id) && isUp(id));
+    const record = list.find(r => r.id === id);
+    if (!record) return;
+    const isSilent = record.deaf || (booting.has(id) && isUp(id));
     if (!isSilent) for (const message of unheard.get(id) ?? []) put(id, message, "held");
   };
 
-  const hold = (id: string, message: Typed) => {
-    const held = put(id, message, "held");
-    if (held) queued.set(id, [...(queued.get(id) ?? []), held]);
+  const queue = (id: string, message: Typed) => {
+    queued.set(id, [...(queued.get(id) ?? []), message]);
   };
 
   const flush = (id: string) => {
@@ -835,9 +861,9 @@ export const createSessions = (deps: SessionsDeps) => {
     setTimeout(async () => {
       // A question that came up meanwhile would take it for its answer.
       const waits = mustWait(id) || (await look(id)) || mustWait(id);
-      // Its process went before it was typed, and it is not for the next one.
-      if (ptys.get(id) !== pty) return message.id && deps.onPut?.(id, message.id, "held", message.n);
-      if (waits) hold(id, message);
+      // Its process went before it was typed: it is still held, and not for the next one.
+      if (ptys.get(id) !== pty) return;
+      if (waits) queue(id, message);
       else typeNow(id, pty, message);
     }, wait);
   };
@@ -908,14 +934,17 @@ export const createSessions = (deps: SessionsDeps) => {
    */
   const send = (id: string, text: string, by: Author, from?: string) => pass(id, asTyped(id, { text, by, ...(from && { from }) }));
 
-  /** Written down now, unless it was when it was said. */
-  const asTyped = (id: string, { text, by, from, id: known, put: last }: Outgoing): Typed =>
-    ({ text, own: by === "owner", id: known ?? deps.onSay?.(publicView(find(id)), text, by, from), n: last?.n ?? 0 });
+  /** Written down now, with its first line on where mag has it, unless it was when it was said. */
+  const asTyped = (id: string, { text, by, from, id: known, put: last }: Outgoing): Typed => {
+    const own = by === "owner";
+    return known ? { text, own, id: known, n: last?.n ?? 0 } : { text, own, id: deps.onSay?.(publicView(find(id)), text, by, from), n: 1 };
+  };
 
   const pass = (id: string, message: Typed) => {
     const pty = ptys.get(id);
     if (!pty) return goOn(id, message);
-    if (mustWait(id)) return hold(id, message);
+    carry(id, message);
+    if (mustWait(id)) return queue(id, message);
     type(id, pty, message);
   };
 
@@ -976,6 +1005,18 @@ export const createSessions = (deps: SessionsDeps) => {
     };
   };
 
+  /** The file changed: takes what another mag wrote, and puts back what its older copy left out of this one's. */
+  const reread = () => {
+    const file = readList<SessionRecord>(deps.root).rows;
+    if (file.length !== seen.size || file.some(r => seen.get(r.id) !== JSON.stringify(r))) sync();
+  };
+
+  /** Whether a session has this conversation, or had it, as the list says at this moment. */
+  const goesOn = (conversation: string): boolean => {
+    reread();
+    return list.some(r => r.resumeId === conversation || r.earlier?.includes(conversation));
+  };
+
   // Written down at once: the next time mag starts it could not tell any more.
   if (deps.alone) sync(list.filter(r => r.ended?.leftToPerson || waitsToGoOn(r.id)).map(r => r.id));
 
@@ -990,11 +1031,7 @@ export const createSessions = (deps: SessionsDeps) => {
       return deleted.has(id);
     },
 
-    /** The file changed: takes what another mag wrote, and puts back what its older copy left out of this one's. */
-    reread() {
-      const file = readList<SessionRecord>(deps.root).rows;
-      if (file.length !== seen.size || file.some(r => seen.get(r.id) !== JSON.stringify(r))) sync();
-    },
+    reread,
 
     /**
      * A new session, started by its first message. A child runs in its parent's topic and, when no other is picked for
@@ -1183,25 +1220,40 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     /**
-     * Deletes the session: ends its process, lets `discard` do away with its conversation, and takes it off the list.
-     * The conversation goes only once nothing writes to it, and stays when another session here goes on with it.
+     * Deletes the session. The list says so before anything goes: from then on no mag shows, finds or copies anything of
+     * it, also when the rest is broken off. Then its process ends, and `discard` does away with its conversations once
+     * nothing writes to them; one that another session here goes on with stays.
      */
     async remove(id: string, discard: (resumeId: string, cwd: string) => Promise<void>) {
       const record = find(id);
-      deps.onRemove?.(id, doing(id));
-      await end(id);
-      update(id, r => ({ ...r, status: "closed", background: [] }));
-      for (const own of [record.resumeId, ...(record.earlier ?? [])]) {
-        const shared = list.some(r => r.id !== id && (r.resumeId === own || r.earlier?.includes(own)));
-        if (!shared) await discard(own, folderOf(record));
+      const cwd = folderOf(record);
+      const conversations = [record.resumeId, ...(record.earlier ?? [])];
+      try {
+        // Before the mark, which does not name them: broken off right after it, the rest could not be found.
+        noteRemoval(deps.root, id, conversations);
+        markDeleted(deps.root, id);
+      } catch (error) {
+        // Nothing has changed here yet, and nothing of it may go: it is not deleted.
+        forgetRemoval(deps.root, id);
+        throw new Error(`"${record.name}" is not deleted: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
       }
-      isDone("close", id);
-      isDone("open", id);
+      deps.onRemove?.(id, doing(id));
       deleted = new Set([...deleted, id]);
       sync();
+      isDone("close", id);
+      isDone("open", id);
+      await ending.get(id);
+      for (const own of conversations) if (!goesOn(own)) await discard(own, cwd);
     },
 
-    /** Into Active for good, also one that has not run here yet. */
+    goesOn,
+
+    /** The ids of those that were deleted. */
+    deleted(): readonly string[] {
+      return [...deleted];
+    },
+
+    /** Open for good, also one that has not run here yet. */
     bringBack(id: string) {
       isDone("open", id);
       return update(id, r => ({ ...r, hidden: false, info: r.info ?? EMPTY_INFO }));

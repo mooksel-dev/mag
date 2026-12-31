@@ -23,8 +23,8 @@ export const createGoOn = (deps: GoOnDeps) => {
   const { sessions, memory } = deps;
   let timer: NodeJS.Timeout | null = null;
 
-  /** Whether something was handed to Claude in its last turn that it may have begun on, though its conversation has nothing of it. */
-  const isUnclear = (id: string): boolean => memory.untaken(id).some(m => m.put?.k === "handed");
+  /** Whether Claude may have begun on something that was sent in its last turn, though its conversation has nothing of it. */
+  const isUnclear = (id: string): boolean => memory.untaken(id).some(m => m.put?.k !== "held");
 
   const leave = (id: string, why: LeftToPerson) => {
     sessions.couldNotGoOn(id, why);
@@ -61,12 +61,9 @@ export const createGoOn = (deps: GoOnDeps) => {
     haveItGoOn,
     /** The person has a message go in that did not reach Claude, or may not have. */
     sendAgain(session: string, id: string) {
-      const unsent = memory.unsent(session);
-      const message = unsent.find(m => m.id === id);
+      const message = memory.unsent(session).find(m => m.id === id);
       // Pressed twice, or Claude turned out to have it.
       if (!message) return;
-      // A mag up to 0.4 did not write down where it had them, and beside a process that runs they would not be shown.
-      for (const other of unsent) if (!other.put && other.id !== id) memory.journal.put(session, other.id, "handed");
       if (message.by === "owner") memory.wroteOn(session, message.text);
       sessions.sendAgain(session, message);
     },

@@ -406,7 +406,7 @@ for (const how of ["quit", "crash"] as const) {
     } else {
       await settled(next, id, "your-turn");
       assert.deepEqual([words(next, id), unsent(next, id)], [["LONG list of papers", CUT], [["Order glue", true], ["Order glue", true]]]);
-      assert.equal(next.memory.missed(id), true);
+      assert.equal(next.memory.missed(id), "unclear");
       const [, one, two] = next.memory.journal.of(id).messages.map(m => m.id);
       next.memory.journal.drop(id, one ?? "");
       next.goOn.sendAgain(id, two ?? "");
@@ -453,13 +453,71 @@ test("the terminal of a session is opened at once after a crash, and mag is clos
   const second = await again(first, "crash");
   await until("it is left to the person", () => now(second, id).ended?.leftToPerson === "unclear");
   second.sessions.open(id);
-  assert.deepEqual([unsent(second, id), second.memory.missed(id)], [[[REFUND, true]], true]);
+  assert.deepEqual([unsent(second, id), second.memory.missed(id)], [[[REFUND, true]], "unclear"]);
   await until("its terminal runs", () => starts(second).length === 2);
   const third = await again(second);
   nextStart(third, "ok");
   await wait(300);
   assert.deepEqual([starts(third).filter(s => s.prompt === REFUND).length, unsent(third, id)], [1, [[REFUND, true]]]);
   third.quit();
+});
+
+test("mag crashes when it wrote a message down and had not typed it yet: it is still there beside the next process", async () => {
+  const first = await fresh();
+  const { id } = first.sessions.start("", "Say hi");
+  await settled(first, id, "your-turn");
+  first.sessions.send(id, "Order tape", "owner");
+  assert.equal(putOf(first, id, "Order tape"), "held");
+  const next = await again(first, "crash");
+  // The line on where mag had it can be missing too, when the file was cut off in the middle.
+  saidBefore(next, id, "m000001", "Order glue");
+  const left = [["Order tape", false], ["Order glue", true]];
+  assert.deepEqual([now(next, id).status, unsent(next, id)], ["closed", left]);
+  next.sessions.send(id, "Order ink", "owner");
+  await until("it answers", () => now(next, id).lastMessage === "Answer to: Order ink");
+  assert.deepEqual([unsent(next, id), next.memory.missed(id)], [left, "unclear"]);
+  next.goOn.sendAgain(id, next.memory.journal.of(id).messages.find(m => m.text === "Order tape")?.id ?? "");
+  await until("it goes in", () => now(next, id).lastMessage === "Answer to: Order tape");
+  assert.deepEqual([words(next, id), unsent(next, id)], [["Say hi", "Order ink", "Order tape"], [["Order glue", true]]]);
+  next.quit();
+});
+
+test("an older mag was cut off with a message that has no receipt: this one does not send it by itself", async () => {
+  const first = await fresh();
+  nextStart(first, "asks");
+  const { id } = first.sessions.start("", REFUND);
+  await until("its process is there", () => starts(first).length === 1);
+  first.crash();
+  const file = first.memory.journal.fileOf(id);
+  writeFileSync(file, readFileSync(file, "utf8").split("\n").filter(l => !/"k":"(held|handed)"/.test(l)).join("\n"));
+  const next = await open(first.root);
+  next.begin();
+  nextStart(next, "ok");
+  await until("it is left to the person", () => now(next, id).ended?.leftToPerson === "unclear");
+  await wait(200);
+  assert.deepEqual([starts(next).length, unsent(next, id)], [1, [[REFUND, true]]]);
+  next.quit();
+});
+
+test("a command that is a prompt is followed like any message, and one of Claude Code's own is not", async () => {
+  const first = await fresh();
+  const asks = first.sessions.start("", "PERMIT the order").id;
+  await settled(first, asks, "needs-you");
+  for (const text of ["/refund order 7", "/compact"]) first.sessions.send(asks, text, "owner");
+  const held = await again(first);
+  await settled(held, asks, "needs-you");
+  held.asks.answer(held.asks.list()[0]?.id ?? "", { kind: "allow" });
+  await until("it takes the command", () => words(held, asks).at(-1) === "/refund order 7");
+  await settled(held, asks, "your-turn");
+  assert.deepEqual([words(held, asks), unsent(held, asks)], [["PERMIT the order", CUT, "/refund order 7"], []]);
+
+  nextStart(held, "asks");
+  const { id } = held.sessions.start("", "/refund order 8");
+  await until("its process is there", () => starts(held).some(s => s.prompt === "/refund order 8"));
+  const next = await again(held, "crash");
+  await until("it is left to the person", () => now(next, id).ended?.leftToPerson === "unclear");
+  assert.deepEqual(unsent(next, id), [["/refund order 8", true]]);
+  next.quit();
 });
 
 test("two mags are open and both send the same message at one moment: it goes in once", async () => {
@@ -486,23 +544,28 @@ test("a message is sent again in its own session: one of another session can hav
   for (const [id, text] of [[orders, "Check the orders"], [receipts, "Check the receipts"]] as const) {
     await until("it answers", () => now(mag, id).lastMessage !== "");
     mag.sessions.rest(id);
-    mag.memory.journal.append(id, { k: "said", id: "m1234ab", at: new Date().toISOString(), topic: "", by: "owner", text });
+    saidBefore(mag, id, "m1234ab", text);
   }
   mag.goOn.sendAgain("m1234ab", undefined as never);
   mag.goOn.sendAgain(receipts, "m1234ab");
   await until("it answers", () => now(mag, receipts).lastMessage === "Answer to: Check the receipts");
-  assert.deepEqual([words(mag, orders), starts(mag).length, unsent(mag, orders)], [["Say hi"], 3, [["Check the orders", false]]]);
+  assert.deepEqual([words(mag, orders), starts(mag).length, unsent(mag, orders)], [["Say hi"], 3, [["Check the orders", true]]]);
   mag.quit();
 });
+
+/** As a mag wrote a message down that did not say where it had it. */
+const saidBefore = (mag: Mag, id: string, name: string, text: string) =>
+  mag.memory.journal.append(id, { k: "said", id: name, at: new Date().toISOString(), topic: "", by: "owner", text });
 
 test("what an older mag did not send stays in the chat when another of its messages is sent", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "Say hi");
   await until("it answers", () => now(mag, id).lastMessage !== "");
   mag.sessions.rest(id);
-  const [tape] = ["Order tape", "Order glue"].map(text => mag.memory.journal.said(id, { topic: "", by: "owner", text }));
-  assert.deepEqual(unsent(mag, id), [["Order tape", false], ["Order glue", false]]);
-  mag.goOn.sendAgain(id, tape ?? "");
+  saidBefore(mag, id, "m000001", "Order tape");
+  saidBefore(mag, id, "m000002", "Order glue");
+  assert.deepEqual(unsent(mag, id), [["Order tape", true], ["Order glue", true]]);
+  mag.goOn.sendAgain(id, "m000001");
   await until("it takes the one", () => now(mag, id).lastMessage === "Answer to: Order tape");
   assert.deepEqual(unsent(mag, id), [["Order glue", true]]);
   mag.quit();

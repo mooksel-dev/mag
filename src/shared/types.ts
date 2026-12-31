@@ -271,7 +271,9 @@ export type Session = {
   readonly lastMessage: string;
   /** When it said that; a session that is closed or opened again was active since, and said nothing. */
   readonly saidAt?: string;
-  /** Not active: the person closed it, or it was imported and has not run here yet. Listed only under All; its conversation is kept. */
+  /** When the person last wrote there, as the journal has it. */
+  readonly wrote?: string;
+  /** Not open: the person closed it, or it was imported and has not run here yet. Listed only under All; its conversation is kept. */
   readonly hidden?: boolean;
   /** The session this one was started from. */
   readonly parent?: string;
@@ -289,8 +291,8 @@ export type Session = {
   readonly deaf?: true;
   /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
   readonly dialog?: true;
-  /** A message of the person's was typed there and the harness did not take it. */
-  readonly missed?: true;
+  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear). */
+  readonly missed?: "lost" | "unclear";
   /** It asked which of two statements holds, and the person has not picked. */
   readonly asksWhich?: true;
   /** The schedule it is a run of. */

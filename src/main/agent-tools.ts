@@ -63,6 +63,9 @@ const PATIENCE_MS = 50_000;
 const READ_MESSAGES = 10;
 const READ_CHARS = 20_000;
 const FOUND_MESSAGES = 8;
+/** What stands before a compaction's summary, and less of it than this says nothing. */
+const SUMMARY_HEAD = "  Claude Code's summary of what was before that, nobody's own words:\n";
+const SUMMARY_MIN = 500;
 
 const text = (description: string) => ({ type: "string", description });
 const flag = (description: string) => ({ type: "boolean", description });
@@ -233,7 +236,7 @@ const TOOLS: readonly Tool[] = [
     name: "read_session",
     title: "Read a session",
     looks: true,
-    description: "How a session stands and its latest messages; with `find`, the messages of its whole conversation that hold these words, also from before it was compacted or cleared. Works for this session itself too.",
+    description: "How a session stands and its latest messages; with `find`, the messages of its whole conversation that hold these words, also from before it was compacted or cleared. What Claude Code deleted of it comes from the copy mag keeps, which has what was said and only a line of each step. Works for this session itself too.",
     input: { session: SESSION, last: count(`How many messages; ${READ_MESSAGES} when left out`), find: text("A word or a few, in the language of the conversation; a stem finds more than a whole word") },
     required: ["session"],
   },
@@ -395,11 +398,19 @@ export const chatText = (chat: Chat, last: number): string => {
       case "assistant":
         return `Agent: ${item.text}`;
       case "tool":
-        return `  · ${item.name}: ${item.summary}`;
+        return `  · ${item.name}${item.summary ? `: ${item.summary}` : ""}`;
       default:
         return `  (${item.text})`;
     }
   });
+  // The summary of the last compaction gets the room that what was said leaves.
+  const compaction = items.slice(from).map(i => i.kind === "note" && i.compactionSummary !== undefined).lastIndexOf(true);
+  const compacted = items.slice(from)[compaction];
+  const room = READ_CHARS - lines.join("\n").length - SUMMARY_HEAD.length - "\n…".length;
+  if (compacted?.kind === "note" && compacted.compactionSummary && room > SUMMARY_MIN) {
+    const { compactionSummary: summary } = compacted;
+    lines[compaction] = `${lines[compaction]}\n${SUMMARY_HEAD}${summary.length > room ? `${summary.slice(0, room)}…` : summary}`;
+  }
   const whole = lines.join("\n");
   return whole.length > READ_CHARS ? `…${whole.slice(-READ_CHARS)}` : whole;
 };

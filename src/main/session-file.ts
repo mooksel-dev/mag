@@ -43,6 +43,12 @@ export const readList = <T extends Row>(root: string): SessionList<T> => {
   };
 };
 
+/** Whether the session is deleted as the file says at this moment: another mag may have done it, and this one not read it yet. */
+export const isDeletedNow = (root: string, id: string): boolean => {
+  const file = sessionsFile(root);
+  return existsSync(file) && (parse<Row>(readFileSync(file, "utf8")) ?? []).some(row => row.id === id && isDeleted(row));
+};
+
 export const writeList = (root: string, list: SessionList<Row>) => {
   const file = sessionsFile(root);
   mkdirSync(dirname(file), { recursive: true });
@@ -51,6 +57,14 @@ export const writeList = (root: string, list: SessionList<Row>) => {
   const deleted: readonly Deleted[] = [...list.deleted].map(id => ({ id, deleted: true }));
   writeFileSync(draft, JSON.stringify([...list.rows, ...deleted], null, 2));
   renameSync(draft, file);
+};
+
+/** Marks a session as deleted, in the file alone. Throws when the file does not say so afterwards. */
+export const markDeleted = (root: string, id: string) => {
+  const { rows, deleted, broken } = readList<Row>(root);
+  if (broken) throw new Error(`the list of sessions cannot be read: ${broken}`);
+  writeList(root, { rows: rows.filter(row => row.id !== id), deleted: new Set([...deleted, id]) });
+  if (!isDeletedNow(root, id)) throw new Error("another program wrote the list of sessions at the same moment");
 };
 
 /** The list to write: this mag's rows where it changed them, the file's everywhere else. */

@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { keptItems } from "../shared/conversation-copy.ts";
 import { goOnText } from "../shared/process-end.ts";
 import { transcriptReader } from "../shared/transcript.ts";
 import type { BackgroundTask, Session } from "../shared/types.ts";
@@ -20,7 +21,8 @@ const setUp = () => {
   const journal = createJournal(mkdtempSync(join(tmpdir(), "mag-given-")), now);
   const reader = transcriptReader();
   const sessions = [row("lead"), row("work", { by: "lead" }), row("helper", { by: "work" })];
-  const items = () => reader.read().items;
+  const only = { copy: false };
+  const items = () => (only.copy ? keptItems(reader.read().items) : reader.read().items);
   const given = createGivenWork({
     journal,
     sessionOf(id) {
@@ -40,6 +42,7 @@ const setUp = () => {
   const said = (text: string, by: "owner" | "agent" | "mag", from?: string): string => journal.said("work", { topic: "shop", by, text, ...(from && { from }) });
   return {
     given,
+    only,
     said,
     user,
     queued,
@@ -82,7 +85,7 @@ test("a turn is that of the given work that began it or was taken in its middle,
 });
 
 test("what comes back belongs to the turn that started it, whatever was given or asked since, also in the middle of another turn", () => {
-  const { says, runs, comesBack, whose, given } = setUp();
+  const { says, runs, comesBack, whose, given, only } = setUp();
   const prices = says("Check the prices", "agent", { from: "lead" });
   runs("c1", "b1");
   says("Look after the till", "owner");
@@ -99,6 +102,9 @@ test("what comes back belongs to the turn that started it, whatever was given or
   says("And the shelves?", "owner");
   assert.deepEqual(whose(), [[], true]);
   comesBack("b1", "c1", true);
+  assert.deepEqual(whose(), [[prices], true]);
+  // The harness deleted the transcript: mag's copy says the same.
+  only.copy = true;
   assert.deepEqual(whose(), [[prices], true]);
 });
 

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Session } from "../shared/types.ts";
+import { createCopies } from "./copies.ts";
 import { createFind } from "./find.ts";
 import { readEntries } from "../shared/decisions.ts";
 import { projectFolder } from "./transcript.ts";
@@ -26,6 +27,7 @@ const setUp = () => {
     conversations() {
       return { ids: ["before", "now"], cwd: root };
     },
+    copyOf: createCopies(root).read,
     decisionsOf(topic) {
       return topicPaths(root, topic).lists.flatMap(file => readEntries(read(file)));
     },

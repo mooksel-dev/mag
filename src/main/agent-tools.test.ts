@@ -115,7 +115,15 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     root,
     sessions: sessions as never,
     readChat() {
-      return { stamp: "", items: [], tokens: 0, model: "" };
+      return {
+        stamp: "",
+        items: [],
+        tokens: 0,
+        model: "",
+        holds() {
+          return false;
+        },
+      };
     },
     standing() {
       return "its turn ended";
@@ -446,6 +454,27 @@ test("a chat as text: the latest messages with their steps, each under who wrote
   assert.equal(chatText(chat, 2), "Person: New\n  · Bash: pnpm test\nAgent: Passed");
   const goesOn = goOnText({ why: "mag", said: "", at: "" }, { gaveWork: false });
   assert.equal(chatText({ ...chat, items: [{ kind: "user", id: "6", text: goesOn, images: 0, at: "" }] }, 1), goesOn);
+});
+
+test("a chat as text has the summary of its last compaction, as nobody's words and as far as there is room", () => {
+  const compaction = (id: string, compactionSummary: string) => ({ kind: "note", id, text: "Compacted", cut: true, compactionSummary });
+  const chat = (said: string, summary: string) => ({
+    stamp: "",
+    tokens: 0,
+    model: "",
+    items: [
+      { kind: "user", id: "1", text: "Order paper", images: 0, at: "" },
+      compaction("2", "The first summary"),
+      { kind: "tool", id: "3", name: "Bash", summary: "" },
+      compaction("4", summary),
+      { kind: "assistant", id: "5", text: said, at: "" },
+    ],
+  }) as unknown as Chat;
+  const head = "  (Compacted)\n  Claude Code's summary of what was before that, nobody's own words:\n";
+  assert.equal(chatText(chat("Done", "Paper is wanted."), 2), `Person: Order paper\n  (Compacted)\n  · Bash\n${head}Paper is wanted.\nAgent: Done`);
+  const long = chatText(chat("Done", "x".repeat(50_000)), 2);
+  assert.ok(long.startsWith("Person: Order paper\n") && long.endsWith("x…\nAgent: Done") && long.length <= 20_001);
+  assert.doesNotMatch(chatText(chat("y".repeat(19_800), "Paper is wanted."), 2), /summary of what/);
 });
 
 test("the server: only with a key of a session, never for a page in a browser", async () => {

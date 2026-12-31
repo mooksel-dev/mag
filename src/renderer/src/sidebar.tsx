@@ -3,7 +3,7 @@ import { useHeld, useStored } from "./sidebar-state.ts";
 import { runTitle } from "../../shared/schedule.ts";
 import { needWords, openNeeds } from "../../shared/needs.ts";
 import { waitsIn } from "../../shared/results.ts";
-import { markOf, waitWords } from "../../shared/status.ts";
+import { markOf, waitWords, type Mark } from "../../shared/status.ts";
 import { ago, clock, shortClock } from "../../shared/time.ts";
 import {
   buildTree,
@@ -11,11 +11,12 @@ import {
   countMarks,
   findTopic,
   flatten,
-  isLive,
   isOpen,
   movedKeys,
+  olderRunWith,
   parentOf,
   pathsTo,
+  signalOf,
   spotOn,
   titlesTo,
   type Dragged,
@@ -25,8 +26,7 @@ import {
   type TopicNode,
 } from "../../shared/tree.ts";
 import type { Schedule, Session, Topic, Workspace } from "../../shared/types.ts";
-import { freshTopics } from "./fresh.ts";
-import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, OpenTopicIcon, PlusIcon, SearchIcon, SessionDot, TopicIcon, UnfoldAllIcon } from "./icons.tsx";
+import { ChevronIcon, ClockIcon, ConnectorsIcon, DotsIcon, Dot, FoldAllIcon, MARK_TITLES, OpenTopicIcon, PlusIcon, SearchIcon, SessionDot, TopicIcon, UnfoldAllIcon } from "./icons.tsx";
 import { topicOf, type Place } from "./place.ts";
 import { ClaudePick } from "./claude-pick.tsx";
 import { ThemePick } from "./theme-pick.tsx";
@@ -60,6 +60,19 @@ type SidebarProps = {
 
 const STICKY_DEPTH = 3;
 
+const AND_MORE = "and every one that works, needs you, broke off or was not read";
+
+/**
+ * Day and Last 15 are two tries at the same thing, to be compared: one of them goes, here, in `Filter` and in the guide.
+ * With Last 15 goes a chain no compiler points at: `lastWritten` and `LAST_SHOWN` in tree.ts, `Session.wrote` in
+ * types.ts, its line in `withJournal` in main/index.ts, and `lastWrote` in main/memory.ts with its test.
+ */
+const FILTERS: readonly { readonly filter: Filter; readonly label: string; readonly title: string }[] = [
+  { filter: "day", label: "Day", title: `Sessions that were active in the last 24 hours, ${AND_MORE}` },
+  { filter: "last", label: "Last 15", title: `The 15 sessions you wrote in last, ${AND_MORE}` },
+  { filter: "all", label: "All", title: "Every session, also the closed ones" },
+];
+
 type Folded = Readonly<Record<string, boolean>>;
 
 /** Which topics there are, in whatever order: another title moves no row, and another order is the person's own. */
@@ -91,8 +104,11 @@ const spotUnder = (tree: HTMLElement, target: Element, y: number, dragged: Dragg
 };
 
 export const Sidebar: React.FC<SidebarProps> = (props) => {
-  const [filter, setFilter] = useStored<Filter>("mag.filter", "active");
+  const [kept, setFilter] = useStored<string>("mag.filter", "day");
+  // A mag of before kept "active".
+  const filter = FILTERS.find(f => f.filter === kept)?.filter ?? "day";
   const [folded, setFolded] = useStored<Folded>(`mag.folded:${props.workspace.root}`, {});
+  const [foldedSessions, setFoldedSessions] = useStored<Folded>(`mag.folded-sessions:${props.workspace.root}`, {});
   const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(new Set());
   const [over, setOver] = React.useState(false);
   const list = React.useRef<HTMLDivElement>(null);
@@ -110,26 +126,36 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
   const needs = props.sessions.filter(s => markOf(s) === "needs").length;
   const needsShown = useHeld(needs > 0, over, () => false);
 
-  const fresh = freshTopics(props.workspace.root);
+  /** The sessions listed since the pointer came over the list: none of them goes from under it. */
+  const held = React.useRef<readonly string[]>([]);
   const tree = buildTree({
     root,
     sessions: props.sessions,
     schedules: props.schedules,
     filter,
+    now: Date.now(),
     folded,
+    foldedSessions,
     expanded,
-    fresh,
-    here,
     selectedTopic: selected,
     keep: props.place.kind === "child" ? props.place.parent : sessionId,
+    held: over ? held.current : [],
   });
+  held.current = tree.listed;
+
+  const pickFilter = (next: Filter) => {
+    // Another list: what this one held is not a part of it.
+    held.current = [];
+    setFilter(next);
+  };
 
   const placeKey = JSON.stringify(props.place);
-  // Where the person goes is always open in the tree and in sight.
+  // The topics down to where the person goes are always open, and it is in sight. A folded session stays so: the row on
+  // screen is there all the same.
   React.useEffect(() => {
-    const way = pathsTo(here).slice(0, props.place.kind === "topic" ? -1 : undefined);
-    const closed = way.filter(p => !isOpen(p, { sessions: props.sessions, schedules: props.schedules, folded, fresh }));
-    if (closed.length > 0) setFolded({ ...folded, ...Object.fromEntries(closed.map(p => [p, false])) });
+    const way = titlesTo(root, here).slice(0, props.place.kind === "topic" ? -1 : undefined);
+    const closed = way.filter(t => !isOpen(t, { sessions: props.sessions, folded }));
+    if (closed.length > 0) setFolded({ ...folded, ...Object.fromEntries(closed.map(t => [t.path, false])) });
     const frame = requestAnimationFrame(() => list.current?.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" }));
     return () => cancelAnimationFrame(frame);
   }, [placeKey, filter]);
@@ -203,14 +229,14 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     here,
     ...drag,
     onFold: fold,
+    onFoldSession(id, closed) {
+      const { [id]: _was, ...others } = foldedSessions;
+      setFoldedSessions(closed ? { ...others, [id]: true } : others);
+    },
     onMore(key) {
       return setExpanded(new Set([...expanded, key]));
     },
   };
-  const quiet = [
-    tree.quietTopics > 0 ? `${tree.quietTopics} more topic${tree.quietTopics === 1 ? "" : "s"}` : "",
-    tree.putAway > 0 ? `${tree.putAway} closed session${tree.putAway === 1 ? "" : "s"}` : "",
-  ].filter(Boolean);
 
   return (
     <aside className="side">
@@ -252,22 +278,11 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         : null}
       <div className="side-bar">
         <div className="seg">
-          <button
-            className={filter === "active" ? "on" : ""}
-            title="Sessions you work with: they run, wait for something or for you, or are done until you close them"
-            onClick={() => setFilter("active")}
-          >
-            Active
-            {" "}
-            <span>{props.sessions.filter(isLive).length}</span>
-          </button>
-          <button
-            className={filter === "all" ? "on" : ""}
-            title={["Every topic and every session", filter === "active" ? quiet.join(", ") : ""].filter(Boolean).join("\n")}
-            onClick={() => setFilter("all")}
-          >
-            All
-          </button>
+          {FILTERS.map(f => (
+            <button key={f.filter} className={filter === f.filter ? "on" : ""} aria-pressed={filter === f.filter} title={f.title} onClick={() => pickFilter(f.filter)}>
+              {f.label}
+            </button>
+          ))}
         </div>
         <span className="sp" />
         <button className="iconbtn" title={anyOpen ? "Fold all" : "Unfold all"} aria-label={anyOpen ? "Fold all" : "Unfold all"} onClick={foldAll}>
@@ -293,14 +308,6 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
               <Node key={node.topic.path} {...row} node={node} />
             ))}
           </div>
-          {filter === "active" && tree.nodes.length + tree.rows.length === 0 && quiet.length > 0
-            ? (
-                <button className="hidden-line" title="Every topic and every session" onClick={() => setFilter("all")}>
-                  <span>Nothing is active</span>
-                  <b>Show all</b>
-                </button>
-              )
-            : null}
         </div>
         <Edges list={list} />
       </div>
@@ -345,6 +352,7 @@ type RowProps = SidebarProps & DragProps & {
   readonly sessionId: string | null;
   readonly here: string;
   onFold(path: string, closed: boolean): void;
+  onFoldSession(id: string, closed: boolean): void;
   /** Lists every closed session of a topic. */
   onMore(key: string): void;
 };
@@ -454,8 +462,29 @@ const aboutSession = (root: Topic, session: Session): string =>
     .filter(Boolean)
     .join("\n");
 
+/** What of the sessions a fold hides the person must not miss: the most important of it, with how many have it. It leads to the first. */
+const SignalButton: React.FC<{ readonly hidden: readonly Session[]; onGo(session: string): void }> = (props) => {
+  const signal = signalOf(props.hidden);
+  if (!signal) return null;
+  const title = `${MARK_TITLES[signal.mark]}: ${signal.count} folded here. Go to “${signal.session.name}”`;
+  return (
+    <button
+      className={`signal ${signal.mark}`}
+      title={title}
+      aria-label={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onGo(signal.session.id);
+      }}
+    >
+      <Dot mark={signal.mark} title={title} />
+      <b>{signal.count}</b>
+    </button>
+  );
+};
+
 const SessionLine: React.FC<SessionLineProps> = (props) => {
-  const { session, run } = props.row;
+  const { session, run, group, isWay } = props.row;
   const mark = markOf(session, props.viewed === session.id);
   const selected = session.id === props.sessionId;
   const menu = (x: number, y: number) => props.onMenu("session", session.id, x, y);
@@ -463,6 +492,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
     "row session",
     mark,
     session.hidden ? "old" : "",
+    isWay ? "way" : "",
     selected ? "sel" : "",
     props.menuKey === `session:${session.id}` ? "menu-on" : "",
   ];
@@ -472,9 +502,10 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
       style={{ "--d": props.depth, "--c": props.row.depth } as React.CSSProperties}
       role="treeitem"
       aria-selected={selected}
+      aria-expanded={group?.open}
       tabIndex={selected ? 0 : -1}
       data-session={session.id}
-      title={aboutSession(props.root, session)}
+      title={[aboutSession(props.root, session), isWay ? "Listed only for the sessions under it" : ""].filter(Boolean).join("\n")}
       {...(props.naming === session.id ? {} : props.dragOf({ kind: "session", id: session.id, topic: session.topic }, session.name))}
       onClick={() => props.onPlace({ kind: "session", id: session.id })}
       onContextMenu={(e) => {
@@ -482,6 +513,20 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
         menu(e.clientX, e.clientY);
       }}
     >
+      {group
+        ? (
+            <span
+              className={`tw can ${group.open ? "open" : ""}`}
+              title={`${group.open ? "Fold" : "Unfold"} the sessions under it`}
+              onClick={(e) => {
+                e.stopPropagation();
+                props.onFoldSession(session.id, group.open);
+              }}
+            >
+              <ChevronIcon />
+            </span>
+          )
+        : null}
       <SessionDot session={session} viewed={props.viewed === session.id} title={mark === "waits" ? waitsIn(session).map(wait => waitWords(wait)).join("\n") : undefined} />
       {props.naming === session.id
         ? (
@@ -514,6 +559,14 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
                     </button>
                   )
                 : session.hidden ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
+              {group && group.hidden.length > 0
+                ? (
+                    <>
+                      <SignalButton hidden={group.hidden} onGo={id => props.onPlace({ kind: "session", id })} />
+                      <span className="meta" title="How many sessions are folded here">{group.hidden.length}</span>
+                    </>
+                  )
+                : null}
               <RowActions
                 add="New child session"
                 onAdd={() => props.onPlace({ kind: "child", parent: session.id, fork: false })}
@@ -550,6 +603,19 @@ const NameField: React.FC<{ readonly name: string; onDone(name: string): void }>
   );
 };
 
+/** A mark on a folded topic that leads to the session it is of. */
+const LeadingDot: React.FC<{ readonly mark: Mark; readonly title: string; onGo(): void }> = props => (
+  <button
+    aria-label={props.title}
+    onClick={(e) => {
+      e.stopPropagation();
+      props.onGo();
+    }}
+  >
+    <Dot mark={props.mark} title={props.title} />
+  </button>
+);
+
 const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   const node = props.node;
   const path = node.topic.path;
@@ -559,8 +625,9 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   const beside = props.spot?.by === head && props.spot.at !== "in" ? props.spot.at : "";
   // The way to where the person is, when no row under it can say so.
   const inside = !selected && ((!node.open && pathsTo(props.here).includes(path)) || (props.place.kind === "schedule" && props.here === path));
-  const marks = countMarks(node.live);
-  const needing = node.live.find(s => markOf(s) === "needs");
+  const marks = countMarks(node.inside);
+  const needing = node.inside.find(s => markOf(s) === "needs");
+  const goTo = (session: Session) => props.onPlace({ kind: "session", id: session.id });
   const menu = (x: number, y: number) => props.onMenu("topic", path, x, y);
   const classes = [
     "row topic",
@@ -637,22 +704,13 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
           ? (
               <>
                 <span className="marks">
-                  {needing
-                    ? (
-                        <span
-                          title="Go to the one that needs you"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            props.onPlace({ kind: "session", id: needing.id });
-                          }}
-                        >
-                          <Dot mark="needs" />
-                        </span>
-                      )
-                    : null}
+                  {needing ? <LeadingDot mark="needs" title="Go to the one that needs you" onGo={() => goTo(needing)} /> : null}
                   {marks.needs > 1 ? <b>{marks.needs}</b> : null}
-                  {marks.failed > 0 ? <Dot mark="failed" /> : null}
-                  {marks.unread > 0 ? <Dot mark="unread" /> : null}
+                  {(["failed", "unread"] as const).map((mark) => {
+                    const run = olderRunWith(mark, node);
+                    if (run) return <LeadingDot key={mark} mark={mark} title={`${MARK_TITLES[mark]}: an older run of a schedule. Go to it`} onGo={() => goTo(run)} />;
+                    return marks[mark] > 0 ? <Dot key={mark} mark={mark} /> : null;
+                  })}
                   {marks.working > 0 ? <Dot mark="working" /> : null}
                 </span>
                 <span className="meta">{node.live.length}</span>
@@ -675,7 +733,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
   );
 };
 
-/** Up and down walk the rows, left and right fold and open a topic, Enter goes to the row. */
+/** Up and down walk the rows, left and right fold and open a topic or a session, Enter goes to the row; Tab goes on to the signal of a folded one. */
 const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
   const row = (e.target as HTMLElement).closest<HTMLElement>("[role=\"treeitem\"]");
   if (!row || e.target !== row) return;
@@ -707,7 +765,8 @@ const Edges: React.FC<{ readonly list: React.RefObject<HTMLDivElement | null> }>
     const list = props.list.current;
     if (!list) return { up: [], down: [] };
     const box = list.getBoundingClientRect();
-    const rows = [...list.querySelectorAll(".dot.needs")].map(d => d.closest(".row")).filter((r): r is Element => r !== null);
+    // A folded session can need the person itself and hide one that does: that is one row.
+    const rows = [...new Set([...list.querySelectorAll(".dot.needs")].map(d => d.closest(".row")))].filter((r): r is Element => r !== null);
     return {
       up: rows.filter(r => r.getBoundingClientRect().bottom < box.top + 20),
       down: rows.filter(r => r.getBoundingClientRect().top > box.bottom - 14),

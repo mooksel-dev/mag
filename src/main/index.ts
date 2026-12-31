@@ -19,7 +19,7 @@ import { createCatalogs } from "./catalog.ts";
 import { lookAt } from "./chosen.ts";
 import { joinWorkspace } from "./join.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
-import { relationNote, runNote, startedByNote } from "./context.ts";
+import { lostNote, relationNote, runNote, startedByNote } from "./context.ts";
 import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
@@ -35,6 +35,7 @@ import { answerMcp } from "./mcp.ts";
 import { createFind, type Find } from "./find.ts";
 import { createMemory, type MemoryHub } from "./memory.ts";
 import { openedBy } from "./one-mag.ts";
+import { createRemovals, type Removals } from "./removals.ts";
 import { answerPage, PAGE_LIMIT, showPage } from "./pages.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
 import { setMenu } from "./menu.ts";
@@ -44,7 +45,7 @@ import { readSettings, saveSettings, takeOver, type Settings } from "./settings.
 import { createAgents } from "./agents.ts";
 import { folderFacts } from "./folder.ts";
 import { createChatWatch } from "./chat-watch.ts";
-import { agentsFolder, conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
+import { agentsFolder, conversationAt, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
 import { createUpdates, updateWords } from "./updates.ts";
 import {
   createTopic,
@@ -118,6 +119,7 @@ type State = {
   readonly sessions: Sessions;
   readonly memory: MemoryHub;
   readonly find: Find;
+  readonly removals: Removals;
   readonly connectors: ConnectorsHub;
   readonly schedules: Schedules;
   readonly clock: NodeJS.Timeout;
@@ -249,6 +251,10 @@ const openWorkspace = (root: string): Workspace => {
     onRemove(id, status) {
       return memory.removed(id, status);
     },
+    onDeleted(id) {
+      memory.deleted(id);
+      find.forget(id);
+    },
     takenBack(id, at) {
       return memory.takenBack(id, at);
     },
@@ -293,7 +299,17 @@ const openWorkspace = (root: string): Workspace => {
       const { earlier, resumeId, cwd } = sessions.where(id);
       return { ids: [...earlier, resumeId], cwd };
     },
+    copyOf: memory.copies.read,
     decisionsOf: memory.decisions.own,
+  });
+  const removals = createRemovals({
+    root,
+    sessions,
+    memory,
+    discard(path) {
+      return shell.trashItem(path);
+    },
+    failed: unexpected,
   });
   const connectors = createConnectors({
     bin: claudeBin,
@@ -346,8 +362,10 @@ const openWorkspace = (root: string): Workspace => {
     schedules.tick();
   }, SCHEDULES_TICK_MS);
   const goOn = createGoOn({ sessions, memory, failed: unexpected });
-  current = { root, sessions, memory, find, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
+  current = { root, sessions, memory, find, removals, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
+  memory.copyAll().catch(unexpected);
+  removals.finish().catch(unexpected);
   void environment.then(() => current?.goOn === goOn && goOn.start());
   savePrefs({ root });
   app.dock?.setBadge(badgeOf(withJournal(sessions.shown())));
@@ -356,18 +374,22 @@ const openWorkspace = (root: string): Workspace => {
 
 const statusOf = (id: string): Session["status"] | undefined => current?.sessions.list().find(s => s.id === id)?.status;
 
-/** With what only the journal knows: what each waits for of the work it gave to others, whether it missed a message, and whether it asked which of two statements holds. */
+/** With what only the journal knows: what each waits for of the work it gave to others, whether it missed a message, whether it asked which of two statements holds, and when the person last wrote there. */
 const withJournal = (list: readonly Session[]): readonly Session[] => {
   const memory = current?.memory;
   if (!memory) return list;
   const waits = memory.waits();
   const asksWhich = memory.asksWhich();
-  return list.map(s => ({
-    ...s,
-    ...(waits.has(s.id) && { waits: waits.get(s.id) }),
-    ...(s.status !== "closed" && memory.missed(s.id) && { missed: true as const }),
-    ...(asksWhich.has(s.id) && { asksWhich: true as const }),
-  }));
+  return list.map((s) => {
+    const missed = s.status !== "closed" && memory.missed(s.id);
+    return {
+      ...s,
+      ...(waits.has(s.id) && { waits: waits.get(s.id) }),
+      ...(missed && { missed }),
+      ...(asksWhich.has(s.id) && { asksWhich: true as const }),
+      wrote: memory.lastWrote(s.id),
+    };
+  });
 };
 
 const showList = (list: readonly Session[]) => {
@@ -381,22 +403,27 @@ const need = (): State => {
   return current;
 };
 
-const LOST_NOTE
-  = "This chat was held before in another conversation, which Claude Code has deleted since: you have only the topic's files. When the person refers to something said there and it is not in the files, say that you do not have it.";
-
 /** What a session is to the ones around it: the one it was started from, the schedule it is a run of. */
 const relationOf = (state: State, id: string, event: HookEvent): string => {
   const session = state.sessions.list().find(s => s.id === id);
   if (!session) return "";
-  const parent = state.sessions.parentOf(id);
+  // The chat goes on where another one was: it must not act as if it knew that one.
+  const isLost = state.sessions.where(id).lost === event.session_id;
+  return [isLost ? lostNote(id) : "", startOf(state, session, event, isLost)].filter(Boolean).join("\n");
+};
+
+/** What it was started from: a schedule, another session, or neither. */
+const startOf = (state: State, session: Session, event: HookEvent, isLost: boolean): string => {
+  const parent = state.sessions.parentOf(session.id);
   const schedule = session.schedule ? state.schedules.list().find(s => s.id === session.schedule) : undefined;
   if (schedule) return runNote(schedule, runsBefore(state, schedule, session));
-  // The chat goes on where another one was: it must not act as if it knew that one.
-  if (state.sessions.where(id).lost === event.session_id && !parent) return LOST_NOTE;
   const by = session.by ? state.sessions.list().find(s => s.id === session.by) : undefined;
   const started = session.by ? startedByNote(by?.name ?? "another session") : "";
-  if (!parent) return started;
+  // A fork that lost its conversation has nothing of the original's any more.
+  if (!parent || (isLost && session.fork)) return started;
   const at = state.sessions.where(parent.id);
+  const conversations = [...at.earlier, at.resumeId];
+  const transcripts = conversations.flatMap(own => findTranscript(own, at.cwd) ?? []);
   const busy = event.source === "fork" && (parent.status === "working" || parent.status === "needs-you");
   const relation = relationNote({
     parent: parent.name,
@@ -404,7 +431,9 @@ const relationOf = (state: State, id: string, event: HookEvent): string => {
     here: event.source === "fork",
     since: `${session.createdAt.slice(0, 16).replace("T", " ")} UTC`,
     busy,
-    transcripts: [...at.earlier, at.resumeId].flatMap(own => findTranscript(own, at.cwd) ?? []),
+    session: parent.id,
+    transcripts,
+    hasLost: transcripts.length < conversations.length,
   });
   return [relation, started].filter(Boolean).join(" ");
 };
@@ -416,17 +445,10 @@ const runsBefore = (state: State, schedule: Schedule, run: Session) =>
     .slice(0, RUNS_TOLD)
     .map((s) => {
       const at = state.sessions.where(s.id);
-      return { at: s.createdAt, said: s.lastMessage, transcript: findTranscript(at.resumeId, at.cwd) };
+      return { at: s.createdAt, said: s.lastMessage, session: s.id, transcript: findTranscript(at.resumeId, at.cwd) };
     });
 
-const deleteSession = (id: string): Promise<void> =>
-  need().sessions.remove(id, async (resumeId, cwd) => {
-    const kept = need().memory.keptFile(resumeId);
-    for (const file of [...conversationFiles(resumeId, cwd), ...(kept ? [kept] : [])]) await shell.trashItem(file);
-  }).then(async () => {
-    const file = need().memory.journal.fileOf(id);
-    if (existsSync(file)) await shell.trashItem(file);
-  });
+const deleteSession = (id: string): Promise<void> => need().removals.remove(id);
 
 const runSchedule = (id: string): Session => {
   const { sessions, schedules } = need();
@@ -469,7 +491,8 @@ const moveTopicTo = (topic: string, spot: Spot): string => {
 const deleteTopic = async (topic: string) => {
   const { root, sessions, memory, schedules } = need();
   if (topic === "") throw new Error("The workspace's own topic cannot be deleted");
-  for (const s of sessions.list().filter(s => isWithin(topic, s.topic))) await deleteSession(s.id);
+  // All at once: each is marked as deleted before the first file goes, so that a break in the middle leaves none behind.
+  await Promise.all(sessions.list().filter(s => isWithin(topic, s.topic)).map(s => deleteSession(s.id)));
   const dir = topicDir(root, topic);
   if (existsSync(dir)) await shell.trashItem(dir);
   schedules.forgetIn(topic);
