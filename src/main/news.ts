@@ -1,6 +1,6 @@
-import { alike, closestTo, diffEntries, readEntries, type Entry, type EntryDiff } from "../shared/decisions.ts";
+import { alike, closestTo, diffEntries, readEntries, saysTheSame, type Entry, type EntryDiff } from "../shared/decisions.ts";
 import { givenIn, type Given } from "../shared/fit.ts";
-import { closestLine, closestText, diffLines, newsText, type News } from "../shared/news.ts";
+import { closestLine, closestText, diffLines, isUnderSame, newsText, type News } from "../shared/news.ts";
 import type { ContextInput } from "./context.ts";
 import { parseContext } from "./frontmatter.ts";
 import { cannotBeRead, chainOf, read, topicPaths } from "./workspace.ts";
@@ -35,6 +35,9 @@ type Rewritten = { readonly file: string; readonly before: string; readonly afte
 const binding = (entries: readonly Entry[]): readonly Entry[] => entries.filter(e => e.kind !== "other");
 const isEmpty = (diff: EntryDiff): boolean => diff.added.length + diff.gone.length + diff.changed.length === 0;
 const entriesIn = (held: readonly Held[] = []): readonly Entry[] => held.map(h => h.entry);
+/** The headings an entry stands under are a part of what it says: "Sandbox only" above it is news too. */
+const diffOf = (held: readonly Held[], now: readonly Entry[]): EntryDiff =>
+  diffEntries(entriesIn(held), now, (a, b) => saysTheSame(a, b) && isUnderSame(a, b));
 
 const unreadableLine = (title: string, file: string): string =>
   `mag: ${file}, a file of the topic "${title}", cannot be read now. Nothing in it was taken back by that: what you have from it stays, and mag tells you what changed once it can be read again.`;
@@ -100,7 +103,7 @@ export const createNews = (deps: NewsDeps) => {
         paths.lists.map((file) => {
           const held = before?.entries.get(file) ?? [];
           const entries = unreadable.has(file) ? entriesIn(held) : bindingNow(file);
-          return { topic: t, file, held, entries, diff: diffEntries(entriesIn(held), entries) };
+          return { topic: t, file, held, entries, diff: diffOf(held, entries) };
         }));
       const rules = new Map(places.map(p => [p.paths.context, rulesOf(p.paths.context)]));
       const lines = (file: string) => diffLines(before?.rules.get(file) ?? "", rules.get(file) ?? "");
@@ -164,7 +167,7 @@ export const createNews = (deps: NewsDeps) => {
       const entries = new Map([...before.entries].map(([file, held]) => {
         if (!isOwn(file) || cannotBeRead({ named: [file] }, file)) return [file, held] as const;
         const next = bindingNow(file);
-        return [file, heldNow(held, next, diffEntries(entriesIn(held), next), "whole")] as const;
+        return [file, heldNow(held, next, diffOf(held, next), "whole")] as const;
       }));
       known.set(session, { ...before, entries, rules: new Map([...before.rules].map(([file, text]) => [file, isOwn(file) ? rulesOf(file) : text])) });
     },
