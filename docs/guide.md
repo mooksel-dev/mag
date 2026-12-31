@@ -172,7 +172,8 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **A session an agent starts** gets the model and the effort its work needs, picked by that agent, which says why in a
   few words; only the permission mode is its own. The session stands in the agent's chat as a line: its name, which
   opens it, the model and the effort, and under them the reason. Both are changed right there, and on the card when it
-  is only proposed. The reason goes once the session runs with something else. Fable is yours to give: an agent gets it
+  is only proposed. Under the message in which you asked for it stands "Started from this:" with every session an agent
+  started on your words there, each a way in; it does not say whether all of the message was given out. The reason goes once the session runs with something else. Fable is yours to give: an agent gets it
   for a session only when you named it in your message, or press Create on a proposal that has it. Which model you want
   for which work, you say in your `CLAUDE.md`: that goes before what mag tells the agent.
 - **Under your message** stands what was recorded from it, in the words it was written with, and what became of it

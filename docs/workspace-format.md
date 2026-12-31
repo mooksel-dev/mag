@@ -50,6 +50,9 @@ of the session goes to the Trash before the file has the mark. The mark names no
 `journal/removing/<session>.json` until all of it is in the Trash. A deletion that was broken off is finished when mag
 opens the workspace the next time; a list there that mag cannot read is left alone, and `errors.log` says so.
 
+A session an agent started on words of yours has `asked` in its row, `{"session":"…","message":"m1a2b3"}`: the message it
+quoted, which is one only in the session it was written in. An older mag keeps the line and shows nothing of it.
+
 A copy of a conversation is a JSON list of the chat's items in their order, each with its `kind` and `id`: `user`,
 `assistant`, `command`, `tool`, `note`, and `left` with the `items` the conversation went back from. Of a `tool` the
 `input` and `result` are empty, but for a question or a plan you answered: empty means not kept. mag changes a copy only

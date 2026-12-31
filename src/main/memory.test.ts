@@ -327,6 +327,26 @@ test("right after a compaction the session is asked once to put away what stands
   assert.equal(cleared.memory.told("a", tool("Read", "default")), "");
 });
 
+test("under a message stand the sessions that were started on its words, in the chat of the session it was written in", () => {
+  const { memory, talks, live, clock } = setUp([session("a"), session("b")]);
+  talks.a = [user("u1", "Open one for taxes", 1), said("a1", "Done.", 2), user("u2", "go on", 3)];
+  memory.refresh("a");
+  const asked = { session: "a", message: memory.personSaid("a", "open one for taxes")?.id ?? "" };
+  const stamp = memory.chat("a")?.stamp;
+  // Started by a session under it, on the same words.
+  live.sessions = [...live.sessions, session("tax", { by: "a", asked }), session("vat", { by: "b", asked }), session("other", { by: "a" })];
+  const started = () => Object.entries(memory.chat("a", stamp)?.notes ?? {}).map(([item, n]) => [item, n.started]);
+  assert.deepEqual(started(), [["u1", ["tax", "vat"]]]);
+  assert.deepEqual(memory.chat("b")?.notes, {});
+  // The turn was stopped, and Claude Code took the message together with the next one.
+  memory.journal.said("a", { topic: "pay", by: "owner", text: "and for customs" });
+  clock.now = new Date(at(40));
+  talks.a = [user("u3", "Open one for taxes and for customs", 31)];
+  assert.ok(memory.chat("a"));
+  memory.refresh("a");
+  assert.deepEqual(started().filter(([, ids]) => ids?.length), [["u3", ["tax", "vat"]]]);
+});
+
 test("a decision made before a /clear keeps its receipt and its Undo after it", () => {
   const earlier: Record<string, readonly string[]> = {};
   const { memory, talks, record, file } = setUp([session("a")], earlier);

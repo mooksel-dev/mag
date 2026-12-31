@@ -687,7 +687,8 @@ export const createMemory = (deps: MemoryDeps) => {
     const files = [...new Set([...changes.map(c => c.file), ...rules, ...asked])].map(decisions.stampOf);
     const told = [...new Set([...briefs, ...states].map(b => b.file))].map(writtenAt);
     const compactsAt = deps.compactsAt?.(id) ?? 0;
-    const next = [said.stamp, journal.stamp(id), closed ? "closed" : "", String(compactsAt), unsent.map(m => m.id).join(), ...files, ...told].join("|");
+    const startedHere = sessions.list().filter(s => s.asked?.session === id);
+    const next = [said.stamp, journal.stamp(id), closed ? "closed" : "", String(compactsAt), unsent.map(m => m.id).join(), startedHere.map(s => s.id).join(), ...files, ...told].join("|");
     if (stamp === next) return null;
     const notes = new Map<string, MessageNote>();
     const statesWritten = stateNotes(states);
@@ -696,8 +697,16 @@ export const createMemory = (deps: MemoryDeps) => {
       const written = [...briefs.filter(b => b.message === m.id).map(noteOf), ...statesWritten.filter(s => s.message === m.id)];
       // What was recorded from the parts of a message stands under the whole, which was written down after them.
       const parts = notes.get(m.uuid ?? "");
-      const isPlain = !parts && receipts.length + written.length === 0 && m.by === "owner";
-      if (m.uuid && !isPlain) notes.set(m.uuid, { message: m.id, by: m.by, receipts: [...(parts?.receipts ?? []), ...receipts], briefs: [...(parts?.briefs ?? []), ...written] });
+      const started = startedHere.filter(s => s.asked?.message === m.id).map(s => s.id);
+      const isPlain = !parts && receipts.length + written.length + started.length === 0 && m.by === "owner";
+      if (!m.uuid || isPlain) continue;
+      notes.set(m.uuid, {
+        message: m.id,
+        by: m.by,
+        receipts: [...(parts?.receipts ?? []), ...receipts],
+        briefs: [...(parts?.briefs ?? []), ...written],
+        started: [...(parts?.started ?? []), ...started],
+      });
     }
     return {
       ...said,

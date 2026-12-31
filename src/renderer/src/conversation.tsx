@@ -150,7 +150,9 @@ const authorOf = (text: string, note: MessageNote | undefined): { readonly from:
 const RowView: React.FC<RowViewProps> = (props) => {
   const notes = props.marks?.notes ?? {};
   const receipts = (id: string) =>
-    props.marks && notes[id] ? <Receipts receipts={notes[id].receipts} briefs={notes[id].briefs} topic={props.marks.topic} tree={props.marks.tree} onFile={props.onFile} /> : null;
+    props.marks && notes[id]
+      ? <Receipts receipts={notes[id].receipts} briefs={notes[id].briefs} started={notes[id].started} topic={props.marks.topic} tree={props.marks.tree} onFile={props.onFile} onSession={props.onSession} />
+      : null;
   const { row } = props;
   if (row.kind === "work" || row.kind === "aside") {
     const found = props.found !== undefined && holds(row, props.found);

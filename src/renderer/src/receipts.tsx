@@ -2,6 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { flatten } from "../../shared/tree.ts";
 import type { BriefNote, Receipt, Topic } from "../../shared/types.ts";
+import { Around } from "./around.ts";
 import { readAgain } from "./read-again.ts";
 import { reasonOf } from "./reason.ts";
 import type { FileHow } from "./file-acts.ts";
@@ -274,16 +275,37 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; on
   );
 };
 
+/** The sessions an agent started on the words of this message, each a way in. */
+const StartedFrom: React.FC<{ readonly started: readonly string[]; onSession?(id: string): void }> = ({ started, onSession }) => {
+  const { sessions } = React.useContext(Around);
+  const found = sessions.filter(s => started.includes(s.id));
+  if (found.length === 0) return null;
+  return (
+    <div className="receipt">
+      <p>
+        <b>Started from this:</b>
+        {found.map(s => (
+          <Lead key={s.id} title="Open the session" onOpen={() => onSession?.(s.id)}>
+            {s.name}
+          </Lead>
+        ))}
+      </p>
+    </div>
+  );
+};
+
 type ReceiptsProps = {
   readonly receipts: readonly Receipt[];
   readonly briefs: readonly BriefNote[];
+  readonly started: readonly string[];
   readonly topic: string;
   readonly tree: Topic;
   onFile(path: string, how?: FileHow): void;
+  onSession?(id: string): void;
 };
 
 export const Receipts: React.FC<ReceiptsProps> = props =>
-  props.receipts.length + props.briefs.length === 0
+  props.receipts.length + props.briefs.length + props.started.length === 0
     ? null
     : (
         <div className="receipts">
@@ -293,5 +315,6 @@ export const Receipts: React.FC<ReceiptsProps> = props =>
           {props.briefs.map(b => (
             <BriefView key={b.change} note={b} topic={props.topic} onFile={props.onFile} />
           ))}
+          {props.started.length > 0 ? <StartedFrom started={props.started} onSession={props.onSession} /> : null}
         </div>
       );

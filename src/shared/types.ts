@@ -308,6 +308,8 @@ export type Session = {
   /** The proposal of that agent the person created it from. */
   readonly proposal?: string;
   readonly agentPick?: AgentPick;
+  /** The message of the person whose words that agent quoted for it, in the session they wrote it in. */
+  readonly asked?: AskedIn;
   readonly background?: readonly BackgroundTask[];
   /** What it waits for the person with. */
   readonly needs?: readonly Need[];
@@ -318,6 +320,9 @@ export type Session = {
   /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
   readonly compacting?: string;
 };
+
+/** A message of the person; its id is one in its session only. */
+export type AskedIn = { readonly session: string; readonly message: string };
 
 /** What --effort takes, the least first. */
 export const EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
@@ -429,6 +434,8 @@ export type MessageNote = {
   readonly receipts: readonly Receipt[];
   /** What the topic says of itself and of where its work stands, rewritten in the turn of this message. */
   readonly briefs: readonly BriefNote[];
+  /** The sessions an agent started on the words of this message. It says nothing of whether all of the message was given out. */
+  readonly started: readonly string[];
 };
 
 export type BriefNote = {
