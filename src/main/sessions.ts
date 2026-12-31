@@ -3,7 +3,7 @@ import { chmodSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
-import { isCutOffByMag, lastLines, whyEnded, whyNotAnyMore, MID_TURN, type CutOff, type Ended, type GoesOn, type LeftAtLimit, type LeftToPerson } from "../shared/process-end.ts";
+import { isCutOffByMag, isRefusedAt, lastLines, whyEnded, whyNotAnyMore, MID_TURN, type CutOff, type Ended, type GoesOn, type LeftAtLimit, type LeftToPerson } from "../shared/process-end.ts";
 import { EMPTY_INFO, footerInfo, infoFromHook, isMode, modelToKeep, runsWith, stripAnsi } from "../shared/session-info.ts";
 import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
@@ -81,6 +81,8 @@ type SessionsDeps = {
   onStoppedWaiting?(id: string): void;
   /** It was to go on by itself after the usage limit, and does not: something else decided. */
   onGoesOnNoMore?(id: string, was: GoesOn): void;
+  /** The usage limit would have refused its next turn, and does not any more: it has another model. */
+  onRefusedNoMore?(id: string): void;
   /** The person put it away while it worked. */
   onPutAway?(id: string, status: Session["status"]): void;
   /** It is about to be deleted, with all that is written down of it. */
@@ -565,6 +567,7 @@ export const createSessions = (deps: SessionsDeps) => {
     const after = list.find(r => r.id === id);
     const isOver = before?.goesOn !== undefined && after !== undefined && after.goesOn === undefined;
     if (isOver && after.magHadItGoOnAt === before.magHadItGoOnAt) deps.onGoesOnNoMore?.(id, before.goesOn);
+    if (before && after?.refusedUntil && isRefusedAt(before, Date.now()) && !isRefusedAt(after, Date.now())) deps.onRefusedNoMore?.(id);
   };
 
   const find = (id: string): SessionRecord => {
@@ -630,7 +633,7 @@ export const createSessions = (deps: SessionsDeps) => {
       lastActiveAt: now(),
       // One that waits for the usage limit is told then what stopped with its last process.
       ended: r.goesOn && !beginsTurn ? r.ended : undefined,
-      ...(beginsTurn && { goesOn: undefined, leftAtLimit: undefined }),
+      ...(beginsTurn && { goesOn: undefined, leftAtLimit: undefined, refusedUntil: undefined }),
       stoppedByClose: undefined,
       ...(how.kind === "new" && {
         goesOn: undefined,
@@ -1196,13 +1199,14 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /**
      * The usage limit broke off its last turn: writes down when it goes on by itself, or why it does not. Says whether it
-     * does: not one that began another turn or was closed meanwhile.
+     * does: not one that began another turn or was closed meanwhile. `until`: when the limit is over, "" when nobody knows.
      */
-    atLimit(id: string, then: Pick<GoesOn, "at" | "after"> | LeftAtLimit): boolean {
+    atLimit(id: string, then: Pick<GoesOn, "at" | "after"> | LeftAtLimit, until: string): boolean {
       const { failed, hidden, status, info = EMPTY_INFO } = find(id);
       if (!failed || hidden || AT_WORK.has(status)) return false;
       const goesOn = typeof then === "string" ? undefined : { ...then, model: info.model, mode: info.mode };
-      update(id, r => ({ ...r, goesOn, leftAtLimit: typeof then === "string" ? then : undefined }));
+      const refusedUntil = until ? { at: until, model: info.model } : undefined;
+      update(id, r => ({ ...r, goesOn, leftAtLimit: typeof then === "string" ? then : undefined, refusedUntil }));
       return goesOn !== undefined;
     },
 
@@ -1553,7 +1557,7 @@ export const createSessions = (deps: SessionsDeps) => {
       update(id, r => ({
         ...follow(r, event),
         ...(talked(r) && { talked: true }),
-        ...(!failed && { goesOn: undefined, leftAtLimit: undefined }),
+        ...(!failed && { goesOn: undefined, leftAtLimit: undefined, refusedUntil: undefined }),
         deaf: undefined,
         ended: opens || (r.goesOn && failed) ? r.ended : undefined,
         background,

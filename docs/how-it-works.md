@@ -296,11 +296,20 @@ mag crashes soon after, the session is left to you, as after mag was closed. Whi
 because mag was closed: it does so at its time, and the message also names what ended with its process.
 
 A session with `goesOn` is still at the work another one gave it: nothing is reported, also when mag starts. When the field
-goes and mag did not have the session go on, the end of that turn is written into the journal then. Ends of work it gave
-out itself do not wake it: they come along with its next turn, or wake it once the field is gone without one. A run of a schedule with `goesOn` counts as going, and a time
+goes and mag did not have the session go on, the end of that turn is written into the journal then. A run of a schedule with `goesOn` counts as going, and a time
 of that schedule that comes meanwhile waits until the run is over.
 
-A mag from before this passes both fields over and leaves them in the row. It shows such a session as one that broke off
+Until its next turn the row also keeps
+
+    "refusedUntil": { "at": "…", "model": "…" }
+
+also when `goesOn` is gone or never was. As long as that time has not come and the session has that model, mag begins no
+turn in it by itself (`isRefusedAt` in `src/shared/process-end.ts`): Claude Code would only refuse it. Ends of work it gave
+out wait, and what stopped with mag is left to you (`leftToPerson: "limit"`). Your own message goes in at once, with those
+ends. Another model, or the time, lets them wake the session; after Don't or Stop the time alone does not, only an end that
+comes after it, which then brings the others along.
+
+A mag from before this passes these fields over and leaves them in the row. It shows such a session as one that broke off
 and may run turns there; the next mag that knows the field finds them in the transcript, and sends nothing.
 
 ## The modules

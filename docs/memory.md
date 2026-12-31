@@ -127,8 +127,10 @@ and what you send meanwhile goes in after it.
   with its work once nothing is left that brings it back by itself: an agent it sent, or a session it gave a part to.
   A command, a monitor or a timer may run for good, so it holds no report back; the report names it, and when it ends
   after all, its turn is reported too. A session the usage limit broke off is still at its work as long as it is to go on
-  by itself; that it stopped is reported only when it does not. One that waits for the limit is not woken by work it gave out: what
-  ended comes along when it goes on, or with your next message there, and wakes it as soon as it waits no more. A report waits while you write in that session, and not while it is at other
+  by itself; that it stopped is reported only when it does not. One the limit stopped is not woken by work it gave out
+  while the limit stands for its model, for Claude Code would only refuse that turn: what ended comes along when it goes
+  on, or with your next message there, and else wakes it when the limit is over or it has another model. After Don't it
+  waits for your message, or for work that ends after the limit. A report waits while you write in that session, and not while it is at other
   given work. Ends within twenty seconds go together, in one turn. That session writes to you when what you asked for
   is ready, when you have to decide, or when something does not agree; otherwise it says nothing, and only a line
   names the work that finished. What you ask for in a session it started wakes nobody, also when you answer a question

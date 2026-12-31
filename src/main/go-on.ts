@@ -1,4 +1,4 @@
-import { goOnText, isAfterLimit, limitOverText, whyNotAnyMore, type GoesOn, type LeftAtLimit, type LeftToPerson } from "../shared/process-end.ts";
+import { goOnText, isAfterLimit, isRefusedAt, limitOverText, whyNotAnyMore, type GoesOn, type LeftAtLimit, type LeftToPerson } from "../shared/process-end.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { Session } from "../shared/types.ts";
 import { opens } from "./given-work.ts";
@@ -37,6 +37,13 @@ export const refusalIn = (items: readonly ChatItem[], line: string): { readonly 
 /** No usage limit lasts longer: a time after that was given in another unit, or is none. */
 const LONGEST_MS = 40 * 24 * 60 * 60_000;
 
+/** Until when the usage limit these items end with stands, by the harness's estimate; "" when it said none that can be. */
+export const limitUntil = (items: readonly ChatItem[], now: Date): string => {
+  const until = lastRefusal(items)?.limit.until ?? "";
+  const leftMs = Date.parse(until) - now.getTime();
+  return leftMs > 0 && leftMs <= LONGEST_MS ? until : "";
+};
+
 /** What becomes of a session whose last turn the usage limit broke off; null while the conversation does not say yet that it did. */
 export const afterLimit = (items: readonly ChatItem[], now: Date): Pick<GoesOn, "at" | "after"> | LeftAtLimit | null => {
   const refusal = lastRefusal(items);
@@ -47,9 +54,8 @@ export const afterLimit = (items: readonly ChatItem[], now: Date): Pick<GoesOn, 
   const first = turn[0];
   if (first?.kind === "user" && isAfterLimit(first.text)) return "again";
   if (turn.some(item => item.kind === "tool" && !item.done)) return "open-step";
-  const { until } = refusal.limit;
-  const leftMs = Date.parse(until) - now.getTime();
-  return leftMs > 0 && leftMs <= LONGEST_MS ? { at: until, after: lineOf(refusal) } : "no-time";
+  const until = limitUntil(items, now);
+  return until ? { at: until, after: lineOf(refusal) } : "no-time";
 };
 
 /** Between two sessions: each is a process that starts, reads its whole conversation and sends it. */
@@ -57,7 +63,7 @@ const GAP_MS = 1500;
 
 type GoOnDeps = {
   readonly sessions: Pick<Sessions, "list" | "running" | "quietSince" | "open" | "toGoOn" | "haveItGoOn" | "couldNotGoOn" | "goOnAfterLimit" | "goesOnNoMore" | "sendAgain">;
-  readonly memory: Pick<MemoryHub, "untaken" | "unsent" | "hasBegun" | "waits" | "died" | "journal" | "wroteOn" | "refusedAt">;
+  readonly memory: Pick<MemoryHub, "untaken" | "unsent" | "hasBegun" | "waits" | "died" | "journal" | "wroteOn" | "refusedAt" | "ends">;
   /** Whether no other mag has the workspace open now. */
   isAlone(): boolean;
   now?(): Date;
@@ -95,8 +101,17 @@ export const createGoOn = (deps: GoOnDeps) => {
   };
 
   const isCutOff = (id: string): boolean => sessions.toGoOn().some(s => s.id === id);
-  /** There is nothing else in that turn to go on with. */
-  const goOnFromCut = (id: string) => (isUnclear(id) && !memory.hasBegun(id) ? leave(id, "unclear") : haveItGoOn(id));
+  /** The usage limit would refuse what mag has to say to it, and nobody else said anything. */
+  const isRefused = (id: string): boolean => {
+    const session = sessions.list().find(s => s.id === id);
+    return session?.ended !== undefined && isRefusedAt(session, now().getTime()) && memory.untaken(id).length === 0 && goOnText(session.ended, { gaveWork: false }) !== "";
+  };
+  const goOnFromCut = (id: string) => {
+    // There is nothing else in that turn to go on with.
+    if (isUnclear(id) && !memory.hasBegun(id)) leave(id, "unclear");
+    else if (isRefused(id)) leave(id, "limit");
+    else haveItGoOn(id);
+  };
 
   /** Whether the limit is over for it, or something else is by its row: another model, a turn an older mag ran, which passes the wait over. */
   const isDue = (s: Session): boolean =>
@@ -145,8 +160,14 @@ export const createGoOn = (deps: GoOnDeps) => {
     if (!timer) goThrough();
   };
 
+  /** The limit is over for one that does not go on by itself: work it gave out that ended meanwhile may wake it now. */
+  const isOver = (s: Session): boolean => s.refusedUntil !== undefined && s.leftAtLimit !== undefined && !isRefusedAt(s, now().getTime());
+
   const tick = () => {
-    if (hasBegun) add(sessions.list().filter(s => isDue(s) && isFree(s)).map(s => s.id));
+    if (!hasBegun) return;
+    const free = sessions.list().filter(s => (isDue(s) || isOver(s)) && isFree(s));
+    add(free.filter(isDue).map(s => s.id));
+    for (const { id } of free.filter(isOver)) memory.ends.look(id);
   };
 
   return {

@@ -164,7 +164,8 @@ Words that are easy to mix up. "Closed" means two things in the code; the docs u
   `src/main/go-on.ts`; `goOnText`, `limitOverText`, `isGoOn` for what the session is told.
 - **usage limit:** How much Claude answers you in some hours or a week, by your plan; Claude Code refuses a turn over it,
   and mostly says until when. In the code: `USAGE_LIMIT`, `limit` on the refusal in the chat; `Session.goesOn` while a
-  session waits for its end, `Session.leftAtLimit` for why one does not.
+  session waits for its end, `Session.leftAtLimit` for why one does not, `Session.refusedUntil` while
+  mag begins no turn there.
 - **deleted:** Out of mag for good. Its transcripts, its copies and its journal go to the Trash, and its id stays in
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with

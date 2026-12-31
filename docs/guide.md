@@ -251,6 +251,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   by itself the chat says why, with Try again, which goes on with the model and the mode it has then: Claude Code did not
   say until when, a step has no result and may have gone through, or the limit was there again after mag had it go on.
   mag has to be open at that time, or goes on with it once you open it again.
+  After Don't, reports of work it gave out begin no turn there either: your next message brings them.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the
   session draws it with mag's `draw` tool and it stands in the conversation, in the colours of your theme. In its
   corner: open it large, save it as a PNG, an SVG or a page. A ```` ```mermaid ```` block, in an answer or a file, is

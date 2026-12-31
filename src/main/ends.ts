@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { alongText, END_ROOM, ENDS_AT_ONCE, ENDS_MARK, endName, waitingIn, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
+import { isRefusedAt } from "../shared/process-end.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
 import { comesBack } from "../shared/status.ts";
 import { itemAt } from "../shared/turns.ts";
@@ -161,19 +162,24 @@ export const createEnds = (deps: EndsDeps) => {
 
   /** Whether it can still be begun by mag at all: not when the person closed it, nor when it went on by itself for too long. */
   const listens = (to: Session | undefined): to is Session => to !== undefined && !to.hidden && wakesInRow(to.id) < WAKES_MAX;
-  /** One that waits for the usage limit would only be refused: what ended comes along with its next step. */
-  const mayWake = (to: Session | undefined): to is Session => listens(to) && !isBusy(to) && !deps.isWaitingForLimit(to);
+  /** One the usage limit stopped would only be refused: what ended comes along with its next step. */
+  const mayWake = (to: Session | undefined): to is Session =>
+    listens(to) && !isBusy(to) && !deps.isWaitingForLimit(to) && !isRefusedAt(to, deps.now().getTime());
+  /** Whoever said that it does not go on after the limit meant what had ended until then too: that comes with their message, or with a later end. */
+  const wakes = (to: Session, end: End): boolean => end.wake && !(to.leftAtLimit === "stopped" && isRefusedAt(to, Date.parse(end.at)));
 
   /** Something changed at this session, or for it: when it is idle and work it gave has ended, it is woken a little later. */
   const look = (id: string) => {
-    if (timers.has(id) || !mayWake(sessionOf(id)) || !waitingFor(id).some(e => e.wake)) return;
+    const idle = sessionOf(id);
+    if (timers.has(id) || !mayWake(idle) || !waitingFor(id).some(e => wakes(idle, e))) return;
     timers.set(
       id,
       setTimeout(() => {
         timers.delete(id);
         const to = sessionOf(id);
-        const ends = some(waitingFor(id), ENDS_AT_ONCE);
-        if (!mayWake(to) || !ends.some(e => e.wake)) return;
+        const waiting = waitingFor(id);
+        if (!mayWake(to) || !waiting.some(e => wakes(to, e))) return;
+        const ends = some(waiting, ENDS_AT_ONCE);
         // Written down as told once the harness took it: it may not start, and then nobody was told.
         const text = wakeText(asLines(ends, to));
         telling.set(id, [...(telling.get(id) ?? []), { text: sameWords(text), ends: ends.map(endName) }]);

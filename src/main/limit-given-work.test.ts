@@ -225,31 +225,114 @@ for (const goesOn of [true, false]) {
   });
 }
 
+/** A session the limit refused for an hour, while work it had given ended. */
+const refusedGiver = async (mag: Mag, limit: Limit = {}) => {
+  const giver = mag.sessions.start("", "Say hi", { model: "opus" }).id;
+  await until("it answers", () => now(mag, giver).lastMessage !== "");
+  writeFileSync(join(mag.root, "script"), JSON.stringify([{ on: "Weigh", wait: 1500 }]));
+  const work = mag.sessions.start("", "Weigh the coins", {}, { name: "Coins", by: giver }).id;
+  refuses(mag, { until: inSeconds(HOUR_S), on: "Count", ...limit });
+  mag.sessions.send(giver, "Count the till", "owner");
+  await until("mag knows what becomes of the giver", () => why(mag, giver) !== "");
+  await until("the work ends", () => endsOf(mag, work).length === 1);
+  await wait(NOTHING_MS);
+  assert.equal(told(mag, giver), 0);
+  return { giver, work };
+};
+const areTold = (mag: Mag, id: string): readonly boolean[] => mag.memory.journal.of(id).ends.map(e => e.given === true);
+/** What mag sent there by itself, also when the session has not got to it yet. */
+const wokenWith = (mag: Mag, id: string): readonly string[] => mag.woke.flatMap(([to, text]) => (to === id ? [text] : []));
+const pickSonnet = (mag: Mag, id: string) => mag.sessions.pick(id, { model: { value: "sonnet", model: "claude-sonnet-5-6" } });
+/** The time Claude Code named has come. */
+const timeComes = (mag: Mag, id: string) => {
+  isOver(mag);
+  // Of a session it runs a mag takes no row from the file.
+  mag.sessions.rest(id);
+  change(mag, id, { refusedUntil: { at: new Date().toISOString(), model: "opus" } });
+  mag.sessions.reread();
+  assert.ok(Date.parse(now(mag, id).refusedUntil?.at ?? "") <= Date.now());
+};
+
 for (const [what, does] of [
-  ["the person presses Don't", (mag: Mag, id: string) => void mag.sessions.interrupt(id)],
-  ["another model is picked", (mag: Mag, id: string) => mag.sessions.pick(id, { model: { value: "sonnet", model: "claude-sonnet-5-6" } })],
-  ["it could not be made to go on", (mag: Mag, id: string) => mag.sessions.goesOnNoMore(id, "failed")],
+  ["another model is picked", pickSonnet],
+  ["it could not be made to go on at its time", (mag: Mag, id: string) => {
+    timeComes(mag, id);
+    mag.sessions.goesOnNoMore(id, "failed");
+  }],
 ] as const) {
   test(`the giver waited for the limit itself while work ended, and ${what}: it is woken for that work, once`, async () => {
     const mag = await shop();
-    const giver = mag.sessions.start("", "Say hi", { model: "opus" }).id;
-    await until("it answers", () => now(mag, giver).lastMessage !== "");
-    writeFileSync(join(mag.root, "script"), JSON.stringify([{ on: "Weigh", wait: 1500 }]));
-    const work = mag.sessions.start("", "Weigh the coins", {}, { name: "Coins", by: giver }).id;
-    refuses(mag, { until: inSeconds(HOUR_S), on: "Count" });
-    mag.sessions.send(giver, "Count the till", "owner");
-    await until("the giver waits", () => waitsFor(mag, giver) !== undefined);
-    await until("the work ends", () => endsOf(mag, work).length === 1);
-    await wait(NOTHING_MS);
-    assert.equal(told(mag, giver), 0);
+    const { giver, work } = await refusedGiver(mag);
     isOver(mag);
     does(mag, giver);
     await until("it is woken", () => told(mag, giver) === 1);
     await wait(NOTHING_MS);
-    assert.deepEqual([told(mag, giver), mag.memory.journal.of(work).ends.map(e => e.given)], [1, [true]]);
+    assert.deepEqual([told(mag, giver), areTold(mag, work)], [1, [true]]);
     mag.quit();
   });
 }
+
+for (const how of ["", "quit", "crash"] as const) {
+  test(`Don't while a report is ready${how ? `, and ${how} after it` : ""}: no turn begins and no new wait, and the person's next message brings the report`, async () => {
+    let mag = await shop();
+    const { giver, work } = await refusedGiver(mag);
+    void mag.sessions.interrupt(giver);
+    await wait(NOTHING_MS);
+    assert.deepEqual(wokenWith(mag, giver), []);
+    if (how) mag = await again(mag, how);
+    await wait(NOTHING_MS);
+    assert.deepEqual([wokenWith(mag, giver), now(mag, giver).goesOn], [[], undefined]);
+    assert.deepEqual([words(mag, giver), why(mag, giver), areTold(mag, work)], [["Say hi", "Count the till"], "stopped", [false]]);
+    isOver(mag);
+    mag.sessions.send(giver, "And the stamps", "owner");
+    await until("it is told", () => areTold(mag, work)[0] === true);
+    await settled(mag, giver);
+    await wait(NOTHING_MS);
+    assert.deepEqual([words(mag, giver), told(mag, giver)], [["Say hi", "Count the till", "And the stamps"], 0]);
+    mag.quit();
+  });
+}
+
+test("Don't while a report is ready, and then another model: it is woken for the report at once", async () => {
+  const mag = await shop();
+  const { giver, work } = await refusedGiver(mag);
+  void mag.sessions.interrupt(giver);
+  await wait(NOTHING_MS);
+  assert.deepEqual([wokenWith(mag, giver), areTold(mag, work)], [[], [false]]);
+  pickSonnet(mag, giver);
+  await until("it is woken", () => told(mag, giver) === 1);
+  assert.deepEqual(areTold(mag, work), [true]);
+  mag.quit();
+});
+
+test("Don't while a report is ready: once the time has come it still wakes nobody, and a later end brings both", async () => {
+  let mag = await shop();
+  const { giver, work } = await refusedGiver(mag);
+  void mag.sessions.interrupt(giver);
+  await wait(NOTHING_MS);
+  timeComes(mag, giver);
+  await wait(NOTHING_MS);
+  assert.deepEqual(wokenWith(mag, giver), []);
+  mag = await again(mag);
+  await wait(NOTHING_MS);
+  assert.deepEqual([wokenWith(mag, giver), areTold(mag, work)], [[], [false]]);
+  const next = mag.sessions.start("", "Sort the stamps", {}, { name: "Stamps", by: giver }).id;
+  await until("it is woken", () => told(mag, giver) === 1);
+  await wait(NOTHING_MS);
+  assert.deepEqual([told(mag, giver), areTold(mag, work), areTold(mag, next)], [1, [true], [true]]);
+  mag.quit();
+});
+
+test("a giver the limit stopped that does not go on by itself: a ready report wakes it when the time has come, and not before", async () => {
+  const mag = await shop();
+  const { giver, work } = await refusedGiver(mag, { steps: ["open"] });
+  assert.deepEqual([why(mag, giver), wokenWith(mag, giver), areTold(mag, work)], ["open-step", [], [false]]);
+  timeComes(mag, giver);
+  await until("it is woken", () => told(mag, giver) === 1);
+  await wait(NOTHING_MS);
+  assert.deepEqual([told(mag, giver), areTold(mag, work)], [1, [true]]);
+  mag.quit();
+});
 
 test("its process is there for it, and its hooks do not reach mag: the wait is over, and the giver is told", async () => {
   const mag = await shop();

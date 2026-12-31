@@ -36,8 +36,9 @@ export const MID_TURN: CutOff = { status: "working", background: [] };
  * - stopped: the person, or an agent, stopped it before it was its turn
  * - failed: it could not be made to go on; errors.log says why
  * - unclear: Claude may have begun on the message that was to begin its turn, and nothing says so
+ * - limit: the usage limit would have refused it
  */
-export type LeftToPerson = "crashed-soon" | "older" | "stopped" | "failed" | "unclear";
+export type LeftToPerson = "crashed-soon" | "older" | "stopped" | "failed" | "unclear" | "limit";
 
 /** When a session goes on by itself, once, after the usage limit broke off its last turn. */
 export type GoesOn = {
@@ -63,11 +64,20 @@ export type GoesOn = {
  */
 export type LeftAtLimit = "no-time" | "no-beginning" | "open-step" | "again" | "model" | "mode" | "asked" | "stopped" | "failed";
 
+/** Until when the usage limit that broke off a session's last turn refuses another one, as the harness said, and of which model. */
+export type RefusedUntil = { readonly at: string; readonly model: string };
+
+const isModelOf = (model: string, refused: string): boolean => isSameModel(model, refused) || isSameModel(refused, model);
+
+/** Whether a turn begun at this moment would only be refused. Then mag begins none by itself; the person may, for the time is an estimate. */
+export const isRefusedAt = ({ failed, refusedUntil, info = EMPTY_INFO }: Pick<Session, "failed" | "refusedUntil" | "info">, atMs: number): boolean =>
+  failed === true && refusedUntil !== undefined && atMs < Date.parse(refusedUntil.at) && isModelOf(info.model, refusedUntil.model);
+
 /** Why a session that was to go on after the limit does not any more, by its row; null while it still does. */
 export const whyNotAnyMore = ({ goesOn, status, info = EMPTY_INFO }: Pick<Session, "goesOn" | "status" | "info">): LeftAtLimit | null => {
   if (!goesOn) return null;
   if (status === "needs-you") return "asked";
-  if (!isSameModel(info.model, goesOn.model) && !isSameModel(goesOn.model, info.model)) return "model";
+  if (!isModelOf(info.model, goesOn.model)) return "model";
   return info.mode === goesOn.mode ? null : "mode";
 };
 
