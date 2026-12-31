@@ -639,6 +639,10 @@ export const createMemory = (deps: MemoryDeps) => {
       const unsent = unsentIn(id);
       return unsent.some(isUnclear) ? "unclear" : unsent.length > 0 ? "lost" : "";
     },
+    /** When the person last wrote in a session: a command to Claude Code, and a message they took back, are no writing. */
+    lastWrote(id: string): string | undefined {
+      return journal.of(id).messages.filter(m => m.by === "owner" && !m.quiet && !m.dropped).map(m => m.at).sort().at(-1);
+    },
     /** The files that chat is read from: the conversation and the journal. */
     chatFiles(id: string): readonly string[] {
       const at = sessions.where(id);

@@ -15,7 +15,6 @@ import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
 import { isKeptApart, keepApart } from "./apart.ts";
 import { ChosenScreen, FirstScreen, OneOfMany } from "./first-screen.tsx";
-import { addFresh } from "./fresh.ts";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
 import { movedPlace, topicOf, type Place } from "./place.ts";
@@ -277,13 +276,12 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  /** Opens a folder that was looked at; the topics made for it on the way stay in sight until they have sessions. */
+  /** Opens a folder that was looked at. */
   const open = async (root: string, folders: readonly string[]) => {
     // A workspace that is opened as it is although it would be a topic of another one: that is not said again.
     if (chosen?.isWorkspace && chosen.root === root) keepApart(root);
     const opened = await api().invoke("workspace:open", root, folders);
     if (!opened) return;
-    for (const topic of opened.made) addFresh(root, topic);
     setChosen(null);
     setWorkspace(opened.workspace);
     setSessions(await api().invoke("session:list"));
@@ -784,7 +782,6 @@ export const App: React.FC = () => {
                           onDone={async (name, folder) => {
                             if (!name) return toTopic(here.path);
                             const made = await api().invoke("topic:create", here.path, name, folder);
-                            addFresh(workspace.root, made);
                             startIn(made);
                           }}
                         />

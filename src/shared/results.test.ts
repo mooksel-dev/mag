@@ -53,7 +53,7 @@ test("Of a schedule's runs there is the latest, and each that works, waits for t
   assert.deepEqual([support.live.length, support.marks], [1, [{ mark: "unread", count: 1 }]]);
   // The folded branch in the tree says the same.
   const runs = [run(24, { failed: true }), run(25, { unread: true }), run(26)];
-  const [branch] = buildTree({ root: topic("", [topic("support")]), sessions: runs, schedules: [daily], filter: "all", folded: { support: true }, expanded: new Set(), fresh: [], here: "", selectedTopic: null, keep: null }).nodes;
+  const [branch] = buildTree({ root: topic("", [topic("support")]), sessions: runs, schedules: [daily], filter: "all", folded: { support: true }, expanded: new Set(), foldedSessions: {}, now: 0, selectedTopic: null, keep: null, held: [] }).nodes;
   assert.deepEqual(ids(branch?.live ?? []), ids(branchOf(topic("support"), runs, [daily]).live));
 });
 

@@ -356,7 +356,7 @@ const openWorkspace = (root: string): Workspace => {
 
 const statusOf = (id: string): Session["status"] | undefined => current?.sessions.list().find(s => s.id === id)?.status;
 
-/** With what only the journal knows: what each waits for of the work it gave to others, whether it missed a message, and whether it asked which of two statements holds. */
+/** With what only the journal knows: what each waits for of the work it gave to others, whether it missed a message, whether it asked which of two statements holds, and when the person last wrote there. */
 const withJournal = (list: readonly Session[]): readonly Session[] => {
   const memory = current?.memory;
   if (!memory) return list;
@@ -369,6 +369,7 @@ const withJournal = (list: readonly Session[]): readonly Session[] => {
       ...(waits.has(s.id) && { waits: waits.get(s.id) }),
       ...(missed && { missed }),
       ...(asksWhich.has(s.id) && { asksWhich: true as const }),
+      wrote: memory.lastWrote(s.id),
     };
   });
 };

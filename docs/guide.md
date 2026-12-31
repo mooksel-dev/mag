@@ -70,13 +70,26 @@ How mag looks and what each part does. The memory of a topic and how its session
 
 - **The tree** on the left holds topics (branches) and their sessions (leaves). A topic has a folder and a bold name;
   the folder is open or shut as the topic is, and under the pointer it turns into the arrow that folds it. A session has
-  one of the marks below, or none. A topic with no active session in it is dimmer. Active shows the sessions you
-  work with and their topics: they run, wait for something or for you, or are done until you close them. A session
-  stands under the one that started it, a run of a schedule under its topic with a clock. A topic you
-  just made is there too, until it gets a session. All adds every other topic and session, dimmer, with the time since
-  it was last used. Rows stay where they are when a status
-  changes. A folded topic shows the marks of what is inside it.
-- **Marks:** every active session has one. A yellow dot needs you: the session stands still until you answer (a
+  one of the marks below, or none. Every topic is always there, in your order; one with no open session in it is dimmer.
+  A session stands under the one that started it, a run of a schedule under its topic with a clock. Rows stay where they
+  are when a status changes. A folded topic shows the marks of what is inside it, also of an older run of a
+  schedule that broke off or was not read, and how many open sessions are in it.
+- **Which sessions are listed** is the switch above the tree; it hides no topic. Day lists those that were active in the
+  last 24 hours. Last 15 lists the open sessions you wrote in last, fifteen at most, by your own last message and not by
+  Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, broke
+  off or has something you have not read, however old. Older runs of a schedule that broke off or were not read have no
+  row of their own: the latest run is listed with their number, as "+2". An open session that is there only because a
+  listed one stands under it is dimmer. A session that would leave the list stays while you have it open or the pointer
+  is over the tree. All lists every session, the closed ones dimmer, with the time since they were last used. In each of
+  them a session whose parent was closed, deleted or moved to another topic stands by itself.
+- **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them
+  into its row, and mag remembers that on this computer. Nothing else changes: they go on, and what you have not read
+  stays unread. The row then says how many sessions it hides. Beside that stands the most important of what they have,
+  with how many have it: needs you, then broke off, then not read, then works. A click there, or Tab from the row and
+  Enter, leads to the first of them. The session you have open stays in sight under a folded one, with those between
+  them, until you go elsewhere. These rows have no arrow and no number of their own: all that is hidden is counted once,
+  on the folded row above them.
+- **Marks:** every open session has one. A yellow dot needs you: the session stands still until you answer (a
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes
   to start or close, which of two decisions holds), or it did not get a message of yours. A green ring
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
@@ -84,7 +97,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   for is done. That is work it gave to another session, a command it left running, or a timer it set; the mark under
   the pointer and the end of its chat say which, in the same words, and its row on the topic's page in fewer. A clock
   is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has going. A check
-  is done. A session without a mark is not active. "N need you" and ⌘J go through the ones that need you.
+  is done. A session without a mark is closed, or has not run here yet. "N need you" and ⌘J go
+  through the ones that need you.
 - **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
   puts in its own form comes as a card in the chat, and the session waits for it with a yellow dot. A question at the
   end of an answer is a part of that answer: the session has a blue dot until you have read it, and you answer in the
@@ -100,8 +114,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   type and two buttons. Create makes it as it is: its sessions run where those of the topic above do. Create in a
   folder… has you choose a folder, a repository say, and the topic's sessions run there; without a name the topic
   takes the folder's. The folder may be anywhere on the disk, not only in the workspace folder.
-- **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
-  brings it back.
+- **Close and Delete** are at the end of a session's menu. Close ends it and keeps everything: it is listed
+  only under All. Open again brings it back.
   Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
 - **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
   workspace's name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The
@@ -284,8 +298,10 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
 - **It lives on the topic's page,** and on the pages of the topics above, with its times, its next run and what the
   last one said. Its own page lists the runs by day,
   also the old ones, and any of them opens as it was; Settings is there too.
-- **In the tree** stand its runs, among the topic's sessions, with a clock that leads to the schedule. Runs that were
-  not read are one row with the number of the others. A run is an ordinary session: open it, write to it, fork it.
+- **In the tree** a run stands among the topic's sessions, with a clock that leads to the schedule. All always has the
+  latest open one; Day and Last 15 list it by the same rule as any session. Older ones that broke off or were not read
+  are a number on the latest. The schedule's line on the topic's page says what the last run came to. A run is an
+  ordinary session: open it, write to it, fork it.
 - **Runs know the ones before them:** each is told what the last three said and where their transcripts are.
 - **Tidying up:** when a new run starts, the earlier ones that are done and read are closed. One you have not read, one
   that broke off and one that still asks you something stay in the tree, without a process. One you wrote to, one that
