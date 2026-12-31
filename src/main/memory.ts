@@ -32,7 +32,7 @@ import { chainOf, filesOf, filesOnOffer, historyOf, inTopicDir, movedFile, read,
 
 type MemoryDeps = {
   readonly root: string;
-  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince" | "running" | "carries">;
+  readonly sessions: Pick<Sessions, "list" | "where" | "quietSince" | "running" | "carries" | "isDeleted">;
   /** A conversation by the harness's id. */
   readChat(resumeId: string, cwd: string): Chat;
   /** How many tokens the session's chat has when the harness sums it up; 0 when it does not, or that is not known. */
@@ -184,6 +184,9 @@ export const createMemory = (deps: MemoryDeps) => {
     journal,
     now,
     list: sessions.list,
+    isDeleted(id) {
+      return sessions.isDeleted(id);
+    },
     titleOf: decisions.titleOf,
     itemsOf: talk,
     send(session, text) {
@@ -754,10 +757,10 @@ export const createMemory = (deps: MemoryDeps) => {
       const session = sessionOf(id);
       if (!session || isSentAgents(event)) return "";
       const name = event.hook_event_name;
-      if (name === "Stop") {
-        refresh(id);
-        if (session.schedule) keepSaid(id);
-      }
+      // Whose the turn was stands in the transcript, however it ended.
+      if (name === "Stop" || name === "StopFailure" || name === "Interrupt") refresh(id);
+      if (name === "Stop" && session.schedule) keepSaid(id);
+      if (name === "UserPromptSubmit") ends.began(id, event.prompt ?? "");
       if (name === "Stop" || name === "StopFailure" || name === "Interrupt") refused.delete(id);
       if (name === "Stop" || name === "StopFailure") {
         // Its own agents or tasks will bring it back: that turn was not the end.

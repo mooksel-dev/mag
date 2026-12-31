@@ -70,6 +70,8 @@ export type ChatItem =
     readonly at?: string;
     /** Something that ran in the background ended: that begins a turn, unless it came in the middle of one. */
     readonly task?: true;
+    /** The call that had started it, when the harness names it. */
+    readonly call?: string;
     readonly midTurn?: boolean;
     /** The turn was broken off. */
     readonly stopped?: true;
@@ -323,8 +325,13 @@ export const isTaskNotice = (prompt: string): boolean => prompt.trimStart().star
 export const endedTask = (prompt: string): string =>
   isTaskNotice(prompt) && tag(prompt, "status") !== null ? (tag(prompt, "task-id") ?? "").trim() : "";
 
+/** The call that started what a notice is about; "" when it names none, and for any other prompt. */
+export const noticeCall = (prompt: string): string => (isTaskNotice(prompt) ? (tag(prompt, "tool-use-id") ?? "").trim() : "");
+
 /** Whether the harness wrote this prompt itself: a background task ended, or another session wrote. */
 export const isFromHarness = (prompt: string): boolean => harnessNote(prompt, "") !== null;
+
+const startedBy = (notice: string): { readonly call?: string } => (noticeCall(notice) ? { call: noticeCall(notice) } : {});
 
 /** The tools that send an agent: "Task" is the name the harness had for it before. */
 const AGENT_TOOLS: ReadonlySet<string> = new Set(["Agent", "Task"]);
@@ -592,7 +599,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
       const note = harnessNote(said, line.origin?.kind ?? "");
       if (note !== null) {
         ended(said, at);
-        items.push({ kind: "note", id, text: note, at, task: true, ...midTurn });
+        items.push({ kind: "note", id, text: note, at, task: true, ...startedBy(said), ...midTurn });
       } else if (SHELL_TAG.test(said)) {
         ran(id, at, shellRan(said), parent);
       } else if (COMMAND_TAG.test(content.trim())) {
@@ -630,7 +637,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
       const images = content.filter(b => b.type === "image").length;
       if (note !== null) {
         ended(typed, at);
-        items.push({ kind: "note", id, text: note, at, task: true, ...midTurn });
+        items.push({ kind: "note", id, text: note, at, task: true, ...startedBy(typed), ...midTurn });
       } else if (INTERRUPTED.test(typed)) items.push({ kind: "note", id, text: "Interrupted", at, stopped: true });
       else if (COMMAND_TAG.test(typed.trim())) {
         ran(id, at, commandRan(typed), parent);

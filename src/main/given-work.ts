@@ -1,0 +1,182 @@
+import { isWake } from "../shared/ends.ts";
+import { sameWords, type Message } from "../shared/journal.ts";
+import { isGoOn } from "../shared/process-end.ts";
+import { isTaskNotice, noticeCall, type ChatItem } from "../shared/transcript.ts";
+import { isUnder } from "../shared/tree.ts";
+import { itemAt } from "../shared/turns.ts";
+import type { BackgroundTask, Session } from "../shared/types.ts";
+import type { JournalHub } from "./journal.ts";
+
+// Whose a turn is. Work that another session gave can go on over many turns, with turns of the person in between, and
+// what came into a turn says whose it is. That is read from the transcript, so it is the same when the turn ends, when
+// it fails and when mag finds its end later. Only when the transcript is not up to that turn yet, the journal says it.
+
+type Turn = readonly ChatItem[];
+
+export type Whose = {
+  /** The given work the turn was for; none when it was the person's own. */
+  readonly works: readonly Message[];
+  /** The person began it: what it ends with is theirs to read. */
+  readonly isPersons: boolean;
+};
+
+type GivenWorkDeps = {
+  readonly journal: JournalHub;
+  sessionOf(id: string): Session | undefined;
+  isDeleted(id: string): boolean;
+  /** The whole conversation of a session. */
+  itemsOf(id: string): readonly ChatItem[];
+};
+
+/** A command the harness runs by itself is no turn. */
+const opens = (item: ChatItem): boolean =>
+  (item.kind === "user" && !item.midTurn) || (item.kind === "command" && item.prompt === true) || (item.kind === "note" && item.task === true && !item.midTurn);
+
+const turnsIn = (items: readonly ChatItem[]): readonly Turn[] => {
+  const turns: ChatItem[][] = [];
+  for (const item of items) {
+    const now = turns.at(-1);
+    if (!now || opens(item)) turns.push([item]);
+    else now.push(item);
+  }
+  return turns;
+};
+
+const isMessage = (item: ChatItem | undefined): item is Extract<ChatItem, { readonly kind: "user" | "command" }> => item?.kind === "user" || item?.kind === "command";
+
+/** Whether the turn has what the harness said it begins with. */
+const has = (turn: Turn, prompt: string): boolean =>
+  turn.some(item => (isMessage(item) ? sameWords(item.text) === sameWords(prompt) : item.kind === "note" && item.task === true && isTaskNotice(prompt) && (item.call ?? "") === noticeCall(prompt)));
+
+const turnOfCall = (turns: readonly Turn[], call: string): number => turns.findIndex(turn => turn.some(item => item.kind === "tool" && item.id === call));
+
+/** The harness names what a call left running in the call's result: "running in background with ID: b7". */
+const turnOfTask = (turns: readonly Turn[], task: string): number => {
+  const named = new RegExp(`id\\W{1,5}${task.replace(/[^\w-]/g, "\\$&")}\\b`, "i");
+  return turns.findIndex(turn => turn.some(item => item.kind === "tool" && (item.agent?.id === task || named.test(item.result))));
+};
+
+export type GivenWork = ReturnType<typeof createGivenWork>;
+
+export const createGivenWork = (deps: GivenWorkDeps) => {
+  const { journal, sessionOf, itemsOf } = deps;
+  /** What the harness said the turn of each session began with. */
+  const prompts = new Map<string, string>();
+  /** The messages each session had when its last turn ended. */
+  const before = new Map<string, ReadonlySet<string>>();
+
+  /** Written by a session under this one: a report, not work it was given. Else the two would wake each other in turn. */
+  const isReport = (m: Message): boolean => {
+    const from = m.by === "agent" ? sessionOf(m.from ?? "") : undefined;
+    const to = sessionOf(m.session);
+    return from !== undefined && to !== undefined && isUnder(from, to);
+  };
+
+  const isWork = (m: Message): boolean => m.by === "agent" && !m.dropped && !isReport(m) && (!m.from || sessionOf(m.from) !== undefined || !deps.isDeleted(m.from));
+
+  /** A command the harness ran by itself ends no turn, so it would never be done. */
+  const isOwnCommand = (m: Message): boolean => m.quiet === true && itemsOf(m.session).some(i => i.id === m.uuid && i.kind === "command" && !i.prompt);
+
+  /** Taken, and not ended for good yet, in the order it was taken; `until`: only what was given by then. */
+  const unfinished = (id: string, until = ""): readonly Message[] => {
+    const { messages, open } = journal.of(id);
+    return messages.filter(m => m.uuid && open.has(m.uuid) && isWork(m) && !isOwnCommand(m) && (until === "" || m.at <= until));
+  };
+
+  const takenLast = (id: string, until?: string): readonly Message[] => unfinished(id, until).slice(-1);
+
+  const messagesOf = (id: string, item: Extract<ChatItem, { readonly kind: "user" | "command" }>): readonly Message[] => {
+    const { messages } = journal.of(id);
+    const own = messages.filter(m => m.uuid === item.id);
+    return own.length > 0 ? own : messages.filter(m => sameWords(m.text) === sameWords(item.text)).slice(-1);
+  };
+
+  const worksIn = (id: string, turns: readonly Turn[], at: number): readonly Message[] => {
+    const turn = turns[at] ?? [];
+    const until = itemAt(turn[0]);
+    const works = turn.flatMap((item, i): readonly Message[] => {
+      if (item.kind === "note" && item.task) {
+        const began = item.call ? turnOfCall(turns.slice(0, at + 1), item.call) : -1;
+        if (began === at) return [];
+        if (began >= 0) return worksIn(id, turns, began);
+        return i === 0 ? takenLast(id, until) : [];
+      }
+      if (!isMessage(item) || (item.kind === "command" && !item.prompt)) return [];
+      const said = messagesOf(id, item);
+      const given = said.filter(isWork);
+      if (given.length > 0) return given;
+      if (isWake(item.text) || (i === 0 && said.some(isReport))) {
+        const last = takenLast(id, until);
+        return last.length === 0 && isGoOn(item.text) && at > 0 ? worksIn(id, turns, at - 1) : last;
+      }
+      const isTimer = i === 0 && item.kind === "user" && item.sent === true && said.length === 0;
+      return isTimer ? takenLast(id, until) : [];
+    });
+    return works.filter((m, i) => works.findIndex(other => other.id === m.id) === i);
+  };
+
+  const isPersonsOwn = (m: Message): boolean => m.by === "owner" || m.by === "schedule";
+
+  /** The messages that came since the last turn ended: those the harness took, and the one it said this turn begins with. */
+  const since = (id: string, prompt: string | undefined): readonly Message[] => {
+    const { messages, ends } = journal.of(id);
+    const known = before.get(id);
+    const endedAt = ends.filter(e => e.session === id).at(-1)?.at ?? "";
+    const isKnown = (m: Message): boolean => (known ? known.has(m.id) : m.at <= endedAt);
+    return messages.filter(m => !m.dropped && !isKnown(m) && (m.uuid !== undefined || (prompt !== undefined && sameWords(m.text) === sameWords(prompt))));
+  };
+
+  const fromJournal = (id: string, turns: readonly Turn[], prompt: string | undefined): Whose => {
+    const said = since(id, prompt);
+    const works = said.filter(isWork);
+    if (prompt !== undefined && isTaskNotice(prompt)) {
+      const began = turnOfCall(turns, noticeCall(prompt));
+      return { works: [...works, ...(began >= 0 ? worksIn(id, turns, began) : takenLast(id))], isPersons: false };
+    }
+    const first = prompt === undefined ? said[0] : [...said].reverse().find(m => sameWords(m.text) === sameWords(prompt));
+    const isNobodys = prompt === undefined ? first === undefined : isWake(prompt);
+    if (isNobodys || first?.by === "mag" || (first && isReport(first))) return { works: [...works, ...takenLast(id).filter(m => !works.includes(m))], isPersons: false };
+    return { works, isPersons: first === undefined || isPersonsOwn(first) };
+  };
+
+  return {
+    isWork,
+    isReport,
+    unfinished,
+
+    /** The harness says that a turn begins, and with what. */
+    began(id: string, prompt: string) {
+      prompts.set(id, prompt);
+    },
+
+    /** The turn the session is on, or was on last. */
+    ofTurn(id: string): Whose {
+      const turns = turnsIn(itemsOf(id));
+      const prompt = prompts.get(id);
+      const last = turns.at(-1);
+      const first = last?.[0];
+      if (!last || !first || !opens(first) || (prompt !== undefined && !has(last, prompt))) return fromJournal(id, turns, prompt);
+      const isPersons = isMessage(first) && !isWake(first.text) && !(first.kind === "user" && first.sent) && messagesOf(id, first).every(isPersonsOwn);
+      return { works: worksIn(id, turns, turns.length - 1), isPersons };
+    },
+
+    /** That turn is over: what comes from now on is of another one. */
+    over(id: string) {
+      before.set(id, new Set([...(before.get(id) ?? []), ...since(id, prompts.get(id)).map(m => m.id), ...journal.of(id).messages.filter(m => m.uuid).map(m => m.id)]));
+      prompts.delete(id);
+    },
+
+    /** What still runs that this work left, or the person's own turns for null; also what nobody knows the beginning of. */
+    left(session: Session, work: Message | null): readonly BackgroundTask[] {
+      const running = session.background ?? [];
+      if (running.length === 0) return running;
+      const turns = turnsIn(itemsOf(session.id));
+      return running.filter((task) => {
+        const began = turnOfTask(turns, task.id);
+        if (began < 0) return true;
+        const owners = worksIn(session.id, turns, began);
+        return work ? owners.some(m => m.id === work.id) : owners.length === 0;
+      });
+    },
+  };
+};

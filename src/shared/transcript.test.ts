@@ -356,7 +356,7 @@ test("an agent in the background: its call says its id once it starts, and how i
   // The model is told a moment later, in the same words: the first one stands.
   const told = [...done, line({ type: "user", uuid: "n1", timestamp: "2026-12-29T10:12:09Z", origin: { kind: "task-notification" }, message: { content: notice("a1", "c1", "completed", "Agent \"Count the shelves\" finished", USAGE) } })];
   assert.equal(agentOf(told.join("\n"), "c1").end?.at, "2026-12-29T10:12:02Z");
-  assert.deepEqual(parseTranscript(told.join("\n")).at(-1), { kind: "note", id: "n1", text: "The agent “Count the shelves” finished", at: "2026-12-29T10:12:09Z", task: true });
+  assert.deepEqual(parseTranscript(told.join("\n")).at(-1), { kind: "note", id: "n1", text: "The agent “Count the shelves” finished", at: "2026-12-29T10:12:09Z", task: true, call: "c1" });
 });
 
 test("an agent that failed or was stopped says so, and why", () => {

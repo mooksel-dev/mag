@@ -985,6 +985,11 @@ export const createSessions = (deps: SessionsDeps) => {
     },
     shown,
 
+    /** For good: a session that is only not in the list may be back with the next look at the file. */
+    isDeleted(id: string): boolean {
+      return deleted.has(id);
+    },
+
     /** The file changed: takes what another mag wrote, and puts back what its older copy left out of this one's. */
     reread() {
       const file = readList<SessionRecord>(deps.root).rows;
