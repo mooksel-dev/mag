@@ -7,6 +7,7 @@ import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type C
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
 import { isSentAgents } from "../shared/status.ts";
+import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { onlyYouIn } from "../shared/topic-files.ts";
 import { flatten, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
@@ -956,6 +957,14 @@ export const createMemory = (deps: MemoryDeps) => {
 
     /** The sessions that wait for work they gave to others. */
     waits: ends.waits,
+    /** What came to its end, and who has to hear of it. */
+    ends,
+    standing: deps.standing,
+    /** The last answer in a session's conversation that says something; `until`: of those that were there then. */
+    lastAnswer(id: string, until = "~"): { readonly item: string; readonly text: string; readonly at: string } | null {
+      const answer = talk(id).filter(i => i.kind === "assistant").filter(i => !isNothingNeeded(i.text) && i.at <= until).at(-1);
+      return answer ? { item: answer.id, text: answer.text, at: answer.at } : null;
+    },
 
     /** The session's process ended by itself in the middle of its work. */
     died(id: string, status: Session["status"] = "working") {

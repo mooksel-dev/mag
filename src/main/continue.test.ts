@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { StoredSession } from "../shared/types.ts";
+import { ownerOf } from "../shared/whose.ts";
 import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up.ts";
 
 // A new session that goes on from a closed one or from a report, and one that takes the place of a closed coordinator.
@@ -15,6 +16,7 @@ const { hookSettings, startHookServer, toolsConfig } = await import("./hook-serv
 const { createMemory } = await import("./memory.ts");
 const { openedBy } = await import("./one-mag.ts");
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
+const { createSources } = await import("./sources.ts");
 const { conversationAt, createTranscripts } = await import("./transcript.ts");
 const { createTopic, ensureWorkspace, sessionsFile } = await import("./workspace.ts");
 fixSpawnHelper();
@@ -26,15 +28,23 @@ const RUNNING = new Set<Mag>();
 const open = async (root: string) => {
   const { lastOpenAtMs, gone } = openedBy(root);
   const said: (readonly [string, string])[] = [];
+  const heard: (readonly [string, string])[] = [];
+  /** What each session was given of its source, at every start of it. */
+  const given = new Map<string, readonly string[]>();
   // eslint-disable-next-line no-restricted-syntax -- the list of sessions is asked for before there is a memory
   const made: { memory?: ReturnType<typeof createMemory> } = {};
   const hooks = await startHookServer({
-    context() {
-      return "";
+    context(id, event, part) {
+      if (part !== "source" && part !== "took-over") return "";
+      const text = sources.part(id, part, event);
+      given.set(id, [...(given.get(id) ?? []), ...(text ? [text] : [])]);
+      return text;
     },
     event(id, event) {
       sessions.hook(id, event);
-      return memory.told(id, event);
+      const text = memory.told(id, event);
+      if (text) heard.push([id, text]);
+      return text;
     },
     async permission() {
       return null;
@@ -101,6 +111,13 @@ const open = async (root: string) => {
     gatherMs: GATHER_MS,
   });
   made.memory = memory;
+  const sources = createSources({
+    sessions,
+    memory,
+    cwdOf() {
+      return root;
+    },
+  });
   const goOn = createGoOn({
     sessions,
     memory,
@@ -114,8 +131,11 @@ const open = async (root: string) => {
     sessions,
     memory,
     goOn,
-    /** What mag typed into a session by itself. */
+    sources,
+    given,
+    /** What mag typed into a session by itself, and what it told one along with something else. */
     said,
+    heard,
     quit() {
       goOn.dispose();
       memory.dispose();
@@ -185,4 +205,284 @@ test("what a session takes over is written with its row, and counts once its fir
   await until("it answers", () => now(second, other.id).lastMessage !== "");
   assert.deepEqual([now(second, other.id).tookOver, taken(second)], [["other"], source]);
   second.quit();
+});
+
+const script = (mag: Mag, does: readonly object[]) => writeFileSync(join(mag.root, "script"), JSON.stringify(does));
+const answered = (mag: Mag, id: string, text: string) => until(`it answers "${text}"`, () => now(mag, id).lastMessage === text && now(mag, id).status === "your-turn");
+/** A text with what is another one each time in a word. */
+const plain = (text: string, names: Readonly<Record<string, string>>): string =>
+  Object.entries(names).reduce((all, [id, name]) => all.replaceAll(id, name), text).replace(/\d{4}-\d\d-\d\d \d\d:\d\d UTC/g, "<when>");
+const agentGives = (mag: Mag, from: string, to: string, text: string) => mag.sessions.send(to, text, "agent", from);
+const refsOf = (mag: Mag, from: string) => mag.sources.read({ kind: "coordinator", session: from });
+const waiting = (mag: Mag, topic: string) => (mag.memory.page(topic)?.reports ?? []).map(r => [r.toName, r.asked]);
+
+test("from a closed session: its last words, word for word, in a part of their own; the first message is only what the person typed", async () => {
+  const mag = await fresh();
+  script(mag, [{ on: "rules", say: "Refunds are paid within 14 days.\n\nWhat is left: the letter." }, { on: "thanks", say: "Nothing needed." }]);
+  const { id } = mag.sessions.start("refunds", "Write the refund rules", { model: "opus", effort: "high" }, { name: "Refund rules" });
+  await until("it answers", () => now(mag, id).lastMessage !== "");
+  mag.sessions.send(id, "thanks", "owner");
+  await until("it answers again", () => mag.memory.journal.of(id).messages.length === 2 && now(mag, id).status === "your-turn");
+  // Only a closed one, and looking at it changes nothing.
+  assert.equal(mag.sources.read({ kind: "session", session: id }), null);
+  assert.throws(() => mag.sources.start({ kind: "session", session: id }, "Go on"), /not there any more/);
+  mag.sessions.putAway(id);
+  const before = [readFileSync(sessionsFile(mag.root), "utf8"), readFileSync(mag.memory.journal.fileOf(id), "utf8")];
+  const source = mag.sources.read({ kind: "session", session: id });
+  assert.deepEqual([source?.name, source?.said, source?.topic, source?.cwd, source?.children], ["Refund rules", "Refunds are paid within 14 days.\n\nWhat is left: the letter.", "refunds", "", []]);
+  assert.deepEqual([readFileSync(sessionsFile(mag.root), "utf8"), readFileSync(mag.memory.journal.fileOf(id), "utf8")], before);
+
+  const next = mag.sources.start({ kind: "session", session: id }, "Now the letter");
+  // A second click, also by another way.
+  assert.equal(mag.sources.start({ kind: "session", session: id }, "Now the letter ").id, next.id);
+  await until("it answers", () => now(mag, next.id).lastMessage !== "");
+  assert.deepEqual(mag.memory.journal.of(next.id).messages.map(m => [m.by, m.text]), [["owner", "Now the letter"]]);
+  assert.deepEqual([next.topic, next.parent, next.by, next.continues, next.tookOver], ["refunds", undefined, undefined, id, undefined]);
+  assert.deepEqual(starts(mag).at(-1)?.args.filter(a => ["opus", "high", "auto"].includes(a)), ["opus", "high", "auto"]);
+  assert.deepEqual(mag.given.get(next.id)?.map(text => plain(text, { [id]: "<rules>" })), [
+    `## What this session goes on from
+The person closed the session "Refund rules" and goes on from it here, in this new one. This is the last thing that session said, at <when>, word for word:
+
+<said>
+Refunds are paid within 14 days.
+
+What is left: the letter.
+</said>
+
+You have nothing else of that conversation. Its rest is in read_session (session "<rules>", \`find\`: a word or two of what you look for): look there before you ask the person for something they may have said in it, and before you say that you do not know. Its agents and its commands ended with it: start none of them again only because it had them.`,
+  ]);
+  // Resumed, it has this in its conversation.
+  mag.sessions.rest(next.id);
+  mag.sessions.send(next.id, "And print it", "owner");
+  await answered(mag, next.id, "Answer to: And print it");
+  assert.equal(mag.given.get(next.id)?.length, 1);
+  // Deleted, it leaves a gap, and nothing stands in its place.
+  mag.sessions.putAway(next.id);
+  await mag.sessions.remove(id, async () => undefined);
+  assert.equal(mag.sources.read({ kind: "session", session: id }), null);
+  assert.equal(now(mag, next.id).continues, id);
+  assert.match(mag.sources.part(next.id, "source", { source: "clear" }), /was deleted, and nothing of it is left/);
+  mag.quit();
+});
+
+test("a long answer goes in up to 8,000 characters, and no part is longer than what the harness takes", async () => {
+  const mag = await fresh();
+  script(mag, [{ on: "list", say: `First. ${"All the prices of the shop. ".repeat(600)}` }]);
+  const { id } = mag.sessions.start("refunds", "list", {}, { name: "List" });
+  await until("it answers", () => now(mag, id).lastMessage !== "");
+  mag.sessions.putAway(id);
+  const next = mag.sources.start({ kind: "session", session: id }, "Shorter");
+  await until("it is told", () => (mag.given.get(next.id)?.length ?? 0) > 0);
+  const [text = ""] = mag.given.get(next.id) ?? [];
+  const said = /<said>\n([\s\S]*)\n<\/said>/.exec(text)?.[1] ?? "";
+  assert.ok(text.length < 9500 && said.length > 7900 && said.length <= 8040, `${text.length} ${said.length}`);
+  assert.match(said, /^First\. All[\s\S]* … \(read_session has the rest\)$/);
+  mag.quit();
+});
+
+test("the same words in two topics, each gone on from its own row: each has its own source", async () => {
+  const mag = await fresh();
+  script(mag, [{ on: "Review 12 of the refunds", say: "The refunds one is right." }, { on: "Review 12 of the shelves", say: "The shelves one is wrong." }]);
+  const pair = (["refunds", "warehouse"] as const).map((topic, i) => mag.sessions.start(topic, `Review 12 of the ${["refunds", "shelves"][i]}`, {}, { name: "Review" }).id);
+  for (const id of pair) await until("it answers", () => now(mag, id).lastMessage !== "");
+  for (const id of pair) mag.sessions.putAway(id);
+  const next = pair.map(id => mag.sources.start({ kind: "session", session: id }, "What about 12?"));
+  assert.notEqual(next[0]?.id, next[1]?.id);
+  for (const s of next) await until("it is told", () => (mag.given.get(s.id)?.length ?? 0) > 0);
+  assert.deepEqual(next.map((s, i) => [s.topic, s.continues === pair[i], /<said>\n(.*)\n/.exec(mag.given.get(s.id)?.[0] ?? "")?.[1]]), [["refunds", true, "The refunds one is right."], ["warehouse", true, "The shelves one is wrong."]]);
+  mag.quit();
+});
+
+test("from a report: it is given with the work it answers, leaves the page, and is told nobody else; what comes later comes to the new session", async () => {
+  const mag = await fresh();
+  script(mag, [
+    { on: "Count the stock", say: "Forty boxes.\nTwo are open.", leaves: { background_tasks: [{ id: "b1", type: "shell", command: "scan" }] } },
+    { on: "<task-notification>", say: "The scan found one more.", leaves: { background_tasks: [] } },
+  ]);
+  const release = mag.sessions.start("refunds", "Hello", {}, { name: "Release" });
+  const stock = mag.sessions.start("warehouse", "Hello too", {}, { name: "Stock by size" });
+  for (const s of [release, stock]) await until("it answers", () => now(mag, s.id).lastMessage !== "");
+  mag.sessions.putAway(release.id);
+  agentGives(mag, release.id, stock.id, "Count the stock by size");
+  await until("the report waits", () => waiting(mag, "refunds").length === 1);
+  const [report] = mag.memory.page("refunds")?.reports ?? [];
+  const from = { kind: "report", report: report?.id ?? "" } as const;
+  assert.deepEqual([mag.sources.read(from)?.session, mag.sources.read(from)?.said, mag.sources.read(from)?.topic], [stock.id, "Forty boxes.\nTwo are open.", "refunds"]);
+
+  nextStart(mag, "broken");
+  const next = mag.sources.start(from, "Order more");
+  await settled(mag, next.id, "closed");
+  // It failed to start: the report waits as before, and the words lead to the same session once more.
+  assert.equal(waiting(mag, "refunds").length, 1);
+  assert.equal(mag.sources.start(from, "Order more").id, next.id);
+  nextStart(mag, "ok");
+  mag.goOn.sendAgain(next.id, mag.memory.journal.of(next.id).messages[0]?.id ?? "");
+  await answered(mag, next.id, "Answer to: Order more");
+  assert.equal(next.topic, "refunds");
+  assert.deepEqual(mag.given.get(next.id)?.map(text => plain(text, { [stock.id]: "<stock>" })), [
+    `## What this session goes on from
+A report, from which the person goes on here, in this new session. The session "Stock by size" (session <stock>, in "Warehouse") wrote it for the session "Release", which the person had closed. It was asked "Count the stock by size". At <when> it finished its turn, but still has "scan" going, and said, word for word:
+
+<said>
+Forty boxes.
+Two are open.
+</said>
+
+That work is this session's now. When more comes of it, mag tells you here. The rest of its conversation is in read_session (session "<stock>", \`find\`: a word or two of what you look for).`,
+  ]);
+  assert.deepEqual(waiting(mag, "refunds"), []);
+  assert.throws(() => mag.sources.start(from, "Order more"), /not there any more/);
+  mag.sessions.bringBack(release.id);
+  mag.sessions.send(release.id, "How is it going?", "owner");
+  await answered(mag, release.id, "Answer to: How is it going?");
+  mag.sessions.send(stock.id, "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>", "mag");
+  await until("the new one is woken", () => mag.said.length > 0);
+  await wait(GATHER_MS * 4);
+  assert.deepEqual(mag.said.map(([to]) => to), [next.id]);
+  assert.match(mag.said[0]?.[1] ?? "", /asked "Count the stock by size"\) finished its turn:\n {2}The scan found one more\./);
+  mag.quit();
+});
+
+test("a report the person does not need counts as told, and nothing else happens", async () => {
+  const mag = await fresh();
+  const release = mag.sessions.start("refunds", "Hello", {}, { name: "Release" });
+  const stock = mag.sessions.start("warehouse", "Hello too", {}, { name: "Stock by size" });
+  for (const s of [release, stock]) await until("it answers", () => now(mag, s.id).lastMessage !== "");
+  mag.sessions.putAway(release.id);
+  agentGives(mag, release.id, stock.id, "Count the stock");
+  await until("the report waits", () => waiting(mag, "refunds").length === 1);
+  const [report] = mag.memory.page("refunds")?.reports ?? [];
+  const count = starts(mag).length;
+  mag.sources.dismiss(report?.id ?? "");
+  assert.deepEqual([waiting(mag, "refunds"), mag.sources.read({ kind: "report", report: report?.id ?? "" })], [[], null]);
+  mag.sessions.bringBack(release.id);
+  mag.sessions.send(release.id, "And now?", "owner");
+  await answered(mag, release.id, "Answer to: And now?");
+  await wait(GATHER_MS * 4);
+  assert.deepEqual([mag.said, starts(mag).length], [[], count + 1]);
+  mag.quit();
+});
+
+/**
+ * A coordinator with nine open children in its topic, and an executor in another topic that has two pieces from it and
+ * one from somebody else, all three unfinished; closed. Of the first child it got a report before that.
+ */
+const coordinator = async () => {
+  const mag = await fresh();
+  // It answers the first piece once this is not in the way of it any more.
+  script(mag, [{ on: "work under this session", say: "The prices are done, the rest is on its way." }, { on: "Fix the", say: "All prices are right." }, { on: "Count", wait: 600_000 }]);
+  const release = mag.sessions.start("refunds", "Coordinate the release", {}, { name: "Release" });
+  const other = mag.sessions.start("refunds", "Hello", {}, { name: "Other" });
+  const children = ["Prices", "Letter", "Page", "Mail", "Taxes", "Till", "Shelves", "Labels", "Bags"].map(name => mag.sessions.start("refunds", name, { parent: release.id }, name === "Prices" ? { name, by: release.id } : { name }));
+  const stock = mag.sessions.start("warehouse", "Hello too", {}, { name: "Stock by size" });
+  for (const s of [release, other, ...children, stock]) await until("it answers", () => now(mag, s.id).status === "your-turn");
+  const prices = children[0]?.id ?? "";
+  agentGives(mag, release.id, prices, "Fix the prices");
+  await until("it was told", () => mag.memory.journal.of(prices).ends.filter(e => e.given).length === 2 && now(mag, release.id).status === "your-turn");
+  mag.said.length = 0;
+  agentGives(mag, release.id, stock.id, "Count the boxes");
+  agentGives(mag, release.id, stock.id, "Count the bags");
+  agentGives(mag, other.id, stock.id, "Count the coins");
+  mag.sessions.putAway(release.id);
+  await until("it is at the first", () => now(mag, stock.id).status === "working");
+  const [boxes = "", bags = "", coins = ""] = mag.memory.journal.of(stock.id).messages.filter(m => m.by === "agent").map(m => m.id);
+  /** All three are done, each with a report of its own. */
+  const finish = () => {
+    mag.sessions.rest(stock.id);
+    for (const [message, to, text] of [[boxes, release.id, "Forty boxes."], [bags, release.id, "Nine bags."], [coins, other.id, "Few coins."]] as const) {
+      mag.memory.journal.append(stock.id, { k: "ended", id: `e-${message}`, at: new Date().toISOString(), to, wake: true, failed: false, text, message });
+    }
+    for (const s of mag.sessions.list()) mag.memory.ends.look(s.id);
+  };
+  return { mag, release, other, children, stock, boxes, bags, finish };
+};
+const TICKS = { both: ["boxes", "bags"], each: ["bags"], none: [] } as const;
+for (const [ticked, ticks] of Object.entries(TICKS)) {
+  for (const order of ["before", "after"] as const) {
+    test(`take over with ${ticked} ticked, ${order} the reports came: what was ticked comes to the new one, once; the rest stays where it was`, async () => {
+      const { mag, release, other, children, stock, finish, ...pieces } = await coordinator();
+      const shown = refsOf(mag, release.id);
+      assert.deepEqual(shown?.children, children.map(s => s.id));
+      assert.deepEqual(shown?.work.map(w => [w.name, w.topic, w.asked, w.isReported]).sort(), [["Stock by size", "warehouse", "Count the bags", false], ["Stock by size", "warehouse", "Count the boxes", false]]);
+      assert.deepEqual(shown?.reports.map(r => [r.name, r.asked]), [["Prices", "Fix the prices"], ["Prices", "Prices"]]);
+      if (order === "after") finish();
+      const from = { kind: "coordinator", session: release.id } as const;
+      const takes = { children: shown?.children ?? [], work: ticks.map(t => ({ session: stock.id, message: pieces[t] })) };
+      // It does not start at first, and nothing is another one's by that.
+      nextStart(mag, "broken");
+      const next = mag.sources.start(from, "Go on with the release", {}, takes);
+      assert.equal(mag.sources.start(from, "Go on with the release", {}, takes).id, next.id);
+      await settled(mag, next.id, "closed");
+      assert.equal(refsOf(mag, release.id)?.children.length, 9);
+      assert.equal(mag.sessions.list().filter(s => ownerOf(s, mag.sessions.list()) === next.id).length, 0);
+      nextStart(mag, "ok");
+      mag.goOn.sendAgain(next.id, mag.memory.journal.of(next.id).messages[0]?.id ?? "");
+      await until("it answers", () => now(mag, next.id).lastMessage !== "");
+      const all = mag.sessions.list();
+      assert.deepEqual(all.filter(s => ownerOf(s, all) === next.id).map(s => s.id), children.map(s => s.id));
+      if (order === "before") finish();
+      await until("the other giver is told", () => mag.said.some(([to]) => to === other.id));
+      const toldTo = (id: string) => [...mag.said, ...mag.heard].filter(([to]) => to === id).map(([, text]) => text).join();
+      if (ticks.length > 0) await until("it is told", () => /asked "Count the bags"/.test(toldTo(next.id)));
+      await wait(GATHER_MS * 6);
+      const told = toldTo(next.id);
+      assert.deepEqual(["boxes", "bags"].map(t => told.split(`asked "Count the ${t}"`).length - 1), ["boxes", "bags"].map(t => Number((ticks as readonly string[]).includes(t))));
+      assert.doesNotMatch(told, /coins|Fix the prices/);
+      assert.equal(mag.said.filter(([to]) => to === other.id).length, 1);
+      const left = ["boxes", "bags"].filter(t => !(ticks as readonly string[]).includes(t)).map(t => ["Release", `Count the ${t}`]);
+      assert.deepEqual(waiting(mag, "refunds").sort(), left.sort());
+      // Opened again, the one before takes nothing back, and hears only of what is still its own.
+      mag.sessions.bringBack(release.id);
+      mag.sessions.send(release.id, "Well?", "owner");
+      await until("it answers", () => now(mag, release.id).lastMessage === "Answer to: Well?");
+      assert.deepEqual(waiting(mag, "refunds"), []);
+      assert.deepEqual(["boxes", "bags"].map(t => toldTo(release.id).includes(`asked "Count the ${t}"`)), ["boxes", "bags"].map(t => !(ticks as readonly string[]).includes(t)));
+      const later = mag.sessions.list();
+      assert.equal(later.filter(s => ownerOf(s, later) === release.id).length, 0);
+      mag.quit();
+    });
+  }
+}
+
+test("one that takes the place of a coordinator is given its last words, its children, what is owed and what it was told already", async () => {
+  const { mag, release, children, stock, bags } = await coordinator();
+  const from = { kind: "coordinator", session: release.id } as const;
+  const next = mag.sources.start(from, "Go on with the release", {}, { children: refsOf(mag, release.id)?.children ?? [], work: [{ session: stock.id, message: bags }] });
+  await until("it answers", () => now(mag, next.id).lastMessage !== "");
+  const names = Object.fromEntries([[release.id, "<release>"], [stock.id, "<stock>"], ...children.map(s => [s.id, `<${s.name.toLowerCase()}>`])]);
+  const [words = "", took = ""] = (mag.given.get(next.id) ?? []).map(text => plain(text, names));
+  assert.match(words, /^## What this session goes on from\nThe person closed the session "Release" and goes on from it here[\s\S]*<said>\nThe prices are done, the rest is on its way\.\n<\/said>/);
+  assert.equal(took, `## What this session took over
+The person had this session take the place of "Release" (session <release>), which they had closed: you coordinate what is listed here from now on.
+
+### Its child sessions, under this one now
+- "Prices" (session <prices>) · your-turn · All prices are right.
+${["Letter", "Page", "Mail", "Taxes", "Till", "Shelves", "Labels", "Bags"].map(name => `- "${name}" (session <${name.toLowerCase()}>) · your-turn · Answer to: ${name}`).join("\n")}
+
+### Work it gave that is owed to this session now
+- "Stock by size" (session <stock>, in "Warehouse"), asked "Count the bags" · working
+
+### Reports it already got
+- "Prices" (session <prices>), asked "Fix the prices", <when>
+- "Prices" (session <prices>), asked "Prices", <when>
+
+Do not give that work out again: mag tells you here when it is done. What the reports say is in their sessions: read_session with the id. Other work it gave still reports to "Release", as the person left it: it is not yours.`);
+  mag.quit();
+});
+
+test("mag is closed between the click and the first message: what was chosen is taken over once it is there again and the message goes in", async () => {
+  const { mag, release, children, stock, bags } = await coordinator();
+  nextStart(mag, "asks");
+  const count = starts(mag).length;
+  const next = mag.sources.start({ kind: "coordinator", session: release.id }, "Go on with the release", {}, { children: children.map(s => s.id), work: [{ session: stock.id, message: bags }] });
+  await until("it is started", () => starts(mag).length > count);
+  await wait(100);
+  assert.deepEqual([refsOf(mag, release.id)?.children.length, refsOf(mag, release.id)?.work.length], [9, 2]);
+  nextStart(mag, "ok");
+  const later = await again(mag);
+  await until("it answers", () => now(later, next.id).lastMessage !== "");
+  assert.equal(later.given.get(next.id)?.length, 2);
+  assert.deepEqual([refsOf(later, release.id)?.children.length, refsOf(later, release.id)?.work.map(w => w.asked)], [0, ["Count the boxes"]]);
+  assert.deepEqual(later.memory.journal.of(next.id).messages.map(m => m.text), ["Go on with the release"]);
+  later.quit();
 });

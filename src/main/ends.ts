@@ -5,7 +5,7 @@ import { sameWords, type Message } from "../shared/journal.ts";
 import { comesBack } from "../shared/status.ts";
 import { itemAt } from "../shared/turns.ts";
 import type { ChatItem } from "../shared/transcript.ts";
-import type { BackgroundTask, Report, Session } from "../shared/types.ts";
+import type { BackgroundTask, OwedWork, Report, Session, ToldReport } from "../shared/types.ts";
 import { leadsOf, workTakerOf } from "../shared/whose.ts";
 import { createGivenWork, firstWords, type Whose } from "./given-work.ts";
 import type { JournalHub } from "./journal.ts";
@@ -313,6 +313,44 @@ export const createEnds = (deps: EndsDeps) => {
   return {
     look,
     waits,
+
+    /** What a session gave to others: what is owed to it still, and the reports it was told, the newest first. */
+    handedOut(id: string): { readonly work: readonly OwedWork[]; readonly reports: readonly ToldReport[] } {
+      const isSame = (a: End, b: End): boolean => a.session === b.session && a.message === b.message;
+      const unfinished = deps.list().filter(s => s.id !== id).flatMap(s =>
+        [...given.unfinished(s.id), ...untaken(s.id).filter(given.isWork)]
+          .filter(m => given.giverOf(m) === id)
+          .map((m): OwedWork => ({ session: s.id, message: m.id, name: s.name, topic: s.topic, asked: firstWords(m), at: m.at, isReported: false })));
+      const waiting = untoldTo(id).flatMap((e): readonly OwedWork[] => {
+        if (!e.wake || !e.message || unfinished.some(w => w.session === e.session && w.message === e.message)) return [];
+        const from = sessionOf(e.session);
+        return [{ session: e.session, message: e.message, name: from?.name ?? e.name ?? "", topic: from?.topic ?? e.topic ?? "", asked: askedOf(e), at: e.at, isReported: true }];
+      });
+      const told = endsFor(id).filter(e => e.wake && e.message && e.given);
+      const last = told.filter((e, i) => !told.slice(i + 1).some(later => isSame(e, later)));
+      return {
+        work: [...unfinished, ...waiting].sort((a, b) => b.at.localeCompare(a.at)),
+        reports: last.sort((a, b) => b.at.localeCompare(a.at)).map((e): ToldReport => {
+          const from = sessionOf(e.session);
+          return { id: e.id, session: from?.id ?? "", item: from ? answerAt(e) : "", name: from?.name ?? e.name ?? "", asked: askedOf(e), at: e.at };
+        }),
+      };
+    },
+
+    /** A report that waits for a session, with that one; null when it was told, or stands no more. */
+    waitingReport(report: string): { readonly end: End; readonly to: string; readonly asked: string } | null {
+      const end = journal.ends().find(e => e.id === report && !e.given);
+      const to = end ? hearsOf(end, deps.list()) : "";
+      return end && untoldTo(to).some(e => e.id === report) ? { end, to, asked: askedOf(end) } : null;
+    },
+
+    /** The person needs no word of this report: it counts as told. */
+    dismiss(report: string) {
+      give([report]);
+    },
+
+    askedOf,
+    answerAt,
 
     /** The reports that wait for a session of the topic the person closed: nothing wakes that one. Those of an older mag name no work, and stay as they were. */
     reports(topic: string): readonly Report[] {

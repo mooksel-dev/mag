@@ -81,7 +81,7 @@ const indented = (text: string, max: number): string => {
   return cut.split("\n").map(l => `  ${l}`.trimEnd()).join("\n");
 };
 
-const howOf = (end: End): string =>
+export const howOf = (end: End): string =>
   end.failed ? "stopped before it was done" : `finished its turn${end.still ? `, but still has "${end.still}" going` : ""}`;
 
 /** What the person did there is no report of given work, and says so. */

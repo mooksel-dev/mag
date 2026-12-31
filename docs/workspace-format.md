@@ -134,7 +134,9 @@ Look at what was merged last week and tell me what I should know, in five lines.
 Claude Code takes at most 10,000 characters from a hook, so the context goes in through several `SessionStart` hooks, a
 part from each (`CONTEXT_PARTS` in `src/main/context.ts`): what the topic is, how work goes in mag, what the topics above
 say, the topic's own decisions, and its state. What is above and the topic's decisions may take two hooks each. After a
-compaction one more part says where the rest of the talk can be looked up. No entry is cut in the middle: when the
+compaction one more part says where the rest of the talk can be looked up. A session that goes on from another one gets
+two more (`SOURCE_PARTS`): the last answer of that one, or the report, word for word up to 8,000 characters, and, when it
+took its place, the child sessions, the given work and the reports. No entry is cut in the middle: when the
 decisions are too many, the newest go in whole and the others by their first words, and the session is told which file
 has the rest.
 
