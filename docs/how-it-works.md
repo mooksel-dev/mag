@@ -11,8 +11,8 @@
   interactive login shell, which reads `~/.zprofile` and `~/.zshrc`. When that one does not answer within eight seconds
   or ends before it does, mag asks a login shell that is not interactive. That one can have other folders first in its
   PATH, and so another `claude` or `node` than your terminal: the Claude Code button at the bottom of the sidebar then
-  says "Not your terminal's environment". After a change in those files, quit mag and open it again. When mag itself was started from inside a Claude Code session, the variables that session set for its
-  children are dropped.
+  says "Not your terminal's environment". After a change in those files, quit mag and open it again. When mag itself was
+  started from inside a Claude Code session, the variables that session set for its children are dropped.
 - mag's tools are served by the same HTTP server (`/mcp`), given to a session with `--mcp-config`. A session is known by
   a random key in its process's environment; the key is in no file. Where an organization manages the MCP servers
   itself (`managed-mcp.json`), Claude Code leaves mag's out and sessions work without these tools.
@@ -40,9 +40,9 @@
   rest, along with anything that looks like a key or token, and neither shows nor writes it. mag never signs in with it.
 - A permission is asked twice at once, in the chat and in the harness's terminal: mag holds the `PermissionRequest`
   hook open until you answer in either.
-- The Connectors page runs `claude mcp list`, `claude plugin list --json` and the like in the workspace folder, with
-  the same `claude` and environment. A sign-in (`claude mcp login`) runs in a pseudo-terminal, as it wants one. Which plugins connect a
-  service is read from Claude Code's cache of its catalog; without it the page shows all of them.
+- The Connectors page runs `claude mcp list`, `claude plugin list --json` and the like in the workspace folder, with the
+  same `claude` and environment. A sign-in (`claude mcp login`) runs in a pseudo-terminal, as it wants one. Which
+  plugins connect a service is read from Claude Code's cache of its catalog; without it the page shows all of them.
 - A session's process lives as long as mag. Closing the window only hides it: the main process holds the sessions and
   the schedules. Quitting mag ends it; [what was going goes on](#when-mag-was-closed) when mag is open again, and any
   other session with your next message.
@@ -79,11 +79,11 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
   (`autoCompactEnabled`, `autoCompactWindow`, `modelSettings`), beside `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
   `DISABLE_AUTO_COMPACT` of the environment. No hook tells that place, so `main/compacts-at.ts` works it out as Claude
   Code's documentation describes it.
-- **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment. Two things a tool says
-  in its metadata (`src/main/mcp.ts`): `anthropic/alwaysLoad`, for one the session uses all the time, as Claude Code hides
-  most tools behind a search; and `anthropic/maxResultSizeChars`, for one that may answer with a whole file, as Claude Code
-  puts a long answer into a file of its own else. It cuts the middle out of a tool's error over 10,000 characters, so mag
-  gives a longer refusal as a plain answer.
+- **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment. Two things a tool
+  says in its metadata (`src/main/mcp.ts`): `anthropic/alwaysLoad`, for one the session uses all the time, as Claude
+  Code hides most tools behind a search; and `anthropic/maxResultSizeChars`, for one that may answer with a whole file,
+  as Claude Code puts a long answer into a file of its own else. It cuts the middle out of a tool's error over 10,000
+  characters, so mag gives a longer refusal as a plain answer.
 - **The transcript** in `~/.claude/projects/<folder>/<id>.jsonl`, or under `CLAUDE_CONFIG_DIR` when that is set. mag
   only reads it; what it does not know it leaves out (`src/shared/transcript.ts`). One line of it is the refusal of the
   usage limit, with when that is over: [When the usage limit breaks off a turn](#when-the-usage-limit-breaks-off-a-turn)
@@ -143,14 +143,13 @@ From Enter in the window to the answer in the chat. The names are files under `s
    yours or of the project with such a name runs in its place and is followed; mag knows it by its folder or file name,
    not by a `name` in its front matter, and does not look at a plugin's or an organization's.
 5. **Hooks come back.** Claude Code posts `UserPromptSubmit` to `/event` on mag's server (`main/hook-server.ts`), with
-   `x-mag-session`. The handler in `main/index.ts` gives it to `sessions.hook`, where `nextStatus`
-   (`shared/status.ts`) makes the session `working`, and to `memory.told` (`main/memory.ts`), whose answer goes back as
-   `additionalContext`: decisions that changed, the decisions closest to the message, work that ended, messages not
-   sorted yet. `PostToolUse` follows each step.
-   `PermissionRequest` goes to `/permission` and is held open by `createAsks` (`main/asks.ts`) until the person
-   answers (`"ask:answer"`). `Stop` ends the turn: the status becomes `your-turn`, and its `last_assistant_message`
-   is the session's line in the tree. [What Claude Code says, and what mag shows](#what-claude-code-says-and-what-mag-shows)
-   has every event.
+   `x-mag-session`. The handler in `main/index.ts` gives it to `sessions.hook`, where `nextStatus` (`shared/status.ts`)
+   makes the session `working`, and to `memory.told` (`main/memory.ts`), whose answer goes back as `additionalContext`:
+   decisions that changed, the decisions closest to the message, work that ended, messages not sorted yet. `PostToolUse`
+   follows each step. `PermissionRequest` goes to `/permission` and is held open by `createAsks` (`main/asks.ts`) until
+   the person answers (`"ask:answer"`). `Stop` ends the turn: the status becomes `your-turn`, and its
+   `last_assistant_message` is the session's line in the tree. [What Claude Code says, and what mag
+   shows](#what-claude-code-says-and-what-mag-shows) has every event.
 6. **The list changes.** Every change of a session is written to `.mag/sessions.json` (`main/session-file.ts`) and
    sent to the window on `sessions:changed`.
 7. **The chat is read from the transcript.** `useChat` (`renderer/src/conversation.tsx`) asks `"session:chat"` when the
@@ -273,49 +272,51 @@ was stands in the session's row, `ended.leftToPerson`.
 
 ## When the usage limit breaks off a turn
 
-Claude Code ends the turn with `StopFailure` and the error `rate_limit`, and writes its refusal into the transcript: a line
-with `isApiErrorMessage`, `error: "rate_limit"`, the status 429 and, in `quotaLimits.resetsAt` or
+Claude Code ends the turn with `StopFailure` and the error `rate_limit`, and writes its refusal into the transcript: a
+line with `isApiErrorMessage`, `error: "rate_limit"`, the status 429 and, in `quotaLimits.resetsAt` or
 `apiErrorParams.rate_limit_info.resetsAt`, when the limit is over, in seconds. That is its estimate. The line can come a
 moment after the event, so mag looks for it a few times (`atLimit` in `src/main/memory.ts`).
 
-When the time is known, to come and no more than forty days away, the transcript has the beginning of that turn, every step
-of it has its result, and the turn was not itself begun by mag after
-a limit, the session's row in `sessions.json` gets
+When the time is known, to come and no more than forty days away, the transcript has the beginning of that turn, every
+step of it has its result, and the turn was not itself begun by mag after a limit, the session's row in `sessions.json`
+gets
 
     "goesOn": { "at": "…", "after": "<the line of the refusal>", "model": "…", "mode": "…" }
 
 with the model and the permission mode it had. Else the row gets `leftAtLimit`, why it does not go on by itself; the chat
 says that in words (`leftAtLimitWords` in `src/shared/usage-limit.ts`).
 
-`goesOn` goes, and `leftAtLimit` says why where the person has to know, when a turn begins, when you press Don't, stop or
-close the session or take the conversation back, when it asks you something, when the conversation is cleared, and when its
-model or permission mode is another one (`whyNotAnyMore`). Another effort changes nothing.
+`goesOn` goes, and `leftAtLimit` says why where the person has to know, when a turn begins, when you press Don't, stop
+or close the session or take the conversation back, when it asks you something, when the conversation is cleared, and
+when its model or permission mode is another one (`whyNotAnyMore`). Another effort changes nothing.
 
-The clock that runs the schedules also looks for sessions whose time has come (`tick` in `src/main/go-on.ts`), as mag does
-when it opens and when the computer wakes. The mag that runs the session's process does it; for one without a process, only
-a mag that has the workspace to itself. A process that is gone is started first and told at a later look, when its
-terminal has shown what it runs with. Nothing is sent before the session has been silent for twenty seconds with its
-prompt free: not over a dialog, and not beside a message on its way. Right before that mag looks once more at the model, the
-mode and the transcript: a turn after the refusal means that this is over. The model and the mode are looked at a last time
-before the first key, when a draft of yours was put aside for it: it is brought back when they changed.
+The clock that runs the schedules also looks for sessions whose time has come (`tick` in `src/main/go-on.ts`), as mag
+does when it opens and when the computer wakes. The mag that runs the session's process does it; for one without a
+process, only a mag that has the workspace to itself. A process that is gone is started first and told at a later look,
+when its terminal has shown what it runs with. Nothing is sent before the session has been silent for twenty seconds
+with its prompt free: not over a dialog, and not beside a message on its way. Right before that mag looks once more at
+the model, the mode and the transcript: a turn after the refusal means that this is over. The model and the mode are
+looked at a last time before the first key, when a draft of yours was put aside for it: it is brought back when they
+changed.
 
-In one write the row then loses `goesOn` and gets `magHadItGoOnAt`, and after that the message is sent (`limitOverText`). When
-mag crashes soon after, the session is left to you, as after mag was closed. While `goesOn` stands, a session does not go on
-because mag was closed: it does so at its time, and the message also names what ended with its process.
+In one write the row then loses `goesOn` and gets `magHadItGoOnAt`, and after that the message is sent
+(`limitOverText`). When mag crashes soon after, the session is left to you, as after mag was closed. While `goesOn`
+stands, a session does not go on because mag was closed: it does so at its time, and the message also names what ended
+with its process.
 
-A session with `goesOn` is still at the work another one gave it: nothing is reported, also when mag starts. When the field
-goes and mag did not have the session go on, the end of that turn is written into the journal then. A run of a schedule with `goesOn` counts as going, and a time
-of that schedule that comes meanwhile waits until the run is over.
+A session with `goesOn` is still at the work another one gave it: nothing is reported, also when mag starts. When the
+field goes and mag did not have the session go on, the end of that turn is written into the journal then. A run of a
+schedule with `goesOn` counts as going, and a time of that schedule that comes meanwhile waits until the run is over.
 
 Until its next turn the row also keeps
 
     "refusedUntil": { "at": "…", "model": "…" }
 
 also when `goesOn` is gone or never was. As long as that time has not come and the session has that model, mag begins no
-turn in it by itself (`isRefusedAt` in `src/shared/usage-limit.ts`): Claude Code would only refuse it. Ends of work it gave
-out wait, and what stopped with mag is left to you (`leftToPerson: "limit"`). Your own message goes in at once, with those
-ends. Another model, or the time, lets them wake the session; after Don't or Stop the time alone does not, only an end that
-comes after it, which then brings the others along.
+turn in it by itself (`isRefusedAt` in `src/shared/usage-limit.ts`): Claude Code would only refuse it. Ends of work it
+gave out wait, and what stopped with mag is left to you (`leftToPerson: "limit"`). Your own message goes in at once,
+with those ends. Another model, or the time, lets them wake the session; after Don't or Stop the time alone does not,
+only an end that comes after it, which then brings the others along.
 
 A mag from before this passes these fields over and leaves them in the row. It shows such a session as one that broke off
 and may run turns there; the next mag that knows the field finds them in the transcript, and sends nothing.

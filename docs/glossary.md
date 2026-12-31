@@ -44,8 +44,8 @@ to the one in bold.
   `Session.goesBy` while the two differ; `startAgain` in `src/main/sessions.ts`.
 - **seen, told:** What mag knows a session to have. Seen: a state or a description, as the session got it whole or wrote
   it; it writes over a file only while that says the same. Told: of each decision in its topic and above, whether it got
-  all its words, only the first ones, or nothing, at its start, as news or with a message close to it. Both begin anew with each start. In the code: `src/main/seen.ts`;
-  `Given` in `src/shared/fit.ts`, `src/main/news.ts`.
+  all its words, only the first ones, or nothing, at its start, as news or with a message close to it. Both begin anew
+  with each start. In the code: `src/main/seen.ts`; `Given` in `src/shared/fit.ts`, `src/main/news.ts`.
 - **state:** `state.md`: where the topic's work stands, in a few lines, rewritten and not added to. Not the status of a
   session. In the code: `TopicFiles.state`; the tool is `write_state`; one that was written is a `StateWrite`.
 - **cannot be read now:** Said of a file that a `context.md` names and that is not there, or that does not open: nobody
@@ -93,9 +93,10 @@ to the one in bold.
   conversation. Started by the person, or a fork, it runs with the model, effort and permission mode its parent has
   then; one an agent starts, with the model and effort that agent picked (`Session.agentPick`). In the code:
   `Session.parent`, `Session.fork`, `Launch`; `passesOn` in `src/main/sessions.ts`.
-- **given work:** A message of another session's agent that has a session do something. It is unfinished from when Claude
-  Code took it until a turn for it ends with nothing left that brings the session back by itself. What a session writes to the one that began it is no
-  given work. In the code: `createGivenWork` in `src/main/given-work.ts`; `Journal.open` for what is unfinished.
+- **given work:** A message of another session's agent that has a session do something. It is unfinished from when
+  Claude Code took it until a turn for it ends with nothing left that brings the session back by itself. What a session
+  writes to the one that began it is no given work. In the code: `createGivenWork` in `src/main/given-work.ts`;
+  `Journal.open` for what is unfinished.
 - **report:** What a turn for given work ended with, on its way to the session that gave it. In the code: an `End` with
   `wake` and the `message` it answers, written as the journal's line `ended` and told once `given` names it;
   `waitingIn` in `src/shared/ends.ts`, `src/main/ends.ts`; `Report` for one that waits for a session you closed.
@@ -108,13 +109,15 @@ to the one in bold.
   message was taken. In the code: `StartedFrom.tookOver`, `StartedFrom.tookWork`; the kind `coordinator` of a source.
 - **whose it is:** A session is the one's that took it over last, else the one's it was started from; given work is the
   one's that took it over last, else the one's that gave it. In the code: `src/shared/whose.ts`, which every reader asks.
-- **panel of a session:** What a session has, on the right of its chat: where it comes from, sessions, agents, what still runs, what came
-  out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's conversation.
+- **panel of a session:** What a session has, on the right of its chat: where it comes from, sessions, agents, what
+  still runs, what came out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's
+  conversation.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
-- **copy of a conversation:** What mag keeps of a transcript, in `.mag/journal/copies`: all that was said, and a line for
-  each step, with the addresses of the pull requests it made. It is read when Claude Code has deleted the transcript, and no session goes on from it. In the code:
-  `createCopies` in `src/main/copies.ts`, `keptItems`, `withLost` in `src/shared/conversation-copy.ts`.
+- **copy of a conversation:** What mag keeps of a transcript, in `.mag/journal/copies`: all that was said, and a line
+  for each step, with the addresses of the pull requests it made. It is read when Claude Code has deleted the
+  transcript, and no session goes on from it. In the code: `createCopies` in `src/main/copies.ts`, `keptItems`,
+  `withLost` in `src/shared/conversation-copy.ts`.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
 - **status:** Where a session stands, as its hooks say: `starting`, `working`, `needs-you`, `your-turn`, `closed`. In
   the code: `SessionStatus`, `nextStatus`.
