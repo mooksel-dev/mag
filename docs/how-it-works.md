@@ -79,10 +79,11 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
   (`autoCompactEnabled`, `autoCompactWindow`, `modelSettings`), beside `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
   `DISABLE_AUTO_COMPACT` of the environment. No hook tells that place, so `main/compacts-at.ts` works it out as Claude
   Code's documentation describes it.
-- **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment. A tool that may answer
-  with a whole file says so in its metadata, `anthropic/maxResultSizeChars`; without that Claude Code puts a long answer
-  into a file. It cuts the middle out of a tool's error over 10,000 characters, so mag gives a longer refusal as a plain
-  answer (`src/main/mcp.ts`).
+- **An MCP server over HTTP** given with `--mcp-config`, with a header taken from the environment. Two things a tool says
+  in its metadata (`src/main/mcp.ts`): `anthropic/alwaysLoad`, for one the session uses all the time, as Claude Code hides
+  most tools behind a search; and `anthropic/maxResultSizeChars`, for one that may answer with a whole file, as Claude Code
+  puts a long answer into a file of its own else. It cuts the middle out of a tool's error over 10,000 characters, so mag
+  gives a longer refusal as a plain answer.
 - **The transcript** in `~/.claude/projects/<folder>/<id>.jsonl`, or under `CLAUDE_CONFIG_DIR` when that is set. mag
   only reads it; what it does not know it leaves out (`src/shared/transcript.ts`). One line of it is the refusal of the
   usage limit, with when that is over: [When the usage limit breaks off a turn](#when-the-usage-limit-breaks-off-a-turn)

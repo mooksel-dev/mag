@@ -64,7 +64,7 @@ const AND_MORE = "and every one that works, needs you, broke off or was not read
 /**
  * Day and Last 15 are two tries at the same thing, to be compared: one of them goes, here, in `Filter` and in the guide.
  * With Last 15 goes a chain no compiler points at: `lastWritten` and `LAST_SHOWN` in tree.ts, `Session.wrote` in
- * types.ts, its line in `withJournal` in main/index.ts, and `lastWrote` in main/memory.ts with its test.
+ * types.ts, its line in `withMemory` in main/index.ts, and `lastWrote` in main/memory.ts with its test.
  */
 const FILTERS: readonly { readonly filter: Filter; readonly label: string; readonly title: string }[] = [
   { filter: "day", label: "Day", title: `Sessions that were active in the last 24 hours, ${AND_MORE}` },
