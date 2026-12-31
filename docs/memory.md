@@ -7,8 +7,7 @@ sessions can end, be compacted or start over without anything being lost. The la
 sessions here know", opens the decisions and the state.
 
 - **Your words are kept.** Every message you send in a topic goes into a journal in `.mag/journal`, with the text it
-  answered. It is only added to, stays on this computer (git ignores it), and outlives Claude Code's transcripts, which
-  go after 30 days. At the start mag reads the transcripts again, so what you typed in the terminal or while mag was
+  answered. It is only added to, stays on this computer (git ignores it), and outlives Claude Code's transcripts. At the start mag reads the transcripts again, so what you typed in the terminal or while mag was
   closed is there too. What mag, a schedule or another agent wrote is marked as such and never counts as yours. A long
   message of yours is typed into Claude Code key by key: a paste would be marked there as somebody else's text.
 - **A decision is recorded where you say it.** The session calls mag's `record_decision` with the decision, the reason,
@@ -47,6 +46,30 @@ sessions here know", opens the decisions and the state.
   they are and changes only the entry it was asked to.
 - **Files you keep already** can be the topic's: when its working folder has `docs/decisions.md` or `docs/state.md`, the
   page offers to go on with them, as they are.
+
+## When Claude Code deletes a transcript
+
+Claude Code deletes a conversation's transcript 30 days after its last change (`cleanupPeriodDays` in its settings). mag
+keeps a copy of its own, so the conversation still reads in its chat and through `read_session`, and ⌘K finds what was
+said in it. You do nothing for it. mag copies every session's conversations from the first time it opens the workspace,
+in the background, the one silent longest first, and says so once, on the workspace's page.
+
+- **What is kept:** your messages, the answers, the commands you ran yourself, what you answered to a question or a
+  plan, the notes on the way (a compaction with Claude Code's summary, a stop, a failure, a task that ended), and one
+  line for each step: which tool, on which file, what for, and whether it worked. **Not kept:** what a step was given and
+  what came back from it, edits, drawings, pictures pasted in the terminal, and the conversations of agents a session
+  sent. Such a copy is small: the talk of a transcript of 20 MB takes about 100 KB.
+- **Where:** in `.mag/journal/copies`, on this computer only. git ignores it, and only your account can read it. What was
+  said can hold secrets, as the transcripts can.
+- **When:** as a turn ends, as you close the session, every ten minutes at most in a long turn, and when mag opens. What
+  you went back from does not come back with the copy.
+- **How it is removed:** delete the session, or its topic: its copies go to the Trash with the rest of it. Closing a
+  session keeps them, and so does time.
+- **What the chat says:** a part of which Claude Code has nothing any more stands under "From mag's copy: steps without
+  what they did, no drawings". Where neither is left it says "Nothing is left of what was said here". When mag cannot
+  read or write a copy, a line says so and why; one it cannot read it leaves as it is.
+- **It is to read, not to go on from.** A session whose transcript is gone begins a new conversation with your next
+  message, as before, and is told where to look up the old one.
 
 ## When a session fills up
 

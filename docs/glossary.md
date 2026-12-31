@@ -77,6 +77,9 @@ to the one in bold.
   out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's conversation.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
+- **copy of a conversation:** What mag keeps of a transcript, in `.mag/journal/copies`: all that was said, and a line for
+  each step. It is read when Claude Code has deleted the transcript, and no session goes on from it. In the code:
+  `createCopies` in `src/main/copies.ts`, `keptItems`, `withLost` in `src/shared/conversation-copy.ts`.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
 - **status:** Where a session stands, as its hooks say: `starting`, `working`, `needs-you`, `your-turn`, `closed`. In
   the code: `SessionStatus`, `nextStatus`.
@@ -123,7 +126,7 @@ Words that are easy to mix up. "Closed" means two things in the code; the docs u
   `Session.ended`, `CutOff`; `src/shared/process-end.ts`.
 - **going on by itself:** mag has a session it cut off go on after it was closed, without you. In the code:
   `haveItGoOn`, `toGoOn`, `createGoOn` in `src/main/go-on.ts`; `goOnText`, `isGoOn` for what the session is told.
-- **deleted:** Out of mag for good. Its transcripts and its journal go to the Trash, and its id stays in
+- **deleted:** Out of mag for good. Its transcripts, its copies and its journal go to the Trash, and its id stays in
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with
   `"deleted": true`.

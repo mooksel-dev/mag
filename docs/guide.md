@@ -102,7 +102,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   takes the folder's. The folder may be anywhere on the disk, not only in the workspace folder.
 - **Close and Delete** are at the end of a session's menu. Close takes it out of Active and keeps everything; Open again
   brings it back.
-  Delete takes it out of mag and moves its transcript to the Trash; its child sessions stay.
+  Delete takes it out of mag and moves its transcript and mag's copies of it to the Trash; its child sessions stay.
 - **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
   workspace's name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The
   row that would take it is outlined. Drag a topic between two others and it goes there: a line shows where. That is
@@ -284,7 +284,7 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   also the old ones, and any of them opens as it was; Settings is there too.
 - **In the tree** stand its runs, among the topic's sessions, with a clock that leads to the schedule. Runs that were
   not read are one row with the number of the others. A run is an ordinary session: open it, write to it, fork it.
-- **Runs know the ones before them:** each is told what the last three said and where their transcripts are.
+- **Runs know the ones before them:** each is told what the last three said and where to read the rest.
 - **Tidying up:** when a new run starts, the earlier ones that are done and read are closed. One you have not read, one
   that broke off and one that still asks you something stay in the tree, without a process. One you wrote to, one that
   still works or waits for a permission, and one that waits for a timer or for work it gave out stay as they are.

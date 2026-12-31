@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { withMoved } from "../shared/journal.ts";
 import type { JoinedWorkspace } from "../shared/types.ts";
@@ -35,7 +35,7 @@ const CONTEXT_FILE = "context.md";
 /** What a context.md names from the workspace folder. */
 const NAMED = ["cwd", "decisions", "state", "backlog"] as const;
 /** Beside the journal: files that are copied as they are, each under a name nothing else has. */
-const KEPT_BESIDE = ["pictures", "left"] as const;
+const KEPT_BESIDE = ["pictures", "left", "copies"] as const;
 
 const isInside = (folder: string, path: string): boolean => path === folder || path.startsWith(`${folder}${sep}`);
 
@@ -72,8 +72,13 @@ const isBlank = (root: string, topic: string): boolean => {
 
 const copyNew = (from: string, to: string) => {
   if (!existsSync(from)) return;
-  mkdirSync(to, { recursive: true });
-  for (const name of readdirSync(from)) if (!existsSync(join(to, name))) cpSync(join(from, name), join(to, name), { recursive: true });
+  // One that only the person may read stays so.
+  mkdirSync(to, { recursive: true, mode: statSync(from).mode & 0o777 });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const [file, there] = [join(from, entry.name), join(to, entry.name)];
+    if (entry.isDirectory()) copyNew(file, there);
+    else if (!existsSync(there)) cpSync(file, there);
+  }
 };
 
 const readJson = (file: string): unknown => {

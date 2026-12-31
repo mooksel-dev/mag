@@ -135,6 +135,7 @@ From Enter in the window to the answer in the chat. The names are files under `s
    the chats the window reads. It also asks when the session's status changes, and every few seconds while the session
    runs, for what no watch saw. `createTranscripts` (`main/transcript.ts`) reads
    only what was added to the file, and `transcriptReader` (`shared/transcript.ts`) turns its lines into `ChatItem`s.
+   What a transcript no longer has comes from mag's copy (`main/copies.ts`, `withLost` in `shared/conversation-copy.ts`).
    `memory.chat` adds what the journal knows of each message (what was recorded from it, what was never sent), and where
    Claude Code will sum the chat up (`main/compacts-at.ts`). The call carries a stamp and returns `null` when nothing
    changed. `rowsOf` (`shared/turns.ts`) folds the items into the rows the chat draws, and `Markdown`
@@ -273,7 +274,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `ends.ts` | telling a session that work it gave out has ended |
 | `outside.ts` | decisions that changed in a file without mag |
 | `people.ts` | whose decision it is, in a repository several people commit to |
-| `left.ts` | copies of what the runs of schedules said |
+| `copies.ts` | mag's copies of conversations, for when Claude Code has deleted its transcripts |
 | `safe-write.ts` | changing a file that others write to at the same time |
 | `transcript.ts` | finding and reading Claude Code's transcripts |
 | `chat-watch.ts` | telling the window when the files a chat is read from change |
@@ -305,6 +306,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `types.ts` | the types both sides share, and `ApiChannels`: every call from the window to the main process |
 | `status.ts` | a session's status after a hook event, whose event it is, and its mark |
 | `transcript.ts`, `turns.ts`, `tail.ts` | a transcript as chat items; items as rows; only what was said |
+| `conversation-copy.ts` | what a copy of a conversation keeps of the chat, and how it follows its transcript |
 | `agents.ts` | how an agent a session sent stands, and what its row says |
 | `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |
 | `journal.ts` | the journal's lines, and reading them |

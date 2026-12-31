@@ -405,7 +405,7 @@ export const chatText = (chat: Chat, last: number): string => {
   // The summary of the last compaction gets the room that what was said leaves.
   const compaction = items.slice(from).map(i => i.kind === "note" && i.compactionSummary !== undefined).lastIndexOf(true);
   const compacted = items.slice(from)[compaction];
-  const room = READ_CHARS - lines.join("\n").length - SUMMARY_HEAD.length;
+  const room = READ_CHARS - lines.join("\n").length - SUMMARY_HEAD.length - "\n…".length;
   if (compacted?.kind === "note" && compacted.compactionSummary && room > SUMMARY_MIN) {
     const { compactionSummary: summary } = compacted;
     lines[compaction] = `${lines[compaction]}\n${SUMMARY_HEAD}${summary.length > room ? `${summary.slice(0, room)}…` : summary}`;
