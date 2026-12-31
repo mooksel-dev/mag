@@ -160,6 +160,22 @@ export type TopicFile = { readonly topic: string; readonly path: string; /** Fro
 
 export type OnlyYou = { readonly topic: string; readonly text: string };
 
+/** What work given to a session came to, waiting for the one that gave it, which the person closed. */
+export type Report = {
+  readonly id: string;
+  /** The session that did the work, and the answer the report is; "" for one that was deleted. */
+  readonly session: string;
+  readonly item: string;
+  readonly name: string;
+  /** The closed session that gave the work. */
+  readonly to: string;
+  readonly toName: string;
+  /** The first words of the work. */
+  readonly asked: string;
+  readonly said: string;
+  readonly at: string;
+};
+
 export type TopicPage = {
   readonly stamp: string;
   readonly dir: string;
@@ -184,6 +200,8 @@ export type TopicPage = {
   readonly offers: readonly { readonly key: FileKey; readonly path: string }[];
   /** Open questions about statements that do not agree, one of them from here. */
   readonly questions: readonly Disagreement[];
+  /** What waits for a session of the topic that the person closed. */
+  readonly reports: readonly Report[];
   readonly elsewhere: Elsewhere | null;
   /** What else stands in its folder, the latest first. */
   readonly files: readonly TopicFile[];

@@ -6,7 +6,7 @@ import { comesBack, firstLine } from "../shared/status.ts";
 import { itemAt } from "../shared/turns.ts";
 import { AGENT_WROTE } from "../shared/tail.ts";
 import type { ChatItem } from "../shared/transcript.ts";
-import type { BackgroundTask, Session } from "../shared/types.ts";
+import type { BackgroundTask, Report, Session } from "../shared/types.ts";
 import { createGivenWork, type Whose } from "./given-work.ts";
 import type { JournalHub } from "./journal.ts";
 
@@ -64,10 +64,13 @@ export const createEnds = (deps: EndsDeps) => {
   const pendingIn = (id: string): readonly Message[] => [...given.unfinished(id), ...untaken(id).filter(given.isWork)];
   const giverOf = (work: Message, session: Session): string | undefined => work.from ?? session.by;
 
-  /** The one that gave the work. It also hears, without being woken, of what the person asks for in that session later. */
-  const receiverOf = (session: Session, work: Message | null): { readonly to: Session; readonly wake: boolean } | null => {
-    const to = sessionOf(work?.from) ?? sessionOf(session.by);
-    return to && to.id !== session.id ? { to, wake: work !== null } : null;
+  /**
+   * The one that gave the work, also when it is not in the list at the moment; nobody when the person deleted it. The one
+   * that began the session also hears, without being woken, of what the person asks for there later.
+   */
+  const receiverOf = (session: Session, work: Message | null): string | null => {
+    const to = work ? giverOf(work, session) : session.by;
+    return to && to !== session.id && (sessionOf(to) || !deps.isDeleted(to)) ? to : null;
   };
 
   /** The ends this session was not told yet, but for those of a session that is at work again: they are told when it is done. */
@@ -150,17 +153,16 @@ export const createEnds = (deps: EndsDeps) => {
    * somebody stopped it by hand. Whoever gave the work hears of it with their next step, unless that is waited for too.
    */
   const note = (session: Session, work: Message | null, text: string, failed: boolean, { quiet = false, isGoing = false, still = "", isPersons = false }: NoteMore = {}) => {
-    const found = receiverOf(session, work);
-    if (!found || (quiet && !found.wake)) return;
-    const { to } = found;
-    const wake = found.wake && (!quiet || given.unfinished(to.id).length > 0);
+    const to = receiverOf(session, work);
+    if (!to || (quiet && !work)) return;
+    const wake = work !== null && (!quiet || given.unfinished(to).length > 0);
     // What is written down of a deleted session goes with it, so this stands with the one it is for.
-    journal.append(isGoing ? to.id : session.id, {
+    journal.append(isGoing ? to : session.id, {
       ...(isGoing && { of: session.id }),
       k: "ended",
       id: `e${randomBytes(3).toString("hex")}`,
       at: deps.now().toISOString(),
-      to: to.id,
+      to,
       wake,
       failed,
       text: text.slice(0, TEXT_MAX),
@@ -169,8 +171,8 @@ export const createEnds = (deps: EndsDeps) => {
       name: session.name,
       topic: session.topic,
     });
-    if (wake && !isPersons && listens(to)) deps.onHandled(session.id);
-    look(to.id);
+    if (wake && !isPersons && listens(sessionOf(to))) deps.onHandled(session.id);
+    look(to);
   };
 
   const lastItem = (id: string): Extract<ChatItem, { readonly kind: "assistant" | "user" | "tool" }> | undefined =>
@@ -232,9 +234,23 @@ export const createEnds = (deps: EndsDeps) => {
     return all;
   };
 
+  /** The answer the end was written from, or the last one before it. */
+  const answerAt = (end: End): string => deps.itemsOf(end.session).filter(i => i.kind === "assistant" && i.at <= end.at).at(-1)?.id ?? "";
+
   return {
     look,
     waits,
+
+    /** The reports that wait for a session of the topic the person closed: nothing wakes that one. Those of an older mag name no work, and stay as they were. */
+    reports(topic: string): readonly Report[] {
+      const closed = deps.list().filter(s => s.hidden && s.topic === topic);
+      const untold = new Set(journal.ends().filter(e => !e.given && e.wake && e.message).map(e => e.to));
+      return closed.filter(to => untold.has(to.id)).flatMap(to =>
+        waitingFor(to.id).filter(e => e.wake && e.message).map((end): Report => {
+          const from = sessionOf(end.session);
+          return { id: end.id, session: from?.id ?? "", item: from ? answerAt(end) : "", name: from?.name ?? end.name ?? "", to: to.id, toName: to.name, asked: askedOf(end), said: end.text, at: end.at };
+        }));
+    },
 
     /** The harness says that a turn begins, and with what. */
     began: given.began,
@@ -265,7 +281,7 @@ export const createEnds = (deps: EndsDeps) => {
         const left = given.left(session, work);
         if (comesBack(left)) {
           // Halfway: whoever gave the work tells of it in the end. What the person asked meanwhile is theirs to read.
-          if (work && !isPersons && listens(receiverOf(session, work)?.to)) deps.onHandled(id);
+          if (work && !isPersons && listens(sessionOf(receiverOf(session, work) ?? undefined))) deps.onHandled(id);
           continue;
         }
         if (!failed && stillWaits(id, work)) continue;

@@ -534,6 +534,7 @@ export const createMemory = (deps: MemoryDeps) => {
     const elsewhere = outside.of(topic);
     const questions = openQuestions(topic);
     const files = filesOf(root, topic);
+    const reports = ends.reports(topic);
     const backlogs = flatten(scanTopic(root, topic)).map(t => ({ topic: t.path, file: topicPaths(root, t.path).backlog }));
     const next = [
       ...[paths, ...above.map(a => a.paths)].flatMap(p => [p.context, p.state, ...p.lists]).map(mark),
@@ -541,6 +542,7 @@ export const createMemory = (deps: MemoryDeps) => {
       ...here.map(s => `${journal.stamp(s.id)}${isBusy(s) ? "!" : ""}`),
       ...questions.map(q => `${q.id}:${q.sides.map(s => s.text.length).join()}`),
       files.map(f => `${f.path}:${f.at}`).join(),
+      reports.map(r => `${r.id}:${r.session}:${r.name}:${r.toName}`).join(),
       elsewhere ? `${elsewhere.since}:${[...elsewhere.added, ...elsewhere.gone, ...elsewhere.changed.map(c => c.after)].map(e => e.id).join()}` : "",
     ].join("|");
     if (stamp === next) return null;
@@ -577,6 +579,7 @@ export const createMemory = (deps: MemoryDeps) => {
       waiting: waitingIn(here).map((m): Waiting => ({ id: m.id, session: m.session, item: m.uuid ?? "", text: m.text, at: m.at })),
       offers: filesOnOffer(root, topic),
       questions,
+      reports,
       elsewhere,
       files,
       cwd: resolveCwd(root, topic),

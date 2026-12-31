@@ -6,7 +6,7 @@ import { markOf, saidLine, waitWords } from "../../shared/status.ts";
 import { clock, shortClock, timeOf } from "../../shared/time.ts";
 import { plainText } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
-import type { Disagreement, Schedule, Session, Topic, TopicPage, Workspace } from "../../shared/types.ts";
+import type { Disagreement, Report, Schedule, Session, Topic, TopicPage, Workspace } from "../../shared/types.ts";
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
 import { FileActsContext } from "./file-acts.ts";
@@ -96,6 +96,8 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const parts = sessionsByPart(topic.path, sessions, schedules);
   // One that asked which of two statements holds stands there with its question.
   const needYou = parts.needYou.filter(s => !page.questions.some(q => q.session === s.id));
+  // One whose report waits for a session that is closed stands there with that.
+  const unread = parts.unread.filter(s => !page.reports.some(r => r.session === s.id));
   const above = new Set([...parts.needYou, ...parts.unread, ...parts.goingOn]);
   const bare = isBare(page, topic, sessions, schedules);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
@@ -156,10 +158,10 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               </FoldedSection>
             )
           : null}
-        {parts.unread.length > 0
+        {unread.length + page.reports.length > 0
           ? (
               <Section title="Unread">
-                <Rows shown={NEWS_SHOWN}>{parts.unread.map(s => row(s))}</Rows>
+                <Rows shown={NEWS_SHOWN}>{[...page.reports.map(r => <ReportRow key={r.id} report={r} onOpen={props.onSession} />), ...unread.map(s => row(s))]}</Rows>
               </Section>
             )
           : null}
@@ -281,6 +283,22 @@ const AskedRow: React.FC<AskedRowProps> = (props) => {
     </button>
   );
 };
+
+/** A report nobody was told, since the person closed the session it is for: it leads to where it was said. */
+const ReportRow: React.FC<{ readonly report: Report; onOpen(session: string, item?: string): void }> = ({ report, onOpen }) => (
+  <button
+    className="prow unread"
+    title={[report.asked, report.said, `“${report.toName}” is told of it with your next message there.`].filter(Boolean).join("\n\n")}
+    onClick={() => (report.session ? onOpen(report.session, report.item || undefined) : onOpen(report.to))}
+  >
+    <Dot mark="unread" />
+    <span className="x">
+      {report.name}
+      <span className="came">{`For “${report.toName}”, which you closed: ${saidLine(report.said, 200)}`}</span>
+    </span>
+    <span className="m">{shortClock(report.at)}</span>
+  </button>
+);
 
 type SessionRowProps = {
   readonly session: Session;

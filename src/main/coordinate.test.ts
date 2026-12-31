@@ -38,6 +38,7 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
   createTopic(root, "shop", "Pay");
   createTopic(root, "shop", "Mail");
   const live = { sessions: list };
+  const deleted = new Set<string>();
   const talks: Record<string, readonly ChatItem[]> = {};
   const told: (readonly [string, string])[] = [];
   const handled: string[] = [];
@@ -49,6 +50,9 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
     sessions: {
       list() {
         return live.sessions;
+      },
+      isDeleted(id: string) {
+        return deleted.has(id);
       },
       where(id: string) {
         return { resumeId: id, cwd: root, earlier: [] };
@@ -97,7 +101,7 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
   const start = (id: string) => void memory.context(id, "topic", () => "");
   const idOf = (topic: string, lead: string): string => memory.decisions.own(topic).find(e => e.lead.startsWith(lead))?.id ?? "";
   const needs = (id: string) => (live.sessions.find(s => s.id === id)?.needs ?? []).map(n => `${n.kind}: ${n.text}`);
-  return { root, needs, memory, live, talks, told, handled, clock, harness, file, set, say, record, start, idOf };
+  return { root, needs, memory, live, deleted, talks, told, handled, clock, harness, file, set, say, record, start, idOf };
 };
 
 const GIVER = session("giver", { topic: "shop", name: "Shop" });
@@ -924,4 +928,39 @@ test("ends: a journal of an older mag names no work: the last end of a session s
   assert.equal(memory.told("giver", TOOL), "");
   // Lines in chats of before are still read.
   assert.deepEqual(endsIn(told[0]?.[1] ?? ""), [{ name: "Session a", session: "a", failed: false, still: "" }]);
+});
+
+test("ends: a report for a session the person closed wakes nobody, stands on its topic's page, and comes along once that one is written to", async () => {
+  const { memory, talks, live, told, handled, set, say } = setUp([GIVER, session("a", { by: "giver" }), session("b", { by: "giver", name: "The deleted one" })]);
+  const reports = () => (memory.page("shop")?.reports ?? []).map(r => [r.session, r.item, r.name, r.toName, r.asked, r.said]);
+  for (const id of ["a", "b"]) say(id, "Fix the webhook", "agent", "giver");
+  set("giver", { hidden: true, status: "closed" });
+  talks.a = [{ kind: "user", id: "u1", text: "Fix the webhook", images: 0, at: at(29) }, { kind: "assistant", id: "x1", text: "Fixed.", at: at(30) }, { kind: "assistant", id: "x2", text: "Something else.", at: at(35) }];
+  memory.told("a", said("Fixed."));
+  memory.told("b", said("Fixed too."));
+  memory.removed("b", "your-turn");
+  live.sessions = live.sessions.filter(s => s.id !== "b");
+  rmSync(memory.journal.fileOf("b"));
+  await wait(GATHER * 3);
+  // It is theirs to read: nobody else will tell of it.
+  assert.deepEqual([told.length, handled], [0, []]);
+  assert.deepEqual(reports(), [["a", "x1", "Session a", "Shop", "Fix the webhook", "Fixed."], ["", "", "The deleted one", "Shop", "", "Fixed too."]]);
+  assert.deepEqual(memory.page("shop/pay")?.reports, []);
+  set("giver", { hidden: false, status: "your-turn" });
+  assert.match(memory.told("giver", event("UserPromptSubmit", { prompt: "Go on" })), /Fixed\.[\s\S]*Fixed too\./);
+  assert.deepEqual(reports(), []);
+});
+
+test("ends: one that gave work and is not in the list for a moment is told once it is back; one that was deleted never", async () => {
+  const { memory, live, told, deleted, say } = setUp([session("a", { by: "giver" })]);
+  say("a", "Check the prices", "agent", "giver");
+  say("a", "Check the taxes", "agent", "gone");
+  deleted.add("gone");
+  memory.told("a", said("Both are right."));
+  assert.deepEqual(memory.journal.of("a").ends.map(e => e.to), ["giver"]);
+  live.sessions = [...live.sessions, GIVER];
+  memory.told("giver", event("Stop", { last_assistant_message: "Hello." }));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["giver"]);
+  assert.match(told[0]?.[1] ?? "", /asked "Check the prices"\) finished its turn:\n {2}Both are right\./);
 });
