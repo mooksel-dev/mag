@@ -1,11 +1,13 @@
-import { diffEntries, type Entry, type EntryDiff } from "../shared/decisions.ts";
+import { diffEntries, readEntries, type Entry, type EntryDiff } from "../shared/decisions.ts";
+import { givenIn, type Given } from "../shared/fit.ts";
 import { diffLines, newsText, type News } from "../shared/news.ts";
+import type { ContextTopic } from "./context.ts";
 import { parseContext } from "./frontmatter.ts";
 import { chainOf, read, topicPaths } from "./workspace.ts";
 
-// What each open session knows of the decisions it works by. It is given all of them as it starts; when a file changes
-// after that, in its topic or above, it gets the difference with the next thing it does. Only a session that is open
-// needs this: one that starts again reads the files anew.
+// What each open session was told of the decisions it works by: how much of each stood in the parts of its start, and
+// what it heard since. When a file changes after that, in its topic or above, it gets the difference with the next thing
+// it does. Only a session that is open needs this: one that starts again reads the files anew.
 
 type NewsDeps = {
   readonly root: string;
@@ -15,17 +17,32 @@ type NewsDeps = {
   instead(file: string, entry: string): string | undefined;
 };
 
+/** A decision as its file had it when the session was last told, and how much of it the session has. */
+type Held = { readonly entry: Entry; readonly given: Given };
+
 type Known = {
-  readonly entries: ReadonlyMap<string, readonly Entry[]>;
+  readonly entries: ReadonlyMap<string, readonly Held[]>;
   /** What each topic says of itself. */
   readonly rules: ReadonlyMap<string, string>;
 };
 
+/** What a topic says of itself, before the session was told that and since. */
+type Rewritten = { readonly file: string; readonly before: string; readonly after: string };
+
 /** The rest of a file (advice, numbers, open questions) binds nobody. */
 const binding = (entries: readonly Entry[]): readonly Entry[] => entries.filter(e => e.kind !== "other");
 const isEmpty = (diff: EntryDiff): boolean => diff.added.length + diff.gone.length + diff.changed.length === 0;
+const entriesIn = (held: readonly Held[] = []): readonly Entry[] => held.map(h => h.entry);
 
 const NO_DIFF: EntryDiff = { added: [], gone: [], changed: [] };
+
+/** The entries as the file has them now: of those that came or changed the session has so much, of the others what it had. */
+const heldNow = (before: readonly Held[], now: readonly Entry[], diff: EntryDiff, given: Given): readonly Held[] => {
+  const told = new Set([...diff.added, ...diff.changed.map(c => c.after)]);
+  const had = (entry: Entry): Given =>
+    (before.find(h => h.entry.id === entry.id) ?? before.find(h => h.entry.text === entry.text))?.given ?? "left out";
+  return now.map(entry => ({ entry, given: told.has(entry) ? given : had(entry) }));
+};
 
 export const createNews = (deps: NewsDeps) => {
   const { root } = deps;
@@ -33,51 +50,74 @@ export const createNews = (deps: NewsDeps) => {
 
   const placesOf = (topic: string) => chainOf(topic).map(t => ({ topic: t, paths: topicPaths(root, t) }));
   const rulesOf = (file: string): string => parseContext(read(file)).body.trim();
-  const asNow = (topic: string): Known => {
-    const places = placesOf(topic);
-    return {
-      entries: new Map(places.flatMap(p => p.paths.lists.map(file => [file, binding(deps.entriesOf(file))] as const))),
-      rules: new Map(places.map(p => [p.paths.context, rulesOf(p.paths.context)])),
-    };
-  };
+  const bindingNow = (file: string): readonly Entry[] => binding(deps.entriesOf(file));
 
   return {
-    /** The session was just told everything. */
-    given(session: string, topic: string) {
-      known.set(session, asNow(topic));
+    /** The session begins anew, with the files as they were read for it: it has nothing of them until a part is handed over. */
+    began(session: string, chain: readonly ContextTopic[]) {
+      known.set(session, {
+        entries: new Map(chain.flatMap(t => t.lists.map(({ file, text }) => [file, binding(readEntries(text)).map(entry => ({ entry, given: "left out" as const }))] as const))),
+        rules: new Map(chain.map(t => [t.contextFile, t.body.trim()])),
+      });
     },
 
-    /** What changed since the session was last told; "" for nothing. */
-    told(session: string, topic: string): string {
+    /** It got this part: of each decision it has what stands there. */
+    handed(session: string, part: string, chain: readonly ContextTopic[]) {
       const before = known.get(session);
-      const now = asNow(topic);
-      known.set(session, now);
-      if (!before) return "";
-      const news = placesOf(topic).flatMap(({ topic: t, paths }): readonly News[] => {
+      if (!before) return;
+      const entries = new Map(before.entries);
+      for (const { file, text } of chain.flatMap(t => t.lists)) {
+        const given = givenIn(part, text);
+        entries.set(file, (entries.get(file) ?? []).map(h => ({ ...h, given: given.get(h.entry.id) ?? h.given })));
+      }
+      known.set(session, { ...before, entries });
+    },
+
+    /** What changed since the session was last told, "" for nothing; and which descriptions it has in their new words with that. */
+    told(session: string, topic: string): { readonly text: string; readonly rewritten: readonly Rewritten[] } {
+      const before = known.get(session);
+      const places = placesOf(topic);
+      const changes = places.flatMap(({ topic: t, paths }) =>
+        paths.lists.map((file) => {
+          const held = before?.entries.get(file) ?? [];
+          const entries = bindingNow(file);
+          return { topic: t, file, held, entries, diff: diffEntries(entriesIn(held), entries) };
+        }));
+      const rules = new Map(places.map(p => [p.paths.context, rulesOf(p.paths.context)]));
+      const lines = (file: string) => diffLines(before?.rules.get(file) ?? "", rules.get(file) ?? "");
+      const news = places.flatMap(({ topic: t, paths }): readonly News[] => {
         const title = deps.titleOf(t);
-        const lists = paths.lists.flatMap((file): readonly News[] => {
-          const diff = diffEntries(before.entries.get(file) ?? [], now.entries.get(file) ?? []);
+        const lists = changes.filter(c => c.topic === t && !isEmpty(c.diff)).map(({ file, diff }): News => {
           const by = diff.gone.flatMap((e) => {
             const next = deps.instead(file, e.id);
             return next ? [[e.id, next] as const] : [];
           });
-          return isEmpty(diff) ? [] : [{ title, file, diff, by: Object.fromEntries(by) }];
+          return { title, file, diff, by: Object.fromEntries(by) };
         });
-        const rules = diffLines(before.rules.get(paths.context) ?? "", now.rules.get(paths.context) ?? "");
-        const isOther = before.rules.has(paths.context) && rules.came.length + rules.gone.length > 0;
-        return [...lists, ...(isOther ? [{ title, file: paths.context, diff: NO_DIFF, by: {}, rules }] : [])];
+        const other = lines(paths.context);
+        const isOther = before?.rules.has(paths.context) && other.came.length + other.gone.length > 0;
+        return [...lists, ...(isOther ? [{ title, file: paths.context, diff: NO_DIFF, by: {}, rules: other }] : [])];
       });
-      return news.length > 0 ? newsText(news) : "";
+      const { text, given, rulesWhole } = newsText(news);
+      known.set(session, {
+        entries: new Map(changes.map(c => [c.file, heldNow(c.held, c.entries, c.diff, before ? given : "left out")])),
+        rules,
+      });
+      if (!before || news.length === 0) return { text: "", rewritten: [] };
+      const rewritten = news.flatMap(n => (n.rules && rulesWhole.has(n.file) ? [{ file: n.file, before: before.rules.get(n.file) ?? "", after: rules.get(n.file) ?? "" }] : []));
+      return { text, rewritten };
     },
 
     /** The session itself wrote this file: what it says now is no news to it. */
-    own(session: string, topic: string, isOwn: (file: string) => boolean) {
+    own(session: string, isOwn: (file: string) => boolean) {
       const before = known.get(session);
       if (!before) return;
-      const now = asNow(topic);
-      const kept = <T>(old: ReadonlyMap<string, T>, next: ReadonlyMap<string, T>): ReadonlyMap<string, T> =>
-        new Map([...old].map(([file, held]) => [file, isOwn(file) ? next.get(file) ?? held : held]));
-      known.set(session, { entries: kept(before.entries, now.entries), rules: kept(before.rules, now.rules) });
+      const entries = new Map([...before.entries].map(([file, held]) => {
+        if (!isOwn(file)) return [file, held] as const;
+        const next = bindingNow(file);
+        return [file, heldNow(held, next, diffEntries(entriesIn(held), next), "whole")] as const;
+      }));
+      known.set(session, { entries, rules: new Map([...before.rules].map(([file, text]) => [file, isOwn(file) ? rulesOf(file) : text])) });
     },
 
     /** The session itself wrote these entries, or took them out: that is no news to it. */
@@ -89,7 +129,8 @@ export const createNews = (deps: NewsDeps) => {
         const own = entries.get(file);
         if (!own) continue;
         const ids = new Set(changed.filter(c => c.file === file).map(c => c.entry));
-        entries.set(file, [...own.filter(e => !ids.has(e.id)), ...binding(deps.entriesOf(file)).filter(e => ids.has(e.id))]);
+        const written = bindingNow(file).filter(e => ids.has(e.id)).map(entry => ({ entry, given: "whole" as const }));
+        entries.set(file, [...own.filter(h => !ids.has(h.entry.id)), ...written]);
       }
       known.set(session, { ...before, entries });
     },

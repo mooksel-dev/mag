@@ -424,6 +424,73 @@ test("the state is not written over what the session has not seen", () => {
   assert.throws(() => memory.writeState("a", "pay", "x".repeat(5000)), /a few short lines/);
 });
 
+/** A call of the harness's own tool that wrote to a file, and what comes with its result. */
+const wrote = ({ memory }: ReturnType<typeof setUp>, id: string, tool: "Edit" | "Write" | "MultiEdit" | "Bash", input: Record<string, unknown>): string =>
+  memory.told(id, { hook_event_name: "PostToolUse", session_id: "x", tool_name: tool, tool_input: input });
+
+test("a description is written over only by a session that got the part it stands in, and got it whole", () => {
+  const mag = setUp([session("a"), session("kid", { topic: "pay/refunds" })]);
+  const about = mag.file("pay", "context.md");
+  writeFileSync(about, "---\ntitle: Pay\n---\nPayments of the shop.\n");
+  startOf(mag, "state", false, "a");
+  assert.throws(() => mag.memory.writeContext("a", "pay", "Something else."), /has not seen all it says[\s\S]*Payments of the shop/);
+  // One below it has the same words from the part about what is above.
+  startOf(mag, "topic", false, "kid");
+  assert.throws(() => mag.memory.writeContext("kid", "pay", "Something else."), /has not seen all it says/);
+  startOf(mag, "above", false, "kid");
+  assert.match(mag.memory.writeContext("kid", "pay", "Payments and refunds of the shop."), /^Written/);
+  // By hand, and longer than a session is given.
+  writeFileSync(about, `---\ntitle: Pay\n---\n${"One more rule of the shop.\n".repeat(300)}The last one.\n`);
+  startOf(mag, "topic", false, "a");
+  assert.throws(() => mag.memory.writeContext("a", "pay", "Something else."), /The last one\./);
+});
+
+test("a start, a /clear and a compaction begin anew: what the session had before is not taken for what it has now", () => {
+  const mag = setUp([session("a")]);
+  const file = mag.file("pay", "state.md");
+  writeFileSync(file, "The till is half done.\n");
+  startOf(mag, "state", false, "a");
+  startOf(mag, "topic", true, "a");
+  assert.throws(() => mag.memory.writeState("a", "pay", "The till is done."), /half done/);
+  assert.match(mag.memory.writeState("a", "pay", "The till is done."), /^Written/);
+});
+
+test("a session that changed the state with a tool of the harness has it, unless another one wrote there meanwhile", () => {
+  const mag = setUp([session("a"), session("b")]);
+  const file = mag.file("pay", "state.md");
+  writeFileSync(file, "The till is half done.\nRefunds wait.\n");
+  for (const id of ["a", "b"]) startOf(mag, "state", false, id);
+  const edit = (id: string, from: string, to: string) => {
+    writeFileSync(file, readFileSync(file, "utf8").replace(from, () => to));
+    wrote(mag, id, "Edit", { file_path: file, old_string: from, new_string: to });
+  };
+  edit("a", "half done", "done for $& and all");
+  assert.match(mag.memory.writeState("a", "pay", "The till is done. Refunds wait."), /^Written/);
+  edit("b", "Refunds wait", "Refunds go out");
+  assert.throws(() => mag.memory.writeState("b", "pay", "Refunds go out."), /The till is done\. Refunds go out/);
+  writeFileSync(file, "All of it is done.\n");
+  wrote(mag, "a", "Write", { file_path: file, content: "All of it is done.\n" });
+  assert.match(mag.memory.writeState("a", "pay", "All of it is done and paid."), /^Written/);
+  // A script says nothing of what it wrote.
+  writeFileSync(file, "Paid.\n");
+  wrote(mag, "a", "Bash", { command: `echo Paid. > ${file}` });
+  assert.throws(() => mag.memory.writeState("a", "pay", "Paid out."), /It says now:\n\nPaid\./);
+});
+
+test("a description that changed is known to a session once it was told all of what changed", () => {
+  const mag = setUp([session("a")]);
+  const about = mag.file("pay", "context.md");
+  const set = (words: string) => writeFileSync(about, `---\ntitle: Pay\n---\n${words}\n`);
+  set("Payments of the shop.");
+  startOf(mag, "topic", false, "a");
+  set("Payments of two shops.");
+  assert.match(mag.memory.told("a", prompt("go on")), /says of itself now: Payments of two shops\./);
+  assert.match(mag.memory.writeContext("a", "pay", "Payments of three shops."), /^Written/);
+  set(`Payments of three shops.\n${Array.from({ length: 90 }, (_, i) => `Rule ${i} of the shops.`).join("\n")}${"x".repeat(2400)}`);
+  assert.match(mag.memory.told("a", prompt("go on")), /more changed lines?: read the file/);
+  assert.throws(() => mag.memory.writeContext("a", "pay", "Payments of three shops."), /has not seen all it says/);
+});
+
 test("a session starts with the rules above, what is in force, and the other sessions of its topic", () => {
   const { memory, talks, file, record } = setUp([session("a"), session("new"), session("kid", { topic: "pay/refunds", lastMessage: "Half done" })]);
   writeFileSync(file("", "context.md"), "---\ntitle: Shop\n---\nEverything in English.\n");

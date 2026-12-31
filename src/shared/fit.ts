@@ -1,4 +1,4 @@
-import { readEntries, withIds, type Entry } from "./decisions.ts";
+import { pastLead, readEntries, withIds, type Entry } from "./decisions.ts";
 
 // Makes texts fit a limit without cutting an entry in the middle. A file of decisions goes whole while it can; then
 // every decision goes by its lead and the newest ones in full. Prose goes by whole blocks. What is left out is always
@@ -59,6 +59,23 @@ const shortOf = (e: Entry): string => `- ${e.lead}${e.date ? ` (${e.date})` : ""
 const fullOf = (e: Entry): string => {
   const [first = "", ...rest] = e.text.split("\n");
   return [`- ${first} ^${e.id}`, ...rest].join("\n");
+};
+
+/** Nothing but its date stands past the lead: given by that, it is given whole. */
+const isAllLead = (e: Entry): boolean => ["", `(${e.date})`].includes(pastLead(e));
+
+/** How much of a decision a session was given: all its words, only its lead, or nothing. */
+export type Given = "whole" | "short" | "left out";
+
+/** How much of each decision of a file stands in a text fitDecisions made, or in a page of it; those that do not are left out. */
+export const givenIn = (page: string, source: string): ReadonlyMap<string, Given> => {
+  const lines = withIds(source).split("\n");
+  const inLines = `\n${page}\n`;
+  const has = (text: string): boolean => inLines.includes(`\n${text}\n`);
+  return new Map(readEntries(source).filter(kept).flatMap((e): readonly (readonly [string, Given])[] => {
+    if (has(lines.slice(e.from, e.to).join("\n").trimEnd()) || has(fullOf(e))) return [[e.id, "whole"]];
+    return has(shortOf(e)) ? [[e.id, isAllLead(e) ? "whole" : "short"]] : [];
+  }));
 };
 
 /** What the model is told of the parts of the file that hold no decisions. */

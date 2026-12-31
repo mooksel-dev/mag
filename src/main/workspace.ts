@@ -269,8 +269,8 @@ export const nameProjectList = (root: string, topic: string, file: string) => {
 const OWN_TITLE = "# How the work goes here";
 
 /** The lists of a topic as one text: its project's as it is, then mag's own under a heading that says what they are. */
-const listsText = (lists: readonly string[]): string => {
-  const [first, ...rest] = lists.map(read).filter(text => text.trim() !== "");
+const listsText = (lists: ContextTopic["lists"]): string => {
+  const [first, ...rest] = lists.map(l => l.text).filter(text => text.trim() !== "");
   return [first ?? "", ...rest.map(text => `${OWN_TITLE}\n\n${text.replace(/^\s*# .*\n+/, "")}`)].join("\n\n");
 };
 
@@ -291,13 +291,15 @@ export const readContextInput = (root: string, topic: string): Omit<ContextInput
   const chain: readonly ContextTopic[] = chainOf(topic).map((t) => {
     const paths = topicPaths(root, t);
     const doc = parseContext(read(paths.context));
+    const lists = paths.lists.map(file => ({ file, text: read(file) }));
     return {
       title: doc.meta.title || nameOf(root, t),
       dir: paths.dir,
       body: doc.body,
       contextFile: paths.context,
-      decisions: listsText(paths.lists),
-      decisionsFile: paths.lists.filter(file => read(file).trim() !== "").join(" and ") || paths.decisions,
+      decisions: listsText(lists),
+      decisionsFile: lists.filter(l => l.text.trim() !== "").map(l => l.file).join(" and ") || paths.decisions,
+      lists,
     };
   });
   const self = findTopic(tree, topic);

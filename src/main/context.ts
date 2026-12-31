@@ -23,6 +23,8 @@ export type ContextTopic = {
   readonly contextFile: string;
   readonly decisions: string;
   readonly decisionsFile: string;
+  /** The lists the decisions are from, each as its file says. */
+  readonly lists: readonly { readonly file: string; readonly text: string }[];
 };
 
 export type Neighbour = {
@@ -271,6 +273,10 @@ const opening = (input: ContextInput, topic: ContextTopic): string => {
   return `You are in the topic "${path}" of a mag workspace. Its files: ${files.join(", ")}.`;
 };
 
+/** What stands right over the words of a topic: over its own, and over those of one above it. */
+export const WHAT_IT_IS = "### What it is";
+export const aboveHeading = (topic: Pick<ContextTopic, "title">): string => `## ${topic.title}`;
+
 /** Rules and decisions of the topics above, the closest one with the most room. */
 const aboveText = (above: readonly ContextTopic[], room: number): string => {
   const parts = above
@@ -281,7 +287,7 @@ const aboveText = (above: readonly ContextTopic[], room: number): string => {
   return parts
     .map((p, i) =>
       [
-        `## ${p.t.title}`,
+        aboveHeading(p.t),
         ...(p.body ? [fitProse(p.body, given[i * 2] ?? 0, p.t.contextFile)] : []),
         ...(p.decisions ? ["### Decisions", fitDecisions(p.decisions, given[i * 2 + 1] ?? 0, p.t.decisionsFile)] : []),
       ].join("\n"))
@@ -312,7 +318,7 @@ export const buildContext = (input: ContextInput): Context => {
   const first = [
     opening(input, topic),
     input.relation ?? "",
-    topic.body.trim() ? `### What it is\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : "",
+    topic.body.trim() ? `${WHAT_IT_IS}\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : "",
     neighbours ? `### Nearby topics (their files have the rest)\n${fitProse(neighbours, NEIGHBOURS_SHARE, `${topic.dir} and beside it`)}` : "",
   ];
   const above = inPages(PART_MAX, 2, room => aboveText(input.chain.slice(0, -1), room));
