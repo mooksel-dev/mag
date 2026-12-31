@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_CONNECTORS } from "../shared/connectors.ts";
+import { goOnText } from "../shared/process-end.ts";
 import { EMPTY_INFO } from "../shared/session-info.ts";
 import type { Author } from "../shared/journal.ts";
 import type { Chat, ModelChoice, Need, PermissionMode, Session, StartOptions } from "../shared/types.ts";
@@ -429,7 +430,7 @@ test("connectors: secrets, blanks and the open directory stay with the person", 
   assert.deepEqual(log.map(l => (l as readonly unknown[])[0]), ["add", "addOwn", "configure"]);
 });
 
-test("a chat as text: the latest messages with their steps", () => {
+test("a chat as text: the latest messages with their steps, each under who wrote it", () => {
   const chat = {
     stamp: "",
     tokens: 0,
@@ -443,6 +444,8 @@ test("a chat as text: the latest messages with their steps", () => {
     ],
   } as unknown as Chat;
   assert.equal(chatText(chat, 2), "Person: New\n  · Bash: pnpm test\nAgent: Passed");
+  const goesOn = goOnText({ why: "mag", said: "", at: "" }, { gaveWork: false });
+  assert.equal(chatText({ ...chat, items: [{ kind: "user", id: "6", text: goesOn, images: 0, at: "" }] }, 1), goesOn);
 });
 
 test("the server: only with a key of a session, never for a page in a browser", async () => {

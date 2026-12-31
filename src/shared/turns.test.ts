@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { wakeText } from "./ends.ts";
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
-import { goOnText } from "./process-end.ts";
-import type { ChatItem, ChatTool } from "./transcript.ts";
-import { callThatAsked, didOf, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
+import { goOnLine, goOnText } from "./process-end.ts";
+import { parseTranscript, type ChatItem, type ChatTool } from "./transcript.ts";
+import { callThatAsked, didOf, hasNews, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
+import type { BackgroundTask, SessionStatus } from "./types.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
 
@@ -29,6 +30,21 @@ const tool = (id: string, minute: number, name = "Read", more: Partial<ChatTool>
 });
 const woke = (id: string, minute: number): ChatItem =>
   user(id, minute, wakeText([{ name: "Tales", place: "", end: { id: "e", at: at(minute), session: "s1", book: "s1", to: "c", wake: true, failed: false, text: "Done", given: false } }]));
+
+const COMMAND: BackgroundTask = { id: "b1", type: "shell", label: "Check the shop every hour" };
+/** mag's message to a session that had this running when mag was closed. */
+const goesOn = (minute: number, status: SessionStatus = "your-turn", background = [COMMAND]): ChatItem & { readonly text: string } => {
+  const text = goOnText({ why: "mag", said: "", at: at(minute), was: { status, background } }, { gaveWork: false });
+  return { kind: "user", id: "on", text, images: 0, at: at(minute) };
+};
+/** What the harness itself writes of that command, after a turn or before a message, and in the middle of a turn. */
+const lost = (id: string, minute: number, midTurn = false): ChatItem => {
+  const notice = "<task-notification>\n<task-id>b1</task-id>\n<status>stopped</status>\n<summary>Background shell command didn't finish before the previous session ended</summary>\n</task-notification>";
+  const line = midTurn ? { type: "attachment", attachment: { type: "queued_command", prompt: notice } } : { type: "user", message: { content: notice } };
+  const [note] = parseTranscript(JSON.stringify({ ...line, uuid: id, timestamp: at(minute) }));
+  assert.equal(note?.kind, "note");
+  return note;
+};
 
 /** A row as a word, for a glance. */
 const shape = (row: Row): string =>
@@ -74,9 +90,54 @@ test("of the turns nobody asked for only the last in a row is whole, and \"nothi
 });
 
 test("a turn mag had go on is a turn as any other, but that nothing was needed is not said", () => {
-  const goesOn = (minute: number) => user("on", minute, goOnText({ why: "mag", said: "", at: at(minute) }, { gaveWork: false }));
   assert.deepEqual(shapes([user("ask", 0), tool("a", 1), goesOn(2), tool("b", 3), said("answer", 4), ended("build", 5), said("more", 6)]), ["ask", "tools:a", "on", "tools:b", "answer", "build", "more"]);
   assert.deepEqual(shapes([user("ask", 0), goesOn(2), said("n", 3, NOTHING_NEEDED)]), ["ask", "on"]);
+});
+
+test("what stopped with mag is said once, by its name; the harness's note of it stands where mag named nothing", () => {
+  const talk = [user("ask", 0), said("answer", 1)];
+  const nothing = said("n", 7, NOTHING_NEEDED);
+  // The harness writes it after the turn, in the middle of it, or before the message that begins it; one for each command.
+  assert.deepEqual(shapes([...talk, goesOn(5), nothing, lost("l1", 8), lost("l2", 8)]), ["ask", "answer", "on"]);
+  assert.deepEqual(shapes([...talk, goesOn(5), tool("look", 6), lost("l1", 4, true), nothing]), ["ask", "answer", "on", "tools:look"]);
+  assert.deepEqual(shapes([...talk, lost("l1", 4), lost("l2", 4), goesOn(5), said("started again", 7)]), ["ask", "answer", "on", "started again"]);
+  assert.equal(goOnLine(goesOn(5).text), "mag was closed, and this stopped with it: “Check the shop every hour”");
+  assert.equal(goOnLine(goesOn(5, "working").text), "mag was closed in the middle of this, and had it go on. Stopped with it: “Check the shop every hour”");
+  // Started in the very turn that was cut off, mag does not know it.
+  assert.deepEqual(shapes([...talk, lost("l1", 4), goesOn(5, "working", []), said("started again", 7)]), ["ask", "answer", "l1", "on", "started again"]);
+  // The person closed the session, and wrote to it again; also when it had started the command once more after mag's message.
+  assert.deepEqual(shapes([...talk, lost("l1", 4), user("and", 5), said("yes", 6)]), ["ask", "answer", "l1", "and", "yes"]);
+  assert.deepEqual(shapes([...talk, goesOn(5), nothing, user("and", 8), said("yes", 9), lost("l1", 10)]), ["ask", "answer", "on", "and", "yes", "l1"]);
+  assert.deepEqual(shapes([...talk, goesOn(5), tool("start", 6), said("runs again", 7), lost("l1", 9), user("and", 10)]), ["ask", "answer", "on", "tools:start", "runs again", "l1", "and"]);
+});
+
+test("news to a person who was away is what was said or asked meanwhile, not steps, notes and the way to \"nothing needed\"", () => {
+  /** They left after the answer, and came back at half past. */
+  const isNews = (...came: readonly ChatItem[]): boolean => hasNews([user("ask", 0), said("answer", 1), ...came], at(2), at(30));
+  const nothing = said("n", 7, NOTHING_NEEDED);
+  // mag had it go on, and nothing was needed: the harness's note alone, and a step with that note in the same turn.
+  assert.equal(isNews(goesOn(5), nothing, lost("l1", 8)), false);
+  assert.equal(isNews(goesOn(5), said("let me look", 6), tool("look", 6), lost("l1", 4, true), nothing), false);
+  assert.equal(isNews(lost("l1", 5)), false);
+  // An answer, an error in its place, a question, the end of a session.
+  assert.equal(isNews(goesOn(5), tool("look", 6), said("the paper is here", 7)), true);
+  assert.equal(isNews(user("and", 5), { kind: "note", id: "error", text: "API Error", at: at(7), failed: true }), true);
+  assert.equal(isNews(user("and", 5), tool("ask", 6, "AskUserQuestion", { done: false, asked: true })), true);
+  assert.equal(isNews(woke("ended", 5), nothing), true);
+  // The turn still goes on: steps alone are none, also one that waits for a permission; what was said so far is.
+  assert.equal(isNews(goesOn(5), tool("look", 6), tool("order", 7, "Bash", { done: false, asked: true })), false);
+  const turn = [goesOn(5), tool("look", 6), said("now the shelves", 7), tool("count", 8)];
+  assert.equal(isNews(...turn), true);
+  // And it stays so while they are here, whatever comes then, unless nothing was needed.
+  assert.equal(isNews(...turn, said("all there", 31)), true);
+  assert.equal(isNews(...turn, { kind: "note", id: "stop", text: "Interrupted", at: at(31), stopped: true }), true);
+  assert.equal(isNews(...turn, { kind: "command", id: "effort", text: "/effort high", at: at(31) }, tool("more", 32)), true);
+  assert.equal(isNews(...turn, said("n", 31, NOTHING_NEEDED)), false);
+  assert.equal(isNews(goesOn(5), tool("look", 6), said("all there", 31)), false);
+  // The person asked, so they have an answer to read, also when nothing was needed for what ended meanwhile.
+  assert.equal(isNews(user("and", 3), said("40 boxes are here", 4), ended("build", 5, { midTurn: true }), nothing), true);
+  // What was said in a turn that was cut off is all there is to read of it.
+  assert.equal(isNews(user("and", 3), said("40 boxes are on the way", 4), goesOn(5, "working"), nothing), true);
 });
 
 test("the line names what matters: sessions, files, notes", () => {

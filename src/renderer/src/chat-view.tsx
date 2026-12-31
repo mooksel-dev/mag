@@ -5,7 +5,7 @@ import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
 import { comesBack, waitsOf } from "../../shared/status.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
-import { endedWords } from "../../shared/process-end.ts";
+import { endedWords, isGoOn } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
 import { contextUsed } from "../../shared/context-used.ts";
 import { openNeeds } from "../../shared/needs.ts";
@@ -348,7 +348,8 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     aimAt();
     focusComposer();
   };
-  const lastOwn = items.filter(i => i.kind === "user" || i.kind === "command").at(-1);
+  // When mag had the session go on, what the person said before that is still their last message.
+  const lastOwn = items.filter(i => (i.kind === "user" && !isGoOn(i.text)) || i.kind === "command").at(-1);
   const talk: Talk = {
     session: session.id,
     places,

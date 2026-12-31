@@ -2,6 +2,7 @@ import { endsIn } from "./ends.ts";
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { stems } from "./find.ts";
 import { cardOf } from "./journal.ts";
+import { goOnLine, isGoOn } from "./process-end.ts";
 import type { ChatItem } from "./transcript.ts";
 
 // What was said in a conversation, without the work between, and how a word of it is found again.
@@ -22,6 +23,7 @@ const saidBy = (item: Extract<ChatItem, { readonly kind: "user" }>): Spoken => {
     const names = ends.map(e => `"${e.name}" ${e.failed ? "stopped before it was done" : "finished"}`);
     return { who: "mag", at: item.at, text: `(work under this chat ended: ${names.join(", ")})` };
   }
+  if (isGoOn(item.text)) return { who: "mag", at: item.at, text: `(${goOnLine(item.text)})` };
   const agent = AGENT_WROTE.exec(item.text);
   const who = agent ? `the agent of the session "${agent[1]}"` : item.sent ? "a program" : "person";
   const images = item.images > 0 ? ` (with ${item.images} image${item.images === 1 ? "" : "s"})` : "";
