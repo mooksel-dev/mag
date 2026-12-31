@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { keptItems } from "../shared/conversation-copy.ts";
-import { wakeText } from "../shared/ends.ts";
+import { alongText, wakeText } from "../shared/ends.ts";
 import { goOnText } from "../shared/process-end.ts";
 import { transcriptReader } from "../shared/transcript.ts";
 import type { BackgroundTask, Session } from "../shared/types.ts";
@@ -59,6 +59,11 @@ const setUp = () => {
     runs(call: string, task: string) {
       line({ type: "assistant", uuid: `a-${call}`, message: { id: `r-${call}`, role: "assistant", content: [{ type: "tool_use", id: call, name: "Bash", input: { command: "count" } }] } });
       line({ type: "user", uuid: `t-${call}`, message: { role: "user", content: [{ type: "tool_result", tool_use_id: call, content: `Command running in background with ID: ${task}. Output is being written to a file` }] } });
+    },
+    /** What mag's hook told it of a part that ended, beside the last step. */
+    told(asked: string) {
+      const end = { id: "e1", at: at(1), session: "helper", book: "helper", to: "work", wake: true, failed: false, text: "Read.", given: false };
+      line({ type: "attachment", uuid: `h-${asked}`, attachment: { type: "hook_additional_context", content: [alongText([{ name: "Helper", place: "", asked, end }])] } });
     },
     comesBack(task: string, call = "", isMid = false) {
       (isMid ? queued : user)(`n-${task}`, notice(task, call));
@@ -164,4 +169,36 @@ test("a turn the transcript does not have yet is told from what the harness said
   // A command the harness runs by itself begins none.
   user("m1", "<command-name>/model</command-name>\n<command-args>opus</command-args>");
   assert.deepEqual(whose(), [[prices], false]);
+});
+
+test("what a session was told along with a step says whose the turn is too, and after a restart it is read again", () => {
+  const { given, says, runs, told, whose, journal, only } = setUp();
+  const gives = (text: string) => {
+    const id = journal.said("helper", { topic: "shop", by: "agent", from: "work", text });
+    return () => journal.append("helper", { k: "ended", id: `e-${id}`, at: journal.of("work").messages.at(-1)?.at ?? "", to: "work", wake: true, failed: false, text: "Read.", message: id });
+  };
+  const prices = says("Check the prices", "agent", { from: "lead" });
+  gives("Read the price list")();
+  const taxes = says("Check the taxes", "agent", { from: "manager" });
+  const later = gives("Read the tax list");
+  runs("c1", "b1");
+  assert.deepEqual(whose(), [[taxes], false]);
+  told("Read the price list");
+  assert.deepEqual(whose(), [[taxes, prices], false]);
+  // The part it gave out before it was told that is for the work it was at then.
+  const part = journal.of("helper").messages.at(-1)?.at ?? "";
+  assert.deepEqual(given.worksAt("work", part)?.map(m => m.id), [taxes]);
+  // mag was closed in the middle of that turn: what goes on with it is for both.
+  const goOn = goOnText({ why: "mag", said: "", at: at(1) }, { gaveWork: true });
+  says(goOn, "mag");
+  assert.deepEqual(whose(), [[taxes, prices], false]);
+  only.copy = true;
+  assert.deepEqual(whose(), [[taxes, prices], false]);
+  only.copy = false;
+  later();
+  // Of two pieces of work nobody can say which this was for: neither is said to be done.
+  says("Which port is it?", "owner");
+  told("Something nobody gave");
+  assert.deepEqual(whose(), [[], true]);
+  assert.deepEqual(given.unfinished("work").map(m => m.id), [prices, taxes]);
 });

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { alongText, END_ROOM, ENDS_AT_ONCE, ENDS_MARK, waitingIn, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
+import { alongText, END_ROOM, ENDS_AT_ONCE, ENDS_MARK, endName, waitingIn, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
 import { comesBack } from "../shared/status.ts";
@@ -100,7 +100,7 @@ export const createEnds = (deps: EndsDeps) => {
       .filter((end) => {
         const session = sessionOf(end.session);
         const isGone = end.book !== end.session || !session;
-        return !onTheirWay.has(end.id) && (!isGone || end.name !== undefined);
+        return !onTheirWay.has(endName(end)) && (!isGone || end.name !== undefined);
       })
       .sort((a, b) => a.at.localeCompare(b.at));
   };
@@ -112,8 +112,8 @@ export const createEnds = (deps: EndsDeps) => {
   };
 
   /** Written down in each journal that has them: of a session that is deleted meanwhile, that is another one. */
-  const give = (ids: readonly string[]) => {
-    const told = journal.ends().filter(e => ids.includes(e.id) && !e.given);
+  const give = (names: readonly string[]) => {
+    const told = journal.ends().filter(e => names.includes(endName(e)) && !e.given);
     for (const book of new Set(told.map(e => e.book))) {
       journal.append(book, { k: "given", ids: told.filter(e => e.book === book).map(e => e.id), at: deps.now().toISOString() });
     }
@@ -156,10 +156,16 @@ export const createEnds = (deps: EndsDeps) => {
         if (!mayWake(to) || !ends.some(e => e.wake)) return;
         // Written down as told once the harness took it: it may not start, and then nobody was told.
         const text = wakeText(asLines(ends, to));
-        telling.set(id, [...(telling.get(id) ?? []), { text: sameWords(text), ends: ends.map(e => e.id) }]);
+        telling.set(id, [...(telling.get(id) ?? []), { text: sameWords(text), ends: ends.map(endName) }]);
         deps.send(id, text);
       }, gather),
     );
+  };
+
+  /** One that no end in this journal has: `given` names them there by the id alone. */
+  const newId = (book: string): string => {
+    const id = `e${randomBytes(3).toString("hex")}`;
+    return journal.of(book).ends.some(e => e.id === id) ? newId(book) : id;
   };
 
   type NoteMore = {
@@ -183,7 +189,7 @@ export const createEnds = (deps: EndsDeps) => {
     journal.append(isGoing ? to : session.id, {
       ...(isGoing && { of: session.id }),
       k: "ended",
-      id: `e${randomBytes(3).toString("hex")}`,
+      id: newId(isGoing ? to : session.id),
       at: deps.now().toISOString(),
       to,
       wake,
@@ -295,7 +301,7 @@ export const createEnds = (deps: EndsDeps) => {
       return closed.filter(to => untold.has(to.id)).flatMap(to =>
         waitingFor(to.id).filter(e => e.wake && e.message).map((end): Report => {
           const from = sessionOf(end.session);
-          return { id: end.id, session: from?.id ?? "", item: from ? answerAt(end) : "", name: from?.name ?? end.name ?? "", to: to.id, toName: to.name, asked: askedOf(end), said: end.text, at: end.at };
+          return { id: endName(end), session: from?.id ?? "", item: from ? answerAt(end) : "", name: from?.name ?? end.name ?? "", to: to.id, toName: to.name, asked: askedOf(end), said: end.text, at: end.at };
         }));
     },
 
@@ -383,7 +389,8 @@ export const createEnds = (deps: EndsDeps) => {
       const givers = [...new Set(own.map(e => e.to))].filter(to => sessionOf(to) || !deps.isDeleted(to));
       for (const end of givers.flatMap(to => waitingIn(own.filter(e => e.to === to)))) {
         const { session: _session, book: _book, given: _given, ...line } = end;
-        journal.append(end.to, { k: "ended", ...line, ...(end.message && { asked: askedOf(end) }), name: session.name, topic: session.topic, of: id });
+        const free = journal.of(end.to).ends.some(e => e.id === line.id) ? newId(end.to) : line.id;
+        journal.append(end.to, { k: "ended", ...line, id: free, ...(end.message && { asked: askedOf(end) }), name: session.name, topic: session.topic, of: id });
       }
       const isAtWork = status === "working" || status === "starting" || status === "needs-you" || deps.isWaitingForLimit(session);
       for (const { work, isReported } of isAtWork ? cutOff(id, status) : []) note(session, work, "It was deleted before it was done.", true, { quiet: true, isReported, isGoing: true });
@@ -396,7 +403,7 @@ export const createEnds = (deps: EndsDeps) => {
       // What there is no room for comes with the next step.
       const ends = to ? some(waitingFor(id), Math.min(ENDS_AT_ONCE, Math.floor(room / END_ROOM))) : [];
       if (!to || ends.length === 0) return "";
-      give(ends.map(e => e.id));
+      give(ends.map(endName));
       toldInTurn.set(id, [...(toldInTurn.get(id) ?? []), ...ends.filter(e => e.wake)]);
       return alongText(asLines(ends, to), room);
     },

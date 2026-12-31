@@ -121,7 +121,12 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
    */
   const worksAt = (id: string, turns: readonly Turn[], moment: string): readonly Message[] | null => {
     const began = turns.filter(turn => turn[0] && opens(turn[0]) && itemAt(turn[0]) <= moment).at(-1);
-    if (began) return worksIn(id, turns, turns.indexOf(began));
+    if (began) {
+      // What came into that turn later was not known yet.
+      const soFar = began.filter(item => itemAt(item) <= moment).map(item => (item.told ? { ...item, told: item.told.filter(t => t.at <= moment) } : item));
+      const at = turns.indexOf(began);
+      return worksIn(id, [...turns.slice(0, at), soFar], at);
+    }
     const word = journal.of(id).messages.filter(m => m.by !== "mag" && !m.dropped && !m.joined && !isReport(m) && m.at <= moment).at(-1);
     return word ? [word].filter(isWork) : null;
   };
@@ -144,10 +149,28 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     const told = toldIn(text).filter(t => !t.isPersons);
     if (told.length > 0) return worksOfParts(id, turns, told.map(t => partOf(id, t.session, t, until || "~")), until);
     // Nothing came between that turn and this one: what it was for, this one is for.
-    const before = isAfterLimit(text) && turns.length > 0 ? worksIn(id, turns, turns.length - 1) : [];
-    if (before.length > 0) return before;
+    const before = isGoOn(text) && turns.length > 0 ? worksIn(id, turns, turns.length - 1) : [];
+    const isOpen = (work: Message): boolean => unfinished(id).some(m => m.id === work.id);
+    if (isAfterLimit(text) && before.length > 0) return before;
+    if (before.some(isOpen)) return before.filter(isOpen);
     const last = takenLast(id, until);
-    return last.length === 0 && isGoOn(text) && turns.length > 0 ? worksIn(id, turns, turns.length - 1) : last;
+    return last.length > 0 ? last : before;
+  };
+
+  /** Nothing says what a part was given for: only when there is one piece of work it can be is it that, so that nobody hears of another's. */
+  const onlyOne = (id: string): readonly Message[] => (unfinished(id).length === 1 ? unfinished(id) : []);
+
+  /** The work a turn was told of ended parts of, beside what it was at. */
+  const worksOfTold = (id: string, turns: readonly Turn[], at: number): readonly Message[] => {
+    const turn = turns[at] ?? [];
+    const began = itemAt(turn[0]);
+    return turn.flatMap(item => item.told ?? []).filter(t => !t.isPersons).flatMap((t) => {
+      const part = partOf(id, t.session, t, t.at);
+      if (!part) return onlyOne(id);
+      const isStopped = journal.of(t.session).ends.filter(e => e.message === part.id && e.at <= t.at).at(-1)?.wake === false;
+      // What this very turn gave out is of what the turn is for already.
+      return isStopped || (began !== "" && part.at >= began) ? [] : worksAt(id, turns.slice(0, at), part.at) ?? onlyOne(id);
+    });
   };
 
   const once = (works: readonly Message[]): readonly Message[] => works.filter((m, i) => works.findIndex(other => other.id === m.id) === i);
@@ -170,7 +193,7 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
       const isTimer = i === 0 && item.kind === "user" && item.sent === true && said.length === 0;
       return isTimer ? leftRunning(id, until) : [];
     });
-    return once(works);
+    return once([...works, ...worksOfTold(id, turns, at)]);
   };
 
   const isPersonsOwn = (m: Message): boolean => m.by === "owner" || m.by === "schedule";
@@ -216,7 +239,11 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
 
     /** The work of a session that these ends of parts are for. */
     worksOf(id: string, ends: readonly End[]): readonly Message[] {
-      return once(worksOfParts(id, turnsIn(itemsOf(id)), ends.map(e => partOf(id, e.session, e, e.at))));
+      const turns = turnsIn(itemsOf(id));
+      return once(ends.flatMap((e) => {
+        const part = partOf(id, e.session, e, e.at);
+        return (part ? worksAt(id, turns, part.at) : null) ?? onlyOne(id);
+      }));
     },
 
     /** The harness says that a turn begins, and with what. */

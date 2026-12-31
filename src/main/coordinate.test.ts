@@ -1203,3 +1203,41 @@ test("ends: a process that ends in the person's own turn wakes nobody for work t
   assert.equal(told.length, 2);
   assert.match(told[1]?.[1] ?? "", /asked "Count the stock"\) stopped before it was done/);
 });
+
+test("ends: two ends of two sessions can have the same id: each is told by itself, along with a step and in a message that wakes", async () => {
+  const { memory, told, harness, set } = setUp([GIVER, session("lead"), session("a", { by: "giver" }), session("b", { by: "lead" })]);
+  const end = { k: "ended" as const, id: "eabcdef", at: at(1), wake: true, failed: false };
+  const given = () => ["a", "b"].map(id => memory.journal.of(id).ends.map(e => e.given));
+  const writes = () => {
+    memory.journal.append("a", { ...end, to: "giver", text: "Prices.", message: "m1" });
+    memory.journal.append("b", { ...end, to: "lead", text: "Taxes.", message: "m2" });
+  };
+  writes();
+  assert.match(memory.told("giver", TOOL), /Prices\./);
+  assert.deepEqual(given(), [[true], [false]]);
+  harness.takes = false;
+  memory.catchUp();
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["lead"]);
+  // On its way to the one, it is still to be told to the other.
+  set("giver", { status: "working" });
+  memory.journal.append("a", { ...end, id: "e2", to: "giver", text: "Stock.", message: "m3" });
+  assert.match(memory.told("giver", TOOL), /Stock\./);
+  assert.deepEqual(given(), [[true, true], [false]]);
+  memory.told("lead", event("UserPromptSubmit", { prompt: told[0]?.[1] ?? "" }));
+  assert.deepEqual(given(), [[true, true], [true]]);
+});
+
+test("ends: what a deleted session had not told keeps apart from an end of the one it goes to, also when both have one id", () => {
+  const { memory, live, say } = setUp([GIVER, session("mid", { by: "giver" }), session("a", { by: "mid" })]);
+  const end = { k: "ended" as const, id: "eabcdef", at: at(1), wake: true, failed: false };
+  memory.journal.append("mid", { ...end, to: "giver", text: "Of mid.", message: "m1" });
+  say("a", "Read", "agent", "mid");
+  memory.journal.append("a", { ...end, to: "mid", text: "Of a.", message: "m2" });
+  memory.removed("a", "your-turn");
+  live.sessions = live.sessions.filter(s => s.id !== "a");
+  rmSync(memory.journal.fileOf("a"));
+  assert.deepEqual(memory.journal.of("mid").ends.map(e => [e.session, e.text]), [["mid", "Of mid."], ["a", "Of a."]]);
+  assert.match(memory.told("mid", TOOL), /Of a\./);
+  assert.deepEqual(memory.journal.of("mid").ends.map(e => e.given), [false, true]);
+});

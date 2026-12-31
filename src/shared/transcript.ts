@@ -7,6 +7,7 @@
 // the moment it does. The call that sent it carries that.
 
 import { DRAW_TOOL } from "./drawing.ts";
+import { toldAlong, type Told } from "./ends.ts";
 import { newsNote } from "./news.ts";
 import { serverTitle } from "./outside-steps.ts";
 
@@ -51,7 +52,10 @@ export type AgentRun = {
   readonly ms?: number;
 };
 
-export type ChatItem =
+/** What mag told the session with this step of parts of its work that ended, and when. The chat does not show it: it says whose the turn is. */
+type WithTold = { readonly told?: readonly (Told & { readonly at: string })[] };
+
+export type ChatItem = WithTold & (
   | {
     readonly kind: "user";
     readonly id: string;
@@ -91,7 +95,8 @@ export type ChatItem =
   /** What stood here until the conversation went back to this place: out of the session's sight, and kept to look at. */
   | { readonly kind: "left"; readonly id: string; readonly at: string; readonly items: readonly ChatItem[] }
   | ChatCommand
-  | ChatTool;
+  | ChatTool
+);
 
 /** A slash command the person ran ("/model opus"), or one for the shell ("! git status"). */
 export type ChatCommand = {
@@ -614,7 +619,12 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
     }
     // What a hook of mag's told the model: news of decisions show, in a line.
     if (line.type === "attachment" && line.attachment?.type === "hook_additional_context") {
-      const note = newsNote([line.attachment.content].flat().map(text).join("\n"));
+      const said = [line.attachment.content].flat().map(text).join("\n");
+      const told = toldAlong(said).map(t => ({ ...t, at }));
+      const step = items.map(item => !isAside(item)).lastIndexOf(true);
+      const beside = items[step];
+      if (told.length > 0 && beside) items[step] = { ...beside, told: [...(beside.told ?? []), ...told] };
+      const note = newsNote(said);
       if (note !== null) items.push({ kind: "note", id, text: note, at });
       return;
     }
