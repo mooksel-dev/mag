@@ -125,7 +125,7 @@ and what you send meanwhile goes in after it.
   A command, a monitor or a timer may run for good, so it holds no report back; the report names it, and when it ends
   after all, its turn is reported too. A session the usage limit broke off is still at its work as long as it is to go on
   by itself; that it stopped is reported only when it does not. One that waits for the limit is not woken by work it gave out: what
-  ended comes along when it goes on, or with your next message there. A report waits while you write in that session, and not while it is at other
+  ended comes along when it goes on, or with your next message there, and wakes it as soon as it waits no more. A report waits while you write in that session, and not while it is at other
   given work. Ends within twenty seconds go together, in one turn. That session writes to you when what you asked for
   is ready, when you have to decide, or when something does not agree; otherwise it says nothing, and only a line
   names the work that finished. What you ask for in a session it started wakes nobody, also when you answer a question

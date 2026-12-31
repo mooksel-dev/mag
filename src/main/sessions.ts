@@ -51,6 +51,8 @@ type SessionsDeps = {
   onNotice?(text: string): void;
   /** How long the harness may take to say that it took a message; for tests. */
   readonly takenMs?: number;
+  /** How long a session may be silent after mag had it go on once the usage limit was over; for tests. */
+  readonly goesOnMs?: number;
   /** How many compactions of the session came to an end, as its transcript has it. */
   compactions?(id: string): number;
   onData(id: string, data: string): void;
@@ -648,6 +650,8 @@ export const createSessions = (deps: SessionsDeps) => {
         booting.delete(id);
         opening.delete(id);
         update(id, r => ({ ...r, deaf: true, status: "your-turn", ended: undefined }));
+        // Nothing would say whether it went on.
+        goesOnNoMore(id, "failed");
         return flush(id);
       }
       const waits = ASKS_KEYS.test(stripAnsi(tail)) || Date.now() - began > START_MAX_MS;
@@ -1195,8 +1199,8 @@ export const createSessions = (deps: SessionsDeps) => {
         // Until it was told: mag may be closed again before that.
         ...(ended && { ended: { ...ended, was: { status: "working", background: ended.was?.background ?? [] } } }),
       }));
-      freeIfSilent(id, OPENING_MS, () => {
-        update(id, r => ({ ...r, leftAtLimit: "failed" }));
+      freeIfSilent(id, deps.goesOnMs ?? OPENING_MS, () => {
+        update(id, r => leftAtLimit(r, "failed"));
         if (goesOn) deps.onGoesOnNoMore?.(id, goesOn);
       });
       pass(id, { text, own: false, id: undefined, n: 0, refusal: goesOn });

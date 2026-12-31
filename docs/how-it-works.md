@@ -297,7 +297,7 @@ because mag was closed: it does so at its time, and the message also names what 
 
 A session with `goesOn` is still at the work another one gave it: nothing is reported, also when mag starts. When the field
 goes and mag did not have the session go on, the end of that turn is written into the journal then. Ends of work it gave
-out itself do not wake it: they come along with its next turn. A run of a schedule with `goesOn` counts as going, and a time
+out itself do not wake it: they come along with its next turn, or wake it once the field is gone without one. A run of a schedule with `goesOn` counts as going, and a time
 of that schedule that comes meanwhile waits until the run is over.
 
 A mag from before this passes both fields over and leaves them in the row. It shows such a session as one that broke off

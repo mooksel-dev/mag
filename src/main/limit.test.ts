@@ -366,3 +366,25 @@ for (const [what, event, reason] of [
     mag.quit();
   });
 }
+
+test("Claude never takes the message: it is left to the person, also when mag is opened again after that", async () => {
+  const mag = await shop();
+  const id = await refused(mag);
+  heard(mag, id, { background_tasks: [{ id: "b1", type: "shell", command: "mind the till" }] });
+  mag.quit();
+  isOver(mag);
+  const next = await open(mag.root, true, TAKEN_MS, 1000);
+  next.sessions.open(id);
+  await settled(next, id);
+  assert.equal(now(next, id).ended?.why, "mag");
+  // Its own menu takes the keys, and no hook says so.
+  next.sessions.write(id, "/rewind\r");
+  await wait(300);
+  next.sessions.goOnAfterLimit(id, limitOverText(now(next, id).ended));
+  await until("it was silent for too long", () => why(next, id) === "failed");
+  assert.deepEqual([now(next, id).status, now(next, id).ended], ["your-turn", undefined]);
+  const last = await again(next);
+  await wait(NOTHING_MS);
+  assert.deepEqual([last.sessions.running(id), now(last, id).status, words(last, id), why(last, id)], [false, "closed", ["Count the till"], "failed"]);
+  last.quit();
+});

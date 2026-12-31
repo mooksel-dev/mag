@@ -22,8 +22,8 @@ export type Mag = Awaited<ReturnType<typeof open>>;
 /** Those that are open now. */
 export const RUNNING = new Set<Mag>();
 
-/** `takenMs`: how long a session has to be silent until it is sure that nothing is on its way there. */
-export const open = async (root: string, alone = true, takenMs?: number) => {
+/** `takenMs`: how long a session has to be silent until it is sure that nothing is on its way there; `goesOnMs`: how long one that mag had go on may be. */
+export const open = async (root: string, alone = true, takenMs?: number, goesOnMs?: number) => {
   const { lastOpenAtMs, gone } = openedBy(root);
   const said: (readonly [string, string])[] = [];
   const errors: unknown[] = [];
@@ -49,8 +49,8 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
       sessions.hook(id, event, true);
       return asks.ask(id, event, gone);
     },
-    switching() {
-      return false;
+    switching(id, event) {
+      return event.source === "command" && sessions.isSwitching(id);
     },
     async tools() {
       return undefined;
@@ -63,6 +63,7 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
     alone,
     lastOpenAtMs,
     ...(takenMs !== undefined && { takenMs }),
+    ...(goesOnMs !== undefined && { goesOnMs }),
     cwdOf() {
       return root;
     },
