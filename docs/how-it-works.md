@@ -330,7 +330,9 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `decisions.ts` | recording, changing and undoing decisions in the topics' files |
 | `journal.ts` | writing the journal of the person's words |
 | `go-back.ts` | taking a conversation back in Claude Code's own menu, read off its terminal |
-| `news.ts` | telling open sessions what changed in the decisions they work by |
+| `news.ts` | what each open session was told of the decisions it works by, and telling it what changed |
+| `seen.ts` | the states and descriptions each session has as their files say them, so that it writes over nothing it does not know |
+| `state-length.ts` | who made a state long, for the one word about what that costs |
 | `ends.ts` | telling a session that work it gave out has ended |
 | `given-work.ts` | whose a turn is: which given work it was for, or the person's own |
 | `outside.ts` | decisions that changed in a file without mag |

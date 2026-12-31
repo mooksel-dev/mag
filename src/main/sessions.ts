@@ -12,7 +12,7 @@ import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import type { Author, Message, PutLine } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
 import { movedPath } from "../shared/tree.ts";
-import type { AgentPick, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
+import type { AgentPick, AskedIn, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartOptions, StoredSession } from "../shared/types.ts";
 import { hasDialog } from "../shared/screen-ask.ts";
 import { goBackIn } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
@@ -296,6 +296,7 @@ export type StartedBy = {
   readonly by?: string;
   readonly proposal?: string;
   readonly agentPick?: AgentPick;
+  readonly asked?: AskedIn;
 };
 
 /** How a session's process starts: new, on with its own conversation, or with a copy of its parent's. */
@@ -1142,6 +1143,7 @@ export const createSessions = (deps: SessionsDeps) => {
         ...(from.by && { by: from.by }),
         ...(from.proposal && { proposal: from.proposal }),
         ...(from.agentPick && { agentPick: from.agentPick }),
+        ...(from.asked && { asked: from.asked }),
       };
       list = [...list, record];
       const first = asTyped(id, { text: prompt, by: from.schedule ? "schedule" : from.by ? "agent" : "owner", ...(from.by && { from: from.by }) });

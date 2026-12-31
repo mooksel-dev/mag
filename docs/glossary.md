@@ -33,9 +33,17 @@ to the one in bold.
   keeps the one it started in. In the code: `resolveCwd`, `cwdTopic`, `setTopicFolder`; `StoredSession.cwd`,
   `folderOf`; what it gives is a `Folder`, read by `folderFacts` in `src/main/folder.ts`.
 - **context:** What a session is given at its start, and again after `/clear` and a compaction: the description, the
-  decisions, the state, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in `src/main/context.ts`.
+  decisions, the state, what is open, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in
+  `src/main/context.ts`.
+- **seen, told:** What mag knows a session to have. Seen: a state or a description, as the session got it whole or wrote
+  it; it writes over a file only while that says the same. Told: of each decision in its topic and above, whether it got
+  all its words, only the first ones, or nothing. Both begin anew with each start. In the code: `src/main/seen.ts`;
+  `Given` in `src/shared/fit.ts`, `src/main/news.ts`.
 - **state:** `state.md`: where the topic's work stands, in a few lines, rewritten and not added to. Not the status of a
-  session. In the code: `TopicFiles.state`; the tool is `write_state`.
+  session. In the code: `TopicFiles.state`; the tool is `write_state`; one that was written is a `StateWrite`.
+- **cannot be read now:** Said of a file that a `context.md` names and that is not there, or that does not open: nobody
+  knows what it says, which is not the same as nothing. In the code: `cannotBeRead` in `src/main/workspace.ts`,
+  `unreadable`.
 - **decision:** Something you settled that holds after today, written into the topic's `decisions.md` or the list its
   repository keeps. In the code: `record_decision`; `src/main/decisions.ts`.
 - **entry:** One decision as it stands in a file: a list item, a table row or a dated line, with an id such as `^k3v9`.
@@ -46,8 +54,8 @@ to the one in bold.
   again. In the code: `EntryKind` `"dropped"`; `rejected` for the tool.
 - **history:** `decisions-history.md`: what a later decision replaced or changed, and by what. In the code: `historyOf`,
   `Replaced`, `Amended`.
-- **receipt:** The line under your message that says what was recorded from it, with Change and Undo. In the code:
-  `Receipt`, `MessageNote`.
+- **receipt:** The line under your message that says what was recorded from it, with Change and Undo; also that a
+  description or a state was rewritten, with Undo. In the code: `Receipt`, `BriefNote`, `MessageNote`.
 - **backlog:** `backlog.md`: what is still to be done in the topic, as a checklist the sessions read and keep. The window
   has no tasks: only what stands there under "Waiting on you" is on the page, as what only you can do. In the code:
   `TopicFiles.backlog`; `onlyYouIn`, `TopicPage.onlyYou`.

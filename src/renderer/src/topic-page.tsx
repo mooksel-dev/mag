@@ -68,6 +68,7 @@ const isBare = (page: TopicPage, topic: Topic, sessions: readonly Session[], sch
   page.state === ""
   && page.decisions.length + page.questions.length + page.files.length + page.onlyYou.length + topic.children.length === 0
   && page.elsewhere === null
+  && page.unreadable.length === 0
   && !schedules.some(s => s.topic === topic.path)
   && !sessions.some(s => s.topic === topic.path);
 

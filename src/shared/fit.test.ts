@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readEntries } from "./decisions.ts";
-import { fitDecisions, fitProse, inPages, shares } from "./fit.ts";
+import { fitDecisions, fitProse, givenIn, inPages, shares } from "./fit.ts";
 
 const day = (i: number) => `2026-${String(1 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`;
 const many = (count: number, size: number): string =>
@@ -27,12 +27,15 @@ test("a long file gives every lead and the newest in full, and cuts no entry", (
   assert.ok(whole.length > 3);
   assert.deepEqual(whole, Array.from({ length: whole.length }, (_, n) => 60 - whole.length + n));
   assert.equal(text.match(/\^h/g)?.length, 60);
+  assert.ok(text.endsWith(`\n(${60 - whole.length} by their first words: all of them are in d.md.)`));
 });
 
 test("when even the leads do not fit, the oldest are counted and the file is named", () => {
   const text = fitDecisions(many(200, 2), 3000, "docs/d.md");
   assert.ok(text.length <= 3000);
-  assert.match(text, /\(\d+ older ones are only in docs\/d\.md: it needs tidying/);
+  const [, short = "", left = ""] = /\n\((\d+) by their first words, (\d+) older ones not at all: all of them are in docs\/d\.md\.\)$/.exec(text) ?? [];
+  assert.equal(Number(left), 200 - (text.match(/^- .* \^h\w{5}$/gm)?.length ?? 0));
+  assert.equal(Number(short), 200 - Number(left) - (text.match(/ end\d+\. /g)?.length ?? 0));
   assert.ok(text.includes("Decision number 199."));
 });
 
@@ -69,4 +72,23 @@ test("pages stay within their size whatever the file", () => {
     assert.ok(pages.length <= 2 && pages.every(p => p.length <= 9300), `${count} × ${size}: ${pages.map(p => p.length).join(", ")}`);
     assert.ok(pages.join("\n").includes(`Decision number ${count - 1}.`));
   }
+});
+
+test("what a page holds of each decision is read from the page: whole, its lead only, or nothing", () => {
+  const source = `${many(300, 20)}- **Cents.** (2030-01-01) ^cent\n- See ^cent: a line that ends with another id\n  as told in ^cent\n`;
+  const entries = readEntries(source);
+  const text = fitDecisions(source, 9000, "d.md");
+  const given = givenIn(text, source);
+  for (const e of entries) {
+    const end = /end\d+\./.exec(e.text)?.[0];
+    if (end) assert.equal(given.get(e.id) ?? "left out", text.includes(` ${end}`) ? "whole" : text.includes(`^${e.id}`) ? "short" : "left out", e.lead);
+  }
+  assert.ok([...given.values()].includes("short") && given.size < entries.length);
+  assert.equal(given.get("cent"), "whole");
+  assert.deepEqual([...givenIn("See ^cent", source)], []);
+  // Letter for letter, over two pages: each has its own.
+  const short = many(60, 60);
+  const pages = inPages(9300, 2, room => fitDecisions(short, room, "d.md")).map(p => givenIn(p, short));
+  assert.deepEqual(pages.map(p => p.size).reduce((a, b) => a + b), 60);
+  assert.ok(pages.every(p => p.size > 0 && [...p.values()].every(g => g === "whole")));
 });

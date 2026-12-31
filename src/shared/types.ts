@@ -203,6 +203,8 @@ export type TopicPage = {
   /** What waits for a session of the topic that the person closed. */
   readonly reports: readonly Report[];
   readonly elsewhere: Elsewhere | null;
+  /** The files it keeps its decisions, its state and its backlog in that cannot be read now. */
+  readonly unreadable: readonly string[];
   /** What else stands in its folder, the latest first. */
   readonly files: readonly TopicFile[];
   readonly cwd: string;
@@ -310,6 +312,8 @@ export type Session = {
   /** The proposal of that agent the person created it from. */
   readonly proposal?: string;
   readonly agentPick?: AgentPick;
+  /** The message of the person whose words that agent quoted for it, in the session they wrote it in. */
+  readonly asked?: AskedIn;
   readonly background?: readonly BackgroundTask[];
   /** What it waits for the person with. */
   readonly needs?: readonly Need[];
@@ -320,6 +324,9 @@ export type Session = {
   /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
   readonly compacting?: string;
 };
+
+/** A message of the person; its id is one in its session only. */
+export type AskedIn = { readonly session: string; readonly message: string };
 
 /** What --effort takes, the least first. */
 export const EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
@@ -386,8 +393,8 @@ export type Receipt = {
   readonly against: readonly { readonly title: string; readonly lead: string }[];
   /** The person has not said yet whether it holds only there or takes the rule's place. */
   readonly choice: boolean;
-  /** there: as mag wrote it. amended: a later decision changed a part of it. edited: a hand did. replaced: a later decision took its place. gone: a hand took it out. */
-  readonly state: "there" | "amended" | "edited" | "replaced" | "gone" | "undone";
+  /** there: as mag wrote it. amended: a later decision changed a part of it. edited: a hand did. replaced: a later decision took its place. gone: a hand took it out. unreadable: its file cannot be read now. */
+  readonly state: "there" | "amended" | "edited" | "replaced" | "gone" | "undone" | "unreadable";
 };
 
 /** A place in the workspace that has the words looked for; `text` is cut to them. */
@@ -429,12 +436,15 @@ export type MessageNote = {
   readonly message: string;
   readonly by: Author;
   readonly receipts: readonly Receipt[];
-  /** What the topic says of itself, rewritten in the turn of this message. */
+  /** What the topic says of itself and of where its work stands, rewritten in the turn of this message. */
   readonly briefs: readonly BriefNote[];
+  /** The sessions an agent started on the words of this message. It says nothing of whether all of the message was given out. */
+  readonly started: readonly string[];
 };
 
 export type BriefNote = {
   readonly change: string;
+  readonly what: "description" | "state";
   readonly topic: string;
   readonly title: string;
   readonly file: string;

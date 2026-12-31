@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { HookEvent, Session } from "../shared/types.ts";
-import { UNSORTED_SHARE } from "./context.ts";
+import { CONTEXT_PARTS, UNSORTED_SHARE, type ContextName } from "./context.ts";
 import { createMemory } from "./memory.ts";
 import type { Transcript } from "./transcript.ts";
 import { createTopic, ensureWorkspace, journalDir, moveTopic, topicsDir } from "./workspace.ts";
@@ -262,7 +262,92 @@ test("after a compaction the messages that are not sorted come back whole, howev
   assert.equal(memory.told("a", prompt("go on")), "");
   const whole = memory.context("a", "said", () => "", "a", true);
   assert.ok(whole.includes(quoted.replace(/\s+/g, " ")));
-  assert.doesNotMatch(memory.context("a", "state", () => "", "a", true), /remove all of it/);
+  assert.doesNotMatch(memory.context("a", "open", () => "", "a", true), /remove all of it/);
+});
+
+test("after a compaction all messages that are not sorted come back: whole as far as they fit, else the beginning of each, else their number", () => {
+  const { memory, talks } = setUp([session("a")]);
+  const compact = (count: number, words: number): string => {
+    talks.a = Array.from({ length: count }, (_, i) => user(`u${count}-${words}-${i}`, `ITEM${i} ${"weigh the parcels ".repeat(words)}and say so`, i));
+    memory.refresh("a");
+    for (const m of memory.journal.of("a").messages) if (!m.uuid?.startsWith(`u${count}-${words}-`)) memory.journal.drop("a", m.id);
+    const text = memory.context("a", "said", () => "", `a${count}-${words}`, true);
+    assert.ok(text.length <= 9300, String(text.length));
+    return text;
+  };
+  const whole = compact(10, 3);
+  assert.equal(whole.match(/^- m\w+: "ITEM\d+ (weigh the parcels ){3}and say so"$/gm)?.length, 10);
+  assert.doesNotMatch(whole, / more, after/);
+  const cut = compact(10, 200);
+  assert.equal(cut.match(/^- m\w+: "ITEM\d+ weigh the parcels .{300,} … .*and say so"$/gm)?.length, 10);
+  // Short ones do not wait for room that long ones would need.
+  const short = compact(40, 0);
+  assert.equal(short.match(/^- m\w+: "ITEM\d+ and say so"$/gm)?.length, 40);
+  assert.doesNotMatch(short, / more, after/);
+  const many = compact(60, 30);
+  const listed = many.match(/^- m\w+: "ITEM\d+ weigh/gm)?.length ?? 0;
+  assert.ok(listed > 20);
+  assert.ok(many.endsWith(`\n(and ${60 - listed} more, after these)`));
+});
+
+test("a compaction three seconds after a start is a start of its own, and its parts belong together", () => {
+  const mag = setUp([session("a")]);
+  const { memory, clock } = mag;
+  writeFileSync(mag.file("pay", "state.md"), "The till is half done.\n");
+  startOf(mag, "topic", false, "a");
+  assert.equal(memory.context("a", "said", () => "", "a"), "");
+  writeFileSync(mag.file("pay", "state.md"), "The till is done.\n");
+  clock.now = new Date(clock.now.getTime() + 3000);
+  assert.match(memory.context("a", "topic", () => "", "a", true), /topic "[^"]*Pay"/);
+  assert.match(memory.context("a", "said", () => "", "a", true), /was compacted/);
+  assert.match(memory.context("a", "state", () => "", "a", true), /The till is done/);
+});
+
+test("two compactions within two seconds are two, each with what was not sorted by then", () => {
+  const { memory, talks, clock } = setUp([session("a")]);
+  const compacted = (): string => {
+    memory.told("a", { hook_event_name: "PreCompact", session_id: "a" });
+    memory.context("a", "topic", () => "", "a", true);
+    return memory.context("a", "said", () => "", "a", true);
+  };
+  talks.a = [user("u1", "ITEM1", 1)];
+  memory.refresh("a");
+  assert.deepEqual(itemsIn(compacted()), ["ITEM1"]);
+  talks.a = [...talks.a, user("u2", "ITEM2", 2)];
+  memory.refresh("a");
+  clock.now = new Date(clock.now.getTime() + 2000);
+  assert.deepEqual(itemsIn(compacted()), ["ITEM1", "ITEM2"]);
+});
+
+test("right after a compaction the session is asked once to put away what stands in no file, and told when, should it plan", () => {
+  const ASKED = /"In no file"[\s\S]*now, or in plan mode as soon as that is over[\s\S]*with record_decision; [\s\S]*a file that the state names; [\s\S]*with write_state; /;
+  const info = { model: "", effort: "", mode: "plan", contextSize: 0 } as const;
+  for (const own of [{}, { info }]) {
+    const mag = setUp([session("a", own)]);
+    assert.match(startOf(mag, "said", true, "a"), ASKED);
+    // Nothing of it waits in mag, so nothing is lost when mag is closed meanwhile.
+    for (const tool of ["Read", "ExitPlanMode"]) assert.equal(mag.memory.told("a", { hook_event_name: "PostToolUse", session_id: "x", tool_name: tool }), "");
+  }
+});
+
+test("under a message stand the sessions that were started on its words, in the chat of the session it was written in", () => {
+  const { memory, talks, live, clock } = setUp([session("a"), session("b")]);
+  talks.a = [user("u1", "Open one for taxes", 1), said("a1", "Done.", 2), user("u2", "go on", 3)];
+  memory.refresh("a");
+  const asked = { session: "a", message: memory.personSaid("a", "open one for taxes")?.id ?? "" };
+  const stamp = memory.chat("a")?.stamp;
+  // Started by a session under it, on the same words.
+  live.sessions = [...live.sessions, session("tax", { by: "a", asked }), session("vat", { by: "b", asked }), session("other", { by: "a" })];
+  const started = () => Object.entries(memory.chat("a", stamp)?.notes ?? {}).map(([item, n]) => [item, n.started]);
+  assert.deepEqual(started(), [["u1", ["tax", "vat"]]]);
+  assert.deepEqual(memory.chat("b")?.notes, {});
+  // The turn was stopped, and Claude Code took the message together with the next one.
+  memory.journal.said("a", { topic: "pay", by: "owner", text: "and for customs" });
+  clock.now = new Date(at(40));
+  talks.a = [user("u3", "Open one for taxes and for customs", 31)];
+  assert.ok(memory.chat("a"));
+  memory.refresh("a");
+  assert.deepEqual(started().filter(([, ids]) => ids?.length), [["u3", ["tax", "vat"]]]);
 });
 
 test("a decision made before a /clear keeps its receipt and its Undo after it", () => {
@@ -421,7 +506,253 @@ test("the state is not written over what the session has not seen", () => {
   assert.throws(() => memory.writeState("a", "pay", "Ledger done, refunds next."), /It says now:\n\nBy hand\./);
   memory.writeState("a", "pay", "By hand. Refunds next.");
   assert.equal(readFileSync(file("pay", "state.md"), "utf8"), "By hand. Refunds next.\n");
-  assert.throws(() => memory.writeState("a", "pay", "x".repeat(5000)), /a few short lines/);
+});
+
+/** A call of the harness's own tool that wrote to a file, and what comes with its result. */
+const wrote = ({ memory }: ReturnType<typeof setUp>, id: string, tool: "Edit" | "Write" | "MultiEdit" | "Bash", input: Record<string, unknown>): string =>
+  memory.told(id, { hook_event_name: "PostToolUse", session_id: "x", tool_name: tool, tool_input: input });
+
+test("a description is written over only by a session that got the part it stands in, and got it whole", () => {
+  const mag = setUp([session("a"), session("kid", { topic: "pay/refunds" })]);
+  const about = mag.file("pay", "context.md");
+  writeFileSync(about, "---\ntitle: Pay\n---\nPayments of the shop.\n");
+  startOf(mag, "state", false, "a");
+  assert.throws(() => mag.memory.writeContext("a", "pay", "Something else."), /has not seen all it says[\s\S]*Payments of the shop/);
+  // One below it has the same words from the part about what is above.
+  startOf(mag, "topic", false, "kid");
+  assert.throws(() => mag.memory.writeContext("kid", "pay", "Something else."), /has not seen all it says/);
+  startOf(mag, "above", false, "kid");
+  assert.match(mag.memory.writeContext("kid", "pay", "Payments and refunds of the shop."), /^Written/);
+  // By hand, and longer than a session is given.
+  writeFileSync(about, `---\ntitle: Pay\n---\n${"One more rule of the shop.\n".repeat(300)}The last one.\n`);
+  startOf(mag, "topic", false, "a");
+  assert.throws(() => mag.memory.writeContext("a", "pay", "Something else."), /The last one\./);
+});
+
+test("a start, a /clear and a compaction begin anew: what the session had before is not taken for what it has now", () => {
+  const mag = setUp([session("a")]);
+  const file = mag.file("pay", "state.md");
+  writeFileSync(file, "The till is half done.\n");
+  startOf(mag, "state", false, "a");
+  startOf(mag, "topic", true, "a");
+  assert.throws(() => mag.memory.writeState("a", "pay", "The till is done."), /half done/);
+  assert.match(mag.memory.writeState("a", "pay", "The till is done."), /^Written/);
+});
+
+test("a session that changed the state with a tool of the harness has it, unless another one wrote there meanwhile", () => {
+  const mag = setUp([session("a"), session("b")]);
+  const file = mag.file("pay", "state.md");
+  writeFileSync(file, "The till is half done.\nRefunds wait.\n");
+  for (const id of ["a", "b"]) startOf(mag, "state", false, id);
+  const edit = (id: string, from: string, to: string) => {
+    writeFileSync(file, readFileSync(file, "utf8").replace(from, () => to));
+    wrote(mag, id, "Edit", { file_path: file, old_string: from, new_string: to });
+  };
+  edit("a", "half done", "done for $& and all");
+  assert.match(mag.memory.writeState("a", "pay", "The till is done. Refunds wait."), /^Written/);
+  edit("b", "Refunds wait", "Refunds go out");
+  assert.throws(() => mag.memory.writeState("b", "pay", "Refunds go out."), /The till is done\. Refunds go out/);
+  writeFileSync(file, "All of it is done.\n");
+  wrote(mag, "a", "Write", { file_path: file, content: "All of it is done.\n" });
+  assert.match(mag.memory.writeState("a", "pay", "All of it is done and paid."), /^Written/);
+  // A script says nothing of what it wrote.
+  writeFileSync(file, "Paid.\n");
+  wrote(mag, "a", "Bash", { command: `echo Paid. > ${file}` });
+  assert.throws(() => mag.memory.writeState("a", "pay", "Paid out."), /It says now:\n\nPaid\./);
+});
+
+test("a description that changed is known to a session once it was told all of what changed", () => {
+  const mag = setUp([session("a")]);
+  const about = mag.file("pay", "context.md");
+  const set = (words: string) => writeFileSync(about, `---\ntitle: Pay\n---\n${words}\n`);
+  set("Payments of the shop.");
+  startOf(mag, "topic", false, "a");
+  set("Payments of two shops.");
+  assert.match(mag.memory.told("a", prompt("go on")), /says of itself now: Payments of two shops\./);
+  assert.match(mag.memory.writeContext("a", "pay", "Payments of three shops."), /^Written/);
+  set(`Payments of three shops.\n${Array.from({ length: 90 }, (_, i) => `Rule ${i} of the shops.`).join("\n")}${"x".repeat(2400)}`);
+  assert.match(mag.memory.told("a", prompt("go on")), /more changed lines?: read the file/);
+  assert.throws(() => mag.memory.writeContext("a", "pay", "Payments of three shops."), /has not seen all it says/);
+});
+
+/** A state of so many characters, a line for each parcel. */
+const stateOf = (length: number): string => {
+  const lines = Array.from({ length: Math.ceil(length / 60) }, (_, i) => `- Parcel ${i} is packed, and the courier comes for it.`.padEnd(59, "."));
+  return `${lines.join("\n").slice(0, length - 1)}\n`;
+};
+/** What a session that starts now is given of the state, page by page. */
+const statePages = (mag: ReturnType<typeof setUp>, id = "new"): readonly string[] =>
+  [startOf(mag, "state", false, id), mag.memory.context(id, "state-2", () => "", id)].filter(Boolean);
+
+test("a state is given whole in up to two pages, and only one given whole can be written over", () => {
+  const mag = setUp([session("new")]);
+  const file = mag.file("pay", "state.md");
+  for (const [length, count] of [[4900, 1], [17_000, 2], [25_000, 2]] as const) {
+    const state = stateOf(length);
+    writeFileSync(file, state);
+    const pages = statePages(mag);
+    assert.equal(pages.length, count, String(length));
+    assert.ok(pages.every(p => p.length < 10_000), pages.map(p => p.length).join());
+    const given = state.trim().split("\n").filter(l => pages.some(p => p.split("\n").includes(l))).length;
+    if (length < 20_000) {
+      assert.equal(given, state.trim().split("\n").length);
+      assert.match(mag.memory.writeState("new", "pay", "All of it is sent."), /^Written/);
+    } else {
+      assert.ok(given > 250 && pages[1]?.endsWith(`… (the rest is in ${file})`));
+      assert.throws(() => mag.memory.writeState("new", "pay", "All of it is sent."), /Not written: it changed/);
+    }
+  }
+  // One page of two is not the state.
+  writeFileSync(file, stateOf(17_000));
+  assert.match(startOf(mag, "state", false, "new"), /### Where the work stands \(1 of 2\)\nWritten /);
+  assert.throws(() => mag.memory.writeState("new", "pay", "All of it is sent."), /Not written: it changed/);
+  // One paragraph without an end goes over the page after a sentence.
+  const long = `${"The parcel waits for the courier. ".repeat(500).trim()}\n`;
+  writeFileSync(file, long);
+  const pages = statePages(mag);
+  assert.equal(pages.length, 2);
+  assert.equal(pages.join(" ").match(/The parcel waits for the courier\./g)?.length, 500);
+});
+
+test("over a state stands when it was written, by which session while nobody else wrote there, and how many ended a turn since", () => {
+  const mag = setUp([session("a"), session("b", { began: at(1), saidAt: at(2) }), session("new")]);
+  const file = mag.file("pay", "state.md");
+  const over = () => /Where the work stands\n(Written .*)\n\n/.exec(startOf(mag, "state", false, "new"))?.[1];
+  mag.memory.writeState("a", "pay", "The till is half done.");
+  const written = `Written ${statSync(file).mtime.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  const since = "Since then a session of the topic ended a turn: what came of it may not stand here.";
+  assert.equal(over(), `${written} by the session "Session a". ${since}`);
+  // The turn it was written in ended after it, and that is no news; a later one is.
+  mag.live.sessions = [session("a", { began: "2020-01-01T10:00:00.000Z", saidAt: at(3) }), session("new")];
+  assert.equal(over(), `${written} by the session "Session a".`);
+  mag.live.sessions = [session("a", { began: at(2), saidAt: at(3) }), session("b", { saidAt: at(2) }), session("new")];
+  assert.match(over() ?? "", /by the session "Session a"\. Since then 2 sessions of the topic ended a turn/);
+  assert.match(startOf(mag, "state", true, "a"), /by this session\./);
+  // By hand: whose it is now, nobody knows.
+  writeFileSync(file, "The till is done.\n");
+  utimesSync(file, new Date("2029-12-31T08:05:00Z"), new Date("2029-12-31T08:05:00Z"));
+  assert.match(over() ?? "", /^Written 2029-12-31 08:05 UTC\. Since/);
+});
+
+test("two sessions that write the state at once: the second is refused, and writes with what the first one wrote", () => {
+  const mag = setUp([session("a"), session("b")]);
+  const file = mag.file("pay", "state.md");
+  writeFileSync(file, stateOf(17_000));
+  for (const id of ["a", "b"]) statePages(mag, id);
+  mag.memory.writeState("a", "pay", "The till is done.");
+  assert.throws(() => mag.memory.writeState("b", "pay", "Refunds go out."), /It says now:\n\nThe till is done\./);
+  mag.memory.writeState("b", "pay", "The till is done. Refunds go out.");
+  assert.equal(readFileSync(file, "utf8"), "The till is done. Refunds go out.\n");
+});
+
+const pause = () => new Promise(done => setTimeout(done, 5));
+
+test("whoever makes a state long hears once what that costs, whatever it was written with; who only reads it does not", async () => {
+  const long = stateOf(17_000);
+  const LONG = /state\.md is 16999 characters long now, and every session that starts here reads all of it\. Move the details/;
+  for (const how of ["write_state", "Edit", "Write", "Bash"] as const) {
+    const mag = setUp([session("a"), session("b")]);
+    const file = mag.file("pay", "state.md");
+    writeFileSync(file, "- The till is done.\n");
+    for (const id of ["a", "b"]) statePages(mag, id);
+    await pause();
+    const write = (text: string): string => {
+      if (how === "write_state") return mag.memory.writeState("a", "pay", text);
+      writeFileSync(file, text);
+      return wrote(mag, "a", how, how === "Bash" ? { command: `node pack.mjs > ${file}` } : { file_path: file, content: text });
+    };
+    assert.match(write(long), LONG, how);
+    // Another one that looks at it wrote nothing.
+    assert.doesNotMatch(wrote(mag, "b", "Bash", { command: "cat .mag/topics/pay/state.md" }), LONG, how);
+    await pause();
+    assert.doesNotMatch(write(`${long}- One more.\n`), LONG, how);
+    await pause();
+    write("- Short again.\n");
+    await pause();
+    assert.match(write(long), LONG, how);
+    await pause();
+    assert.doesNotMatch(wrote(mag, "a", "Bash", { command: "wc -c state.md" }), LONG, how);
+  }
+  const mag = setUp([session("a")]);
+  assert.match(mag.memory.writeState("a", "pay", stateOf(25_000)), /24999 characters long now, and a session that starts here is given only the beginning of it/);
+});
+
+test("a state a session wrote has a receipt under the message, with what came and went, and Undo while it says that", async () => {
+  const mag = setUp([session("a"), session("b")]);
+  const { memory, talks } = mag;
+  const file = mag.file("pay", "state.md");
+  writeFileSync(file, "- The till is half done.\n- Refunds wait.\n");
+  talks.a = [user("u1", "Finish the till", 1)];
+  for (const id of ["a", "b"]) statePages(mag, id);
+  memory.refresh("a");
+  memory.writeState("a", "pay", "- The till is done.\n- Refunds wait.");
+  const receipts = () => (memory.chat("a")?.notes?.u1?.briefs ?? []).map(b => [b.what, b.came, b.gone, b.state]);
+  const first = ["state", ["- The till is done."], ["- The till is half done."], "there"];
+  assert.deepEqual(receipts(), [first]);
+  await pause();
+  talks.a = [...talks.a, user("u2", "And the refunds", 2)];
+  memory.refresh("a");
+  memory.writeState("a", "pay", "- The till is done.\n- Refunds go out.");
+  assert.deepEqual(receipts(), [[...first.slice(0, 3), "changed"]]);
+  const second = memory.chat("a")?.notes?.u2?.briefs[0];
+  assert.deepEqual([second?.came, second?.state], [["- Refunds go out."], "there"]);
+  memory.undoContext(second?.change ?? "");
+  assert.equal(readFileSync(file, "utf8"), "- The till is done.\n- Refunds wait.\n");
+  assert.equal(memory.chat("a")?.notes?.u2?.briefs[0]?.state, "undone");
+  assert.throws(() => memory.undoContext(second?.change ?? ""), /no record/);
+  // What it reads now is what the first one wrote, which can go as well. The session itself does not know of the Undo.
+  assert.deepEqual(receipts(), [first]);
+  assert.throws(() => memory.writeState("a", "pay", "- All of it is done."), /Refunds wait/);
+  // What a hand wrote since is in nobody's receipt, and stays.
+  await pause();
+  writeFileSync(file, "- By hand.\n");
+  assert.throws(() => memory.undoContext(memory.chat("a")?.notes?.u1?.briefs[0]?.change ?? ""), /changed again since/);
+});
+
+test("Undo of an older state never takes away what a hand wrote in between, also when it stands there again", async () => {
+  for (const isReopened of [false, true]) {
+    const mag = setUp([session("a"), session("b")]);
+    const file = mag.file("pay", "state.md");
+    writeFileSync(file, "- Base.\n");
+    let { memory } = mag;
+    const reopen = () => {
+      if (isReopened) memory = mag.reopen();
+    };
+    const write = async (id: string, words: string): Promise<string> => {
+      mag.talks[id] = [user(`u-${id}`, "Go on", 1)];
+      memory.refresh(id);
+      await pause();
+      assert.throws(() => memory.writeState(id, "pay", words), /It says now/);
+      memory.writeState(id, "pay", words);
+      reopen();
+      return memory.chat(id)?.notes?.[`u-${id}`]?.briefs[0]?.change ?? "";
+    };
+    const receipt = (id: string) => memory.chat(id)?.notes?.[`u-${id}`]?.briefs[0];
+    const first = await write("a", "- By a.");
+    writeFileSync(file, "- By hand.\n");
+    const second = await write("b", "- By b.");
+    // What the hand wrote is not told as the session's.
+    assert.deepEqual([receipt("a")?.came, receipt("a")?.state], [[], "changed"]);
+    memory.undoContext(second);
+    reopen();
+    assert.equal(readFileSync(file, "utf8"), "- By hand.\n");
+    assert.equal(receipt("a")?.state, "changed");
+    assert.throws(() => memory.undoContext(first), /changed again since/);
+    assert.equal(readFileSync(file, "utf8"), "- By hand.\n");
+  }
+  // The same for a hand's text under the time of the one before.
+  const mag = setUp([session("a")]);
+  const file = mag.file("pay", "state.md");
+  mag.talks.a = [user("u1", "Go on", 1)];
+  mag.memory.refresh("a");
+  mag.memory.writeState("a", "pay", "- By a.");
+  const { mtime } = statSync(file);
+  writeFileSync(file, "- By hand.\n");
+  utimesSync(file, mtime, mtime);
+  const receipt = mag.memory.chat("a")?.notes?.u1?.briefs[0];
+  assert.equal(receipt?.state, "changed");
+  assert.throws(() => mag.memory.undoContext(receipt?.change ?? ""), /changed again since/);
+  assert.doesNotMatch(startOf(mag, "state", false, "a"), /by this session/);
 });
 
 test("a session starts with the rules above, what is in force, and the other sessions of its topic", () => {
@@ -429,28 +760,28 @@ test("a session starts with the rules above, what is in force, and the other ses
   writeFileSync(file("", "context.md"), "---\ntitle: Shop\n---\nEverything in English.\n");
   talks.a = [user("u1", "Take Postgres", 1), user("u2", "and think of retries", 2)];
   record("a", "Postgres for the ledger", "Take Postgres");
-  const part = (id: string, name: "topic" | "above" | "decisions" | "state") => memory.context(id, name, () => "");
+  const part = (id: string, name: "topic" | "above" | "decisions" | "open") => memory.context(id, name, () => "");
   assert.match(part("kid", "above"), /Everything in English\.[\s\S]*Postgres for the ledger/);
-  assert.doesNotMatch(part("kid", "state"), /Other sessions/);
-  assert.match(part("a", "state"), /"Session kid" in "Refunds" · your-turn · Half done/);
+  assert.doesNotMatch(part("kid", "open"), /Other sessions/);
+  assert.match(part("a", "open"), /"Session kid" in "Refunds" · your-turn · Half done/);
   assert.match(part("new", "decisions"), /Postgres for the ledger/);
-  assert.match(part("new", "state"), /"Session a" · your-turn/);
+  assert.match(part("new", "open"), /"Session a" · your-turn/);
 });
 
 test("a message left unsorted in a session that does nothing goes to the next one that starts in the topic, once each start", () => {
   const { memory, talks, live } = setUp([session("a"), session("new"), session("kid", { topic: "pay/refunds" })]);
   talks.a = [user("u1", "Take Postgres", 1)];
   memory.refresh("a");
-  assert.match(memory.context("new", "state", () => ""), /in the session "Session a"\): "Take Postgres"/);
-  assert.doesNotMatch(memory.context("kid", "state", () => ""), /Take Postgres/);
+  assert.match(memory.context("new", "open", () => ""), /in the session "Session a"\): "Take Postgres"/);
+  assert.doesNotMatch(memory.context("kid", "open", () => ""), /Take Postgres/);
   // With its next messages the new one only hears of its own.
   assert.doesNotMatch(memory.told("new", prompt("Go on")), /Take Postgres/);
   live.sessions = live.sessions.map(s => (s.id === "a" ? { ...s, status: "working" as const } : s));
-  assert.doesNotMatch(memory.context("new", "state", () => "", "next"), /Take Postgres/);
+  assert.doesNotMatch(memory.context("new", "open", () => "", "next"), /Take Postgres/);
 });
 
 /** What a session that starts now reads in this part. */
-const startOf = ({ memory, clock }: ReturnType<typeof setUp>, part: "state" | "said" | "topic" = "state", isCompacted = false, id = "new"): string => {
+const startOf = ({ memory, clock }: ReturnType<typeof setUp>, part: ContextName = "open", isCompacted = false, id = "new"): string => {
   clock.now = new Date(clock.now.getTime() + 60_000);
   return memory.context(id, part, () => "", id, isCompacted);
 };
@@ -478,7 +809,7 @@ test("a message counts as brought up only by the part it stands in, and once a s
   }
   for (const _ of [1, 2, 3]) {
     assert.deepEqual(itemsIn(startOf(mag)), ["ITEM2", "ITEM1"]);
-    assert.deepEqual(itemsIn(mag.memory.context("new", "state", () => "", "new")), ["ITEM2", "ITEM1"]);
+    assert.deepEqual(itemsIn(mag.memory.context("new", "open", () => "", "new")), ["ITEM2", "ITEM1"]);
   }
   assert.deepEqual(itemsIn(startOf(mag)), []);
 });
@@ -512,7 +843,7 @@ test("a message whose id only stands in the topic's own text was not brought up"
 test("sessions that start side by side share the shows of a message, and take turns with two long ones", () => {
   const start = () => {
     const mag = setUp([session("a"), session("new"), session("other")]);
-    const part = (id: string, name: "topic" | "state") => itemsIn(mag.memory.context(id, name, () => "", id));
+    const part = (id: string, name: "topic" | "open") => itemsIn(mag.memory.context(id, name, () => "", id));
     return { ...mag, part };
   };
   const short = start();
@@ -521,13 +852,13 @@ test("sessions that start side by side share the shows of a message, and take tu
   for (const _ of [1, 2]) assert.deepEqual(itemsIn(startOf(short)), ["ITEM1"]);
   short.clock.now = new Date(short.clock.now.getTime() + 60_000);
   for (const id of ["new", "other"]) short.part(id, "topic");
-  assert.deepEqual([short.part("new", "state"), short.part("other", "state"), short.part("new", "state")], [["ITEM1"], [], ["ITEM1"]]);
+  assert.deepEqual([short.part("new", "open"), short.part("other", "open"), short.part("new", "open")], [["ITEM1"], [], ["ITEM1"]]);
 
   const long = start();
   long.talks.a = [1, 2].map(i => user(`u${i}`, `ITEM${i} ${"weigh the parcels ".repeat(50)}`, i));
   long.memory.refresh("a");
   for (const id of ["new", "other"]) long.part(id, "topic");
-  assert.deepEqual([long.part("new", "state"), long.part("other", "state")], [["ITEM1"], ["ITEM2"]]);
+  assert.deepEqual([long.part("new", "open"), long.part("other", "open")], [["ITEM1"], ["ITEM2"]]);
 });
 
 test("a last show spent in the message's own session between two parts of a start is not given again", () => {
@@ -537,7 +868,7 @@ test("a last show spent in the message's own session between two parts of a star
   for (const _ of [1, 2]) assert.deepEqual(itemsIn(startOf(mag)), ["ITEM1"]);
   startOf(mag, "topic");
   assert.deepEqual(itemsIn(mag.memory.told("a", prompt("go on"))), ["ITEM1"]);
-  assert.deepEqual(itemsIn(mag.memory.context("new", "state", () => "", "new")), []);
+  assert.deepEqual(itemsIn(mag.memory.context("new", "open", () => "", "new")), []);
 });
 
 test("a state that changed between two parts of a start is given as the start read it, and only that counts as seen", () => {
@@ -568,7 +899,7 @@ test("a session moved to another topic between two parts of its start is given a
   const state = mag.memory.context("new", "state", () => "", "new");
   assert.match(state, /The topic "Pay" now[\s\S]*The till is half done/);
   assert.doesNotMatch(state, /wait for the bank/);
-  assert.deepEqual(itemsIn(state), ["ITEM1"]);
+  assert.deepEqual(itemsIn(mag.memory.context("new", "open", () => "", "new")), ["ITEM1"]);
   assert.throws(() => mag.memory.writeState("new", "pay/refunds", "Refunds go out."), /wait for the bank/);
   // Nothing of the other topic's was spent, and one show of this one's.
   assert.deepEqual(Array.from({ length: 4 }, () => itemsIn(startOf(mag))), [["ITEM2"], ["ITEM2"], ["ITEM2"], []]);
@@ -636,7 +967,7 @@ test("a message only the first of three decisions was recorded from comes back w
     const told = next.told("a", prompt("go on"));
     assert.match(told, /"Take Postgres\. Prices in euros\. Keep receipts for a year\." — recorded from it already: \^\w{4} "Postgres for the ledger\."$/, end);
     assert.match(next.context("a", "said", () => "", "a", true), /a year\." — recorded from it already: \^\w{4} "Postgres/);
-    assert.match(next.context("new", "state", () => "", "new"), /- m\w+@a \(in the session "Session a"\): "Take Postgres.*recorded from it already/);
+    assert.match(next.context("new", "open", () => "", "new"), /- m\w+@a \(in the session "Session a"\): "Take Postgres.*recorded from it already/);
     // Said once more, the first changes nothing; the rest is added.
     assert.match(next.record("a", { ...FIRST, ...PLAIN }), /^It is there already[^\n]*\nIts message m\w+ still waits/);
     next.record("a", { ...SECOND, ...PLAIN });
@@ -832,6 +1163,30 @@ test("the receipt says which older entries read otherwise since, and how they re
   assert.deepEqual(notes?.u2?.receipts[0]?.amended, [
     { title: "Pay", topic: "pay", lead: "Sync with a pull.", before: "Sync with a button. Nothing runs by itself.", now: "Sync with a pull. Nothing runs by itself." },
   ]);
+});
+
+test("a moved topic: its open sessions have what they had, and hear only of what they are under now", async () => {
+  const mag = setUp([session("a")]);
+  const { root, memory, live, file } = mag;
+  createTopic(root, "", "Shop");
+  writeFileSync(file("shop", "decisions.md"), "- **Closed on Sundays.** ^sund\n");
+  writeFileSync(file("pay", "context.md"), "---\ntitle: Pay\n---\nPayments of the shop.\n");
+  writeFileSync(file("pay", "decisions.md"), "- **Prices are in euros.** ^euro\n");
+  writeFileSync(file("pay", "state.md"), "The till is half done.\n");
+  for (const part of CONTEXT_PARTS) memory.context("a", part, () => "", "a");
+  memory.writeState("a", "pay", stateOf(5000));
+  await pause();
+
+  const to = moveTopic(root, "pay", { at: "in", by: "shop" });
+  live.sessions = [session("a", { topic: to })];
+  memory.moved("pay", to);
+  const told = memory.told("a", prompt("go on"));
+  assert.match(told, /now holds: \*\*Closed on Sundays\.\*\* \^sund/);
+  assert.doesNotMatch(told, /euro/);
+  // It has the state and the description, and it heard of the length already.
+  assert.doesNotMatch(memory.writeState("a", to, stateOf(5100)), /characters long/);
+  assert.match(memory.writeContext("a", to, "Payments of two shops."), /^Written/);
+  assert.match(startOf(mag, "state", false, "a"), /by this session\./);
 });
 
 test("a moved topic keeps its receipts, its questions and what the person last knew of its decisions; a deleted one keeps nothing", () => {

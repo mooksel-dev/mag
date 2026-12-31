@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -7,6 +7,7 @@ import { endsIn } from "../shared/ends.ts";
 import { newsNote } from "../shared/news.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { HookEvent, Need, Session } from "../shared/types.ts";
+import { CONTEXT_PARTS, type Context } from "./context.ts";
 import { createMemory } from "./memory.ts";
 import type { Transcript } from "./transcript.ts";
 import { openedBy } from "./one-mag.ts";
@@ -112,7 +113,8 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
     say(id, `It is so: ${decision}`);
     return memory.record(id, { decision, reason: "", quote: decision, topic: "shop/pay", kind: "force", replaces: [], ...more });
   };
-  const start = (id: string) => void memory.context(id, "topic", () => "");
+  /** All that a session is given as it starts, part by part. */
+  const start = (id: string): Context => Object.fromEntries(CONTEXT_PARTS.map(part => [part, memory.context(id, part, () => "")])) as Context;
   const idOf = (topic: string, lead: string): string => memory.decisions.own(topic).find(e => e.lead.startsWith(lead))?.id ?? "";
   const needs = (id: string) => (live.sessions.find(s => s.id === id)?.needs ?? []).map(n => `${n.kind}: ${n.text}`);
   return { root, needs, memory, live, deleted, talks, told, handled, clock, harness, file, set, say, record, start, idOf };
@@ -159,6 +161,165 @@ test("news: what a hand changed, what was taken back, and other rules in context
   assert.equal(memory.told("work", TOOL), "");
   // A session in another topic hears only what stands above it.
   assert.equal(memory.told("giver", TOOL), "");
+});
+
+/** 300 decisions of the shop, a day after another: more than a start can hold. */
+const ruleOf = (i: number, words = "Because it was so before"): string =>
+  `- **Rule ${i} of the parcels, by which the packers of the shop go and the couriers too.** ${`${words}. `.repeat(6)}(${new Date(Date.UTC(2029, 0, 1 + i)).toISOString().slice(0, 10)}) ^${"abc"[Math.floor(i / 100)]}${String(i).padStart(3, "0")}`;
+const rules = (count: number): string => `# Decisions\n\n${Array.from({ length: count }, (_, i) => ruleOf(i)).join("\n")}\n`;
+
+test("news: of 300 decisions one that was left out is no news, and is told whole once it changes", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  writeFileSync(file("shop/pay"), rules(300));
+  const given = start("work");
+  const list = `${given.decisions}\n${given["decisions-2"]}`;
+  const [, short = "", left = ""] = /\((\d+) by their first words, (\d+) older ones not at all: all of them are in .*decisions\.md\.\)/.exec(list) ?? [];
+  assert.equal(list.match(/ \^[abc]\d{3}$/gm)?.length, 300 - Number(left));
+  assert.equal(list.match(/Because it was so before/g)?.length ?? 0, 6 * (300 - Number(left) - Number(short)));
+  assert.ok(Number(short) > 100 && Number(left) > 100, `${short}, ${left}`);
+  assert.doesNotMatch(list, /Rule 0 of/);
+  assert.equal(memory.told("work", TOOL), "");
+  const change = (i: number, words: string) => writeFileSync(file("shop/pay"), readFileSync(file("shop/pay"), "utf8").replace(ruleOf(i), () => ruleOf(i, words)));
+  change(0, "The courier wants it so");
+  assert.match(memory.told("work", TOOL), /- reads now: \*\*Rule 0 of [^*]+\*\* (The courier wants it so\. ){6}/);
+  assert.equal(memory.told("work", TOOL), "");
+  change(299, "The scales are new");
+  assert.match(memory.told("work", TOOL), /Rule 299 of [^*]+\*\* (The scales are new\. ){6}/);
+});
+
+test("news: a command that names the list wrote nothing there as far as mag knows: what changed is told with its result", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  writeFileSync(file("shop/pay"), rules(3));
+  start("work");
+  const command = (text: string) => event("PostToolUse", { tool_name: "Bash", tool_input: { command: text } });
+  writeFileSync(file("shop/pay"), rules(3).replace(ruleOf(1), () => ruleOf(1, "The scales are new")));
+  assert.match(memory.told("work", command(`wc -l ${file("shop/pay")}`)), /- reads now: \*\*Rule 1 of [^*]+\*\* (The scales are new\. ){6}/);
+  assert.equal(memory.told("work", command("cat decisions.md")), "");
+  writeFileSync(file("shop/pay", "context.md"), "---\ntitle: Pay\n---\nPayments of two shops.\n");
+  assert.match(memory.told("work", command("git add context.md")), /says of itself now: Payments of two shops/);
+});
+
+test("news: what is told by its first words says so, and what there is no room for comes with the next step", () => {
+  const { memory, start, file } = setUp([session("work")]);
+  start("work");
+  writeFileSync(file("shop/pay"), rules(60));
+  const many = memory.told("work", TOOL);
+  assert.match(many, /by their first words, for they are many: all of each is in its file\.\n/);
+  assert.doesNotMatch(many, /Because it was so before/);
+  assert.equal(memory.told("work", TOOL), "");
+  writeFileSync(file("shop/pay"), `${rules(60)}- **One more parcel.** ^zzzz\n`);
+  memory.tellAlong("work", "x".repeat(9690));
+  assert.doesNotMatch(memory.told("work", TOOL), /One more parcel/);
+  assert.match(memory.told("work", TOOL), /now holds: \*\*One more parcel\.\*\*/);
+});
+
+/** A topic whose lists, state and tasks stand in its repository. */
+const inRepository = (mag: ReturnType<typeof setUp>): string => {
+  const docs = join(mag.root, "till", "docs");
+  mkdirSync(docs, { recursive: true });
+  writeFileSync(mag.file("shop/pay", "context.md"), "---\ntitle: Pay\ndecisions: till/docs/decisions.md\nstate: till/docs/state.md\nbacklog: till/docs/backlog.md\n---\nPayments.\n");
+  writeFileSync(join(docs, "decisions.md"), rules(3));
+  writeFileSync(join(docs, "state.md"), "The till is half done.\n");
+  writeFileSync(join(docs, "backlog.md"), "- [ ] Print the labels\n");
+  return docs;
+};
+
+test("a repository's files that disappear while a session is open are told once, none of their decisions as gone, and what changed once they are back", () => {
+  const mag = setUp([session("work"), session("kid", { topic: "shop/pay/labels" })]);
+  const { memory, start, root } = mag;
+  createTopic(root, "shop/pay", "Labels");
+  const docs = inRepository(mag);
+  const decision = memory.decisions.own("shop/pay")[0];
+  assert.equal(decision?.id, "a000");
+  memory.page("shop/pay");
+  for (const id of ["work", "kid"]) start(id);
+  renameSync(docs, `${docs}.away`);
+  const told = memory.told("work", TOOL);
+  for (const name of ["decisions.md", "state.md", "backlog.md"]) assert.ok(told.includes(`mag: ${join(docs, name)}, a file of the topic "Pay", cannot be read now. Nothing in it was taken back`), told);
+  assert.doesNotMatch(told, /no longer holds|changed while/);
+  assert.equal(memory.told("work", TOOL), "");
+  // Below it only the decisions hold.
+  assert.deepEqual(memory.told("kid", TOOL).match(/[a-z]+\.md, a file/g), ["decisions.md, a file"]);
+  const page = memory.page("shop/pay");
+  assert.deepEqual([page?.unreadable, page?.elsewhere, page?.state], [["decisions.md", "state.md", "backlog.md"].map(name => join(docs, name)), null, ""]);
+  // Back, with one that reads otherwise: only that is news, and only that the page shows as changed without mag.
+  writeFileSync(join(`${docs}.away`, "decisions.md"), rules(3).replace(ruleOf(1), () => ruleOf(1, "The scales are new")));
+  renameSync(`${docs}.away`, docs);
+  const back = memory.told("work", TOOL);
+  assert.deepEqual(back.match(/^- .*?Rule \d/gm), ["- reads now: **Rule 1"]);
+  assert.equal(memory.told("work", TOOL), "");
+  const now = memory.page("shop/pay", page?.stamp);
+  assert.deepEqual([now?.unreadable, now?.elsewhere?.gone.length, now?.elsewhere?.changed.length, now?.state], [[], 0, 1, "The till is half done."]);
+});
+
+test("a session that starts while a file its topic names cannot be read is told so, and not that nothing is there", () => {
+  const mag = setUp([session("work"), session("kid", { topic: "shop/pay/labels" })]);
+  const { memory, start, root, record, talks } = mag;
+  createTopic(root, "shop/pay", "Labels");
+  const docs = inRepository(mag);
+  talks.work = [{ kind: "user", id: "u1", text: "It is so: Cents", images: 0, at: at(1) }];
+  record("work", "Cents");
+  assert.equal(memory.chat("work")?.notes?.u1?.receipts[0]?.state, "there");
+  renameSync(docs, `${docs}.away`);
+  const { topic, decisions, state, open } = start("work");
+  const line = (name: string) => `Cannot be read now: ${join(docs, name)}. What stands there is not given here.`;
+  assert.ok(topic.includes(`${join(docs, "decisions.md")} (what was decided; cannot be read now)`) && topic.includes(`${join(docs, "state.md")} (where the work stands; cannot be read now)`), topic);
+  assert.doesNotMatch(topic, /nothing yet|not written yet/);
+  assert.ok(decisions.endsWith(line("decisions.md")) && state.endsWith(line("state.md")) && open.includes(line("backlog.md")));
+  assert.ok(start("kid").above.includes(`### Decisions\n${line("decisions.md")}`));
+  // It was told already.
+  assert.equal(memory.told("work", TOOL), "");
+  // What the journal has of it is given as nothing in force, nor as gone.
+  assert.equal(memory.behind("shop/pay"), "");
+  assert.equal(memory.chat("work")?.notes?.u1?.receipts[0]?.state, "unreadable");
+  renameSync(`${docs}.away`, docs);
+  assert.deepEqual(memory.told("work", TOOL).match(/^- now holds: \*\*(Rule \d|Cents)/gm)?.length, 4);
+});
+
+test("a folder where a topic names a file breaks nothing: it is said that the file cannot be read, and nothing is written there", () => {
+  for (const name of ["decisions.md", "state.md", "backlog.md"]) {
+    const mag = setUp([session("work"), session("new")]);
+    const docs = inRepository(mag);
+    const path = join(docs, name);
+    mag.memory.page("shop/pay");
+    mag.start("work");
+    rmSync(path);
+    mkdirSync(path);
+    const page = mag.memory.page("shop/pay");
+    assert.deepEqual([page?.unreadable, page?.elsewhere], [[path], null]);
+    assert.ok(mag.memory.told("work", TOOL).includes(path));
+    assert.equal(mag.memory.told("work", TOOL), "");
+    assert.ok(Object.values(mag.start("new")).some(part => part.includes(`Cannot be read now: ${path}`)));
+    if (name === "state.md") assert.throws(() => mag.memory.writeState("work", "shop/pay", "Done."), /cannot be read now, so what it says would be lost/);
+    // A decision elsewhere looks at the lines of the state too.
+    if (name !== "decisions.md") assert.match(mag.record("work", "Cents"), /^Recorded/);
+  }
+});
+
+test("a session makes no folder anew that a topic names and that is not there: it is told the path instead", () => {
+  const mag = setUp([session("work")]);
+  const docs = inRepository(mag);
+  mag.start("work");
+  renameSync(docs, `${docs}.away`);
+  assert.throws(() => mag.memory.writeState("work", "shop/pay", "Done."), (e: Error) => e.message.includes(join(docs, "state.md")) && e.message.includes("its folder is not there"));
+  assert.throws(() => mag.record("work", "Cents"), (e: Error) => e.message.includes(join(docs, "decisions.md")) && e.message.includes("its folder is not there"));
+  assert.equal(existsSync(docs), false);
+  // Back again, nothing stands in the way.
+  renameSync(`${docs}.away`, docs);
+  assert.match(mag.memory.writeState("work", "shop/pay", "Done."), /^Written/);
+  assert.match(mag.record("work", "Cents"), /^Recorded/);
+});
+
+test("a file of the topic's own that is there and does not open is not called empty; one that is not there is not written yet", { skip: process.getuid?.() === 0 }, () => {
+  const mag = setUp([session("work")]);
+  const own = mag.file("shop/pay");
+  assert.match(mag.start("work").topic, /decisions\.md \(what was decided; nothing yet\)/);
+  writeFileSync(own, rules(3));
+  chmodSync(own, 0);
+  mag.clock.minute += 1;
+  assert.match(mag.start("work").decisions, /Cannot be read now/);
+  assert.deepEqual(mag.memory.page("shop/pay")?.unreadable, [own]);
+  chmodSync(own, 0o600);
 });
 
 test("ends: work an agent gave wakes the idle session once for all that end together, and only what is over", async () => {
@@ -767,6 +928,26 @@ test("the words of the person count for a session under theirs; a short answer o
   assert.equal(memory.personSaid("giver", "open one for taxes"), null);
   say("giver", "And the rest?");
   assert.equal(memory.personSaid("giver", "yes"), null);
+});
+
+test("words the person said more than once mean what the newest message with them says, wherever it was written", () => {
+  const { memory, say, clock } = setUp([GIVER, session("work", { by: "giver" })]);
+  const newest = () => {
+    const found = memory.personSaid("work", "check the receipts of Friday");
+    return [found?.session, found?.text];
+  };
+  say("giver", "Check the receipts of Friday on Fable");
+  say("work", "Check the receipts of Friday on Opus only");
+  assert.deepEqual(newest(), ["work", "Check the receipts of Friday on Opus only"]);
+  clock.minute += 1;
+  say("giver", "Check the receipts of Friday, on Sonnet");
+  assert.deepEqual(newest(), ["giver", "Check the receipts of Friday, on Sonnet"]);
+  clock.minute += 1;
+  say("work", "Check the receipts of Friday yourself");
+  assert.deepEqual(newest(), ["work", "Check the receipts of Friday yourself"]);
+  // One they took back permits nothing.
+  memory.journal.drop("work", memory.personSaid("work", "check the receipts of Friday")?.id ?? "");
+  assert.equal(newest()[0], "giver");
 });
 
 test("something said along comes with the next step, once", () => {

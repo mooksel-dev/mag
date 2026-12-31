@@ -2,6 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { flatten } from "../../shared/tree.ts";
 import type { BriefNote, Receipt, Topic } from "../../shared/types.ts";
+import { Around } from "./around.ts";
 import { readAgain } from "./read-again.ts";
 import { reasonOf } from "./reason.ts";
 import type { FileHow } from "./file-acts.ts";
@@ -17,6 +18,7 @@ const LATER: Readonly<Record<Exclude<Receipt["state"], "there">, string>> = {
   replaced: "replaced later",
   gone: "not in the file any more",
   undone: "taken back",
+  unreadable: "its file cannot be read now",
 };
 
 type LeadProps = { readonly title?: string; readonly open?: boolean; onOpen(): void; readonly children: React.ReactNode };
@@ -67,7 +69,7 @@ const ReceiptView: React.FC<ReceiptViewProps> = (props) => {
   }
   const stands = receipt.state === "there" || receipt.state === "amended" || receipt.state === "edited";
   return (
-    <div className={`receipt ${stands ? "" : "past"}`}>
+    <div className={`receipt ${stands || receipt.state === "unreadable" ? "" : "past"}`}>
       <p>
         <b>{DONE[receipt.kind]}</b>
         {receipt.mine ? <span className="in" title="Claude decided this itself; your word goes before it">by Claude</span> : null}
@@ -203,7 +205,15 @@ const ReceiptForm: React.FC<ReceiptFormProps> = (props) => {
   );
 };
 
-/** What the topic says of itself, rewritten: a line, and what came and went when it is asked for. */
+/** What changed in a description or a state, in a few words. */
+const changedIn = ({ what, came, gone, state }: BriefNote): string => {
+  const lines = [came.length > 0 ? `${came.length} new` : "", gone.length > 0 ? `${gone.length} gone` : ""].filter(Boolean).join(", ");
+  if (lines) return `${lines} of its lines`;
+  if (what === "description") return "its summary changed";
+  return state === "there" ? "its lines moved" : "written anew";
+};
+
+/** What the topic says of itself or of where its work stands, rewritten: a line, and what came and went when it is asked for. */
 const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; onFile(path: string, how?: FileHow): void }> = (props) => {
   const { note } = props;
   const [open, setOpen] = React.useState(false);
@@ -219,7 +229,7 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; on
   return (
     <div className={`receipt ${note.state === "undone" ? "past" : ""}`}>
       <p>
-        <b>Description</b>
+        <b>{note.what === "state" ? "State" : "Description"}</b>
         {note.topic === props.topic
           ? null
           : (
@@ -230,7 +240,7 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; on
               </span>
             )}
         <Lead open={open} onOpen={() => setOpen(!open)}>
-          {note.came.length + note.gone.length === 0 ? "its summary changed" : [note.came.length > 0 ? `${note.came.length} new` : "", note.gone.length > 0 ? `${note.gone.length} gone` : ""].filter(Boolean).join(", ") + " of its lines"}
+          {changedIn(note)}
         </Lead>
       </p>
       {open
@@ -254,7 +264,7 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; on
         </button>
         {note.state === "there"
           ? (
-              <button className="link" title="The description is as it was before" onClick={() => void undo()}>
+              <button className="link" title={`The ${note.what} is as it was before`} onClick={() => void undo()}>
                 Undo
               </button>
             )
@@ -265,16 +275,37 @@ const BriefView: React.FC<{ readonly note: BriefNote; readonly topic: string; on
   );
 };
 
+/** The sessions an agent started on the words of this message, each a way in. */
+const StartedFrom: React.FC<{ readonly started: readonly string[]; onSession?(id: string): void }> = ({ started, onSession }) => {
+  const { sessions } = React.useContext(Around);
+  const found = sessions.filter(s => started.includes(s.id));
+  if (found.length === 0) return null;
+  return (
+    <div className="receipt">
+      <p>
+        <b>Started from this:</b>
+        {found.map(s => (
+          <Lead key={s.id} title="Open the session" onOpen={() => onSession?.(s.id)}>
+            {s.name}
+          </Lead>
+        ))}
+      </p>
+    </div>
+  );
+};
+
 type ReceiptsProps = {
   readonly receipts: readonly Receipt[];
   readonly briefs: readonly BriefNote[];
+  readonly started: readonly string[];
   readonly topic: string;
   readonly tree: Topic;
   onFile(path: string, how?: FileHow): void;
+  onSession?(id: string): void;
 };
 
 export const Receipts: React.FC<ReceiptsProps> = props =>
-  props.receipts.length + props.briefs.length === 0
+  props.receipts.length + props.briefs.length + props.started.length === 0
     ? null
     : (
         <div className="receipts">
@@ -284,5 +315,6 @@ export const Receipts: React.FC<ReceiptsProps> = props =>
           {props.briefs.map(b => (
             <BriefView key={b.change} note={b} topic={props.topic} onFile={props.onFile} />
           ))}
+          {props.started.length > 0 ? <StartedFrom started={props.started} onSession={props.onSession} /> : null}
         </div>
       );
