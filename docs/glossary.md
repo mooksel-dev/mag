@@ -22,6 +22,9 @@ to the one in bold.
 - **moved topic:** A topic put under another one, with its subtopics, sessions and schedules. Its path changes, and
   everything that names it by its path is written anew. In the code: `moveTopic`, `movedPath`, `topic:move`;
   `memory.moved`.
+- **topic made of a session:** A subtopic made for a talk that has grown into a direction of its own, with the session and
+  those under it that you ticked. In the code: `createTopicOfSession` in `src/main/topic-of-session.ts`,
+  `topic:of-session`; `Session.describes` until the session was asked for the description.
 - **order:** Which topic stands before which among those in one topic, as you put them; its `context.md` keeps it. A
   place in it, or in a topic, is a `Spot` in the code; `putInOrder`, `subfolders` in `src/main/workspace.ts`.
 - **`context.md`:** The topic's file that says what it is: what it is for, for whom, and what it must not be or look
@@ -35,6 +38,9 @@ to the one in bold.
 - **context:** What a session is given at its start, and again after `/clear` and a compaction: the description, the
   decisions, the state, what is open, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in
   `src/main/context.ts`.
+- **goes by:** Said of a session and the topic it reads and records by: the one it last started in. It stands in the topic
+  it is listed under, which is another one after a move, until it starts again. In the code: `memory.goesBy`,
+  `Session.goesBy` while the two differ; `startAgain` in `src/main/sessions.ts`.
 - **seen, told:** What mag knows a session to have. Seen: a state or a description, as the session got it whole or wrote
   it; it writes over a file only while that says the same. Told: of each decision in its topic and above, whether it got
   all its words, only the first ones, or nothing, at its start, as news or with a message close to it. Both begin anew with each start. In the code: `src/main/seen.ts`;
@@ -179,6 +185,7 @@ A deleted topic is its folder in the Trash, with every session in it deleted. In
   computer, not in the file. In the code: `Schedule`, `ScheduleDraft`; `src/main/schedules.ts`.
 - **recipe:** The text of a schedule: the first message of every run. In the code: `ScheduleDraft.recipe`.
 - **run:** A session a schedule started, by the clock or by hand. It is a session like any other. In the code:
-  `Session.schedule`, `Session.hand`; `runsOf`, `startRun`.
+  `Session.schedule`, `Session.hand`; `runsOf`, `startRun`. What the last one came to is told to the next: `cameTo` in
+  `src/main/last-run.ts`, the part `last-run` of the context.
 - **connector:** An MCP server or a plugin of your Claude Code. mag keeps no list of its own. In the code: `Connectors`,
   `Connection`; `src/main/connectors.ts`.

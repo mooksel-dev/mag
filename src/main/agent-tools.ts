@@ -22,7 +22,7 @@ import type { Args, Tool, ToolServer } from "./mcp.ts";
 import type { Schedules } from "./schedules.ts";
 import type { Sessions } from "./sessions.ts";
 import type { MemoryHub } from "./memory.ts";
-import { createTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic } from "./workspace.ts";
+import { createTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicPaths } from "./workspace.ts";
 
 // What a session's agent can do in mag: the same as the person in its window, through the same functions. The harness
 // asks the person before a tool that changes something, as before any other tool, by the session's permission mode.
@@ -446,6 +446,21 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     return clean;
   };
   const topicOr = (args: Args, name: string, other: string): string => (args[name] === undefined ? other : topicAt(str(args, name)));
+  /** The topic a call is about that reads or records: the named one, or the one this session goes by. `instead`: what to do when that one is gone. */
+  const topicFor = (args: Args, instead = "name the one this belongs to in `topic`, by its path from list_topics"): string => {
+    if (args.topic !== undefined) return topicAt(str(args, "topic"));
+    const topic = deps.memory.goesBy(me.id);
+    if (topic === null || !existsSync(topicPaths(root, topic).dir)) throw new Error(`Nothing was written: the topic this session goes by is not there any more, and until the session starts again it has no other. So ${instead}`);
+    return topic;
+  };
+
+  /** What this session has to know once it stands in this topic: its rules and its files are still those of the one it started in. */
+  const stillGoesBy = (topic: string): string => {
+    const old = deps.memory.goesBy(me.id);
+    if (old === topic) return "";
+    const by = old === null ? "the topic it started in, which is not there any more" : JSON.stringify(old);
+    return `This session stands in ${JSON.stringify(topic)} now. Until it starts again it still reads and records by ${by}: what belongs to ${JSON.stringify(topic)} is written with \`topic: ${JSON.stringify(topic)}\`.`;
+  };
 
   const sessionAt = (id: string): Session => {
     const found = sessions.list().find(s => s.id === id);
@@ -654,7 +669,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         quote: args.yours === true ? "" : str(args, "quote"),
         ...(args.yours === true && { by: "claude" as const }),
         ...((args.place === "project" || args.place === "mag") && { place: args.place }),
-        topic: topicOr(args, "topic", me.topic),
+        topic: topicFor(args),
         kind: KINDS[(maybe(args, "kind") ?? "decided") as keyof typeof KINDS],
         replaces: list(args, "replaces"),
         amends: amendsIn(args),
@@ -668,7 +683,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const found = maybe(args, "found");
       const source = maybe(args, "source");
       const date = maybe(args, "date");
-      return deps.memory.askWhich(me.id, me.topic, {
+      return deps.memory.askWhich(me.id, topicFor({}, "put the two before the person in your answer"), {
         entry: str(args, "entry"),
         why: str(args, "why"),
         proposal: str(args, "proposal"),
@@ -682,15 +697,16 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       return deps.memory.settle(me.id, list(args, "messages"));
     },
     write_state(args) {
-      return deps.memory.writeState(me.id, topicOr(args, "topic", me.topic), str(args, "state"));
+      return deps.memory.writeState(me.id, topicFor(args), str(args, "state"));
     },
     write_context(args) {
-      return deps.memory.writeContext(me.id, topicOr(args, "topic", me.topic), str(args, "description"), maybe(args, "summary"));
+      return deps.memory.writeContext(me.id, topicFor(args), str(args, "description"), maybe(args, "summary"));
     },
     list_topics() {
+      const own = deps.memory.goesBy(me.id);
       return [
         `Workspace: ${root}`,
-        ...flatten(scanTopic(root)).map(t => `- ${JSON.stringify(t.path)} · ${t.title}${t.path === me.topic ? " (this topic)" : ""}${t.summary ? ` · ${t.summary}` : ""}`),
+        ...flatten(scanTopic(root)).map(t => `- ${JSON.stringify(t.path)} · ${t.title}${t.path === own ? " (this topic)" : ""}${t.summary ? ` · ${t.summary}` : ""}`),
       ].join("\n");
     },
     read_topic(args) {
@@ -703,7 +719,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const path = createTopic(root, topicOr(args, "parent", ""), str(args, "title"), folder);
       const runs = folder ? resolveCwd(root, path) : "";
       const where = runs ? ` Its sessions run in ${runs}${existsSync(runs) ? "" : ", which is not there yet: until it is, they run in the workspace folder"}.` : "";
-      return `Created "${path}".${where} Say what it is about with write_context.`;
+      return `Created "${path}".${where} Say what it is about with write_context and \`topic: ${JSON.stringify(path)}\`.`;
     },
     rename_topic(args) {
       const topic = topicAt(str(args, "topic"));
@@ -797,7 +813,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const proposed = unsaid ? propose({ kind: args.active === false ? "close" : "open", text: session.name, target: session.id }, unsaid) : "";
       const got = mode && (await sessions.mode(session.id, mode));
       const hasOther = got === mode ? "" : `Its permission mode is "${got || "unknown"}": it can be switched only while the session runs and asks nothing.`;
-      return [proposed, switched, hasOther].filter(Boolean).join("\n") || "Done.";
+      return [proposed, switched, hasOther, session.id === me.id && topic !== undefined ? stillGoesBy(topic) : ""].filter(Boolean).join("\n") || "Done.";
     },
     async delete_session(args) {
       const session = notWorking(another(str(args, "session")));

@@ -339,6 +339,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .folder-here dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 9px 10px } .folder-here dt { color: var(--faint) } .folder-here dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
 .folder-here .acts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 9px 2px } .folder-here .link { font-size: 12.5px }
 .btns.new-topic { margin: 16px 0 12px }
+.first-pick.go-along { margin: 14px 0 0 }
 .waiting { max-width: 736px; margin: 0 auto 8px; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; background: var(--block); box-shadow: inset 2px 0 0 var(--sun-edge); border-radius: var(--r-ctl) }
 .waiting > span:not(.dot) { flex: 1 }
 .col .needs-card { --btn: var(--block-2); margin: 18px 0; padding: 7px 8px 7px 16px; background: var(--block); box-shadow: inset 2px 0 0 var(--sun-edge); border-radius: var(--r-ctl) }

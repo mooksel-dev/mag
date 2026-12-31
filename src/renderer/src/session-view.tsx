@@ -46,6 +46,7 @@ type SessionViewProps = {
   onFile(path: string, how?: FileHow): void;
   onAgent(agent: AgentRef): void;
   onStop(): void;
+  onStartAgain(): void;
   onOpenAgain(): void;
   onContinue(kind: "session" | "coordinator"): void;
 };
@@ -200,6 +201,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
                   onSession={props.onSession}
                   agents={agents}
                   onStop={props.onStop}
+                  onStartAgain={props.onStartAgain}
                   onOpenAgain={props.onOpenAgain}
                   onContinue={props.onContinue}
                 />

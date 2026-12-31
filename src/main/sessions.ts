@@ -16,7 +16,7 @@ import type { AgentPick, AskedIn, HookEvent, Need, PermissionMode, Repick, Sessi
 import { hasDialog } from "../shared/screen-ask.ts";
 import { goBackIn } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
-import { isCommand } from "./journal.ts";
+import { isCommand, isOwnCommand } from "./journal.ts";
 import { failedProc, runProc, type Proc } from "./proc.ts";
 import { screenAfter, type Size } from "./screen.ts";
 import { forgetRemoval, noteRemoval } from "./removals.ts";
@@ -77,8 +77,10 @@ type SessionsDeps = {
   promptsFrom?(id: string, message: string): readonly string[];
   /** The session's process ended by itself while it worked. */
   onDied?(id: string, status: Session["status"]): void;
-  /** The person, or an agent, stopped a session that mag was about to have go on. */
-  onStoppedWaiting?(id: string): void;
+  /** The person, or an agent, stopped a session that was at work, or that mag was about to have go on. */
+  onStopped?(id: string): void;
+  /** Whether its process goes by another topic than the one the session stands in since. */
+  goesByAnother?(id: string): boolean;
   /** It was to go on by itself after the usage limit, and does not: something else decided. */
   onGoesOnNoMore?(id: string, was: GoesOn): void;
   /** The usage limit would have refused its next turn, and does not any more: it has another model. */
@@ -94,6 +96,8 @@ type SessionsDeps = {
 const SNAPSHOT_LIMIT = 400_000;
 /** A terminal's size until it is shown. */
 const START_SIZE: Size = { cols: 120, rows: 32 };
+/** Resets a terminal: what the process before left on its screen is gone. */
+const CLEAR_TERMINAL = "\x1bc";
 /** How much of the terminal's latest output is read for its footer (mode, effort). */
 const FOOTER_TAIL = 4000;
 /** Shift+Tab, as the terminal sends it. */
@@ -338,10 +342,14 @@ const cutOffOf = ({ status, background = [], hidden, ended }: SessionRecord): Cu
   return AT_WORK.has(status) || background.length > 0 ? { status, background } : null;
 };
 
+/** Its process ends now: a run in the middle of a turn did not get to that turn's answer, whatever it said last. */
+const cutNow = (s: SessionRecord, status: Session["status"] = s.status): Pick<SessionRecord, "turnsCutAt"> =>
+  s.schedule && (status === "working" || status === "needs-you") ? { turnsCutAt: [...(s.turnsCutAt ?? []), new Date().toISOString()] } : {};
+
 /** As it is once mag is gone. */
 const withoutMag = (s: SessionRecord, at: string): SessionRecord => {
   const was = cutOffOf(s);
-  return { ...s, status: "closed", background: [], ...(was && { ended: { why: "mag", said: "", at, was } }) };
+  return { ...s, ...cutNow(s), status: "closed", background: [], ...(was && { ended: { why: "mag", said: "", at, was } }) };
 };
 
 /** One that was to go on by itself after the usage limit does not. What stopped with its process meanwhile is no reason to go on either. */
@@ -455,6 +463,10 @@ export const createSessions = (deps: SessionsDeps) => {
   const sizes = new Map<string, Size>();
   /** The sessions whose conversation goes back now: what is typed there would go into the harness's menu. */
   const goingBack = new Set<string>();
+  /** The sessions whose conversation went back, or lost a message that was stopped: their transcript has that only with the next message. */
+  const wentBack = new Set<string>();
+  /** The sessions whose process ends for another one, and what was sent there meanwhile. */
+  const startingAgain = new Map<string, readonly Typed[]>();
   /** The sessions mag gave a /model to, and when. */
   const switching = new Map<string, number>();
   /** The model each session had until its last switch. */
@@ -481,7 +493,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /** Of a process that is gone nothing is left. */
   const forget = (id: string) => {
-    for (const kept of [keys, askedIn, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes, dialogs, launched, typedAt, carried, unheard]) kept.delete(id);
+    for (const kept of [keys, askedIn, saidModes, booting, opening, queued, drafts, tails, freeAt, switching, switchedFrom, compacting, cutOff, woken, sizes, dialogs, launched, typedAt, carried, unheard, wentBack, startingAgain]) kept.delete(id);
     clearTimeout(looks.get(id));
     looks.delete(id);
   };
@@ -646,6 +658,44 @@ export const createSessions = (deps: SessionsDeps) => {
     launch(find(id), how, first, asItWas(find(id), how.kind));
   };
 
+  /** Whether the harness answers it with a turn; it may, when that is not known. */
+  const isForClaude = (text: string): boolean => !text.trimStart().startsWith("!") && !isOwnCommand(text, () => false);
+
+  /** Whether nothing goes on in its process, and nothing would be lost with it. */
+  const isIdle = (id: string): boolean => {
+    const { status, background = [] } = find(id);
+    const isTaking = unheard.get(id)?.some(m => isForClaude(m.text)) || (freeAt.get(id) ?? 0) > Date.now();
+    return ptys.has(id) && status === "your-turn" && background.length === 0 && !mustWait(id) && !isTaking && !wentBack.has(id) && !isDrafting(drafts.get(id) ?? NO_DRAFT);
+  };
+
+  /**
+   * Ends the session's process and has a new one go on with the conversation, with this message or none: it is given the
+   * topic the session stands in now. Not before the old process is gone, for both write to one transcript, and the last
+   * word of the old one is that the session ended.
+   */
+  const startAgain = async (id: string, first?: Typed) => {
+    const waiting = [...(queued.get(id) ?? []), ...(first ? [first] : [])].filter(m => !m.refusal);
+    const cut = cutNow(find(id), turnOf(id));
+    const size = sizes.get(id);
+    if (isAtWork(id)) deps.onStopped?.(id);
+    const ended = end(id);
+    startingAgain.set(id, waiting);
+    // Its terminal may be on the screen, and is not sized anew for the next process.
+    if (size) sizes.set(id, size);
+    // The harness sets the timers that repeat again.
+    update(id, r => ({ ...r, ...cut, status: "starting", background: (r.background ?? []).filter(t => t.repeats) }));
+    await ended;
+    const messages = startingAgain.get(id);
+    startingAgain.delete(id);
+    // It was closed or deleted meanwhile, or mag was closed.
+    if (!messages || !list.some(r => r.id === id)) return;
+    const [next, ...behind] = messages;
+    deps.onData(id, CLEAR_TERMINAL);
+    goOn(id, next, behind);
+    // Another mag was first to send it.
+    if (!ptys.has(id)) update(id, r => ({ ...r, status: "closed" }));
+  };
+
   /** Whether its harness runs, by its terminal and its transcript. */
   const isUp = (id: string): boolean => {
     const record = find(id);
@@ -698,7 +748,7 @@ export const createSessions = (deps: SessionsDeps) => {
         const command = commandOf(args, env);
         return runProc(command.file, command.args, {
           name: "xterm-256color",
-          ...START_SIZE,
+          ...(sizes.get(record.id) ?? START_SIZE),
           cwd: folderOf(record),
           env,
         });
@@ -729,6 +779,7 @@ export const createSessions = (deps: SessionsDeps) => {
       // Put away, or already started again: this process is not the session's any more.
       if (ptys.get(record.id) !== pty) return;
       const did = cutOff.has(record.id) ? "working" : doing(record.id);
+      const inTurn = compacting.has(record.id) ? "your-turn" : did;
       const wasReady = !booting.has(record.id);
       const left = output.get(record.id) ?? "";
       if (!wasReady) takeBack(record.id);
@@ -745,7 +796,7 @@ export const createSessions = (deps: SessionsDeps) => {
       // One that was to go on and did not come to it still has to.
       const was = isLeft ? undefined : before.ended?.was ?? (why === "work" ? { status: did, background: before.background ?? [] } : undefined);
       const ended: Ended = { why, said: why === "start" ? lastLines(left) : "", at: now(), ...(was && { was }) };
-      update(record.id, r => ({ ...r, status: "closed", background: [], ...(isCut && { ended }) }));
+      update(record.id, r => ({ ...r, ...cutNow(r, inTurn), status: "closed", background: [], ...(isCut && { ended }) }));
       if (AT_WORK.has(did)) deps.onDied?.(record.id, did);
     });
   };
@@ -760,6 +811,8 @@ export const createSessions = (deps: SessionsDeps) => {
   /** Its status; "starting" also while the harness asks something before it starts, which the list shows as a question. */
   const doing = (id: string): Session["status"] => (booting.has(id) ? "starting" : (list.find(r => r.id === id)?.status ?? "closed"));
   const isAtWork = (id: string): boolean => AT_WORK.has(doing(id));
+  /** The same for whether a turn of it is cut off: a compaction the person asked for is none. */
+  const turnOf = (id: string): Session["status"] => (compacting.has(id) ? "your-turn" : doing(id));
 
   /** The turn is the person's if the session is not heard from for this long; `then`: what else comes of that. */
   const freeIfSilent = (id: string, ms: number, then?: () => void) => {
@@ -996,6 +1049,7 @@ export const createSessions = (deps: SessionsDeps) => {
     setTimeout(() => {
       const text = pty && ptys.get(id) === pty ? deps.takenBack?.(id, at) ?? "" : "";
       if (pty && text) {
+        wentBack.add(id);
         if (tell) empty(id, pty, text);
         else drafts.set(id, { ...NO_DRAFT, text });
       }
@@ -1022,15 +1076,18 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   const pass = (id: string, message: Typed) => {
+    const sent = startingAgain.get(id);
+    if (sent) return void startingAgain.set(id, [...sent, message]);
     const pty = ptys.get(id);
     if (!pty) return goOn(id, message);
+    if (isForClaude(message.text) && deps.goesByAnother?.(id) && isIdle(id)) return void startAgain(id, message);
     carry(id, message);
     if (mustWait(id)) return queue(id, message);
     type(id, pty, message);
   };
 
   /** It is shown as starting and has no process: mag has it go on in a moment. */
-  const waitsToGoOn = (id: string): boolean => !ptys.has(id) && list.some(r => r.id === id && r.status === "starting" && r.ended !== undefined);
+  const waitsToGoOn = (id: string): boolean => !ptys.has(id) && !startingAgain.has(id) && list.some(r => r.id === id && r.status === "starting" && r.ended !== undefined);
 
   /** One that waits for the usage limit does not go on by itself; nothing for any other. */
   const goesOnNoMore = (id: string, why?: LeftAtLimit) => {
@@ -1044,7 +1101,7 @@ export const createSessions = (deps: SessionsDeps) => {
     if (waiting && waiting.status !== "working") return Promise.resolve(false);
     if (waitsToGoOn(id)) {
       update(id, r => leaveToPerson(r, "stopped"));
-      deps.onStoppedWaiting?.(id);
+      deps.onStopped?.(id);
     }
     const pty = ptys.get(id);
     if (!pty) return Promise.resolve(false);
@@ -1188,7 +1245,7 @@ export const createSessions = (deps: SessionsDeps) => {
     /** Makes sure the session's process runs (to show its terminal): resumes it if it is gone. */
     open(id: string): Session {
       // One that goes on by itself starts in a moment, with what it is told.
-      if (!ptys.has(id) && !waitsToGoOn(id)) goOn(id);
+      if (!ptys.has(id) && !waitsToGoOn(id) && !startingAgain.has(id)) goOn(id);
       return asShown(publicView(find(id)));
     },
 
@@ -1348,11 +1405,13 @@ export const createSessions = (deps: SessionsDeps) => {
       const { goesOn } = find(id);
       const going = (onlyOpens(id) ? null : cutOffOf(find(id))) ?? (goesOn && { status: "your-turn", background: [] });
       goesOnNoMore(id);
+      const cut = cutNow(find(id), turnOf(id));
       if (isAtWork(id)) deps.onPutAway?.(id, doing(id));
       void end(id);
       isDone("close", id);
       update(id, r => ({
         ...r,
+        ...cut,
         status: "closed",
         background: [],
         unread: false,
@@ -1361,6 +1420,13 @@ export const createSessions = (deps: SessionsDeps) => {
         needs: undefined,
         ...(going && { stoppedByClose: { ...going, at: now(), ...(goesOn && { goesOnAt: goesOn.at }) } }),
       }));
+    },
+
+    isIdle,
+
+    /** Has a session whose process goes by another topic go by the one it stands in now. What goes on in it stops. */
+    async startAgain(id: string) {
+      if (ptys.has(id) && !goingBack.has(id)) await startAgain(id);
     },
 
     /** Ends the session's process and leaves everything else: its row, and that it was not read. A message goes on with it. */
@@ -1414,9 +1480,17 @@ export const createSessions = (deps: SessionsDeps) => {
       if (name.trim()) update(id, r => ({ ...r, name: next, untitled: undefined }));
     },
 
-    /** Lists the session under another topic. It goes on in its folder, with the context it already got. */
-    move(id: string, topic: string) {
-      return update(id, r => ({ ...r, topic }));
+    /**
+     * Lists the session under another topic. It goes on in its folder, and its process by the topic it started in.
+     * `describes`: the topic was made of it, so it is asked to write what that is.
+     */
+    move(id: string, topic: string, describes = false) {
+      return update(id, r => (r.topic === topic ? r : { ...r, topic, describes: describes || undefined }));
+    },
+
+    /** It was asked to write what its topic is: that is asked once. */
+    askedToDescribe(id: string) {
+      if (list.some(r => r.id === id && r.describes)) update(id, r => ({ ...r, describes: undefined }));
     },
 
     /**
@@ -1461,6 +1535,7 @@ export const createSessions = (deps: SessionsDeps) => {
      */
     async goBack(id: string, message: string, files: boolean): Promise<string> {
       if (goingBack.has(id)) return "It is going back already.";
+      if (startingAgain.has(id)) return "The session is just starting again. Try again in a moment.";
       if (isDrafting(drafts.get(id) ?? NO_DRAFT)) return "Something is typed in the session's terminal and not sent. Send it or take it away first.";
       const messages = deps.promptsFrom?.(id, message) ?? [];
       if (messages.length === 0) return "That message is no longer in the conversation.";
@@ -1471,15 +1546,20 @@ export const createSessions = (deps: SessionsDeps) => {
         if (isNew) goOn(id);
         // Stopped before its answer began, the last message is out of the conversation already.
         const gone = doing(id) === "working" && (await interrupt(id)) ? 1 : 0;
-        if (gone === messages.length) return "";
+        if (gone === messages.length) {
+          wentBack.add(id);
+          return "";
+        }
         if (!(await isFree(id)) || (await showsDialog(id))) return "Claude Code is not ready to go back. Look in the terminal.";
         if (isNew) await sleep(DRAWN_MS);
         const pty = ptys.get(id);
         if (!pty) return "Claude Code is not running.";
         const why = await goBackIn(pty, { seen: output.get(id) ?? "", size: sizes.get(id) ?? START_SIZE, messages: messages.slice(gone), files });
+        if (why) return why;
+        wentBack.add(id);
         // The harness puts the message into its prompt, to be sent again as it was.
-        if (!why) empty(id, pty, messages.at(-1) ?? "");
-        return why;
+        empty(id, pty, messages.at(-1) ?? "");
+        return "";
       } finally {
         goingBack.delete(id);
         flush(id);
@@ -1527,6 +1607,8 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /** `asking`: the session still waits for an answer mag holds, whatever else the event says. */
     hook(id: string, event: HookEvent, asking = false) {
+      // The process that ends for another one has nothing more to say of the session.
+      if (startingAgain.has(id)) return;
       unheard.delete(id);
       const known = list.find(r => r.id === id);
       // What the conversation from before /clear still had to say is not about the one that goes on.
@@ -1535,6 +1617,7 @@ export const createSessions = (deps: SessionsDeps) => {
       if (isMode(event.permission_mode)) saidModes.set(id, event.permission_mode);
       const prompt = event.hook_event_name === "UserPromptSubmit" ? (event.prompt ?? "") : null;
       if (prompt !== null) {
+        wentBack.delete(id);
         if (isWake(prompt)) woken.add(id);
         else woken.delete(id);
       }
@@ -1582,12 +1665,13 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     dispose() {
-      const ran = [...ptys.keys(), ...list.map(r => r.id).filter(waitsToGoOn)];
+      const ran = [...ptys.keys(), ...startingAgain.keys(), ...list.map(r => r.id).filter(waitsToGoOn)];
       for (const [id, pty] of ptys) {
         takeBack(id);
         pty.kill();
       }
       ptys.clear();
+      startingAgain.clear();
       keys.clear();
       if (ran.length === 0) return;
       // A switch that still waited for its moment.

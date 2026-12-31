@@ -5,7 +5,8 @@ import type { Session, SourceRef } from "../../shared/types.ts";
 export type Place =
   /** A topic's page; with a source, the session written there goes on from that. */
   | { readonly kind: "topic"; readonly path: string; readonly source?: SourceRef }
-  | { readonly kind: "new-topic"; readonly parent: string }
+  /** `of`: the session the topic is made of. */
+  | { readonly kind: "new-topic"; readonly parent: string; readonly of?: string }
   | { readonly kind: "session"; readonly id: string }
   /** A child session not started yet. */
   | { readonly kind: "child"; readonly parent: string; readonly fork: boolean }

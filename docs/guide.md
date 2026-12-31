@@ -135,6 +135,18 @@ How mag looks and what each part does. The memory of a topic and how its session
   moved topic keeps its folder's name, with a number when the name is taken there, and what the topics above it say
   now holds for it: its open sessions are told. Topics nobody put in an order stand by their folder's name, and a new
   one comes after those that have a place. Sessions are not put in an order by hand.
+- **A session you move starts again to go by its new topic.** What it reads and what it records change together, and
+  until then both are those of the topic it started in. One that does nothing starts again with the next message, in the
+  same conversation. One at work, or with something still running, goes on as it is: a move stops nothing. As long as the
+  two topics differ, a line under its chat says so, "Goes by Refunds until it starts again", and Go by Returns now starts
+  it again at once, after it has said what that stops. A `/clear` or a compaction brings the new topic too.
+- **Make a topic of this…** in a session's menu is for a talk that has grown into a direction of its own. The page has
+  the session's name as the topic's, and lists the sessions that go along: this one, and the open ones under it, ticked.
+  The topic is made in the one the session stands in, so all that holds there holds in it too; its other sessions,
+  decisions, tasks and schedules stay. When the session starts there for the first time, it is asked to write the topic's
+  description from your talk; you see that under your message, with Undo. Undo right after making the topic brings the
+  sessions back and deletes the topic, unless something is in it by then: then it stays, and mag says so. You can also
+  ask the session itself for it.
 - **Deleting a topic** is at the end of its menu. mag says first what goes with it: its subtopics, its sessions (those
   at work stop) and its schedules. The folder goes to the Trash, from where you can put it back by hand; the sessions
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
@@ -328,7 +340,10 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   latest open one; Day and Last 15 list it by the same rule as any session. Older ones that broke off or were not read
   are a number on the latest. The schedule's line on the topic's page says what the last run came to. A run is an
   ordinary session: open it, write to it, fork it.
-- **Runs know the ones before them:** each is told what the last three said and where to read the rest.
+- **Runs know the ones before them:** each is given the whole answer the last one ended its recipe with (up to 8,000
+  characters, and where to read the rest), or that it broke off before one, and a line of each of the two before that.
+  What you talked about with a run afterwards is not in it. mag marks nothing there as done: say in the recipe what a run
+  does with what the last one left open ("check what is still open and tell me again").
 - **Tidying up:** when a new run starts, the earlier ones that are done and read are closed. One you have not read, one
   that broke off and one that still asks you something stay in the tree, without a process. One you wrote to, one that
   still works or waits for a permission, and one that waits for a timer, for work it gave out or for the end of the usage

@@ -90,6 +90,8 @@ const Found: React.FC<{ readonly found: readonly Said[]; onMessage(id: string): 
 const Parts: React.FC<SessionPanelProps> = (props) => {
   const { session, items, agents } = props;
   const topic = titlesTo(props.tree, session.topic);
+  /** A moved session knows the topic it started in, until it starts again. */
+  const knows = session.goesBy?.topic ?? session.topic;
   const { open, closed } = sessionsFrom(session, props.sessions);
   const running = stillRunning(session, agents);
   const schedules = props.schedules
@@ -194,7 +196,7 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
           : null}
         <p className="none">
           {"What it knows: "}
-          <Link title="What its topic gives a session at the start, as it is now" onClick={() => props.onDoc({ kind: "gets", topic: session.topic })}>{topic.map(t => t.title).join(" + ")}</Link>
+          <Link title="What its topic gives a session at the start, as it is now" onClick={() => props.onDoc({ kind: "gets", topic: knows })}>{titlesTo(props.tree, knows).map(t => t.title).join(" + ")}</Link>
         </p>
         {missing
           ? (

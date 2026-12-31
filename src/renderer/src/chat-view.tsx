@@ -21,7 +21,7 @@ import { Around, useAway } from "./around.ts";
 import { useCatalog } from "./catalog.ts";
 import { Conversation, PAGE, useChat, type Marks } from "./conversation.tsx";
 import { ClosedCard, DeafNote, EndedCard, StoppedNote } from "./ended.tsx";
-import { ElsewhereLine, useElsewhere } from "./folder-line.tsx";
+import { ElsewhereLine, GoesByLine, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";
 import { WhichCard } from "./which-card.tsx";
 import { AskedBefore, NeedsCard } from "./needs-card.tsx";
@@ -161,6 +161,7 @@ type ChatViewProps = {
   onFile(path: string, how?: FileHow): void;
   onSession(id: string): void;
   onStop(): void;
+  onStartAgain(): void;
   /** What can be done with a closed session. */
   onOpenAgain(): void;
   onContinue(kind: "session" | "coordinator"): void;
@@ -547,7 +548,12 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         commands={catalog.commands}
         files={{ session: id }}
         onInterrupt={session.status === "working" ? props.onStop : undefined}
-        foot={elsewhere ? <ElsewhereLine folder={elsewhere} /> : undefined}
+        foot={(
+          <>
+            <GoesByLine session={session} tree={props.tree} onStartAgain={props.onStartAgain} />
+            {elsewhere ? <ElsewhereLine folder={elsewhere} /> : null}
+          </>
+        )}
       >
         <RunBar
           session={session}

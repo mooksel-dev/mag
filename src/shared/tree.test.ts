@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findTargets } from "./search.ts";
-import { buildTree, canDrop, countMarks, flatten, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
+import { buildTree, canDrop, countMarks, flatten, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, openUnder, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 const topic = (path: string, ...children: readonly Topic[]): Topic => ({
@@ -441,4 +441,20 @@ test("an older run that is the way down to a child is a row of its schedule, and
   }
   // With no other one unread there is nothing for the latest to say.
   assert.deepEqual(ids(stockTree(sessions.slice(1)).rows), ["run 5", "order more"]);
+});
+
+test("under a session stand the open ones it began in its topic, and those they began, in the order of the tree", () => {
+  const all = [
+    session("lead", "shop"),
+    session("beside", "shop"),
+    session("late", "shop", { parent: "lead" }),
+    session("grandchild", "shop", { parent: "late" }),
+    session("closed", "shop", { parent: "lead", hidden: true }),
+    session("elsewhere", "life", { parent: "lead" }),
+  ];
+  const under = (id: string, of = all) => openUnder(of.find(s => s.id === id) ?? all[0], of).map(s => s.id);
+  assert.deepEqual(under("lead"), ["late", "grandchild"]);
+  assert.deepEqual(under("late"), ["grandchild"]);
+  assert.deepEqual(under("beside"), []);
+  assert.deepEqual(under("lead", all.map(s => (s.id === "lead" ? { ...s, hidden: true } : s))), ["late", "grandchild"]);
 });

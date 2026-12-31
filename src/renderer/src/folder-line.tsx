@@ -2,7 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { folderKind, folderLabel, folderLines, fromHome } from "../../shared/folder.ts";
 import { findTopic } from "../../shared/tree.ts";
-import type { Folder, SessionFolder, Topic } from "../../shared/types.ts";
+import type { Folder, Session, SessionFolder, Topic } from "../../shared/types.ts";
 import { Popover } from "./popover.tsx";
 
 // Where sessions run, as one quiet line that opens: the folder decides which CLAUDE.md, skills and memory Claude Code
@@ -157,3 +157,37 @@ export const ElsewhereLine: React.FC<{ readonly folder: SessionFolder }> = ({ fo
     </span>
   </div>
 );
+
+type GoesByLineProps = {
+  readonly session: Session;
+  readonly tree: Topic;
+  /** Has it go by the topic it stands in now. */
+  onStartAgain(): void;
+};
+
+/** The line under the chat of a session that was moved and still reads and records by the topic it started in; none once it started again. */
+export const GoesByLine: React.FC<GoesByLineProps> = ({ session, tree, onStartAgain }) => {
+  const { goesBy } = session;
+  if (!goesBy) return null;
+  return (
+    <div className="gline">
+      <span title="What it reads and what it records when it names no topic">
+        Goes by
+        {" "}
+        {goesBy.topic === null ? "a topic that was deleted" : titleOf(tree, goesBy.topic)}
+        {goesBy.isIdle ? " until the next message" : " until it starts again · "}
+        {goesBy.isIdle
+          ? null
+          : (
+              <button className="link" type="button" onClick={onStartAgain}>
+                Go by
+                {" "}
+                {titleOf(tree, session.topic)}
+                {" "}
+                now
+              </button>
+            )}
+      </span>
+    </div>
+  );
+};

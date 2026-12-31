@@ -186,7 +186,7 @@ A session's status and mark come from the hook events of its own turn (`src/shar
 | Claude Code says (the session's own) | The status after it | What else it settles |
 |---|---|---|
 | `SessionStart` (`startup`, `resume`, `fork`) | `your-turn`; `working` when it starts with a message | nothing runs behind it any more, except, after `resume`, the timers that repeat |
-| `SessionStart` (`clear`, `compact`) | as it was | |
+| `SessionStart` (`clear`, `compact`) | as it was | from here on it goes by the topic it stands in |
 | `UserPromptSubmit` | `working` | a task notification takes its task off what runs behind the session |
 | `PostToolUse` | `working` | a turn that broke off is past |
 | `PermissionRequest`; `Notification` of a permission, a dialog, an agent that needs input | `needs-you` | |
@@ -348,6 +348,8 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `outside.ts` | decisions that changed in a file without mag |
 | `people.ts` | whose decision it is, in a repository several people commit to |
 | `copies.ts` | mag's copies of conversations, for when Claude Code has deleted its transcripts |
+| `last-run.ts` | what a run of a schedule came to, for the next one |
+| `topic-of-session.ts` | a topic made of a session, and taking that back |
 | `removals.ts` | what goes to the Trash with a deleted session, also when that was broken off |
 | `safe-write.ts` | changing a file that others write to at the same time |
 | `transcript.ts` | finding and reading Claude Code's transcripts |
@@ -429,7 +431,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `viewer.tsx`, `session-panel.tsx` | a file beside the chat; the panel of a session |
 | `file-acts.ts` | what a click on a file does, wherever the file stands, and the words of its menu |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace, and what a chosen folder becomes; a newer mag |
-| `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it |
+| `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it; "Goes by …" under the chat of a moved session |
 | `claude-pick.tsx`, `helper-why.tsx` | which `claude` sessions run; why its key helper fails |
 | `ui/` | parts without mag in them: the Markdown reader (`markdown.ts`, `markdown-view.tsx`), code in its colours (`highlight.ts`), panes, tokens |
 | the rest | small parts: menus, popovers, icons, the theme, stored view state |
@@ -453,7 +455,7 @@ For development and tests; in everyday use none of them is needed.
 | `MAG_BACKGROUND=1` | starts without showing the window |
 | `MAG_LOGIN_ENV=1` | asks the shell for its environment also when mag was started from a terminal |
 | `MAG_GATHER_MS` | how long ends of work are gathered before a session is told of them, in place of twenty seconds |
-| `MAG_OPENS` | a file: what mag would open in another app or show in Finder is written there, a line each, and nothing leaves mag |
+| `MAG_OPENS` | a file: what mag would open in another app or show in Finder is written there, a line each, and nothing leaves mag; what it would put into the Trash goes to a folder beside that file |
 | `MAG_CHOOSES` | a file: the folder it names is what the person "chose" where mag would show the system's folder dialog (for the workspace, for a topic or a session), and the dialog is not shown |
 | `MAG_SHOTS_KEEP` | for `site/shots/shoot.mjs`: keeps the folder it made, to look into |
 

@@ -177,6 +177,15 @@ export const nested = (sessions: readonly Session[], all = sessions): readonly S
   return rows("", 0);
 };
 
+/** The open sessions that stand under this one in its topic, at any depth, in the order of the tree. */
+export const openUnder = (session: Session, sessions: readonly Session[]): readonly Session[] => {
+  const rows = nested([{ ...session, hidden: false }, ...sessions.filter(s => s.id !== session.id && isLive(s) && s.topic === session.topic)], sessions);
+  const at = rows.findIndex(r => r.session.id === session.id);
+  const depth = rows[at]?.depth ?? 0;
+  const next = rows.findIndex((r, i) => i > at && r.depth <= depth);
+  return rows.slice(at + 1, next < 0 ? undefined : next).map(r => r.session);
+};
+
 /** The sessions above these that are not among them, as far up as these have each one's parent. */
 const parentsAbove = (sessions: readonly Session[], among: Among): ReadonlySet<Session> => {
   const seen = new Set(sessions);

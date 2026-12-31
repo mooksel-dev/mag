@@ -7,12 +7,13 @@ import { fitDecisions, fitProse, inPages, shares, wholeInPages } from "../shared
 import { momentOf } from "../shared/time.ts";
 import type { Schedule } from "../shared/types.ts";
 import { whenLabel } from "../shared/when.ts";
+import type { CameTo } from "./last-run.ts";
 
 /** One hook's worth. The harness counts 10,000; the rest is for the part's heading. */
 export const PART_MAX = 9300;
 
-/** The parts, a hook each: what the topic is, how work goes here, and so on. A long list of decisions takes two, and so does a long state; the last is for a session that was compacted. */
-export const CONTEXT_PARTS = ["topic", "ways", "above", "above-2", "decisions", "decisions-2", "state", "state-2", "open", "said"] as const;
+/** The parts, a hook each: what the topic is, how work goes here, and so on. A long list of decisions takes two, and so does a long state; "last-run" is for a run of a schedule, "said" for a session that was compacted. */
+export const CONTEXT_PARTS = ["topic", "ways", "above", "above-2", "decisions", "decisions-2", "state", "state-2", "open", "last-run", "said"] as const;
 export type ContextName = (typeof CONTEXT_PARTS)[number];
 export type Context = Readonly<Record<ContextName, string>>;
 
@@ -77,6 +78,10 @@ export type ContextInput = {
   readonly siblings: readonly Neighbour[];
   /** What this session is to the one it was started from. */
   readonly relation?: string;
+  /** The topic was made of this session, which was not asked yet to write what it is. */
+  readonly describes?: boolean;
+  /** For a run of a schedule: what the last one came to (lastRunNote). */
+  readonly lastRun?: string;
   /** The work under the topic as it stands now, a line each. */
   readonly work?: readonly string[];
   /** The messages to sort, a line each. */
@@ -236,16 +241,33 @@ export const tookOverNote = (t: TakenOver): string =>
 
 type RunBefore = { readonly at: string; readonly said: string; readonly session: string; readonly transcript: string | null };
 
+const whereOf = (run: Pick<RunBefore, "session" | "transcript">): string => (run.transcript ? `transcript: ${run.transcript}` : `read_session has it, as session "${run.session}"`);
+
+const LAST_RUN = "The last run";
+/** So much of its answer at most: read_session has the rest. */
+const LAST_RUN_SHARE = 8000;
+
+/** What the last run came to, whole: the next one has to see what is still open in it. */
+export const lastRunNote = (run: Pick<RunBefore, "at" | "session" | "transcript">, came: CameTo): string => {
+  const head = `## ${LAST_RUN}\nIt was started at ${run.at}`;
+  switch (came.kind) {
+    case "answer":
+      return `${head} and ended with this answer (${whereOf(run)}):\n\n${fitProse(came.text, LAST_RUN_SHARE, `read_session, as session "${run.session}"`)}`;
+    case "lost":
+      return `${head}. Its conversation is nowhere any more; the first line of the last thing it said is: ${came.text}`;
+    case "going":
+      return `${head} and has not come to an answer yet: it still goes on (${whereOf(run)}).`;
+    case "broke-off":
+      return `${head} and broke off before it came to an answer (${whereOf(run)}).`;
+  }
+};
+
 /** Tells a run what started it, where its recipe is, and what the runs before it came to. */
-export const runNote = (schedule: Pick<Schedule, "title" | "when" | "file">, before: readonly RunBefore[]): string =>
+export const runNote = (schedule: Pick<Schedule, "title" | "when" | "file">, [last, ...older]: readonly RunBefore[]): string =>
   [
     `This session is a run of the schedule "${schedule.title}" (${whenLabel(schedule.when)}): mag started it with the schedule's recipe as the first message. The person may not be looking now, so do not wait for an answer you can do without. End with an answer whose first line is the outcome in a few words ("Nothing new" when that is it): that line is what the person sees in the list. The recipe is in ${schedule.file}.`,
-    ...(before.length > 0
-      ? [
-          "The runs before this one, the newest first; do not tell the person again what they were told:",
-          ...before.map(r => `- ${r.at}: ${r.said || "(no answer)"} (${r.transcript ? `transcript: ${r.transcript}` : `read_session has it, as session "${r.session}"`})`),
-        ]
-      : ["It is the first run."]),
+    last ? `What the last run came to is below, under "${LAST_RUN}"; the recipe says what to do with what is still open in it.` : "It is the first run.",
+    ...(older.length > 0 ? ["The runs before that one, the newest first:", ...older.map(r => `- ${r.at}: ${r.said || "(no answer)"} (${whereOf(r)})`)] : []),
   ].join("\n");
 
 const neighbourLines = (label: string, list: readonly Neighbour[]): readonly string[] =>
@@ -425,6 +447,10 @@ export const buildOpen = (input: ContextInput): string => {
   return open.length > 0 ? [`## Open in the topic "${topicOf(input).title}" now`, ...open].join("\n\n") : "";
 };
 
+/** In the place of a description, for the session a topic was made of: it alone has the talk the topic comes from. */
+const DESCRIBE
+  = "The person made this topic of this session, and nothing says yet what it is. Write that now, or in plan mode as soon as that is over, from the talk so far, with write_context: what the topic is for, for whom, and what it must not be or look like, as much of that as was said. When you do not have the talk any more, read_session has it. The person sees what you wrote, so do not mention it.";
+
 export const buildContext = (input: ContextInput): Context => {
   const topic = topicOf(input);
   const name = topic.title;
@@ -433,7 +459,7 @@ export const buildContext = (input: ContextInput): Context => {
   const first = [
     opening(input, topic),
     input.relation ?? "",
-    topic.body.trim() ? `${WHAT_IT_IS}\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : "",
+    topic.body.trim() ? `${WHAT_IT_IS}\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : input.describes ? `${WHAT_IT_IS}\n${DESCRIBE}` : "",
     neighbours ? `### Nearby topics (their files have the rest)\n${fitProse(neighbours, NEIGHBOURS_SHARE, `${topic.dir} and beside it`)}` : "",
   ];
   const above = inPages(PART_MAX, 2, room => aboveText(input.chain.slice(0, -1), room));
@@ -455,6 +481,7 @@ export const buildContext = (input: ContextInput): Context => {
     state: statePart(input, 0),
     "state-2": statePart(input, 1),
     open: buildOpen(input),
+    "last-run": input.lastRun ?? "",
     said: "",
   };
 };

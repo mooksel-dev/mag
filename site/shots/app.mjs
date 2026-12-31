@@ -27,6 +27,7 @@ export const openMag = async ({ app, home, port = 9377, width = 1440, height = 9
     MAG_BACKGROUND: "1",
     MAG_SHOTS_NODE: process.execPath,
     CLAUDE_CONFIG_DIR: config,
+    MAG_OPENS: join(home, "opens"),
   };
   const child = spawn(app, [`--remote-debugging-port=${port}`, "--force-color-profile=srgb", "--lang=en-GB"], { env, stdio: "ignore" });
   process.on("exit", () => child.kill());

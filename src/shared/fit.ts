@@ -35,7 +35,13 @@ const blocksOf = (text: string): readonly string[] => {
   return blocks;
 };
 
-/** The start of a text, up to a whole block (or sentence, when the first block alone is too long). */
+/** The start of a text, up to the last whole word in the room; "" when not one goes in. */
+const toWord = (text: string, room: number): string => {
+  const start = text.slice(0, Math.max(0, room + 1));
+  return start.slice(0, Math.max(0, start.search(/\s\S*$/)));
+};
+
+/** The start of a text, up to a whole block, or a sentence when the first block alone is too long, or a word when the first sentence is. */
 export const fitProse = (text: string, max: number, file: string): string => {
   const whole = text.trim();
   if (whole.length <= max) return whole;
@@ -50,7 +56,7 @@ export const fitProse = (text: string, max: number, file: string): string => {
     }
     return kept;
   };
-  const kept = take(blocksOf(whole), "\n") || take(whole.split(/(?<=[.!?…])\s+/), " ");
+  const kept = take(blocksOf(whole), "\n") || take(whole.split(/(?<=[.!?…])\s+/), " ") || toWord(whole, room);
   return `${kept.trimEnd()}${kept ? "\n" : ""}${more}`;
 };
 

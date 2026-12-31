@@ -1,8 +1,8 @@
 import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
-import { closingWords, deletingWords } from "../../shared/closing.ts";
+import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, openUnder, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
+import { closingWords, deletingWords, restartingWords } from "../../shared/closing.ts";
 import { markOf } from "../../shared/status.ts";
 import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, SourceRef, StartOptions, Takes, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
@@ -382,6 +382,13 @@ export const App: React.FC = () => {
   /** Whether ending the session would stop anything of its own. */
   const goesOn = (target: Session): boolean => target.status === "working" || target.status === "needs-you" || target.goesOn !== undefined || (target.background ?? []).length > 0;
 
+  /** Has a moved session go by the topic it stands in now, and not only from its next start on. The end of the usage limit it waits for has it go on all the same. */
+  const startAgain = async (target: Session) => {
+    const what = restartingWords(target);
+    if (what.length > 0 && !window.confirm(`Go by ${titleOf(target.topic)} now?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
+    await api().invoke("session:start-again", target.id);
+  };
+
   const putAway = async (target: Session) => {
     const what = closingWords(target, sessions, titleOf);
     if (what.length > 0 && !window.confirm(`Close “${target.name}”?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
@@ -448,6 +455,12 @@ export const App: React.FC = () => {
       label: "Move to topic…",
       onPick() {
         return setJump({ kind: "move", session: target.id });
+      },
+    },
+    {
+      label: "Make a topic of this…",
+      onPick() {
+        return go({ kind: "new-topic", parent: target.topic, of: target.id });
       },
     },
     "line",
@@ -565,6 +578,25 @@ export const App: React.FC = () => {
         label: "Undo",
         run() {
           api().invoke("session:move", target.id, target.topic);
+        },
+      },
+    });
+  };
+
+  /** The session goes on in a topic of its own, with those of the ones under it that go along; it can be taken back. */
+  const makeTopicOf = async (target: Session, name: string, along: readonly string[], folder?: string) => {
+    const made = await api().invoke("topic:of-session", target.id, name, along, folder);
+    go({ kind: "session", id: target.id });
+    const undo = async () => {
+      const isGone = await api().invoke("topic:undo-of-session", made);
+      if (!isGone) setToast({ text: `The sessions are back. The topic “${name}” stays: something is in it already` });
+    };
+    setToast({
+      text: `“${name}” is a topic now, with ${many(along.length + 1, "session")} in it`,
+      action: {
+        label: "Undo",
+        run() {
+          void undo();
         },
       },
     });
@@ -714,6 +746,7 @@ export const App: React.FC = () => {
   const toTopic = (path: string) => go({ kind: "topic", path });
   const toSession = (id: string, message?: string) => go({ kind: "session", id }, message);
   const schedule = place.kind === "schedule" ? schedules.find(s => s.id === place.id) ?? null : null;
+  const topicOfSession = place.kind === "new-topic" ? sessions.find(s => s.id === place.of) : undefined;
   const childOf = place.kind === "child" ? sessions.find(s => s.id === place.parent) ?? null : null;
 
   const all = (
@@ -761,6 +794,7 @@ export const App: React.FC = () => {
                   asks={asks.filter(a => a.session === session.id)}
                   first={started?.id === session.id ? started.text : null}
                   onStop={() => void stop(session.id)}
+                  onStartAgain={() => void startAgain(session)}
                   onOpenAgain={() => void api().invoke("session:bring-back", session.id)}
                   onContinue={kind => startIn(session.topic, { kind, session: session.id })}
                   goTo={found}
@@ -812,12 +846,14 @@ export const App: React.FC = () => {
                   : place.kind === "new-topic"
                     ? (
                         <NewTopicPage
-                          key={place.parent}
+                          key={`${place.parent}:${place.of ?? ""}`}
                           parent={here}
                           workspace={workspace}
+                          of={topicOfSession && { session: topicOfSession, under: openUnder(topicOfSession, sessions) }}
                           onTopic={toTopic}
-                          onDone={async (name, folder) => {
-                            if (!name) return toTopic(here.path);
+                          onDone={async (name, along, folder) => {
+                            if (!name) return topicOfSession ? toSession(topicOfSession.id) : toTopic(here.path);
+                            if (topicOfSession) return makeTopicOf(topicOfSession, name, along, folder);
                             const made = await api().invoke("topic:create", here.path, name, folder);
                             startIn(made);
                           }}

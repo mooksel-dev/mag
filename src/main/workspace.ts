@@ -389,6 +389,13 @@ export const createTopic = (root: string, parent: string, title: string, folder?
   return parent === "" ? free : `${parent}/${free}`;
 };
 
+/** Whether nobody put anything into the topic's folder since it was made with this context.md. Finder's own note of a folder counts for nothing. */
+export const isAsMade = (root: string, topic: string, context: string): boolean => {
+  const dir = dirOf(root, topic);
+  const files = existsSync(dir) ? readdirSync(dir).filter(name => name !== ".DS_Store") : [];
+  return files.length === 1 && files[0] === CONTEXT_FILE && read(join(dir, CONTEXT_FILE)) === context;
+};
+
 /** Gives the topic another title in its context.md. The folder keeps its name: sessions and links point at it. */
 export const renameTopic = (root: string, topic: string, title: string) => {
   if (!title.trim()) return;

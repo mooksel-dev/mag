@@ -393,6 +393,12 @@ export type Session = StartedFrom & {
   readonly needs?: readonly Need[];
   /** The sessions it gave work to that are not done: the end of one brings it back by itself. */
   readonly waits?: readonly Awaited[];
+  /** A run of a schedule: when its process ended in the middle of a turn. What that turn said last is no answer. */
+  readonly turnsCutAt?: readonly string[];
+  /** The topic it stands in was made of it, and it was not asked yet to write what that is. */
+  readonly describes?: true;
+  /** It was moved, and its process still goes by the topic it started in: null when that one is deleted. `isIdle`: the next message starts it again. */
+  readonly goesBy?: { readonly topic: string | null; readonly isIdle: boolean };
   /** What the session runs with, as its hooks and its terminal last showed it. */
   readonly info?: SessionInfo;
   /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
@@ -826,6 +832,13 @@ export type ApiChannels = {
    */
   "topic:move"(topic: string, to: Spot): string;
   /**
+   * Makes a subtopic of a session, in the topic it stands in, and moves the session there with these others; returns its
+   * path. The session is asked to write what the topic is once it starts there. With a folder new sessions run in that.
+   */
+  "topic:of-session"(session: string, name: string, along: readonly string[], folder?: string): string;
+  /** Takes that back: the sessions return, and the topic goes to the Trash. False when it stays, for something is in it by now. */
+  "topic:undo-of-session"(topic: string): boolean;
+  /**
    * The topic's folder goes to the Trash, with the topics and schedules in it; every session in them is deleted. Not
    * the workspace's own topic.
    */
@@ -907,6 +920,8 @@ export type ApiChannels = {
   "session:delete"(id: string): void;
   "session:rename"(id: string, name: string): void;
   "session:move"(id: string, topic: string): void;
+  /** Ends its process, with what goes on in it, and has a new one go on with the conversation: it then goes by the topic it stands in. */
+  "session:start-again"(id: string): void;
   /** The person is looking at the session: it is not unread any more. */
   "session:seen"(id: string): void;
   /** The person went away from it: to another session, or from the window. */

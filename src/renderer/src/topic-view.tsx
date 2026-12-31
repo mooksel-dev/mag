@@ -259,19 +259,27 @@ const TitleField: React.FC<{ readonly name: string; onDone(name: string): void }
 type NewTopicPageProps = {
   readonly parent: Topic;
   readonly workspace: Workspace;
+  /** The session the topic is made of, and the open ones that stand under it. */
+  readonly of?: { readonly session: Session; readonly under: readonly Session[] };
   onTopic(path: string): void;
-  /** The name, or "" when the person thought better of it; with a folder, the one its sessions are to run in. */
-  onDone(name: string, folder?: string): void;
+  /**
+   * The name, or "" when the person thought better of it; the sessions under the one it is made of that go along; with a
+   * folder, the one its sessions are to run in.
+   */
+  onDone(name: string, along: readonly string[], folder?: string): void;
 };
 
 /**
  * A topic that is not there yet: its folder is made, and named, when it gets its name. It is made in one of two ways:
  * as it is, and its sessions run where those of the topic above do, or in a folder the person chooses, and they run
- * there.
+ * there. Made of a session, it has that one in it from the start, with those under it that are ticked.
  */
 export const NewTopicPage: React.FC<NewTopicPageProps> = (props) => {
-  const { parent, workspace } = props;
-  const [name, setName] = React.useState("");
+  const { parent, workspace, of } = props;
+  const [name, setName] = React.useState(of?.session.name ?? "");
+  const [left, setLeft] = React.useState<ReadonlySet<string>>(new Set());
+  const along = (of?.under ?? []).map(s => s.id).filter(id => !left.has(id));
+  const toggle = (id: string) => setLeft(now => (now.has(id) ? new Set([...now].filter(other => other !== id)) : new Set([...now, id])));
   const [runs, setRuns] = React.useState("");
   React.useEffect(() => {
     let alive = true;
@@ -280,12 +288,12 @@ export const NewTopicPage: React.FC<NewTopicPageProps> = (props) => {
   }, [parent.path, workspace.root]);
   const inFolder = async () => {
     const folder = await api().invoke("folder:choose");
-    if (folder) props.onDone(name.trim() || lastOf(folder), folder);
+    if (folder) props.onDone(name.trim() || lastOf(folder), along, folder);
   };
   return (
     <div className="chat on-topic">
       <header className="head">
-        <Crumbs tree={workspace.tree} topic={parent.path} current="New topic" onTopic={props.onTopic} />
+        <Crumbs tree={workspace.tree} topic={parent.path} current={of ? "New topic of a session" : "New topic"} onTopic={props.onTopic} />
       </header>
       <div className="scroll">
         <div className="tpage">
@@ -296,22 +304,42 @@ export const NewTopicPage: React.FC<NewTopicPageProps> = (props) => {
               value={name}
               placeholder="Name the topic"
               aria-label="Topic name"
+              onFocus={e => e.currentTarget.select()}
               onChange={e => setName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
                 if (e.key !== "Enter" && e.key !== "Escape") return;
                 e.preventDefault();
                 e.stopPropagation();
-                if (e.key === "Escape") props.onDone("");
-                else if (name.trim()) props.onDone(name.trim());
+                if (e.key === "Escape") props.onDone("", []);
+                else if (name.trim()) props.onDone(name.trim(), along);
               }}
             />
           </h1>
           <p className="brief">
-            {parent.path === "" ? "A place for work with its own context." : `A place inside ${parent.title}: its sessions get what ${parent.title} knows, too.`}
+            {of
+              ? `New decisions of the sessions that go along are kept in the new topic. All that holds in ${parent.title} holds there too.`
+              : parent.path === "" ? "A place for work with its own context." : `A place inside ${parent.title}: its sessions get what ${parent.title} knows, too.`}
           </p>
+          {of
+            ? (
+                <div className="first-pick go-along">
+                  <label>
+                    <input type="checkbox" checked disabled readOnly />
+                    <span>{of.session.name}</span>
+                    <small className="words">this session</small>
+                  </label>
+                  {of.under.map(s => (
+                    <label key={s.id}>
+                      <input type="checkbox" checked={!left.has(s.id)} onChange={() => toggle(s.id)} />
+                      <span>{s.name}</span>
+                    </label>
+                  ))}
+                </div>
+              )
+            : null}
           <div className="btns new-topic">
-            <button className="btn primary" disabled={!name.trim()} onClick={() => props.onDone(name.trim())}>
+            <button className="btn primary" disabled={!name.trim()} onClick={() => props.onDone(name.trim(), along)}>
               Create
             </button>
             <button className="btn" onClick={() => void inFolder()}>
@@ -319,9 +347,17 @@ export const NewTopicPage: React.FC<NewTopicPageProps> = (props) => {
             </button>
           </div>
           <p className="brief">
-            {runs ? `Create: its sessions run in ${runs}${parent.path === "" ? "" : `, as those of ${parent.title} do`}.` : null}
+            {runs ? `Create: ${of ? "new sessions" : "its sessions"} run in ${runs}${parent.path === "" ? "" : `, as those of ${parent.title} do`}.` : null}
             <br />
             Create in a folder: they run in a folder you choose, such as a repository, with its CLAUDE.md, skills and memory.
+            {of
+              ? (
+                  <>
+                    <br />
+                    A session that goes along stays in the folder it runs in.
+                  </>
+                )
+              : null}
           </p>
         </div>
       </div>
