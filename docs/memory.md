@@ -38,8 +38,9 @@ sessions here know", opens the decisions and the state.
   with `write_state`, the chat shows which lines came and went, with Undo as long as nobody wrote there since.
 - **A session reads and records by one topic.** It is the one the session last started in. When you move it, both change
   together, once it starts again ([moving](guide.md#the-window)): until then it hears what changes in the topic it started
-  in, and what it records without naming a topic goes there. When that topic is deleted meanwhile, it records nothing
-  without naming one. What it starts, a session or a schedule, goes where it stands.
+  in, and a decision it records without naming a topic goes there. The description or the state, which it writes whole, it
+  has to name the topic for until then, or nothing is written. When the topic it started in is deleted meanwhile, it
+  records nothing without naming one. What it starts, a session or a schedule, goes where it stands.
 - **What a session does not have is named.** mag counts as known to a session only what stood in the parts it was given,
   what it was told since and what it wrote itself. A long list of decisions ends with how many are there by their first
   words and how many not at all. One that was left out is told whole when it changes, and so are those closest to what a

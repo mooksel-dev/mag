@@ -454,12 +454,20 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     return topic;
   };
 
-  /** What this session has to know once it stands in this topic: its rules and its files are still those of the one it started in. */
-  const stillGoesBy = (topic: string): string => {
+  /** Said while this session stands in another topic than the one it goes by: its rules and its files are still those of that one. */
+  const stillGoesBy = (): string => {
+    const { topic } = sessionAt(me.id);
     const old = deps.memory.goesBy(me.id);
     if (old === topic) return "";
     const by = old === null ? "the topic it started in, which is not there any more" : JSON.stringify(old);
-    return `This session stands in ${JSON.stringify(topic)} now. Until it starts again it still reads and records by ${by}: what belongs to ${JSON.stringify(topic)} is written with \`topic: ${JSON.stringify(topic)}\`.`;
+    return `This session stands in ${JSON.stringify(topic)} now. Until it starts again it still reads and records by ${by}`;
+  };
+  /** The topic a whole file is written in: in the wrong one it would take the place of what stands there, so between two it is named. */
+  const topicOfWhole = (args: Args): string => {
+    const topic = topicFor(args);
+    const still = args.topic === undefined && stillGoesBy();
+    if (still) throw new Error(`Nothing was written. ${still}. Send this again with \`topic\`, the one of them it is about.`);
+    return topic;
   };
 
   const sessionAt = (id: string): Session => {
@@ -697,10 +705,10 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       return deps.memory.settle(me.id, list(args, "messages"));
     },
     write_state(args) {
-      return deps.memory.writeState(me.id, topicFor(args), str(args, "state"));
+      return deps.memory.writeState(me.id, topicOfWhole(args), str(args, "state"));
     },
     write_context(args) {
-      return deps.memory.writeContext(me.id, topicFor(args), str(args, "description"), maybe(args, "summary"));
+      return deps.memory.writeContext(me.id, topicOfWhole(args), str(args, "description"), maybe(args, "summary"));
     },
     list_topics() {
       const own = deps.memory.goesBy(me.id);
@@ -813,7 +821,9 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const proposed = unsaid ? propose({ kind: args.active === false ? "close" : "open", text: session.name, target: session.id }, unsaid) : "";
       const got = mode && (await sessions.mode(session.id, mode));
       const hasOther = got === mode ? "" : `Its permission mode is "${got || "unknown"}": it can be switched only while the session runs and asks nothing.`;
-      return [proposed, switched, hasOther, session.id === me.id && topic !== undefined ? stillGoesBy(topic) : ""].filter(Boolean).join("\n") || "Done.";
+      const still = session.id === me.id && topic !== undefined && stillGoesBy();
+      const nowNamed = still ? `${still}: what belongs to ${JSON.stringify(topic)} is written with \`topic: ${JSON.stringify(topic)}\`.` : "";
+      return [proposed, switched, hasOther, nowNamed].filter(Boolean).join("\n") || "Done.";
     },
     async delete_session(args) {
       const session = notWorking(another(str(args, "session")));
