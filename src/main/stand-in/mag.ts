@@ -15,6 +15,7 @@ const { ensureWorkspace, sessionsFile } = await import("../workspace.ts");
 fixSpawnHelper();
 
 export const GATHER_MS = 50;
+const TICK_MS = 50;
 /** The note of when mag last had the workspace open. */
 export const noteOf = (root: string): string => join(root, ".mag", "journal", ".open");
 export type Mag = Awaited<ReturnType<typeof open>>;
@@ -109,8 +110,18 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
       errors.push(error);
     },
     gapMs: 20,
+    isAlone() {
+      return ![...RUNNING].some(other => other !== mag && other.root === root);
+    },
+    now() {
+      return new Date(Date.now() + clock.aheadMs);
+    },
   });
+  /** What the clock of what goes on by itself is ahead: a night need not be waited for. */
+  const clock = { aheadMs: 0 };
+  const ticking = setInterval(() => goOn.tick(), TICK_MS);
   const close = () => {
+    clearInterval(ticking);
     goOn.dispose();
     memory.dispose();
     gone();
@@ -125,6 +136,7 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
     memory,
     asks,
     goOn,
+    clock,
     said,
     errors,
     /** As the app does it, once it knows the environment. */

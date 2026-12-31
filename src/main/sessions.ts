@@ -354,6 +354,8 @@ const atMagStart = (s: SessionRecord, lastOpenAtMs: number): SessionRecord => {
   // Its row still says what it did: mag crashed.
   const wasRunning = s.status !== "closed" && !wasWaiting;
   const next = wasRunning ? withoutMag(s, s.lastActiveAt) : { ...s, status: "closed" as const, background: [] };
+  // It goes on when the usage limit is over, not because mag was closed.
+  if (next.goesOn) return next;
   if (!next.ended || !isCutOffByMag(next.ended) || next.ended.leftToPerson || next.hidden) return next;
   if (wasRunning && hadItGoOnAt !== undefined && lastOpenAtMs - Date.parse(hadItGoOnAt) < SOON_MS) return leaveToPerson(next, "crashed-soon");
   if (next.ended.was === undefined && Date.parse(next.ended.at) < lastOpenAtMs) return leaveToPerson(next, "older");
@@ -1052,7 +1054,7 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   // Written down at once: the next time mag starts it could not tell any more.
-  if (deps.alone) sync(list.filter(r => r.ended?.leftToPerson || waitsToGoOn(r.id)).map(r => r.id));
+  if (deps.alone) sync(list.filter(r => r.ended?.leftToPerson || r.goesOn || waitsToGoOn(r.id)).map(r => r.id));
 
   return {
     list(): readonly Session[] {
@@ -1142,6 +1144,23 @@ export const createSessions = (deps: SessionsDeps) => {
     },
 
     goesOnNoMore,
+
+    /**
+     * The usage limit is over, and its process is told so. First its row says that mag had it go on and that it works, in
+     * one write: when mag falls over right after that, it is left to the person.
+     */
+    goOnAfterLimit(id: string, text: string) {
+      update(id, ({ ended, ...r }) => ({
+        ...r,
+        goesOn: undefined,
+        magHadItGoOnAt: now(),
+        status: "working",
+        // Until it was told: mag may be closed again before that.
+        ...(ended && { ended: { ...ended, was: { status: "working", background: ended.was?.background ?? [] } } }),
+      }));
+      freeIfSilent(id, OPENING_MS);
+      send(id, text, "mag");
+    },
 
     couldNotGoOn(id: string, why: LeftToPerson) {
       if (waitsToGoOn(id)) update(id, r => leaveToPerson(r, why));

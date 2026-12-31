@@ -187,6 +187,12 @@ const dialogKey = (keys) => {
     drawDialog();
   }
 };
+const offer = async (order) => {
+  if (!/OFFER|MUTE/.test(order)) return;
+  await sleep(100);
+  dialog = { kind: order.includes("OFFER") ? "offer" : "mute", at: 0 };
+  drawDialog();
+};
 const turn = async (text) => {
   // What mag quotes of the work of another session is no order to this one.
   const order = text.replace(/, asked ".*?"/g, "");
@@ -201,7 +207,10 @@ const turn = async (text) => {
   // In the middle of its work it falls over by itself.
   if (order.includes("CRASH")) process.exit(3);
   const limit = limitFor(order);
-  if (limit) return refuse(limit);
+  if (limit) {
+    await refuse(limit);
+    return offer(order);
+  }
   // The API refused: the harness writes its own words in the place of an answer, and the turn is over.
   if (order.includes("OVERLOAD")) {
     open = null;
@@ -228,10 +237,7 @@ const turn = async (text) => {
   const answer = does?.say ?? `Answer to: ${text}`;
   line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: answer }], usage: { input_tokens: 10 } } });
   await fire("Stop", { last_assistant_message: answer, ...(model && { model }), ...does?.leaves });
-  if (!/OFFER|MUTE/.test(order)) return;
-  await sleep(100);
-  dialog = { kind: order.includes("OFFER") ? "offer" : "mute", at: 0 };
-  drawDialog();
+  await offer(order);
 };
 
 /** What the footer says of the permission mode, in the order Shift+Tab goes through them; the file "footer" names the first. */

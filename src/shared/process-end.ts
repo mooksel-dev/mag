@@ -118,16 +118,19 @@ const ASKED = "What you had asked the person was not answered: ask it again if i
 const AGENTS_KEEP = "What an agent did is kept: a message to it by its id (SendMessage) has it go on.";
 const START_AGAIN = "Start again what is still needed, and go on with what it was for. A timer may be set again already: look first (CronList).";
 const OTHERS_GO_ON = "The sessions you gave work to go on by themselves too, and mag tells you when they are done: do not write to them because of this.";
+const GO_ON_FROM_THERE = "Look at what is done and go on from there; do not do again what went through.";
 const NOTHING_LEFT = `When nothing is left to do, the whole answer is: ${NOTHING_NEEDED}`;
 
 const taskLine = (task: BackgroundTask): string => `- ${task.type} "${task.label}"${task.next ? `, due ${task.next}` : ""}`;
+
+/** The harness sets a timer that repeats again by itself, and one that goes off once only while its time has not come. */
+const lostOf = (background: readonly BackgroundTask[]): readonly string[] => background.filter(t => !t.repeats).map(taskLine);
 
 /** The message that has it go on; "" when the start of its process is enough. `gaveWork`: other sessions work for it. */
 export const goOnText = (ended: Ended, { gaveWork }: { readonly gaveWork: boolean }): string => {
   const { why, was = MID_TURN } = ended;
   const inTurn = was.status !== "your-turn" && was.status !== "closed";
-  // The harness sets a timer that repeats again by itself, and one that goes off once only while its time has not come.
-  const lost = was.background.filter(t => !t.repeats).map(taskLine);
+  const lost = lostOf(was.background);
   if (!inTurn && lost.length === 0) return "";
   const body = inTurn
     ? [
@@ -142,6 +145,13 @@ export const goOnText = (ended: Ended, { gaveWork }: { readonly gaveWork: boolea
   return [why === "work" ? LEADS.work : LEADS.mag, "", ...body, ...others, NOTHING_LEFT].join("\n");
 };
 
+/** The message that has it go on once the usage limit is over; `ended`: its process ended while it waited. */
+export const limitOverText = (ended: Ended | undefined): string => {
+  const lost = lostOf(ended?.was?.background ?? []);
+  const stopped = lost.length > 0 ? ["", "Meanwhile this ended before it was done:", ...lost, `${AGENTS_KEEP} ${START_AGAIN}`] : [];
+  return [`${LEADS.limit} ${GO_ON_FROM_THERE}`, ...stopped].join("\n");
+};
+
 /** Whether mag began the turn with this because a usage limit was over. */
 export const isAfterLimit = (text: string): boolean => text.startsWith(LEADS.limit);
 
@@ -153,6 +163,7 @@ export const lostIn = (text: string): string => [...text.matchAll(/^- [^"\n]*"(.
 /** What the person reads in the place of that message. */
 export const goOnLine = (text: string): string => {
   const lost = lostIn(text);
+  if (isAfterLimit(text)) return `The usage limit broke this off, and mag had it go on once that was over${lost ? `. Stopped meanwhile: ${lost}` : ""}`;
   const isOwnProcess = text.startsWith(LEADS.work);
   if (!isOwnProcess && !text.includes(IN_A_TURN)) return `mag was closed, and this stopped with it: ${lost}`;
   const line = isOwnProcess ? "Its process ended in the middle of this, and it was asked to go on" : "mag was closed in the middle of this, and had it go on";

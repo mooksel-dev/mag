@@ -23,7 +23,7 @@ import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { hasSkillOrCommand } from "./folder.ts";
-import { afterLimit } from "./go-on.ts";
+import { afterLimit, refusedAt } from "./go-on.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
@@ -812,6 +812,12 @@ export const createMemory = (deps: MemoryDeps) => {
     /** The same as one text, for the person or an agent to read. */
     startsWith(topic: string): string {
       return contextText(topicContext(root, topic));
+    },
+
+    /** When the usage limit refused the turn the conversation still ends with, by that line; "" when a turn came after it, whoever ran it. */
+    refusedAt(id: string, line: string): string {
+      const at = sessions.where(id);
+      return refusedAt(deps.readChat(at.resumeId, at.cwd).items, line);
     },
 
     /** What was sent to the session since it began its last turn and is not in its conversation: not mag's own. */
