@@ -216,15 +216,11 @@ test("ends: one at work gets them with its next step, also what the person asked
   set("giver", { status: "your-turn" });
   say("mine", "Look at the colours");
   memory.told("mine", said("They are fine."));
-  // The person goes on in the one an agent began: what comes of it first is told, from then on it is theirs.
-  say("a", "And the first one, is it live?");
-  memory.told("a", said("It is live."));
-  await wait(GATHER * 3);
-  assert.deepEqual(told.map(([to]) => to), ["giver"]);
+  // The person goes on in the one an agent began: from here on it is theirs.
   say("a", "And the other one?");
   memory.told("a", said("Also fixed."));
   await wait(GATHER * 3);
-  assert.equal(told.length, 1);
+  assert.equal(told.length, 0);
   assert.deepEqual(handled, ["a"]);
   const along = memory.told("giver", event("UserPromptSubmit", { prompt: "How is it going?" }));
   assert.match(along, /Also fixed\./);
@@ -240,9 +236,9 @@ test("ends: they go to the session that gave the work, not to another one of the
   say("a", "And the other one?");
   memory.told("a", said("Also fixed."));
   await wait(GATHER * 3);
-  assert.deepEqual(told.map(([to]) => to), ["lead", "lead"]);
-  assert.match(told[1]?.[1] ?? "", /Also fixed\./);
+  assert.equal(told.length, 1);
   assert.equal(memory.told("giver", event("UserPromptSubmit", { prompt: "Well?" })), "");
+  assert.match(memory.told("lead", event("UserPromptSubmit", { prompt: "Well?" })), /Also fixed\./);
 });
 
 test("ends: \"nothing needed\" goes no further, a chain reports when all of it is done, a dead process is told", async () => {
@@ -852,7 +848,7 @@ test("ends: two pieces of work given to one session are two reports, and what th
   const text = told[0]?.[1] ?? "";
   assert.match(text, /asked "Check the prices"\) finished its turn:\n {2}Prices:\n {2}all right\./);
   assert.match(text, /asked "Check the taxes"\) finished its turn:\n {2}Taxes:\n {2}one is wrong\./);
-  assert.match(text, /asked by the person\) finished its turn:\n {2}The shelves:\n {2}they are full\./);
+  assert.match(text, /asked by the person\) finished its turn:\n {2}The shelves: they are full\./);
   assert.deepEqual(endsIn(text)?.map(e => e.session), ["a", "a", "a"]);
   assert.ok(memory.journal.of("a").ends.every(e => e.given));
 });
@@ -1045,38 +1041,17 @@ test("ends: a report whose giver was deleted meanwhile goes to nobody else, and 
   assert.deepEqual([memory.journal.of("a").ends.length, told.length, handled], [1, 0, ["a"]]);
 });
 
-test("ends: what comes of the person's answer in a session its giver began wakes the giver once, as the person's own turn", async () => {
-  const { memory, told, handled, say } = setUp([GIVER, session("a", { by: "giver" })]);
+test("ends: the person's own turn wakes nobody, also when it answers a question a report ended with", async () => {
+  const { memory, told, say } = setUp([GIVER, session("a", { by: "giver" })]);
   say("a", "Fix the webhook", "agent", "giver");
   memory.told("a", said("Which one do you mean?"));
   await wait(GATHER * 3);
-  // The first try breaks off: that is no answer, and the next one still is.
   say("a", "The second one");
-  memory.told("a", event("StopFailure", { last_assistant_message: "Overloaded." }));
-  await wait(GATHER * 3);
-  assert.equal(told.length, 1);
-  say("a", "Go on");
   memory.told("a", said("The second one is fixed.\nTwo tests added."));
   await wait(GATHER * 3);
-  assert.equal(told.length, 2);
-  assert.match(told[1]?.[1] ?? "", /asked by the person\) finished its turn:\n {2}The second one is fixed\.\n {2}Two tests added\./);
-  assert.doesNotMatch(told[1]?.[1] ?? "", /asked "/);
-  // The person was there: it is theirs to read.
-  assert.deepEqual(handled, ["a"]);
-  say("a", "And the colours?");
-  memory.told("a", said("The colours:\nthey are fine."));
-  await wait(GATHER * 3);
-  assert.equal(told.length, 2);
-  assert.match(memory.told("giver", TOOL), /asked by the person\) finished its turn:\n {2}The colours: they are fine\./);
-  assert.deepEqual(memory.journal.of("a").ends.map(e => [e.wake, e.by, e.message !== undefined]), [[true, undefined, true], [false, "owner", false], [true, "owner", false], [false, "owner", false]]);
-  // Given work ended there again.
-  say("a", "Check the taxes", "agent", "giver");
-  memory.told("a", said("Which year?"));
-  say("a", "This one");
-  memory.told("a", said("They are right."));
-  await wait(GATHER * 3);
-  assert.equal(told.length, 3);
-  assert.match(told[2]?.[1] ?? "", /asked "Check the taxes"\) finished its turn:\n {2}Which year\?\n.*asked by the person\) finished its turn:\n {2}They are right\./s);
+  assert.equal(told.length, 1);
+  assert.match(memory.told("giver", TOOL), /asked by the person\) finished its turn:\n {2}The second one is fixed\. Two tests added\./);
+  assert.deepEqual(memory.journal.of("a").ends.map(e => e.wake), [true, false]);
 });
 
 test("ends: in a session its giver did not begin, what the person does after given work reaches nobody", async () => {
@@ -1111,11 +1086,13 @@ test("ends: a first report goes out at once when its session is at another piece
   begins("Check the taxes");
   await wait(GATHER * 3);
   assert.equal(told.length, 1);
-  assert.match(told[0]?.[1] ?? "", /The prices are right\.[\s\S]*Also in euros\./);
+  assert.match(told[0]?.[1] ?? "", /The prices are right\./);
   set("a", { status: "your-turn" });
   memory.told("a", said("The taxes are right."));
   await wait(GATHER * 3);
   assert.equal(told.length, 2);
+  // What the person asked there wakes nobody by itself, and comes along with this.
+  assert.match(told[1]?.[1] ?? "", /asked by the person\) finished its turn:\n {2}Also in euros\.[\s\S]*The taxes are right\./);
 });
 
 const SERVER = [{ id: "b1", type: "shell", label: "Shop server" }];
@@ -1136,9 +1113,13 @@ test("ends: a server left running below holds nobody back, also while the person
   await wait(GATHER * 3);
   assert.deepEqual(told.map(([to]) => to), ["mid", "giver"]);
   assert.match(told[1]?.[1] ?? "", /but still has "Session leaf" going:\n {2}Shipped\./);
-  // What came of the talk below is no news of the work: the giver does not hear the same twice.
   set("leaf", { status: "your-turn" });
   memory.told("leaf", said("Port 80."));
+  await wait(GATHER * 3);
+  assert.equal(told.length, 2);
+  // The server says something and runs on: that is no news of the work, and the giver does not hear the same twice.
+  memory.told("leaf", event("UserPromptSubmit", { prompt: "<task-notification>\n<task-id>b1</task-id>\n<summary>Something new</summary>\n</task-notification>" }));
+  memory.told("leaf", said("It started again."));
   await wait(GATHER * 3);
   memory.told("mid", said("Nothing needed."));
   await wait(GATHER * 3);

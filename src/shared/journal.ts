@@ -293,7 +293,7 @@ export const readJournal = (session: string, source: string): Journal => {
       case "ended": {
         const { k: _k, ...end } = line;
         ends.set(line.id, { ...end, session: line.of ?? session, book: session, given: false });
-        if (!line.wake || line.of || line.by === "owner") break;
+        if (!line.wake || line.of) break;
         // One that names no work is of a mag that kept them by the session: it stood for all of them.
         for (const id of line.message ? [line.message] : [...open]) close(id);
         break;
