@@ -49,6 +49,9 @@ const begin = async (mag: Mag, text = "Look at the refunds"): Promise<string> =>
   await pause();
   return id;
 };
+/** The answer to a whole file without a topic, from a session that stands in one and goes by another. */
+const between = (stands: string, by: string): string =>
+  `Nothing was written. This session stands in "${stands}" now. Until it starts again it still reads and records by "${by}". Send this again with \`topic\`, the one of them it is about.`;
 const event = (name: string, more: Partial<HookEvent> = {}): HookEvent => ({ hook_event_name: name, session_id: "x", ...more });
 /** Its line in the part of the context that lists what is to be sorted. */
 const UNSORTED = /- m\w+@\S+ [^:]*: \\"Look at the refunds\\"/;
@@ -342,6 +345,7 @@ test("a session told to make a topic and move there writes the description of th
     calls: [
       ["create_topic", { title: "By post", parent: "refunds" }],
       ["update_session", { session: id, topic: "refunds/by-post" }],
+      ["write_context", { description: "What buyers send back by post." }],
       ["write_context", { description: "What buyers send back by post.", topic: "refunds/by-post" }],
       ["update_session", { session: id, topic: "refunds" }],
     ],
@@ -352,11 +356,47 @@ test("a session told to make a topic and move there writes the description of th
     "Created \"refunds/by-post\". Say what it is about with write_context and `topic: \"refunds/by-post\"`.",
     "This session stands in \"refunds/by-post\" now. Until it starts again it still reads and records by \"refunds\": what belongs to \"refunds/by-post\" is written with `topic: \"refunds/by-post\"`.",
   ]);
-  assert.match(answers(mag)[2]?.result ?? "", /^Written: /);
+  assert.equal(answers(mag)[2]?.result, between("refunds/by-post", "refunds"));
+  assert.match(answers(mag)[3]?.result ?? "", /^Written: /);
   // Back where it goes by, there is nothing to say of that.
-  assert.equal(answers(mag)[3]?.result, "Done.");
+  assert.equal(answers(mag)[4]?.result, "Done.");
   assert.match(readFileSync(topicPaths(mag.root, "refunds/by-post").context, "utf8"), /What buyers send back by post\./);
   assert.match(readFileSync(context, "utf8"), /Money back to the buyers\./);
+});
+
+test("a session the person moved writes over no whole file until it says which topic it means, and one that was not moved needs to say nothing", async () => {
+  const mag = await shop();
+  const files = () => ["refunds", "returns"].flatMap(t => [topicPaths(mag.root, t).state, topicPaths(mag.root, t).context]).map(f => (existsSync(f) ? readFileSync(f, "utf8") : ""));
+  // With a server running, a move does not start it again.
+  const leaves = { background_tasks: [{ id: "b1", type: "shell", command: "pnpm dev" }] };
+  script(mag, { on: "Look at", leaves });
+  const id = await begin(mag);
+  const stays = await begin(mag, "Look again");
+  script(
+    mag,
+    { on: "Round it", leaves, calls: [["write_state", { state: "Half done." }], ["write_context", { description: "Sums." }], decides("Sums are rounded", "Round it")] },
+    { on: "By name", leaves, calls: [["write_state", { state: "Old one.", topic: "refunds" }], ["write_state", { state: "New one.", topic: "returns" }]] },
+    { on: "Not moved", calls: [["write_state", { state: "Half done." }], ["write_context", { description: "Sums." }]] },
+  );
+  const before = files();
+  mag.sessions.move(id, "returns");
+  mag.sessions.send(id, "Round it", "owner");
+  await said(mag, id, "Round it");
+  assert.deepEqual(answers(mag).slice(0, 2).map(a => a.result), [between("returns", "refunds"), between("returns", "refunds")]);
+  assert.deepEqual(files(), before);
+  // What only adds goes where it always went.
+  assert.match(listOf(mag, "refunds"), /Sums are rounded/);
+
+  mag.sessions.send(id, "By name", "owner");
+  await said(mag, id, "By name");
+  assert.deepEqual([files()[0]?.trim(), files()[2]?.trim()], ["Old one.", "New one."]);
+
+  const done = answers(mag).length;
+  mag.sessions.send(stays, "Not moved", "owner");
+  await said(mag, stays, "Not moved");
+  // It is shown first what the other one wrote meanwhile, and is not asked for a topic.
+  for (const { result } of answers(mag).slice(done)) assert.doesNotMatch(result, /stands in/);
+  assert.match(files()[1] ?? "", /Sums\./);
 });
 
 test("while a session starts again nothing else starts it: one process has the conversation, as wide as its terminal was", async () => {
