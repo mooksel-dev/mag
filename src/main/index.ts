@@ -134,6 +134,8 @@ type State = {
 let window: BrowserWindow | null = null;
 /** mag is on its way out: the window closes for real. */
 let quitting = false;
+/** The open workspace is being closed: what its sessions come to by that is for the next one that opens it, not for the window. */
+let isClosing = false;
 let hooks: HookServer | null = null;
 let current: State | null = null;
 
@@ -196,16 +198,21 @@ const startRun = (sessions: Sessions, schedule: Schedule, hand = false): Session
 };
 
 const closeWorkspace = () => {
-  if (current) clearInterval(current.clock);
-  current?.goOn.dispose();
-  current?.memory.dispose();
-  current?.left();
-  current?.sessions.dispose();
-  current?.connectors.dispose();
-  for (const watcher of current?.watchers ?? []) watcher.close();
-  CHAT_WATCH.close();
-  AGENT_WATCH.close();
-  current = null;
+  isClosing = true;
+  try {
+    if (current) clearInterval(current.clock);
+    current?.goOn.dispose();
+    current?.memory.dispose();
+    current?.left();
+    current?.sessions.dispose();
+    current?.connectors.dispose();
+    for (const watcher of current?.watchers ?? []) watcher.close();
+    CHAT_WATCH.close();
+    AGENT_WATCH.close();
+    current = null;
+  } finally {
+    isClosing = false;
+  }
 };
 
 const openWorkspace = (root: string): Workspace => {
@@ -424,6 +431,7 @@ const withJournal = (list: readonly Session[]): readonly Session[] => {
 };
 
 const showList = (list: readonly Session[]) => {
+  if (isClosing) return;
   const all = withJournal(list);
   send("sessions:changed", all);
   app.dock?.setBadge(badgeOf(all));

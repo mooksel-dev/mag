@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { alongText, END_ROOM, ENDS_AT_ONCE, ENDS_MARK, endName, waitingIn, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
+import { remembered } from "../shared/remembered.ts";
 import { comesBack } from "../shared/status.ts";
 import { itemAt } from "../shared/turns.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { Awaited, BackgroundTask, OwedWork, Report, Session, ToldReport, WorkRef } from "../shared/types.ts";
 import { leadOf, workTakerOf } from "../shared/whose.ts";
-import { createGivenWork, firstWords, type Whose } from "./given-work.ts";
+import { createGivenWork, firstWords, nameOfWork, type Whose } from "./given-work.ts";
 import type { JournalHub } from "./journal.ts";
 
 // Work that ends has to reach the one who gave it. An end is written down in the journal of the session that ended, and
@@ -272,23 +273,53 @@ export const createEnds = (deps: EndsDeps) => {
 
   const goesOn = (session: Session): boolean => isBusy(session) || deps.isWaitingForLimit(session) || comesBack(session.background ?? []);
 
-  /** What a session was given that is not done: it is at it now, or something brings it back to it by itself. */
-  const outIn = (s: Session, seen: readonly string[] = []): readonly Message[] => {
-    const queued = goesOn(s) ? untaken(s.id).filter(given.isWork) : [];
-    const goesOnLater = s.status === "starting" && !given.isInTurn(s.id);
-    const now = (isBusy(s) && !goesOnLater) || deps.isWaitingForLimit(s) ? given.ofTurn(s.id).works : [];
-    const later = given.unfinished(s.id).filter(m => !now.some(n => n.id === m.id) && (goesOnLater || comesBack(given.left(s, m)) || stillWaits(s.id, m, seen)));
-    return [...now, ...later, ...queued.filter(m => !now.some(n => n.id === m.id))];
+  /**
+   * Who waits for whom, as it is now. A question goes from a session to the parts it gave, to what those that have them
+   * gave in turn, and so on: each session and each piece is worked out once, however many of them lead to it. Whoever
+   * writes something down asks anew after that.
+   */
+  const lookAround = () => {
+    const all = deps.list();
+    const { ofTurn, isPartFor, left } = given.look();
+    const untold = remembered((id: string) => untoldTo(id).filter(e => e.wake));
+    const giversOf = remembered((id: string) => new Set(journal.of(id).messages.filter(given.isWork).map(given.giverOf)));
+
+    /** What a session was given: what it is at `now`, what is not done and may bring it back `later`, and what waits there to be taken up. */
+    const workIn = remembered((s: Session) => {
+      const isToBegin = s.status === "starting" && !given.isInTurn(s.id);
+      const now = (isBusy(s) && !isToBegin) || deps.isWaitingForLimit(s) ? ofTurn(s.id).works : [];
+      const isElse = (m: Message): boolean => !now.some(n => n.id === m.id);
+      return { isToBegin, now, later: given.unfinished(s.id).filter(isElse), queued: goesOn(s) ? untaken(s.id).filter(given.isWork).filter(isElse) : [] };
+    }, s => s.id);
+    const isBroughtBack = remembered(({ s, work }: { readonly s: Session; readonly work: Message }) => workIn(s).isToBegin || comesBack(left(s, work)), ({ work }) => nameOfWork(work));
+
+    /** `seen`: the work this question came to before. It says nothing new, and in a ring it would wait for itself. */
+    const goesOnWith = (s: Session, work: Message, seen: Set<string>): boolean => {
+      if (seen.has(nameOfWork(work))) return false;
+      seen.add(nameOfWork(work));
+      return isBroughtBack({ s, work }) || stillWaits(s.id, work, seen);
+    };
+
+    /** What a session was given that is not done, of the work that `isAsked`: it is at it now, or something brings it back to it by itself. */
+    const outIn = (s: Session, isAsked: (m: Message) => boolean = () => true, seen?: Set<string>): readonly Message[] => {
+      const { now, later, queued } = workIn(s);
+      return [...now.filter(isAsked), ...later.filter(m => isAsked(m) && goesOnWith(s, m, seen ?? new Set())), ...queued.filter(isAsked)];
+    };
+
+    /** It waits for a part of this work that it gave to another session: its turn is over, its work is not. */
+    const stillWaits = (id: string, work: Message | null, seen = new Set<string>()): boolean =>
+      untold(id).some(e => isPartFor(id, given.partOfEnd(id, e), work))
+      || all.some(s => s.id !== id && giversOf(s.id).has(id) && outIn(s, m => given.giverOf(m) === id && isPartFor(id, m, work), seen).length > 0);
+
+    return { outIn, stillWaits };
   };
 
-  /** It waits for a part of this work that it gave to another session: its turn is over, its work is not. */
-  const stillWaits = (id: string, work: Message | null, seen: readonly string[] = []): boolean =>
-    untoldTo(id).some(e => e.wake && given.isPartFor(id, given.partOfEnd(id, e), work))
-    || deps.list().some(s => s.id !== id && !seen.includes(s.id) && outIn(s, [...seen, id]).some(m => given.giverOf(m) === id && given.isPartFor(id, m, work)));
+  const stillWaits = (id: string, work: Message | null): boolean => lookAround().stillWaits(id, work);
 
   /** What will be told of again: what the session left running itself, and a session it gave a part to that left something. */
   const stillOf = (session: Session, work: Message | null, left: readonly BackgroundTask[]): string => {
-    const below = deps.list().filter(s => (s.background ?? []).length > 0 && given.promised(s.id).some(m => given.giverOf(m) === session.id && given.isPartFor(session.id, m, work)));
+    const { isPartFor } = given.look();
+    const below = deps.list().filter(s => (s.background ?? []).length > 0 && given.promised(s.id).some(m => given.giverOf(m) === session.id && isPartFor(session.id, m, work)));
     return [...left.map(t => t.label), ...below.map(s => s.name)].map(label => label.replace(/"/g, "'")).join(", ").slice(0, STILL_MAX);
   };
 
@@ -302,6 +333,7 @@ export const createEnds = (deps: EndsDeps) => {
   /** The sessions that wait for work they gave, and what for. */
   const waits = (): ReadonlyMap<string, readonly Awaited[]> => {
     const all = new Map<string, readonly Awaited[]>();
+    const { outIn } = lookAround();
     for (const s of deps.list()) {
       const works = outIn(s);
       for (const giver of new Set(works.flatMap(m => given.giverOf(m) ?? []))) {

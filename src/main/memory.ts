@@ -20,7 +20,7 @@ import { isFromHarness, NOT_WRITTEN, takenBackAt, USAGE_LIMIT, type ChatItem } f
 import { itemAt } from "../shared/turns.ts";
 import { aboveOf, isUnder } from "../shared/whose.ts";
 import { aboveHeading, BRIEF_SHARE, buildCompacted, buildContext, buildOpen, contextText, fitUnsorted, isGivenWhole, STATE_SHORT, UNSORTED_SHARE, WHAT_IT_IS, type Context, type ContextInput, type ContextName, type ContextTopic, type Unsorted } from "./context.ts";
-import { createCopies } from "./copies.ts";
+import { createCopies, type Copy } from "./copies.ts";
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
@@ -172,9 +172,25 @@ export const createMemory = (deps: MemoryDeps) => {
   /** The first message each session's conversation went back to before, until its transcript shows that with the next one. */
   const wentBack = new Map<string, string>();
 
+  /** Each session's conversation as it was read last, and what it was read from: it is good for as long as all of that is the same. */
+  const conversations = new Map<string, { readonly from: readonly unknown[]; readonly chat: Chat }>();
+
   /** The session's whole conversation: also what stood before each /clear. */
   const conversation = (id: string): Chat => {
-    const all = wholeOf(id);
+    const at = sessions.where(id);
+    const onDisk = [...at.earlier, at.resumeId].map((own): OnDisk => ({ own, shown: deps.readChat(own, at.cwd), copy: copies.read(id, own) }));
+    // Of an empty one the journal says whether something was said there.
+    const said = onDisk.some(({ shown }) => shown.items.length === 0) ? journal.stamp(id) : "";
+    const from = [said, at.lost, wentBack.get(id), back.get(id), ...onDisk.flatMap(({ own, shown, copy }) => [own, shown.stamp, shown.items, copy.stamp, copy.trouble])];
+    const known = conversations.get(id);
+    if (known?.from.length === from.length && known.from.every((part, i) => part === from[i])) return known.chat;
+    const chat = readConversation(id, onDisk, at.lost);
+    conversations.set(id, { from, chat });
+    return chat;
+  };
+
+  const readConversation = (id: string, onDisk: readonly OnDisk[], lost: string): Chat => {
+    const all = wholeOf(id, onDisk, lost);
     const to = wentBack.get(id);
     const from = to ? all.items.findIndex(i => i.id === to) : -1;
     const whole = from < 0 ? all : { ...all, stamp: `${all.stamp}:<${to}`, items: all.items.slice(0, from) };
@@ -182,10 +198,11 @@ export const createMemory = (deps: MemoryDeps) => {
     return stopped?.given ? { ...whole, stamp: `${whole.stamp}:-${stopped.item}`, items: whole.items.filter(i => i.id !== stopped.item) } : whole;
   };
 
+  /** What stands on the disk of a conversation. */
+  type OnDisk = { readonly own: string; readonly shown: Transcript; readonly copy: Copy };
+
   /** One conversation as it is read: its transcript with what that lost put in from mag's copy, or the copy alone. */
-  const readTalk = (id: string, own: string, cwd: string): Talk => {
-    const { holds, ...shown } = deps.readChat(own, cwd);
-    const copy = copies.read(id, own);
+  const readTalk = ({ own, shown: { holds, ...shown }, copy }: OnDisk): Talk => {
     const items = withLost(shown.items, copy.items, holds);
     return {
       own,
@@ -207,16 +224,15 @@ export const createMemory = (deps: MemoryDeps) => {
     return journal.of(id).messages.some(m => m.uuid !== undefined && !m.dropped && !shown.has(m.uuid) && m.at > since && (until === undefined || m.at < until));
   };
 
-  const wholeOf = (id: string): Chat => {
-    const at = sessions.where(id);
-    const talks = [...at.earlier, at.resumeId].map(own => readTalk(id, own, at.cwd));
+  const wholeOf = (id: string, onDisk: readonly OnDisk[], lost: string): Chat => {
+    const talks = onDisk.map(readTalk);
     const items = talks.flatMap(({ own, chat, isCopy, trouble }, i): readonly ChatItem[] => {
       const isCurrent = i === talks.length - 1;
       const gone = isGone(id, talks, i);
       // Nothing was said in it: the person went back from it to the one before.
       if (!isCurrent && !gone && !trouble && chat.items.every(item => item.kind === "command" && item.text === "/clear")) return [];
       return [
-        ...(at.lost === own && chat.items.length > 0 ? [{ kind: "note" as const, id: "lost", text: LOST }] : []),
+        ...(lost === own && chat.items.length > 0 ? [{ kind: "note" as const, id: "lost", text: LOST }] : []),
         ...(isCopy ? [{ kind: "note" as const, id: `copy-${own}`, text: FROM_COPY, source: "copy" as const }] : []),
         ...(gone ? [{ kind: "note" as const, id: `gone-${own}`, text: NOTHING_LEFT, source: "nothing" as const }] : []),
         ...chat.items,
@@ -1224,7 +1240,7 @@ export const createMemory = (deps: MemoryDeps) => {
     /** The session is deleted, here or by another mag: nothing of it is held in memory. */
     deleted(id: string) {
       copies.forget(id);
-      for (const kept of [starts, back, wentBack, copiedAt, refused] as readonly Map<string, unknown>[]) kept.delete(id);
+      for (const kept of [starts, back, wentBack, conversations, copiedAt, refused] as readonly Map<string, unknown>[]) kept.delete(id);
       // What it had taken over is another one's again.
       if (begun.delete(id)) for (const s of sessions.list()) ends.look(s.id);
     },
