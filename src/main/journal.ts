@@ -44,6 +44,21 @@ const newId = (): string => `m${randomBytes(3).toString("hex")}`;
 /** "/compact", "! ls": words to the harness, not to the agent. */
 export const isCommand = (text: string): boolean => /^\/[\w:-]+(\s|$)|^!/.test(text.trim());
 
+/**
+ * Claude Code's own commands. It runs them itself, no turn begins, and not each of them leaves a line in the transcript.
+ * Any other command is a prompt or a program: what is not in this list has its line, as a message has.
+ */
+const OWN_COMMANDS: ReadonlySet<string> = new Set(
+  ("add-dir agents auto-mode-setup branch btw bug chrome clear color compact config context copy cost desktop diff doctor effort exit export "
+    + "extra-usage fast feedback fork help hooks ide install-github-app install-slack-app keybindings login logout mcp memory mobile model "
+    + "permissions plugin privacy-settings quit release-notes reload-plugins remote-control rename resume rewind sandbox skills stats status "
+    + "tasks terminal-setup theme upgrade usage vim voice").split(" "),
+);
+export const isOwnCommand = (text: string): boolean => OWN_COMMANDS.has(/^\/([\w-]+)(?:\s|$)/.exec(text.trim())?.[1] ?? "");
+
+/** "!ls" stands in the transcript as "! ls". */
+const asWritten = (words: string): string => words.replace(/^!\s*/, "! ");
+
 /** Messages mag wrote before it kept a journal, by how they begin. */
 const AGENT_WROTE = /^\[Written by the agent of the session "/;
 const MAG_WROTE = /^(Wrap up this session for the topic: rewrite |Bring this topic's files up to date from the sessions held since )/;
@@ -105,7 +120,7 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
   if (!existsSync(join(dir, BEGAN_FILE))) writeFileSync(join(dir, BEGAN_FILE), now().toISOString());
   const began = readFileSync(join(dir, BEGAN_FILE), "utf8").trim();
   /** This mag, among those that write to the journal. */
-  const by = randomBytes(4).toString("hex");
+  const mag = randomBytes(4).toString("hex");
 
   type Known = { readonly stamp: string; readonly journal: Journal };
   const cache = new Map<string, Known>();
@@ -169,20 +184,21 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
       return messages().find(m => isSame(m, { session, id })) ?? null;
     },
 
-    /** Writes a message down as it is sent; returns its id. */
+    /** Writes a message down as it is sent, and that mag holds it; returns its id. */
     said(session: string, message: Send): string {
       const id = newId();
+      const at = now().toISOString();
       append(session, {
         k: "said",
         id,
-        at: now().toISOString(),
+        at,
         topic: message.topic,
         by: message.by,
         text: message.text,
         ...(message.from && { from: message.from }),
         ...(message.answers && { answers: message.answers.slice(-ANSWERS_MAX) }),
         ...(isCommand(message.text) && { quiet: true as const }),
-      });
+      }, { k: "held", id, at, n: 1, mag });
       return id;
     },
 
@@ -198,9 +214,9 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
      * first to go on from that one.
      */
     put(session: string, id: string, k: PutLine["k"], after: number = putOf(session, id)?.n ?? 0): number | false {
-      append(session, { k, id, at: now().toISOString(), n: after + 1, by });
+      append(session, { k, id, at: now().toISOString(), n: after + 1, mag });
       const put = putOf(session, id);
-      return put?.n === after + 1 && put.by === by && after + 1;
+      return put?.n === after + 1 && put.mag === mag && after + 1;
     },
 
     /** An id is only sure within its session. */
@@ -281,7 +297,7 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
           continue;
         }
         const text = sameWords(item.text);
-        const match = waiting(words => words === text) ?? waiting(words => almostSame(words, text));
+        const match = waiting(words => asWritten(words) === asWritten(text)) ?? waiting(words => almostSame(words, text));
         if (match) {
           take(match, item.id);
           continue;

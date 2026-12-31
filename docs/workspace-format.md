@@ -45,15 +45,17 @@ Two mags can be open on one workspace: each writes to `sessions.json` only the s
 other one changed. A deleted session leaves its id there, marked, so that no older copy of the list brings it back.
 
 After version 0.4.0 the journal also says where mag has a message that Claude has not confirmed, a line each time:
-`{"k":"held","id":"m1a2b3","at":"…","n":1,"by":"…"}` while it waits in mag, `{"k":"handed",…}` right before it goes to
-Claude Code. `n` counts these lines of the message, and one that does not follow the last by one is not read: when two
-mags are about to send a message at once, `n` and `by` say which was first, and the other leaves it alone. The id names
-a message only within its session.
+`{"k":"held","id":"m1a2b3","at":"…","n":1,"mag":"…"}`, written with the message, while it waits in mag, and
+`{"k":"handed",…}` right before it goes to Claude Code. `n` is that of the message's last counted line plus 1, and a line
+with any other `n` is not counted: when two mags are about to send a message at once, `n` and `mag` (the running mag that
+wrote the line) say which was first, and the other leaves it alone. The id names a message only within its session. A
+message without such a line is from an older mag: when Claude did not confirm it, mag asks you and does not send it.
 
-mag 0.4.0 and older read past these lines. Opened after a session was cut off, such a version sends that session's last
-message again by itself, also when Claude had begun on it. So before you go back to one, open the workspace once more in
-the newer mag, also after a crash, settle every "May not have reached Claude" with Send or Drop, and quit it while no
-session works and none has anything running behind it.
+An older mag reads past these lines. Version 0.4.0 and those before it say "Did not reach Claude" of a message that
+Claude may have begun on. Builds made after 0.4.0 and before these lines send it again by themselves when they open the
+workspace after a session was cut off. So before you go back to any of them, open the workspace once more in the newer
+mag, also after a crash, settle every "May not have reached Claude" with Send or Drop, and quit it while no session works
+and none has anything running behind it.
 
 `context.md` may open with front matter:
 

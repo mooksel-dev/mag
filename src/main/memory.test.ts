@@ -285,14 +285,14 @@ test("a message a session that runs did not take is said to be lost, also when a
   const lost = memory.journal.said("a", { topic: "pay", by: "owner", text: "swallowed" });
   memory.journal.said("a", { topic: "pay", by: "owner", text: "Use Postgres" });
   // It may still be on its way.
-  assert.deepEqual([memory.missed("a"), memory.chat("a")?.unsent], [false, []]);
+  assert.deepEqual([memory.missed("a"), memory.chat("a")?.unsent], ["", []]);
   const stamp = memory.chat("a")?.stamp;
   talks.a = [{ kind: "user", id: "u1", at: at(41), text: "Use Postgres", images: 0 }];
   live.quiet = at(35);
-  assert.equal(memory.missed("a"), true);
+  assert.equal(memory.missed("a"), "lost");
   assert.deepEqual(memory.chat("a", stamp)?.unsent?.map(m => m.text), ["swallowed"]);
   memory.journal.drop("a", lost);
-  assert.equal(memory.missed("a"), false);
+  assert.equal(memory.missed("a"), "");
 });
 
 test("what a process before was handed, or mag held for it, is still shown while the next one runs, until its receipt comes or it is dropped", () => {
@@ -311,7 +311,7 @@ test("what a process before was handed, or mag held for it, is still shown while
   // The next process, however soon it came after that one.
   live.carries = [];
   assert.deepEqual(memory.chat("a")?.unsent?.map(m => [m.text, m.unclear ?? false]), [["Refund order 7", true], ["Check receipt 8", false]]);
-  assert.equal(memory.missed("a"), true);
+  assert.equal(memory.missed("a"), "unclear");
   // The transcript had it after all: the message is the one it was.
   talks.a = [user("u1", "Refund order 7", 31)];
   assert.deepEqual(memory.chat("a")?.unsent?.map(m => m.text), ["Check receipt 8"]);
@@ -324,7 +324,7 @@ test("what a process before was handed, or mag held for it, is still shown while
   live.quiet = at(35);
   assert.deepEqual(memory.chat("a")?.unsent?.map(m => [m.text, m.unclear ?? false]), [["Check receipt 8", false]]);
   memory.journal.drop("a", receipt);
-  assert.equal(memory.missed("a"), false);
+  assert.equal(memory.missed("a"), "");
 });
 
 for (const [where, status] of [["the chat of a closed session", "closed"], ["the dot", "your-turn"], ["what is sent again", "starting"]] as const) {

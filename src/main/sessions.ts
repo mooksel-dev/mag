@@ -56,7 +56,10 @@ type SessionsDeps = {
   onChange(sessions: readonly Session[]): void;
   /** The session's process ended. */
   onExit?(id: string): void;
-  /** A message is about to go into the session: written down first, so that a crash or a dead process cannot lose it. Returns its id. */
+  /**
+   * A message is about to go into the session: written down first, and that mag holds it, so that a crash or a dead
+   * process cannot lose it. Returns its id.
+   */
   onSay?(session: Session, text: string, by: Author, from?: string): string;
   /**
    * A message is held back, or is handed to the harness right after this. `after`: the count of its last such line, as
@@ -164,7 +167,7 @@ type Typed = {
   readonly own: boolean;
   /** Its id in the journal. */
   readonly id: string | undefined;
-  /** How often it was written down there where mag has it. */
+  /** The `n` of its last line there on where mag has it. */
   readonly n: number;
 };
 
@@ -563,8 +566,9 @@ export const createSessions = (deps: SessionsDeps) => {
   /** Starts the process of a session that is there already, with this message or to be looked at. */
   const goOn = (id: string, first?: Typed, behind: readonly Typed[] = []) => {
     if (first && !put(id, first, "handed")) return;
-    // Before the row says that a turn begins: a message of before that is not looked for any more.
-    for (const message of behind) hold(id, message);
+    // Before the row says that a turn begins: what was held before that is not sent by itself any more.
+    const held = behind.flatMap(message => put(id, message, "held") ?? []);
+    if (held.length > 0) queued.set(id, held);
     const how = wayOf(find(id), { kind: "resume" });
     // Not the id it had: the harness may still have a file by it, with nothing in it to go on from.
     const fresh = randomUUID();
@@ -752,13 +756,17 @@ export const createSessions = (deps: SessionsDeps) => {
     if (seen.mode || seen.effort) setInfo(id, info => ({ ...info, ...seen }));
   };
 
+  const carry = (id: string, { id: message }: Typed) => {
+    if (message) carried.set(id, new Set([...(carried.get(id) ?? []), message]));
+  };
+
   /** Writes down where the message is now; null when another mag has it. */
   const put = (id: string, message: Typed, k: PutLine["k"]): Typed | null => {
     if (!message.id) return message;
     const n = deps.onPut?.(id, message.id, k, message.n) ?? message.n;
     if (n === false) return null;
     const next = { ...message, n };
-    carried.set(id, new Set([...(carried.get(id) ?? []), message.id]));
+    carry(id, next);
     if (k === "handed") unheard.set(id, [...(unheard.get(id) ?? []), next]);
     return next;
   };
@@ -772,9 +780,8 @@ export const createSessions = (deps: SessionsDeps) => {
     if (!isSilent) for (const message of unheard.get(id) ?? []) put(id, message, "held");
   };
 
-  const hold = (id: string, message: Typed) => {
-    const held = put(id, message, "held");
-    if (held) queued.set(id, [...(queued.get(id) ?? []), held]);
+  const queue = (id: string, message: Typed) => {
+    queued.set(id, [...(queued.get(id) ?? []), message]);
   };
 
   const flush = (id: string) => {
@@ -835,9 +842,9 @@ export const createSessions = (deps: SessionsDeps) => {
     setTimeout(async () => {
       // A question that came up meanwhile would take it for its answer.
       const waits = mustWait(id) || (await look(id)) || mustWait(id);
-      // Its process went before it was typed, and it is not for the next one.
-      if (ptys.get(id) !== pty) return message.id && deps.onPut?.(id, message.id, "held", message.n);
-      if (waits) hold(id, message);
+      // Its process went before it was typed: it is still held, and not for the next one.
+      if (ptys.get(id) !== pty) return;
+      if (waits) queue(id, message);
       else typeNow(id, pty, message);
     }, wait);
   };
@@ -908,14 +915,17 @@ export const createSessions = (deps: SessionsDeps) => {
    */
   const send = (id: string, text: string, by: Author, from?: string) => pass(id, asTyped(id, { text, by, ...(from && { from }) }));
 
-  /** Written down now, unless it was when it was said. */
-  const asTyped = (id: string, { text, by, from, id: known, put: last }: Outgoing): Typed =>
-    ({ text, own: by === "owner", id: known ?? deps.onSay?.(publicView(find(id)), text, by, from), n: last?.n ?? 0 });
+  /** Written down now, with its first line on where mag has it, unless it was when it was said. */
+  const asTyped = (id: string, { text, by, from, id: known, put: last }: Outgoing): Typed => {
+    const own = by === "owner";
+    return known ? { text, own, id: known, n: last?.n ?? 0 } : { text, own, id: deps.onSay?.(publicView(find(id)), text, by, from), n: 1 };
+  };
 
   const pass = (id: string, message: Typed) => {
     const pty = ptys.get(id);
     if (!pty) return goOn(id, message);
-    if (mustWait(id)) return hold(id, message);
+    carry(id, message);
+    if (mustWait(id)) return queue(id, message);
     type(id, pty, message);
   };
 

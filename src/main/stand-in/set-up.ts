@@ -29,6 +29,6 @@ type Mag = { readonly root: string; readonly sessions: Pick<Sessions, "list"> };
 export const now = (mag: Mag, id: string): Session => mag.sessions.list().find(s => s.id === id) as Session;
 export const settled = (mag: Mag, id: string, status: Session["status"] = "your-turn") => until(`${status}, not ${now(mag, id).status}`, () => now(mag, id).status === status);
 
-/** How the stand-in was started in the workspace, each time. */
+/** How the stand-in was started in the workspace, each time. A line it is still writing has no end yet. */
 export const starts = (mag: Mag): readonly { readonly args: readonly string[]; readonly prompt: string; readonly cwd: string }[] =>
-  existsSync(join(mag.root, "starts")) ? readFileSync(join(mag.root, "starts"), "utf8").trim().split("\n").map(l => JSON.parse(l)) : [];
+  existsSync(join(mag.root, "starts")) ? readFileSync(join(mag.root, "starts"), "utf8").split("\n").slice(0, -1).map(l => JSON.parse(l)) : [];

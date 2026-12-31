@@ -362,12 +362,15 @@ const withJournal = (list: readonly Session[]): readonly Session[] => {
   if (!memory) return list;
   const waits = memory.waits();
   const asksWhich = memory.asksWhich();
-  return list.map(s => ({
-    ...s,
-    ...(waits.has(s.id) && { waits: waits.get(s.id) }),
-    ...(s.status !== "closed" && memory.missed(s.id) && { missed: true as const }),
-    ...(asksWhich.has(s.id) && { asksWhich: true as const }),
-  }));
+  return list.map((s) => {
+    const missed = s.status !== "closed" && memory.missed(s.id);
+    return {
+      ...s,
+      ...(waits.has(s.id) && { waits: waits.get(s.id) }),
+      ...(missed && { missed }),
+      ...(asksWhich.has(s.id) && { asksWhich: true as const }),
+    };
+  });
 };
 
 const showList = (list: readonly Session[]) => {

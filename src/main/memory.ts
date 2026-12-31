@@ -18,7 +18,7 @@ import { BRIEF_SHARE, buildCompacted, buildContext, buildState, contextText, fit
 import { createDecisions, type RecordArgs } from "./decisions.ts";
 import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
-import { authorOf, createJournal, isCommand, nameFor, type MessageRef } from "./journal.ts";
+import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { createLeft } from "./left.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
@@ -455,7 +455,7 @@ export const createMemory = (deps: MemoryDeps) => {
       .map(disagreementOf)
       .filter(q => q.state === "open");
 
-  const isUntaken = (m: Message): boolean => !m.uuid && !m.dropped && !isCommand(m.text);
+  const isUntaken = (m: Message): boolean => !m.uuid && !m.dropped && !isOwnCommand(m.text);
 
   const lastBegan = (id: string): number => {
     const session = sessionOf(id);
@@ -469,8 +469,8 @@ export const createMemory = (deps: MemoryDeps) => {
 
   /**
    * What was said to the session, by the person or another session, and is not in its conversation: all of it once the
-   * process is gone. While one runs, what a process before it was given or mag held then, and what was typed into this
-   * one and did not become a message.
+   * process is gone. While one runs, what was not sent to this one, and what was typed into it and did not become a
+   * message.
    */
   const unsentIn = (id: string): readonly Message[] => {
     const isClosed = sessionOf(id)?.status === "closed";
@@ -483,11 +483,11 @@ export const createMemory = (deps: MemoryDeps) => {
     return missing();
   };
 
-  /** Whether it was handed to, or held for, a process before the one that runs. */
-  const isLeftBehind = ({ id, session, put }: Message): boolean => put !== undefined && sessions.running(session) && !sessions.carries(session, id);
+  /** Whether it was sent before the process that runs, and is not on its way to that one. */
+  const isLeftBehind = ({ id, session }: Message): boolean => sessions.running(session) && !sessions.carries(session, id);
 
   /** Claude may have begun on it before its process was gone. */
-  const isUnclear = (m: Message): boolean => m.put?.k === "handed" && (sessionOf(m.session)?.status === "closed" || isLeftBehind(m));
+  const isUnclear = (m: Message): boolean => m.put?.k !== "held" && (sessionOf(m.session)?.status === "closed" || isLeftBehind(m));
 
   const chat = (id: string, stamp?: string): Chat | null => {
     const unsent = unsentIn(id);
@@ -634,9 +634,10 @@ export const createMemory = (deps: MemoryDeps) => {
     asksWhich(): ReadonlySet<string> {
       return new Set(journal.questions().filter(q => !q.pick && disagreementOf(q).state === "open").map(q => q.session));
     },
-    /** Whether a session that runs did not take something the person said there. */
-    missed(id: string): boolean {
-      return unsentIn(id).length > 0;
+    /** Whether a session that runs did not take something that was said there, or may have; "" when it took all. */
+    missed(id: string): NonNullable<Session["missed"]> | "" {
+      const unsent = unsentIn(id);
+      return unsent.some(isUnclear) ? "unclear" : unsent.length > 0 ? "lost" : "";
     },
     /** The files that chat is read from: the conversation and the journal. */
     chatFiles(id: string): readonly string[] {
