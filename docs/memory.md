@@ -104,7 +104,8 @@ and what you send meanwhile goes in after it.
   below it that is done, which is for the work that part was given for. A turn you began is yours. A session is done
   with its work once nothing is left that brings it back by itself: an agent it sent, or a session it gave a part to.
   A command, a monitor or a timer may run for good, so it holds no report back; the report names it, and when it ends
-  after all, its turn is reported too. A report waits while you write in that session, and not while it is at other
+  after all, its turn is reported too. A session the usage limit broke off is still at its work as long as it is to go on
+  by itself; that it stopped is reported only when it does not. A report waits while you write in that session, and not while it is at other
   given work. Ends within twenty seconds go together, in one turn. That session writes to you when what you asked for
   is ready, when you have to decide, or when something does not agree; otherwise it says nothing, and only a line
   names the work that finished. When a session it started ends its work with a question, you answer there, and what

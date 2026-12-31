@@ -191,7 +191,7 @@ A session's status and mark come from the hook events of its own turn (`src/shar
 | `PostToolUse` | `working` | a turn that broke off is past |
 | `PermissionRequest`; `Notification` of a permission, a dialog, an agent that needs input | `needs-you` | |
 | `Stop` | `your-turn` | what it said; what still runs and which timers are set; unread, also while agents it sent still work |
-| `StopFailure` in a turn | `your-turn` | the turn broke off |
+| `StopFailure` in a turn | `your-turn` | the turn broke off; with the error `rate_limit`, whether it [goes on by itself](#when-the-usage-limit-breaks-off-a-turn) |
 | `StopFailure` between turns | as it was | nothing: a request of the harness's own failed, no turn did |
 | `Interrupt` | `your-turn` | the message goes back to the box when its answer had not begun |
 | `PreCompact`, `PostCompact` (`manual`) | `working`, then `your-turn` | "Compacting the chat…" |
@@ -263,6 +263,42 @@ begun on waits with Send and Drop on that message; Have it go on appears once no
 Drop, or when the transcript turns out to have the message, the session still waits for that button. Which of these it
 was stands in the session's row, `ended.leftToPerson`.
 
+## When the usage limit breaks off a turn
+
+Claude Code ends the turn with `StopFailure` and the error `rate_limit`, and writes its refusal into the transcript: a line
+with `isApiErrorMessage`, `error: "rate_limit"`, the status 429 and, in `quotaLimits.resetsAt` or
+`apiErrorParams.rate_limit_info.resetsAt`, when the limit is over, in seconds. That is its estimate. The line can come a
+moment after the event, so mag looks for it a few times (`atLimit` in `src/main/memory.ts`).
+
+When the time is known and to come, every step of that turn has its result, and the turn was not itself begun by mag after
+a limit, the session's row in `sessions.json` gets
+
+    "goesOn": { "at": "…", "after": "<the line of the refusal>", "model": "…", "mode": "…" }
+
+with the model and the permission mode it had. Else the row gets `leftAtLimit`, why it does not go on by itself; the chat
+says that in words (`leftAtLimitWords` in `src/shared/process-end.ts`).
+
+`goesOn` goes, and `leftAtLimit` says why where the person has to know, when a turn begins, when you press Don't, stop or
+close the session or take the conversation back, when it asks you something, when the conversation is cleared, and when its
+model or permission mode is another one (`whyNotAnyMore`). Another effort changes nothing.
+
+The clock that runs the schedules also looks for sessions whose time has come (`tick` in `src/main/go-on.ts`), as mag does
+when it opens and when the computer wakes. The mag that runs the session's process does it; for one without a process, only
+a mag that has the workspace to itself. A process that is gone is started first and told at a later look, when its
+terminal has shown what it runs with. Nothing is sent before the session has been silent for twenty seconds with its
+prompt free: not over a dialog, and not beside a message on its way. Right before that mag looks once more at the model, the
+mode and the transcript: a turn after the refusal means that this is over.
+
+In one write the row then loses `goesOn` and gets `magHadItGoOnAt`, and after that the message is sent (`limitOverText`). When
+mag crashes soon after, the session is left to you, as after mag was closed. While `goesOn` stands, a session does not go on
+because mag was closed: it does so at its time, and the message also names what ended with its process.
+
+A session with `goesOn` is still at the work another one gave it: nothing is reported, also when mag starts. When the field
+goes and mag did not have the session go on, the end of that turn is written into the journal then.
+
+A mag from before this passes both fields over and leaves them in the row. It shows such a session as one that broke off
+and may run turns there; the next mag that knows the field finds them in the transcript, and sends nothing.
+
 ## The modules
 
 Factories (`createSessions`, `createMemory`, …) are put together in `src/main/index.ts`. Only `index.ts`,
@@ -316,8 +352,8 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `claude-settings.ts`, `compacts-at.ts` | the settings files Claude Code reads for a session; where it sums a chat up by itself |
 | `settings.ts`, `updates.ts`, `menu.ts` | the app's settings, its updates, its menu |
 | `one-mag.ts` | whether another mag has the workspace open, and when it was last closed |
-| `go-on.ts` | having the sessions go on that mag cut off as it was closed; sending a message again that Claude does not have, or may not have |
-| `stand-in/claude.mjs`, `stand-in/set-up.ts` | the stand-in for `claude` that the tests and `pnpm smoke` run; what the tests share to run it |
+| `go-on.ts` | having the sessions go on that mag cut off as it was closed, and those the usage limit broke off; sending a message again that Claude does not have, or may not have |
+| `stand-in/claude.mjs`, `stand-in/set-up.ts`, `stand-in/mag.ts`, `stand-in/limit.ts` | the stand-in for `claude` that the tests and `pnpm smoke` run; what the tests share to run it, a whole mag without its window, and the usage limit |
 
 ### `src/shared`
 

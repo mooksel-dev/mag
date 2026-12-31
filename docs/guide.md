@@ -94,7 +94,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   to start or close, which of two decisions holds), or it did not get a message of yours. A green ring
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
   you have not read, and stands inside the green ring while an agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
-  for is done. That is work it gave to another session, a command it left running, or a timer it set; the mark under
+  for is done. That is work it gave to another session, a command it left running, a timer it set, or the end of the
+  usage limit that broke its turn off; the mark under
   the pointer and the end of its chat say which, in the same words, and its row on the topic's page in fewer. A clock
   is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has going. A check
   is done. A session without a mark is closed, or has not run here yet. "N need you" and ⌘J go
@@ -229,6 +230,15 @@ How mag looks and what each part does. The memory of a topic and how its session
   that is turned off, it ends where the model's window does. A click shows the numbers, what fills the chat, and Compact.
 - **When something breaks** the chat says what, and what to do: `claude` was not found or did not start, the session was
   cut off in the middle of its work, its hooks do not reach mag.
+- **When the usage limit breaks a turn off,** the chat says under Claude Code's words when the session goes on by itself,
+  such as "Goes on by itself, once, at about 08:00", and every list shows it with an hourglass. At that time mag tells it
+  to look at what is done and go on from there. It is Claude Code's estimate, so work may go on sooner: Try again
+  asks at once, and whatever begins a turn before that time ends the wait. Don't, closing the session or a
+  question it asks you ends it too, and so does another model or permission mode: the limit was that model's, and a
+  session that may do more than before goes on only by your word. mag changes neither. When the session does not go on
+  by itself the chat says why, with Try again, which goes on with the model and the mode it has then: Claude Code did not
+  say until when, a step has no result and may have gone through, or the limit was there again after mag had it go on.
+  mag has to be open at that time, or goes on with it once you open it again.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the
   session draws it with mag's `draw` tool and it stands in the conversation, in the colours of your theme. In its
   corner: open it large, save it as a PNG, an SVG or a page. A ```` ```mermaid ```` block, in an answer or a file, is
@@ -306,7 +316,8 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
 - **Runs know the ones before them:** each is told what the last three said and where to read the rest.
 - **Tidying up:** when a new run starts, the earlier ones that are done and read are closed. One you have not read, one
   that broke off and one that still asks you something stay in the tree, without a process. One you wrote to, one that
-  still works or waits for a permission, and one that waits for a timer or for work it gave out stay as they are.
+  still works or waits for a permission, and one that waits for a timer, for work it gave out or for the end of the usage
+  limit stay as they are.
 - **While mag runs,** with its window open or closed. A time missed while mag was quit or the computer slept is made up
   once, unless the next one is within the hour; when quitting cut a run off, that run goes on first. A time that comes while the last run still works, or waits for you, is
   skipped, and the page says so.

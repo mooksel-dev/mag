@@ -141,8 +141,12 @@ Words that are easy to mix up. "Closed" means two things in the code; the docs u
   `SessionStatus` `"closed"`; `rest` ends a process and changes nothing else.
 - **cut off:** Its process ended while it was going: mag was closed, or the process broke off. In the code:
   `Session.ended`, `CutOff`; `src/shared/process-end.ts`.
-- **going on by itself:** mag has a session it cut off go on after it was closed, without you. In the code:
-  `haveItGoOn`, `toGoOn`, `createGoOn` in `src/main/go-on.ts`; `goOnText`, `isGoOn` for what the session is told.
+- **going on by itself:** mag has a session go on without you, once: one it cut off, after it was closed, and one whose
+  turn the usage limit broke off, when that is over. In the code: `haveItGoOn`, `toGoOn`, `createGoOn` in
+  `src/main/go-on.ts`; `goOnText`, `limitOverText`, `isGoOn` for what the session is told.
+- **usage limit:** How much Claude answers you in some hours or a week, by your plan; Claude Code refuses a turn over it,
+  and mostly says until when. In the code: `USAGE_LIMIT`, `limit` on the refusal in the chat; `Session.goesOn` while a
+  session waits for its end, `Session.leftAtLimit` for why one does not.
 - **deleted:** Out of mag for good. Its transcripts, its copies and its journal go to the Trash, and its id stays in
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with
