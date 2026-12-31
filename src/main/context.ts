@@ -3,7 +3,7 @@
 // the files are the topic's memory and the conversation is not. The harness takes at most 10,000 characters from one
 // hook, so each part comes through a hook of its own; nothing is ever cut in the middle of an entry (shared/fit.ts).
 
-import { fitDecisions, fitProse, inPages, shares } from "../shared/fit.ts";
+import { fitDecisions, fitProse, inPages, shares, wholeInPages } from "../shared/fit.ts";
 import { momentOf } from "../shared/time.ts";
 import type { Schedule } from "../shared/types.ts";
 import { whenLabel } from "../shared/when.ts";
@@ -11,8 +11,8 @@ import { whenLabel } from "../shared/when.ts";
 /** One hook's worth. The harness counts 10,000; the rest is for the part's heading. */
 export const PART_MAX = 9300;
 
-/** The parts, a hook each: what the topic is, how work goes here, and so on. A long list of decisions takes two; the last is for a session that was compacted. */
-export const CONTEXT_PARTS = ["topic", "ways", "above", "above-2", "decisions", "decisions-2", "state", "said"] as const;
+/** The parts, a hook each: what the topic is, how work goes here, and so on. A long list of decisions takes two, and so does a long state; the last is for a session that was compacted. */
+export const CONTEXT_PARTS = ["topic", "ways", "above", "above-2", "decisions", "decisions-2", "state", "state-2", "open", "said"] as const;
 export type ContextName = (typeof CONTEXT_PARTS)[number];
 export type Context = Readonly<Record<ContextName, string>>;
 
@@ -28,6 +28,10 @@ export type ContextTopic = {
   readonly contextFile: string;
   readonly decisions: string;
   readonly decisionsFile: string;
+  /** The lists the decisions are from, each as its file says. */
+  readonly lists: readonly { readonly file: string; readonly text: string }[];
+  /** The lists that cannot be read now. */
+  readonly unreadable: readonly string[];
 };
 
 export type Neighbour = {
@@ -63,8 +67,12 @@ export type ContextInput = {
   readonly project: string;
   readonly state: string;
   readonly stateFile: string;
+  /** When the state was written and by whom, a line. */
+  readonly stateWritten?: string;
   readonly backlog: string;
   readonly backlogFile: string;
+  /** Whichever of the state and the backlog cannot be read now. */
+  readonly unreadable: readonly string[];
   readonly children: readonly Neighbour[];
   readonly siblings: readonly Neighbour[];
   /** What this session is to the one it was started from. */
@@ -247,8 +255,11 @@ const neighbourLines = (label: string, list: readonly Neighbour[]): readonly str
 
 /** As long as write_context takes: what a topic says of itself is always given whole then. */
 export const BRIEF_SHARE = 5000;
-/** As long as write_state takes: a state that came through it is always given whole. */
-export const STATE_SHARE = 4800;
+/** A longer state is given whole too, as far as its pages go; whoever makes it so hears what that costs. */
+export const STATE_SHORT = 4800;
+const STATE_PAGES = 2;
+/** Whether a session that starts gets all of such a state. */
+export const isGivenWhole = (state: string): boolean => wholeInPages(PART_MAX, STATE_PAGES, state) !== null;
 const BACKLOG_SHARE = 1800;
 const WORK_SHARE = 1200;
 export const UNSORTED_SHARE = 1200;
@@ -353,30 +364,43 @@ const HOW_DECISIONS_ARE_KEPT = [
 const howPlaced = (project: string): string =>
   `- A decision is kept where it is needed. What somebody has to know who opens the repository without mag (what the product does, how it is built, what it must not do) has the place "project": it goes into ${project}, and whoever does that work commits the file with it; mag commits nothing. Everyone who can read the repository reads it, so nothing private goes there. How the person works here (when to ask them, what to open, what they do themself) has the place "mag".`;
 
+const UNREADABLE = "cannot be read now";
+/** In the place of what a file says: that it is not known is another thing than that nothing is there. */
+const unreadableLine = (file: string): string => `${UNREADABLE[0]?.toUpperCase()}${UNREADABLE.slice(1)}: ${file}. What stands there is not given here.`;
+
 const opening = (input: ContextInput, topic: ContextTopic): string => {
   const path = input.chain.map(p => p.title).join(" › ");
+  const hasLists = topic.decisions.trim() !== "";
+  const standing = input.unreadable.includes(input.stateFile) ? `; ${UNREADABLE}` : input.state.trim() ? "" : "; not written yet";
   const files = [
     `${topic.contextFile} (what it is)`,
-    `${input.stateFile} (where the work stands${input.state.trim() ? "" : "; not written yet"})`,
-    `${topic.decisionsFile} (what was decided${topic.decisions.trim() ? "" : "; nothing yet"})`,
+    `${input.stateFile} (where the work stands${standing})`,
+    ...(hasLists || topic.unreadable.length === 0 ? [`${topic.decisionsFile} (what was decided${hasLists ? "" : "; nothing yet"})`] : []),
+    ...topic.unreadable.map(file => `${file} (what was decided; ${UNREADABLE})`),
     ...(input.backlog.trim() ? [`${input.backlogFile} (open tasks; ticked off and added to as the work goes)`] : []),
+    ...(input.unreadable.includes(input.backlogFile) ? [`${input.backlogFile} (open tasks; ${UNREADABLE})`] : []),
   ];
   return `You are in the topic "${path}" of a mag workspace. Its files: ${files.join(", ")}.`;
 };
 
+/** What stands right over the words of a topic: over its own, and over those of one above it. */
+export const WHAT_IT_IS = "### What it is";
+export const aboveHeading = (topic: Pick<ContextTopic, "title">): string => `## ${topic.title}`;
+
 /** Rules and decisions of the topics above, the closest one with the most room. */
 const aboveText = (above: readonly ContextTopic[], room: number): string => {
   const parts = above
-    .map(t => ({ t, body: t.body.trim(), decisions: t.decisions.trim() }))
-    .filter(p => p.body !== "" || p.decisions !== "");
+    .map(t => ({ t, body: t.body.trim(), decisions: t.decisions.trim(), unreadable: t.unreadable.map(unreadableLine) }))
+    .filter(p => p.body !== "" || p.decisions !== "" || p.unreadable.length > 0);
   const sizes = parts.flatMap(p => [p.body.length, p.decisions === "" ? 0 : fitDecisions(p.decisions, Number.MAX_SAFE_INTEGER, "").length]);
-  const given = shares(sizes, room - parts.length * 80);
+  const given = shares(sizes, room - parts.length * 80 - parts.flatMap(p => p.unreadable).join("\n").length);
   return parts
     .map((p, i) =>
       [
-        `## ${p.t.title}`,
+        aboveHeading(p.t),
         ...(p.body ? [fitProse(p.body, given[i * 2] ?? 0, p.t.contextFile)] : []),
-        ...(p.decisions ? ["### Decisions", fitDecisions(p.decisions, given[i * 2 + 1] ?? 0, p.t.decisionsFile)] : []),
+        ...(p.decisions || p.unreadable.length > 0 ? ["### Decisions", ...p.unreadable] : []),
+        ...(p.decisions ? [fitDecisions(p.decisions, given[i * 2 + 1] ?? 0, p.t.decisionsFile)] : []),
       ].join("\n"))
     .join("\n\n");
 };
@@ -385,16 +409,24 @@ const pageTitle = (title: string, page: number, pages: number): string => (pages
 
 const topicOf = (input: ContextInput): ContextTopic => input.chain[input.chain.length - 1];
 
-/** The part "state": where the topic's work stands, who works in it and what waits to be sorted. */
-export const buildState = (input: ContextInput): string => {
-  const open = input.backlog.trim();
-  const state = [
-    input.state.trim() ? `### Where the work stands\n${fitProse(input.state, STATE_SHARE, input.stateFile)}` : "",
-    open ? `### Open tasks\n${fitProse(open, BACKLOG_SHARE, input.backlogFile)}` : "",
+/** The parts "state": where the topic's work stands, as somebody wrote it down. */
+const statePart = (input: ContextInput, page: number): string => {
+  const { state, stateFile } = input;
+  const pages = input.unreadable.includes(stateFile) ? [unreadableLine(stateFile)] : inPages(PART_MAX, STATE_PAGES, room => fitProse(state, room, stateFile), wholeInPages);
+  if (!pages[page]) return "";
+  const written = page === 0 && input.stateWritten ? `${input.stateWritten}\n\n` : "";
+  return `## The topic "${topicOf(input).title}" now\n\n${pageTitle("### Where the work stands", page + 1, pages.length)}\n${written}${pages[page]}`;
+};
+
+/** The part "open": what is to be done in the topic, who works in it and what waits to be sorted. */
+export const buildOpen = (input: ContextInput): string => {
+  const backlog = input.unreadable.includes(input.backlogFile) ? unreadableLine(input.backlogFile) : input.backlog.trim();
+  const open = [
+    backlog ? `### Open tasks\n${fitProse(backlog, BACKLOG_SHARE, input.backlogFile)}` : "",
     input.work?.length ? `### Other sessions in it now (list_sessions and read_session have more)\n${fitProse(input.work.join("\n"), WORK_SHARE, "list_sessions")}` : "",
     input.unsorted?.length ? `### Messages of the person not sorted yet\n${input.unsorted.join("\n")}` : "",
   ].filter(Boolean);
-  return state.length > 0 ? [`## The topic "${topicOf(input).title}" now`, ...state].join("\n\n") : "";
+  return open.length > 0 ? [`## Open in the topic "${topicOf(input).title}" now`, ...open].join("\n\n") : "";
 };
 
 export const buildContext = (input: ContextInput): Context => {
@@ -405,11 +437,13 @@ export const buildContext = (input: ContextInput): Context => {
   const first = [
     opening(input, topic),
     input.relation ?? "",
-    topic.body.trim() ? `### What it is\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : "",
+    topic.body.trim() ? `${WHAT_IT_IS}\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : "",
     neighbours ? `### Nearby topics (their files have the rest)\n${fitProse(neighbours, NEIGHBOURS_SHARE, `${topic.dir} and beside it`)}` : "",
   ];
   const above = inPages(PART_MAX, 2, room => aboveText(input.chain.slice(0, -1), room));
-  const own = topic.decisions.trim() ? inPages(PART_MAX, 2, room => fitDecisions(topic.decisions, room, topic.decisionsFile)) : [];
+  const missing = topic.unreadable.map(unreadableLine).join("\n");
+  const listed = topic.decisions.trim() ? inPages(PART_MAX, 2, room => fitDecisions(topic.decisions, room, topic.decisionsFile)) : [];
+  const own = missing ? [[missing, listed[0]].filter(Boolean).join("\n\n"), ...listed.slice(1)] : listed;
 
   const ownPart = (page: number): string =>
     own[page] ? `${pageTitle(`## Decisions of the topic "${name}"`, page + 1, own.length)}\n${own[page]}` : "";
@@ -422,7 +456,9 @@ export const buildContext = (input: ContextInput): Context => {
     "above-2": abovePart(1),
     decisions: ownPart(0),
     "decisions-2": ownPart(1),
-    state: buildState(input),
+    state: statePart(input, 0),
+    "state-2": statePart(input, 1),
+    open: buildOpen(input),
     said: "",
   };
 };
@@ -432,21 +468,45 @@ export const buildContext = (input: ContextInput): Context => {
  * background long before it is needed, and asks the hook for this when it begins.
  */
 export const WHAT_TO_KEEP
-  = "Besides what the summary has anyway, keep what stands in no file: why something was chosen when there was a choice; what was tried and dropped, and why; what you promised and have not done yet; what the person said in passing about how they want things done. One short line for each, none left out.";
+  = "Besides what the summary has anyway, keep what stands in no file, all of it under one heading, \"In no file\": why something was chosen when there was a choice; what was tried and dropped, and why; what you promised and have not done yet; what the person said in passing about how they want things done. One short line for each, none left out.";
+
+/** Asked once after each compaction: a summary is no file, and the next one may lose it. */
+export const PUT_AWAY
+  = "Your summary has a part \"In no file\", unless there was nothing for it. Put it away now, or in plan mode as soon as that is over, for the next compaction may not keep it: why something was chosen, with record_decision; what was tried and dropped, and why, in a file that the state names; what you promised and have not done yet, with write_state; what the person said in passing about how they want things done, with record_decision when it holds after today. What stands in a file already needs nothing.";
+
+/** Of a message, what it answered and what was recorded from it, so much at least together. */
+const UNSORTED_LEAST = 180;
+
+/** The messages a compacted session gets back: whole, as long as they fit, else as much of each as there is room for, else their number. */
+const fitCompacted = (unsorted: readonly Unsorted[], room: number): readonly string[] => {
+  const whole = unsorted.map(m => unsortedLine(m, Number.MAX_SAFE_INTEGER, UNSORTED_OTHER, UNSORTED_OTHER));
+  const least = whole.map(line => Math.min(line.length, LINE_FRAME + UNSORTED_LEAST) + 1);
+  let left = room;
+  const fitting = whole.filter((_, i) => (left -= least[i] ?? 0) >= 0);
+  const given = shares(fitting.map(line => line.length), room - fitting.length);
+  const lines = fitting.map((line, i) => {
+    const m = unsorted[i];
+    if (!m || given[i] === line.length) return line;
+    const [text = 0, answers = 0, recorded = 0] = shares([m.text.length, Math.min(m.answers.length, UNSORTED_OTHER), recordedSize(m)], (given[i] ?? 0) - LINE_FRAME);
+    return unsortedLine(m, text, answers, recorded);
+  });
+  const more = unsorted.length - fitting.length;
+  return more > 0 ? [...lines, `(and ${more} more, after these)`] : lines;
+};
 
 /**
  * For a session the harness compacted: its summary holds only a part of what was said. It does not look by itself: it
- * says that it does not know, though the whole talk is a tool call away. Its messages that are not sorted yet come back
- * whole, as long as they fit: it has their words nowhere else now.
+ * says that it does not know, though the whole talk is a tool call away. All its messages that are not sorted yet come
+ * back, for it has their words nowhere else now.
  */
-export const buildCompacted = (session: string, unsorted: readonly Unsorted[] = []): string => {
-  const head = `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with ${lookUp(session)} before you ask the person for something they may have said, and before you say that you do not know.`;
+export const buildCompacted = (session: string, unsorted: readonly Unsorted[]): string => {
+  const head = [
+    `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with ${lookUp(session)} before you ask the person for something they may have said, and before you say that you do not know.`,
+    `### What stands in no file\n${PUT_AWAY}`,
+  ].join("\n\n");
   if (unsorted.length === 0) return head;
   const title = "### Messages of the person from before it, not sorted yet";
-  const list = unsorted.slice(0, UNSORTED_MAX);
-  const room = PART_MAX - head.length - title.length - list.length * LINE_FRAME;
-  const rooms = shares(list.flatMap(m => [m.text.length, Math.min(m.answers.length, UNSORTED_OTHER), recordedSize(m)]), room);
-  return [`${head}\n\n${title}`, ...list.map((m, i) => unsortedLine(m, rooms[i * 3] ?? 0, rooms[i * 3 + 1] ?? 0, rooms[i * 3 + 2] ?? 0))].join("\n");
+  return [`${head}\n\n${title}`, ...fitCompacted(unsorted, PART_MAX - head.length - title.length - MORE_MAX)].join("\n");
 };
 
 /** All of it as one text, to read. */

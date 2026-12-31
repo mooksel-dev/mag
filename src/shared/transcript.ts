@@ -7,6 +7,7 @@
 // the moment it does. The call that sent it carries that.
 
 import { DRAW_TOOL } from "./drawing.ts";
+import { toldAlong, type Told } from "./ends.ts";
 import { newsNote } from "./news.ts";
 import { serverTitle } from "./outside-steps.ts";
 
@@ -51,7 +52,10 @@ export type AgentRun = {
   readonly ms?: number;
 };
 
-export type ChatItem =
+/** What mag told the session with this step of parts of its work that ended, and when. The chat does not show it: it says whose the turn is. */
+type WithTold = { readonly told?: readonly (Told & { readonly at: string })[] };
+
+export type ChatItem = WithTold & (
   | {
     readonly kind: "user";
     readonly id: string;
@@ -79,6 +83,8 @@ export type ChatItem =
     readonly stopped?: true;
     /** Claude could not answer: the harness's words for why. */
     readonly failed?: true;
+    /** It was the usage limit: until when, by the harness's estimate; "" when it does not say. */
+    readonly limit?: { readonly until: string };
     /** What was before it is out of the session's sight: a line across the chat. */
     readonly cut?: true;
     /** Of a compaction: what Claude Code wrote of the talk before it. Nobody said it. */
@@ -89,7 +95,8 @@ export type ChatItem =
   /** What stood here until the conversation went back to this place: out of the session's sight, and kept to look at. */
   | { readonly kind: "left"; readonly id: string; readonly at: string; readonly items: readonly ChatItem[] }
   | ChatCommand
-  | ChatTool;
+  | ChatTool
+);
 
 /** A slash command the person ran ("/model opus"), or one for the shell ("! git status"). */
 export type ChatCommand = {
@@ -145,6 +152,11 @@ type Line = {
   readonly isCompactSummary?: boolean;
   /** An answer that is none: the request failed, and the text says why. */
   readonly isApiErrorMessage?: boolean;
+  /** Of such a line: the kind of error, the status of the answer, and of a usage limit when it is over, in seconds. */
+  readonly error?: unknown;
+  readonly apiErrorStatus?: unknown;
+  readonly quotaLimits?: { readonly resetsAt?: unknown } | null;
+  readonly apiErrorParams?: { readonly rate_limit_info?: { readonly resetsAt?: unknown } | null } | null;
   /** Who put a user line there, when it was not the person. */
   readonly origin?: { readonly kind?: string };
   /** How it came: "typed", "queued", "sdk", "system". */
@@ -422,6 +434,20 @@ const INTERRUPTED = /^\[Request interrupted by user/;
 /** What the harness puts in Claude's place when nothing was asked of it: nobody said it. */
 const FILLER = "No response requested.";
 
+/** The harness's word for the usage limit, in its hook and in its transcript. */
+export const USAGE_LIMIT = "rate_limit";
+const TOO_MANY = 429;
+/** The last moment a date can name. */
+const LAST_MS = 8.64e15;
+
+/** What a line says of the usage limit; nothing for one that is about anything else. */
+const limitIn = (line: Line): { readonly limit?: { readonly until: string } } => {
+  if (line.error !== USAGE_LIMIT || line.apiErrorStatus !== TOO_MANY) return {};
+  const seconds = numberIn(line.quotaLimits?.resetsAt) ?? numberIn(line.apiErrorParams?.rate_limit_info?.resetsAt);
+  const isTime = seconds !== undefined && seconds > 0 && seconds * 1000 <= LAST_MS;
+  return { limit: { until: isTime ? new Date(seconds * 1000).toISOString() : "" } };
+};
+
 /** The chat in a transcript's text; lines it cannot read are skipped. */
 export const parseTranscript = (source: string): readonly ChatItem[] => readTranscript(source).items;
 
@@ -593,7 +619,12 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
     }
     // What a hook of mag's told the model: news of decisions show, in a line.
     if (line.type === "attachment" && line.attachment?.type === "hook_additional_context") {
-      const note = newsNote([line.attachment.content].flat().map(text).join("\n"));
+      const said = [line.attachment.content].flat().map(text).join("\n");
+      const told = toldAlong(said).map(t => ({ ...t, at }));
+      const step = items.map(item => !isAside(item)).lastIndexOf(true);
+      const beside = items[step];
+      if (told.length > 0 && beside) items[step] = { ...beside, told: [...(beside.told ?? []), ...told] };
+      const note = newsNote(said);
       if (note !== null) items.push({ kind: "note", id, text: note, at });
       return;
     }
@@ -682,7 +713,7 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
     }
     content.forEach((block, i) => {
       if (block.type === "text" && text(block.text).trim()) {
-        if (line.isApiErrorMessage) items.push({ kind: "note", id: `${id}:${i}`, text: text(block.text).trim(), at, failed: true });
+        if (line.isApiErrorMessage) items.push({ kind: "note", id: `${id}:${i}`, text: text(block.text).trim(), at, failed: true, ...limitIn(line) });
         else if (line.message?.model !== "<synthetic>" || text(block.text).trim() !== FILLER) items.push({ kind: "assistant", id: `${id}:${i}`, text: text(block.text), at });
       } else if (block.type === "tool_use") {
         const name = block.name ?? "Tool";

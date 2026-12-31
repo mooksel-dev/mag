@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { endedWords, goOnLine, isGoOn } from "../shared/process-end.ts";
 import { markOf } from "../shared/status.ts";
 import type { StoredSession } from "../shared/types.ts";
+import type { Mag } from "./stand-in/mag.ts";
 import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up.ts";
 
 // mag is closed, or falls over, while sessions are going, and is opened again: all that went on goes on by itself, each
@@ -12,154 +13,10 @@ import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up
 
 const { home: HOME, bin: BIN, program: STAND } = useStandIn("mag-go-on-");
 
-const { createAsks } = await import("./asks.ts");
-const { createGoOn } = await import("./go-on.ts");
-const { hookSettings, startHookServer, toolsConfig } = await import("./hook-server.ts");
-const { createMemory } = await import("./memory.ts");
-const { openedBy } = await import("./one-mag.ts");
-const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
-const { conversationAt, createTranscripts, transcriptPath } = await import("./transcript.ts");
-const { ensureWorkspace, sessionsFile } = await import("./workspace.ts");
-fixSpawnHelper();
-
-const GATHER_MS = 50;
-const noteOf = (root: string): string => join(root, ".mag", "journal", ".open");
-type Mag = Awaited<ReturnType<typeof open>>;
-const RUNNING = new Set<Mag>();
-
-const open = async (root: string, alone = true) => {
-  const { lastOpenAtMs, gone } = openedBy(root);
-  const said: (readonly [string, string])[] = [];
-  const errors: unknown[] = [];
-  const asks = createAsks({
-    waitMs: 60_000,
-    onChange() {
-      return undefined;
-    },
-    onSession(id, waiting) {
-      sessions.asks(id, waiting);
-    },
-  });
-  const hooks = await startHookServer({
-    context() {
-      return "";
-    },
-    event(id, event) {
-      asks.passed(id, event);
-      sessions.hook(id, event, asks.pending(id));
-      return memory.told(id, event);
-    },
-    permission(id, event, gone) {
-      sessions.hook(id, event, true);
-      return asks.ask(id, event, gone);
-    },
-    switching() {
-      return false;
-    },
-    async tools() {
-      return undefined;
-    },
-  });
-  const sessions = createSessions({
-    root,
-    settings: hookSettings(hooks.port),
-    tools: toolsConfig(hooks.port),
-    alone,
-    lastOpenAtMs,
-    cwdOf() {
-      return root;
-    },
-    harnessTitle() {
-      return "";
-    },
-    writtenAt: conversationAt,
-    onData() {
-      return undefined;
-    },
-    onChange() {
-      return undefined;
-    },
-    onDied(id, status) {
-      memory.died(id, status);
-    },
-    onStoppedWaiting(id) {
-      memory.stopped(id, "It was interrupted.", "working");
-    },
-    onSay(session, text, by, from) {
-      said.push([session.id, text]);
-      return memory.journal.said(session.id, { topic: session.topic, by, text, ...(from && { from }) });
-    },
-    onPut(id, message, k, after) {
-      return memory.journal.put(id, message, k, after);
-    },
-  });
-  const memory = createMemory({
-    root,
-    sessions,
-    readChat: createTranscripts().read,
-    standing(s) {
-      return s.status;
-    },
-    tell(id, text) {
-      sessions.send(id, text, "mag");
-    },
-    gatherMs: GATHER_MS,
-  });
-  const goOn = createGoOn({
-    sessions,
-    memory,
-    failed(error) {
-      errors.push(error);
-    },
-    gapMs: 20,
-  });
-  const close = () => {
-    goOn.dispose();
-    memory.dispose();
-    gone();
-    sessions.dispose();
-    hooks.close();
-    RUNNING.delete(mag);
-  };
-  const mag = {
-    root,
-    sessions,
-    memory,
-    asks,
-    goOn,
-    said,
-    errors,
-    /** As the app does it, once it knows the environment. */
-    begin() {
-      memory.catchUp(alone);
-      goOn.start();
-    },
-    quit: close,
-    /** Its processes end, and nothing is written down of that. */
-    crash() {
-      const files = [sessionsFile(root), ...sessions.list().map(s => memory.journal.fileOf(s.id))].map(file => [file, readFileSync(file, "utf8")] as const);
-      const { mtime } = statSync(noteOf(root));
-      close();
-      for (const [file, text] of files) writeFileSync(file, text);
-      utimesSync(noteOf(root), mtime, mtime);
-    },
-  };
-  RUNNING.add(mag);
-  return mag;
-};
-
-const fresh = async (): Promise<Mag> => {
-  const root = mkdtempSync(join(HOME, "shop-"));
-  ensureWorkspace(root);
-  process.env.STAND_IN = root;
-  return open(root);
-};
-const again = async (mag: Mag, how: "quit" | "crash" = "quit"): Promise<Mag> => {
-  mag[how]();
-  const next = await open(mag.root);
-  next.begin();
-  return next;
-};
+const { again, fresh: freshIn, GATHER_MS, noteOf, open, RUNNING } = await import("./stand-in/mag.ts");
+const { createTranscripts, transcriptPath } = await import("./transcript.ts");
+const { sessionsFile } = await import("./workspace.ts");
+const fresh = (): Promise<Mag> => freshIn(HOME);
 after(() => {
   for (const mag of RUNNING) mag.quit();
   rmSync(HOME, { recursive: true, force: true });

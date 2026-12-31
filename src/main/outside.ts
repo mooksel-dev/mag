@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { join } from "node:path";
 import { diffEntries, readEntries, takenFrom, withEntryAs, withoutEntry, withTaken, type EntryDiff } from "../shared/decisions.ts";
 import { changeFile } from "./safe-write.ts";
-import { journalDir, read, topicPaths } from "./workspace.ts";
+import { cannotBeRead, journalDir, read, topicPaths } from "./workspace.ts";
 
 // Decisions that changed in a topic's file without mag: in an editor, by another app, by a session's own edit. What the
 // file says stands; mag only shows what became different since the person last looked, and can put it back. For that it
@@ -54,7 +54,11 @@ export const createOutside = (root: string, now: () => Date = () => new Date()) 
     cache.set(file, { stamp: stampOf(place), known });
   };
 
-  const filesOf = (topic: string): readonly string[] => topicPaths(root, topic).lists;
+  /** The lists of a topic, without those that cannot be read now: nobody knows whether anything in them is different. */
+  const filesOf = (topic: string): readonly string[] => {
+    const paths = topicPaths(root, topic);
+    return paths.lists.filter(file => !cannotBeRead(paths, file));
+  };
 
   /** What a file says otherwise than the person last knew; null for nothing. */
   const inFile = (file: string): Outside | null => {

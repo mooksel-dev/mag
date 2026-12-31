@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { sessionsFrom } from "./results.ts";
 import { buildTree, nested } from "./tree.ts";
 import type { Session } from "./types.ts";
-import { aboveOf, isOf, isUnder, leadsOf, ownerOf, workTakerOf } from "./whose.ts";
+import { aboveOf, isOf, isUnder, leadOf, ownerOf, workTakerOf } from "./whose.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2030, 2, 12, 10, minute)).toISOString();
 const row = (id: string, minute: number, more: Partial<Session> = {}): Session =>
@@ -22,7 +22,7 @@ test("a session is the one's that took it over last and is not deleted, else the
   assert.deepEqual([PRICES, LETTER, STOCK].map(s => ownerOf(s, ALL)), ["third", "second", "release"]);
   assert.deepEqual([PRICES, LETTER, STOCK].map(s => ownerOf(s, [RELEASE, PRICES, LETTER, STOCK, SECOND])), ["second", "second", "release"]);
   assert.deepEqual([PRICES, LETTER, STOCK].map(s => ownerOf(s, [RELEASE, PRICES, LETTER, STOCK])), ["release", "release", "release"]);
-  assert.deepEqual([leadsOf(PRICES, ALL), leadsOf(LETTER, ALL)], [["third", "second", "release"], ["second"]]);
+  assert.deepEqual([PRICES, LETTER, STOCK, row("mine", 4, { parent: "release" })].map(s => leadOf(s, ALL)), ["third", "second", "release", undefined]);
   assert.deepEqual(["third", "second", "release"].map(id => isOf(PRICES, id, ALL)), [true, false, false]);
   // What it wrote to those before was a report, and stays one.
   assert.deepEqual(["third", "second", "release", "stock"].map(id => isUnder(PRICES, id, ALL)), [true, true, true, false]);

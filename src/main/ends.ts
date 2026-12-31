@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { alongText, END_ROOM, ENDS_AT_ONCE, ENDS_MARK, waitingIn, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
+import { alongText, END_ROOM, ENDS_AT_ONCE, ENDS_MARK, endName, waitingIn, wakeText, WOKEN_MAX, type End, type EndLine } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
 import { comesBack } from "../shared/status.ts";
 import { itemAt } from "../shared/turns.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import type { BackgroundTask, OwedWork, Report, Session, ToldReport, WorkRef } from "../shared/types.ts";
-import { leadsOf, workTakerOf } from "../shared/whose.ts";
+import { leadOf, workTakerOf } from "../shared/whose.ts";
 import { createGivenWork, firstWords, type Whose } from "./given-work.ts";
 import type { JournalHub } from "./journal.ts";
 
@@ -29,6 +29,8 @@ type EndsDeps = {
   /** The person deleted it: it is not only missing from the list at the moment. */
   isDeleted(id: string): boolean;
   titleOf(topic: string): string;
+  /** The usage limit broke off its last turn, and it goes on with that by itself: it is still at it. */
+  isWaitingForLimit(session: Session): boolean;
   /** The whole conversation of a session. */
   itemsOf(session: string): readonly ChatItem[];
   send(session: string, text: string): void;
@@ -37,9 +39,6 @@ type EndsDeps = {
   now(): Date;
   readonly gatherMs?: number;
 };
-
-/** An end by its id in the journal it stands in: in another one the same id may be another end. */
-export const endKey = (end: Pick<End, "id" | "book">): string => `${end.id}@${end.book}`;
 
 const isBusy = (s: Session): boolean => s.status === "working" || s.status === "starting" || s.status === "needs-you";
 
@@ -69,7 +68,7 @@ export const createEnds = (deps: EndsDeps) => {
    * taken over by another one.
    */
   const receiverOf = (session: Session, work: Message | null): string | null => {
-    const to = work ? given.giverOf(work) : leadsOf(session, deps.list())[0];
+    const to = work ? given.giverOf(work) : leadOf(session, deps.list());
     return to && to !== session.id && (sessionOf(to) || !deps.isDeleted(to)) ? to : null;
   };
 
@@ -78,9 +77,12 @@ export const createEnds = (deps: EndsDeps) => {
    * work. What the person says there now may change what the end said.
    */
   const mayGoOn = (session: Session, end: End): boolean => {
-    if (!isBusy(session)) return false;
-    if (!end.wake) return true;
+    const isWaiting = deps.isWaitingForLimit(session);
+    if (!isBusy(session) && !isWaiting) return false;
+    if (!end.wake) return !isWaiting;
     const { works, isPersons } = given.ofTurn(session.id);
+    // A limit can last for days: only what is said of the very work it goes on with waits for that.
+    if (isWaiting) return works.some(m => m.id === end.message);
     return isPersons || works.length === 0 || works.some(m => m.id === end.message);
   };
 
@@ -93,8 +95,8 @@ export const createEnds = (deps: EndsDeps) => {
   /** Who has to hear of an end now. The `to` written on it is who had to then: it may have been taken over since, and the one that took it over deleted. */
   const hearsOf = (end: End, all: readonly Session[]): string => {
     const session = all.find(s => s.id === end.session);
-    if (end.by === "owner") return (session && leadsOf(session, all)[0]) ?? end.to;
-    if (!end.message) return end.to;
+    // The person's own turn; one that wakes and names no work is of a mag up to 0.4.
+    if (!end.message) return (!end.wake && session && leadOf(session, all)) || end.to;
     const taker = workTakerOf({ session: end.session, message: end.message }, all);
     if (taker || !deps.isDeleted(end.to)) return taker ?? end.to;
     const work = journal.of(end.session).messages.find(m => m.id === end.message);
@@ -118,7 +120,7 @@ export const createEnds = (deps: EndsDeps) => {
       .filter((end) => {
         const session = sessionOf(end.session);
         const isGone = end.book !== end.session || !session;
-        return !onTheirWay.has(endKey(end)) && (!isGone || end.name !== undefined);
+        return !onTheirWay.has(endName(end)) && (!isGone || end.name !== undefined);
       })
       .sort((a, b) => a.at.localeCompare(b.at));
   };
@@ -130,8 +132,8 @@ export const createEnds = (deps: EndsDeps) => {
   };
 
   /** Written down in each journal that has them: of a session that is deleted meanwhile, that is another one. */
-  const give = (keys: readonly string[]) => {
-    const told = journal.ends().filter(e => keys.includes(endKey(e)) && !e.given);
+  const give = (names: readonly string[]) => {
+    const told = journal.ends().filter(e => names.includes(endName(e)) && !e.given);
     for (const book of new Set(told.map(e => e.book))) {
       journal.append(book, { k: "given", ids: told.filter(e => e.book === book).map(e => e.id), at: deps.now().toISOString() });
     }
@@ -159,7 +161,8 @@ export const createEnds = (deps: EndsDeps) => {
 
   /** Whether it can still be begun by mag at all: not when the person closed it, nor when it went on by itself for too long. */
   const listens = (to: Session | undefined): to is Session => to !== undefined && !to.hidden && wakesInRow(to.id) < WAKES_MAX;
-  const mayWake = (to: Session | undefined): to is Session => listens(to) && !isBusy(to);
+  /** One that waits for the usage limit would only be refused: what ended comes along with its next step. */
+  const mayWake = (to: Session | undefined): to is Session => listens(to) && !isBusy(to) && !deps.isWaitingForLimit(to);
 
   /** Something changed at this session, or for it: when it is idle and work it gave has ended, it is woken a little later. */
   const look = (id: string) => {
@@ -173,21 +176,16 @@ export const createEnds = (deps: EndsDeps) => {
         if (!mayWake(to) || !ends.some(e => e.wake)) return;
         // Written down as told once the harness took it: it may not start, and then nobody was told.
         const text = wakeText(asLines(ends, to));
-        telling.set(id, [...(telling.get(id) ?? []), { text: sameWords(text), ends: ends.map(endKey) }]);
+        telling.set(id, [...(telling.get(id) ?? []), { text: sameWords(text), ends: ends.map(endName) }]);
         deps.send(id, text);
       }, gather),
     );
   };
 
-  /**
-   * Whether the session that began this one has still to hear what came of its work there: that ended for good, maybe
-   * with a question to the person, who answers it in this session. The first turn after it that ends well tells that.
-   */
-  const owesAnswer = (session: Session): boolean => {
-    // Also when that was told to the one whose place was taken since.
-    const leads = leadsOf(session, deps.list());
-    const last = journal.of(session.id).ends.filter(e => e.session === session.id && leads.includes(e.to) && e.wake && (e.by === "owner" || e.message !== undefined)).at(-1);
-    return last?.message !== undefined;
+  /** One that no end in this journal has: `given` names them there by the id alone. */
+  const newId = (book: string): string => {
+    const id = `e${randomBytes(3).toString("hex")}`;
+    return journal.of(book).ends.some(e => e.id === id) ? newId(book) : id;
   };
 
   type NoteMore = {
@@ -206,24 +204,24 @@ export const createEnds = (deps: EndsDeps) => {
   const note = (session: Session, work: Message | null, text: string, failed: boolean, { quiet = false, isReported = false, isGoing = false, still = "", isPersons = false }: NoteMore = {}) => {
     const to = receiverOf(session, work);
     if (!to || (quiet && !work)) return;
-    const wake = work ? !isReported && (!quiet || given.unfinished(to).length > 0) : !failed && owesAnswer(session);
+    const wake = work !== null && !isReported && (!quiet || given.unfinished(to).length > 0);
     // What is written down of a deleted session goes with it, so this stands with the one it is for.
     journal.append(isGoing ? to : session.id, {
       ...(isGoing && { of: session.id }),
       k: "ended",
-      id: `e${randomBytes(3).toString("hex")}`,
+      id: newId(isGoing ? to : session.id),
       at: deps.now().toISOString(),
       to,
       wake,
       failed,
       text: text.slice(0, TEXT_MAX),
       ...(still && { still }),
-      ...(work ? { message: work.id } : { by: "owner" as const }),
+      ...(work && { message: work.id }),
       ...(work && isGoing && { asked: firstWords(work) }),
       name: session.name,
       topic: session.topic,
     });
-    if (wake && work && !isPersons && listens(sessionOf(to))) deps.onHandled(session.id);
+    if (wake && !isPersons && listens(sessionOf(to))) deps.onHandled(session.id);
     look(to);
   };
 
@@ -264,21 +262,21 @@ export const createEnds = (deps: EndsDeps) => {
   const lastStill = (id: string, work: Message): string => journal.of(id).ends.filter(e => e.message === work.id).at(-1)?.still ?? "";
 
   /** The turn that is over, and whose it was: also that of the work it was told of ended parts of, for nothing else brings it back to that. */
-  const closeTurn = (id: string): Whose => {
-    const turn = given.ofTurn(id);
+  const closeTurn = (id: string, moment?: string): Whose => {
+    const turn = given.ofTurn(id, moment);
     const told = given.worksOf(id, toldInTurn.get(id) ?? []);
     toldInTurn.delete(id);
     given.over(id);
     return { ...turn, works: [...turn.works, ...told.filter(m => !turn.works.some(w => w.id === m.id))] };
   };
 
-  const goesOn = (session: Session): boolean => isBusy(session) || comesBack(session.background ?? []);
+  const goesOn = (session: Session): boolean => isBusy(session) || deps.isWaitingForLimit(session) || comesBack(session.background ?? []);
 
   /** What a session was given that is not done: it is at it now, or something brings it back to it by itself. */
   const outIn = (s: Session, seen: readonly string[] = []): readonly Message[] => {
     const queued = goesOn(s) ? untaken(s.id).filter(given.isWork) : [];
     const goesOnLater = s.status === "starting" && !given.isInTurn(s.id);
-    const now = isBusy(s) && !goesOnLater ? given.ofTurn(s.id).works : [];
+    const now = (isBusy(s) && !goesOnLater) || deps.isWaitingForLimit(s) ? given.ofTurn(s.id).works : [];
     const later = given.unfinished(s.id).filter(m => !now.some(n => n.id === m.id) && (goesOnLater || comesBack(given.left(s, m)) || stillWaits(s.id, m, seen)));
     return [...now, ...later, ...queued.filter(m => !now.some(n => n.id === m.id))];
   };
@@ -338,7 +336,7 @@ export const createEnds = (deps: EndsDeps) => {
         work: [...unfinished, ...waiting].sort((a, b) => b.at.localeCompare(a.at)),
         reports: last.sort((a, b) => b.at.localeCompare(a.at)).map((e): ToldReport => {
           const from = sessionOf(e.session);
-          return { id: endKey(e), session: from?.id ?? "", item: from ? answerAt(e) : "", name: from?.name ?? e.name ?? "", asked: askedOf(e), at: e.at };
+          return { id: endName(e), session: from?.id ?? "", item: from ? answerAt(e) : "", name: from?.name ?? e.name ?? "", asked: askedOf(e), at: e.at };
         }),
       };
     },
@@ -349,7 +347,7 @@ export const createEnds = (deps: EndsDeps) => {
      */
     waitingReport(report: string): { readonly end: End; readonly to: string } | null {
       const known = journal.ends();
-      const at = known.findIndex(e => endKey(e) === report);
+      const at = known.findIndex(e => endName(e) === report);
       const end = known[at];
       if (!end?.wake || !end.message || known.slice(at).some(e => e.given && e.session === end.session && e.message === end.message)) return null;
       return { end, to: hearsOf(end, deps.list()) };
@@ -371,7 +369,7 @@ export const createEnds = (deps: EndsDeps) => {
       return closed.filter(to => untold.has(to.id)).flatMap(to =>
         waitingFor(to.id).filter(e => e.wake && e.message).map((end): Report => {
           const from = sessionOf(end.session);
-          return { id: endKey(end), session: from?.id ?? "", item: from ? answerAt(end) : "", name: from?.name ?? end.name ?? "", to: to.id, toName: to.name, asked: askedOf(end), said: end.text, at: end.at };
+          return { id: endName(end), session: from?.id ?? "", item: from ? answerAt(end) : "", name: from?.name ?? end.name ?? "", to: to.id, toName: to.name, asked: askedOf(end), said: end.text, at: end.at };
         }));
     },
 
@@ -381,7 +379,7 @@ export const createEnds = (deps: EndsDeps) => {
     tookOver(id: string) {
       const session = sessionOf(id);
       const report = session && reportAtStart(session);
-      if (report) give([endKey(report)]);
+      if (report) give([endName(report)]);
       look(id);
     },
 
@@ -410,12 +408,17 @@ export const createEnds = (deps: EndsDeps) => {
       toldInTurn.delete(id);
     },
 
-    /** A turn ended. For each piece of work it answered that is written down, unless something brings the session back to it soon. */
-    ended(id: string, text: string, failed: boolean) {
+    /**
+     * A turn ended. For each piece of work it answered that is written down, unless something brings the session back to it
+     * soon. `moment`: it is told only now of a turn that ended then, and what was written of its work since stands.
+     */
+    ended(id: string, text: string, failed: boolean, moment?: string) {
       const session = sessionOf(id);
       if (!session) return;
-      const { works, isPersons } = closeTurn(id);
+      const { works, isPersons } = closeTurn(id, moment);
+      const isWritten = (work: Message): boolean => moment !== undefined && journal.of(id).ends.some(e => e.session === id && e.message === work.id && e.at >= moment);
       for (const work of works.length > 0 ? works : [null]) {
+        if (work && isWritten(work)) continue;
         const left = given.left(session, work);
         if (comesBack(left)) {
           // Halfway: whoever gave the work tells of it in the end. What the person asked meanwhile is theirs to read.
@@ -466,9 +469,10 @@ export const createEnds = (deps: EndsDeps) => {
       const givers = [...new Set(own.map(e => hearsOf(e, all)))].filter(to => sessionOf(to) || !deps.isDeleted(to));
       for (const { to, end } of givers.flatMap(to => waitingIn(endsFor(to).filter(e => own.includes(e))).map(end => ({ to, end })))) {
         const { session: _session, book: _book, given: _given, ...line } = end;
-        journal.append(to, { k: "ended", ...line, to, ...(end.message && { asked: askedOf(end) }), name: session.name, topic: session.topic, of: id });
+        const free = journal.of(to).ends.some(e => e.id === line.id) ? newId(to) : line.id;
+        journal.append(to, { k: "ended", ...line, id: free, to, ...(end.message && { asked: askedOf(end) }), name: session.name, topic: session.topic, of: id });
       }
-      const isAtWork = status === "working" || status === "starting" || status === "needs-you";
+      const isAtWork = status === "working" || status === "starting" || status === "needs-you" || deps.isWaitingForLimit(session);
       for (const { work, isReported } of isAtWork ? cutOff(id, status) : []) note(session, work, "It was deleted before it was done.", true, { quiet: true, isReported, isGoing: true });
       for (const to of givers) look(to);
     },
@@ -479,7 +483,7 @@ export const createEnds = (deps: EndsDeps) => {
       // What there is no room for comes with the next step.
       const ends = to ? some(waitingFor(id), Math.min(ENDS_AT_ONCE, Math.floor(room / END_ROOM))) : [];
       if (!to || ends.length === 0) return "";
-      give(ends.map(endKey));
+      give(ends.map(endName));
       toldInTurn.set(id, [...(toldInTurn.get(id) ?? []), ...ends.filter(e => e.wake)]);
       return alongText(asLines(ends, to), room);
     },
@@ -491,7 +495,7 @@ export const createEnds = (deps: EndsDeps) => {
     rebuild() {
       const last = deps
         .list()
-        .filter(session => !isBusy(session) && !session.hidden && !isKnown(session.id))
+        .filter(session => !isBusy(session) && !deps.isWaitingForLimit(session) && !session.hidden && !isKnown(session.id))
         .flatMap(session => given.ofTurn(session.id).works.filter(work => work.from && !work.sorted).map(work => ({ session, work })))
         // What was given last comes first: whoever gave it may have been waiting for it in turn.
         .sort((a, b) => b.work.at.localeCompare(a.work.at));

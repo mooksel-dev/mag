@@ -1,9 +1,10 @@
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
-import { stripAnsi } from "./session-info.ts";
-import type { BackgroundTask, SessionStatus } from "./types.ts";
+import { EMPTY_INFO, isSameModel, stripAnsi } from "./session-info.ts";
+import type { BackgroundTask, PermissionMode, Session, SessionStatus } from "./types.ts";
 
 // How a session's process ended when nobody ended it: what the person reads of it, and what the list marks. A process
-// that ends while the session does nothing is no news: the next message starts it again.
+// that ends while the session does nothing is no news: the next message starts it again. And a turn the usage limit
+// broke off: when it goes on by itself, or why it does not.
 
 /**
  * - missing: there is no claude to run
@@ -37,6 +38,52 @@ export const MID_TURN: CutOff = { status: "working", background: [] };
  * - unclear: Claude may have begun on the message that was to begin its turn, and nothing says so
  */
 export type LeftToPerson = "crashed-soon" | "older" | "stopped" | "failed" | "unclear";
+
+/** When a session goes on by itself, once, after the usage limit broke off its last turn. */
+export type GoesOn = {
+  /** The end of the limit, by the harness's estimate. */
+  readonly at: string;
+  /** The line of the refusal in the transcript. With a turn after it that one is the last, and this is over. */
+  readonly after: string;
+  /** What it ran with then: the limit was that model's, and more rights than it had need the person's word. */
+  readonly model: string;
+  readonly mode: PermissionMode | "";
+};
+
+/**
+ * Why a session does not go on by itself after the usage limit:
+ * - no-time: the harness did not say until when, or a time that was past or can be none
+ * - no-beginning: the transcript has lost the beginning of the turn, and with it whether mag began it and what its steps were
+ * - open-step: a step of the turn has no result, so nobody knows whether it went through
+ * - again: mag had it go on after a limit already, and that turn met one too
+ * - model, mode: it has another one than when it was refused
+ * - asked: it asked the person something since
+ * - stopped: the person, or an agent, said so
+ * - failed: it could not be made to go on; errors.log or the end of its process says why
+ */
+export type LeftAtLimit = "no-time" | "no-beginning" | "open-step" | "again" | "model" | "mode" | "asked" | "stopped" | "failed";
+
+/** Why a session that was to go on after the limit does not any more, by its row; null while it still does. */
+export const whyNotAnyMore = ({ goesOn, status, info = EMPTY_INFO }: Pick<Session, "goesOn" | "status" | "info">): LeftAtLimit | null => {
+  if (!goesOn) return null;
+  if (status === "needs-you") return "asked";
+  if (!isSameModel(info.model, goesOn.model) && !isSameModel(goesOn.model, info.model)) return "model";
+  return info.mode === goesOn.mode ? null : "mode";
+};
+
+const LEFT_WORDS: Readonly<Record<LeftAtLimit, string>> = {
+  "no-time": "Claude Code did not say until when, so this does not go on by itself.",
+  "no-beginning": "The beginning of this turn is lost, so this does not go on by itself: look first what was done.",
+  "open-step": "A step has no result, so this does not go on by itself: look first what became of that step.",
+  again: "mag had it go on once already, so this does not go on by itself again.",
+  model: "The session has another model now, so this does not go on by itself.",
+  mode: "The session has another permission mode now, so this does not go on by itself.",
+  asked: "The session asked you something since, so this does not go on by itself.",
+  stopped: "This does not go on by itself.",
+  failed: "mag could not have this go on.",
+};
+/** What the person reads of it; "" when mag does not know why, as of a refusal from before mag looked for one. */
+export const leftAtLimitWords = (why: LeftAtLimit | undefined): string => (why ? LEFT_WORDS[why] : "");
 
 /** The shell's own code for a command it cannot find. */
 const NOT_FOUND = 127;
@@ -79,22 +126,26 @@ const NOBODY = "Nobody typed this message.";
 const LEADS = {
   mag: `mag: it was closed while this session was going, and is open again. ${NOBODY}`,
   work: `mag: the process of this session ended in the middle of its work. ${NOBODY}`,
+  limit: `mag: the usage limit that broke off your last turn is over. ${NOBODY}`,
 } as const;
 const IN_A_TURN = "You were cut off in the middle of your work. Look at what is done already and go on from there.";
 const ASKED = "What you had asked the person was not answered: ask it again if it still matters.";
 const AGENTS_KEEP = "What an agent did is kept: a message to it by its id (SendMessage) has it go on.";
 const START_AGAIN = "Start again what is still needed, and go on with what it was for. A timer may be set again already: look first (CronList).";
 const OTHERS_GO_ON = "The sessions you gave work to go on by themselves too, and mag tells you when they are done: do not write to them because of this.";
+const GO_ON_FROM_THERE = "Look at what is done and go on from there; do not do again what went through.";
 const NOTHING_LEFT = `When nothing is left to do, the whole answer is: ${NOTHING_NEEDED}`;
 
 const taskLine = (task: BackgroundTask): string => `- ${task.type} "${task.label}"${task.next ? `, due ${task.next}` : ""}`;
+
+/** The harness sets a timer that repeats again by itself, and one that goes off once only while its time has not come. */
+const lostOf = (background: readonly BackgroundTask[]): readonly string[] => background.filter(t => !t.repeats).map(taskLine);
 
 /** The message that has it go on; "" when the start of its process is enough. `gaveWork`: other sessions work for it. */
 export const goOnText = (ended: Ended, { gaveWork }: { readonly gaveWork: boolean }): string => {
   const { why, was = MID_TURN } = ended;
   const inTurn = was.status !== "your-turn" && was.status !== "closed";
-  // The harness sets a timer that repeats again by itself, and one that goes off once only while its time has not come.
-  const lost = was.background.filter(t => !t.repeats).map(taskLine);
+  const lost = lostOf(was.background);
   if (!inTurn && lost.length === 0) return "";
   const body = inTurn
     ? [
@@ -109,6 +160,16 @@ export const goOnText = (ended: Ended, { gaveWork }: { readonly gaveWork: boolea
   return [why === "work" ? LEADS.work : LEADS.mag, "", ...body, ...others, NOTHING_LEFT].join("\n");
 };
 
+/** The message that has it go on once the usage limit is over; `ended`: its process ended while it waited. */
+export const limitOverText = (ended: Ended | undefined): string => {
+  const lost = lostOf(ended?.was?.background ?? []);
+  const stopped = lost.length > 0 ? ["", "Meanwhile this ended before it was done:", ...lost, `${AGENTS_KEEP} ${START_AGAIN}`] : [];
+  return [`${LEADS.limit} ${GO_ON_FROM_THERE}`, ...stopped].join("\n");
+};
+
+/** Whether mag began the turn with this because a usage limit was over. */
+export const isAfterLimit = (text: string): boolean => text.startsWith(LEADS.limit);
+
 export const isGoOn = (text: string): boolean => Object.values(LEADS).some(lead => text.startsWith(lead));
 
 /** The labels of what ended, as taskLine wrote them; "" when it names none. */
@@ -117,6 +178,7 @@ export const lostIn = (text: string): string => [...text.matchAll(/^- [^"\n]*"(.
 /** What the person reads in the place of that message. */
 export const goOnLine = (text: string): string => {
   const lost = lostIn(text);
+  if (isAfterLimit(text)) return `The usage limit broke this off, and mag had it go on once that was over${lost ? `. Stopped meanwhile: ${lost}` : ""}`;
   const isOwnProcess = text.startsWith(LEADS.work);
   if (!isOwnProcess && !text.includes(IN_A_TURN)) return `mag was closed, and this stopped with it: ${lost}`;
   const line = isOwnProcess ? "Its process ended in the middle of this, and it was asked to go on" : "mag was closed in the middle of this, and had it go on";

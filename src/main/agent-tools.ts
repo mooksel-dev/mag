@@ -5,6 +5,7 @@ import { stoppedIn, stoppedNote } from "../shared/closing.ts";
 import { endedWords } from "../shared/process-end.ts";
 import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
 import { isWake } from "../shared/ends.ts";
+import type { Message } from "../shared/journal.ts";
 import { isGoing, mayGive, runsOf } from "../shared/schedule.ts";
 import { fieldsOf, readDrafts } from "../shared/server-draft.ts";
 import { isSameModel, modeLabel, modelLabel, modelNamed, tokensLabel } from "../shared/session-info.ts";
@@ -15,6 +16,7 @@ import { isUnder, ownerOf } from "../shared/whose.ts";
 import { isOpen, needWords } from "../shared/needs.ts";
 import { EFFORTS, PERMISSION_MODES, type Ask, type Chat, type ModelChoice, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
+import { untilAbout } from "../shared/time.ts";
 import type { ConnectorsHub } from "./connectors.ts";
 import type { Args, Tool, ToolServer } from "./mcp.ts";
 import type { Schedules } from "./schedules.ts";
@@ -382,6 +384,7 @@ export const standing = (session: Session, asks: readonly Ask[]): string => {
   }
   if (session.dialog) return "waits for the person: Claude Code has something open in its terminal";
   if (session.status === "working" || session.status === "starting") return "working";
+  if (session.goesOn) return `stopped at the usage limit ${untilAbout(session.goesOn.at)}; then it goes on by itself`;
   if (session.ended) return `stopped: ${endedWords(session.ended).title}`;
   if (session.failed) return "stopped on an error";
   const behind = (session.background ?? []).map(t => `${t.type} "${t.label}"`);
@@ -569,11 +572,15 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       if (typeof a.entry !== "string" || typeof a.now !== "string") throw new Error("Nothing was written: each of \"amends\" has \"entry\", an id, and \"now\", the whole entry as it reads from now on");
       return { entry: a.entry, now: a.now };
     });
+  /** The message of the person with the words the call quotes; null when they said no such thing. */
+  const quotedFrom = (args: Args): Message | null => {
+    const quote = maybe(args, "quote");
+    return quote ? deps.memory.personSaid(me.id, quote) : null;
+  };
   /** Why the person's word for it is not there; "" when they said it. */
   const notSaid = (args: Args): string => {
-    const quote = maybe(args, "quote");
-    if (quote && deps.memory.personSaid(me.id, quote)) return "";
-    return quote ? "Those words are in no message of the person that this could rest on. " : " ";
+    if (quotedFrom(args)) return "";
+    return maybe(args, "quote") ? "Those words are in no message of the person that this could rest on. " : " ";
   };
   /** Puts it before the person, for a press of a button; the same again changes the one that waits. */
   const propose = (what: Pick<Need, "kind" | "text" | "about" | "start" | "target">, why: string): string => {
@@ -603,8 +610,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   const isUnaskedFable = (model: { readonly model: string } | undefined, args: Args): boolean => {
     // "best" stays an alias while Claude Code does not say which models it has.
     if (!model || !/\bfable\b|^best$/.test(model.model)) return false;
-    const quote = maybe(args, "quote");
-    return !quote || !/\bfable\b|фейбл/i.test(deps.memory.personSaid(me.id, quote)?.text ?? "");
+    return !/\bfable\b|фейбл/i.test(quotedFrom(args)?.text ?? "");
   };
 
   /** What a switch to this model makes the session read again; "" when that costs nothing on top. */
@@ -738,7 +744,13 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       if (sessions.list().filter(s => s.by && isGoing(s)).length >= AGENT_STARTED_MAX) {
         throw new Error(`${AGENT_STARTED_MAX} sessions that agents started are working already: wait for one of them`);
       }
-      const started = sessions.start(topic, message, options, { name, by: me.id, ...(agentPick && { agentPick }) });
+      const words = quotedFrom(args);
+      const started = sessions.start(topic, message, options, {
+        name,
+        by: me.id,
+        ...(agentPick && { agentPick }),
+        ...(words && { asked: { session: words.session, message: words.id } }),
+      });
       // They said it in words instead of pressing the button.
       sessions.setNeeds(me.id, needs => needs.filter(n => n.kind !== "start" || n.text !== name));
       return [`Started ${started.id} in ${topic || "the workspace"}. You are told here when its turn ends.`, deps.memory.behind(topic)].filter(Boolean).join("\n");

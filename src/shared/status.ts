@@ -1,6 +1,6 @@
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { isOpen } from "./needs.ts";
-import { clock } from "./time.ts";
+import { clock, untilAbout } from "./time.ts";
 import { endedTask, isTaskNotice } from "./transcript.ts";
 import type { BackgroundTask, HookEvent, Session, SessionStatus } from "./types.ts";
 
@@ -118,7 +118,7 @@ export const comesBack = (background: readonly BackgroundTask[]): boolean => bac
 
 /** One thing a session waits for once its turn is over, in words. */
 export type Wait = {
-  /** "Waits for 2 sessions it gave work to:": the names come after it. */
+  /** "Waits for 2 sessions it gave work to:": the names come after it, when there are any. */
   readonly lead: string;
   /** The same in a word or two, where a row has room for little more than the names: "Waits for". */
   readonly brief: string;
@@ -134,10 +134,11 @@ const some = (count: number, one: string, many: string): string => (count === 1 
 const after = (count: number, ends: string): string => `When ${count === 1 ? "that" : "one"} ${ends}, it goes on by itself.`;
 
 /**
- * What a session waits for once its turn is over, and not from the person: the sessions it gave work to, work of its
- * own that ends, the commands it left running, its timers. The end of each brings it back by itself.
+ * What a session waits for once its turn is over, and not from the person: the end of the usage limit that broke that
+ * turn off, the sessions it gave work to, work of its own that ends, the commands it left running, its timers. The end of
+ * each brings it back by itself.
  */
-export const waitsOf = (background: readonly BackgroundTask[], sessions: Session["waits"] = []): readonly Wait[] => {
+export const waitsOf = (background: readonly BackgroundTask[], sessions: Session["waits"] = [], goesOn?: Session["goesOn"]): readonly Wait[] => {
   const ending = background.filter(t => !OPEN_ENDED.has(t.type));
   const commands = background.filter(t => OPEN_ENDED.has(t.type) && !isTimer(t));
   const named = (tasks: readonly BackgroundTask[]) => tasks.map(t => ({ text: t.label }));
@@ -160,13 +161,14 @@ export const waitsOf = (background: readonly BackgroundTask[], sessions: Session
       return { lead: `Has a timer${when}:`, brief: `Timer${when}:`, names: named([t]), then: "Then it goes on by itself." };
     }),
   ];
-  return all.filter(wait => wait.names.length > 0);
+  const limit = goesOn && `Waits for the usage limit, ${untilAbout(goesOn.at)}`;
+  return [...(limit ? [{ lead: limit, brief: limit, names: [], then: "Then it goes on by itself." }] : []), ...all.filter(wait => wait.names.length > 0)];
 };
 
 /** A wait in words: whole, with what becomes of the session after it, or in the few words a row has room for. */
 export const waitWords = (wait: Wait, whole = true): string => {
-  const names = wait.names.map(n => `“${n.text}”`).join(", ");
-  return whole ? `${wait.lead} ${names}. ${wait.then}` : `${wait.brief} ${names}`;
+  const names = wait.names.length > 0 ? ` ${wait.names.map(n => `“${n.text}”`).join(", ")}` : "";
+  return whole ? `${wait.lead}${names}. ${wait.then}` : `${wait.brief}${names}`;
 };
 
 /**
@@ -201,9 +203,10 @@ export const markOf = (session: Session, viewed = false): Mark => {
   if (session.hidden) return "quiet";
   if (session.status === "needs-you" || session.dialog || session.missed || session.asksWhich) return "needs";
   if (session.status === "working" || session.status === "starting") return "working";
-  if (session.failed || session.ended) return "failed";
+  if ((session.failed || session.ended) && !session.goesOn) return "failed";
   // It proposed a session, and the person pressed nothing: also when that was read.
   if (session.needs?.some(isOpen)) return "needs";
+  if (session.goesOn) return "waits";
   if (session.unread && !viewed) return "unread";
   const background = session.background ?? [];
   // An agent it sent works for it and brings it back. A command it left running is not the session at work.

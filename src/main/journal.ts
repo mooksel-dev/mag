@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { alike } from "../shared/decisions.ts";
 import type { End } from "../shared/ends.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
-import { cardOf, EMPTY_JOURNAL, messageOf, putAt, readJournal, sameWords, withMoved, type Author, type Brief, type Journal, type JournalLine, type Message, type Moved, type PutLine, type Question, type Recorded, type SaidLine } from "../shared/journal.ts";
+import { cardOf, EMPTY_JOURNAL, messageOf, putAt, readJournal, sameWords, withMoved, type Author, type Brief, type Journal, type JournalLine, type Message, type Moved, type PutLine, type Question, type Recorded, type SaidLine, type StateWrite } from "../shared/journal.ts";
 import type { ChatItem } from "../shared/transcript.ts";
 import { changeFile } from "./safe-write.ts";
 import { isDeletedNow } from "./session-file.ts";
@@ -170,6 +170,7 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
   const messages = (): readonly Message[] => sessions().flatMap(s => of(s).messages);
   const changes = (): readonly Recorded[] => sessions().flatMap(s => of(s).changes);
   const briefs = (): readonly Brief[] => sessions().flatMap(s => of(s).briefs);
+  const states = (): readonly StateWrite[] => sessions().flatMap(s => of(s).states);
   const ends = (): readonly End[] => sessions().flatMap(s => of(s).ends);
   const questions = (): readonly Question[] => sessions().flatMap(s => of(s).questions);
 
@@ -178,6 +179,7 @@ export const createJournal = (root: string, now: () => Date = () => new Date()) 
     messages,
     changes,
     briefs,
+    states,
     ends,
     questions,
     append,

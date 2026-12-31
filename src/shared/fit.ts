@@ -1,4 +1,4 @@
-import { readEntries, withIds, type Entry } from "./decisions.ts";
+import { pastLead, readEntries, withIds, type Entry } from "./decisions.ts";
 
 // Makes texts fit a limit without cutting an entry in the middle. A file of decisions goes whole while it can; then
 // every decision goes by its lead and the newest ones in full. Prose goes by whole blocks. What is left out is always
@@ -61,6 +61,23 @@ const fullOf = (e: Entry): string => {
   return [`- ${first} ^${e.id}`, ...rest].join("\n");
 };
 
+/** Nothing but its date stands past the lead: given by that, it is given whole. */
+const isAllLead = (e: Entry): boolean => ["", `(${e.date})`].includes(pastLead(e));
+
+/** How much of a decision a session was given: all its words, only its lead, or nothing. */
+export type Given = "whole" | "short" | "left out";
+
+/** How much of each decision of a file stands in a text fitDecisions made, or in a page of it; those that do not are left out. */
+export const givenIn = (page: string, source: string): ReadonlyMap<string, Given> => {
+  const lines = withIds(source).split("\n");
+  const inLines = `\n${page}\n`;
+  const has = (text: string): boolean => inLines.includes(`\n${text}\n`);
+  return new Map(readEntries(source).filter(kept).flatMap((e): readonly (readonly [string, Given])[] => {
+    if (has(lines.slice(e.from, e.to).join("\n").trimEnd()) || has(fullOf(e))) return [[e.id, "whole"]];
+    return has(shortOf(e)) ? [[e.id, isAllLead(e) ? "whole" : "short"]] : [];
+  }));
+};
+
 /** What the model is told of the parts of the file that hold no decisions. */
 const othersOf = (entries: readonly Entry[]): string => {
   const names = [...new Set(entries.filter(e => !kept(e)).map(e => e.path[0] ?? ""))].filter(Boolean);
@@ -80,11 +97,14 @@ export const fitDecisions = (source: string, max: number, file: string): string 
   if (list.length === 0) return fitProse(text, max, file);
 
   const byAge = list.map((e, i) => ({ e, i })).sort((a, b) => b.e.date.localeCompare(a.e.date) || b.i - a.i);
-  const note = `(${file} is long: here is every decision by its lead, the newest in full; the rest of a short one is in the file.${othersOf(entries)})`;
+  const note = `(${file} is long, so not all of it is here: under the list stands what is missing.${othersOf(entries)})`;
   const heading = (e: Entry): string => (e.path.length > 0 ? `**${e.path.join(" › ")}**` : "");
   const headings = [...new Set(list.map(heading))].reduce((sum, h) => sum + h.length + 2 * NEWLINE, 0);
-  const tidy = (left: number): string => `(${left} older ones are only in ${file}: it needs tidying, tell the person.)`;
-  const spare = note.length + 2 + tidy(list.length).length + NEWLINE;
+  const missing = (short: number, left: number): string => {
+    const parts = [short > 0 ? `${short} by their first words` : "", left > 0 ? `${left} older ones not at all` : ""].filter(Boolean);
+    return parts.length > 0 ? `(${parts.join(", ")}: all of them are in ${file}.)` : "";
+  };
+  const spare = note.length + 2 + missing(list.length, list.length).length + NEWLINE;
   let room = max - headings - spare;
   const shown = new Map<Entry, string>();
   for (const { e } of byAge) {
@@ -109,21 +129,38 @@ export const fitDecisions = (source: string, max: number, file: string): string 
     under = heading(e);
     lines.push(line);
   }
-  const left = list.length - shown.size;
-  return [...lines, ...(left > 0 ? [tidy(left)] : [])].join("\n");
+  const short = [...shown].filter(([e, line]) => line !== fullOf(e) && !isAllLead(e)).length;
+  const rest = missing(short, list.length - shown.size);
+  return [...lines, ...(rest ? [rest] : [])].join("\n");
+};
+
+/** Pieces of a text put together into pages of at most `max`; null when they do not fit so many. */
+const packed = (pieces: readonly string[], glue: string, max: number, count: number): readonly string[] | null => {
+  const pages: string[] = [];
+  for (const piece of pieces) {
+    const last = pages.at(-1);
+    if (last !== undefined && last.length + glue.length + piece.length <= max) pages[pages.length - 1] = `${last}${glue}${piece}`;
+    else pages.push(piece);
+  }
+  return pages.length <= count && pages.every(p => p.length <= max) ? pages.map(p => p.trim()).filter(Boolean) : null;
+};
+
+type Pages = (max: number, count: number, text: string) => readonly string[] | null;
+
+const byBlocks: Pages = (max, count, text) => packed(blocksOf(text), "\n", max, count);
+
+/** Prose in pages with nothing left out; null when they cannot hold it. A block goes on over the page, after a sentence, only when whole blocks would not fit. */
+export const wholeInPages: Pages = (max, count, text) => {
+  const whole = text.trim();
+  return byBlocks(max, count, whole) ?? packed(whole.split(/(?<=[.!?…]\s|\n)/), "", max, count);
 };
 
 /** A text in pages of at most `max`, each ending at the end of a block. `fit` makes it fit `count` of them first. */
-export const inPages = (max: number, count: number, fit: (room: number) => string): readonly string[] => {
+export const inPages = (max: number, count: number, fit: (room: number) => string, pagesOf: Pages = byBlocks): readonly string[] => {
   // A page ends before the block that does not fit: the pages together hold less than their sizes say.
   for (let room = max * count; room > max; room = Math.floor(room * 0.94)) {
-    const pages: string[] = [];
-    for (const block of blocksOf(fit(room))) {
-      const last = pages.at(-1);
-      if (last !== undefined && last.length + NEWLINE + block.length <= max) pages[pages.length - 1] = `${last}\n${block}`;
-      else pages.push(block);
-    }
-    if (pages.length <= count && pages.every(p => p.length <= max)) return pages.map(p => p.trim()).filter(Boolean);
+    const pages = pagesOf(max, count, fit(room));
+    if (pages) return pages;
   }
   return [fit(max)].filter(Boolean);
 };

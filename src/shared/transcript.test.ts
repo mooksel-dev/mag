@@ -419,3 +419,19 @@ test("an agent's own file is its conversation: its task was said to it, its repo
   // The session's own file takes none of it.
   assert.deepEqual(parseTranscript(file), []);
 });
+
+test("a refusal of the usage limit says until when, from either place, and any other error says nothing of it", () => {
+  const until = 1_900_000_000;
+  const said = (more: object) => {
+    const [item] = parseTranscript(line({ type: "assistant", uuid: "e1", isApiErrorMessage: true, error: "rate_limit", apiErrorStatus: 429, message: { model: "<synthetic>", content: [{ type: "text", text: "You've hit your limit" }] }, ...more }));
+    return item?.kind === "note" ? item.limit?.until : undefined;
+  };
+  const at = new Date(until * 1000).toISOString();
+  const params = { rate_limit_info: { resetsAt: until, rateLimitType: "seven_day" } };
+  assert.equal(said({ quotaLimits: { resetsAt: until }, apiErrorParams: params }), at);
+  assert.equal(said({ quotaLimits: { resetsAt: until } }), at);
+  assert.equal(said({ quotaLimits: null, apiErrorParams: params }), at);
+  for (const none of [{}, { quotaLimits: {} }, { quotaLimits: { resetsAt: "soon" } }, { quotaLimits: { resetsAt: 0 } }, { quotaLimits: { resetsAt: 1e300 } }]) assert.equal(said(none), "");
+  assert.equal(said({ error: "overloaded", quotaLimits: { resetsAt: until } }), undefined);
+  assert.equal(said({ apiErrorStatus: 529, quotaLimits: { resetsAt: until } }), undefined);
+});

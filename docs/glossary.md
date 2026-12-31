@@ -33,9 +33,17 @@ to the one in bold.
   keeps the one it started in. In the code: `resolveCwd`, `cwdTopic`, `setTopicFolder`; `StoredSession.cwd`,
   `folderOf`; what it gives is a `Folder`, read by `folderFacts` in `src/main/folder.ts`.
 - **context:** What a session is given at its start, and again after `/clear` and a compaction: the description, the
-  decisions, the state, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in `src/main/context.ts`.
+  decisions, the state, what is open, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in
+  `src/main/context.ts`.
+- **seen, told:** What mag knows a session to have. Seen: a state or a description, as the session got it whole or wrote
+  it; it writes over a file only while that says the same. Told: of each decision in its topic and above, whether it got
+  all its words, only the first ones, or nothing. Both begin anew with each start. In the code: `src/main/seen.ts`;
+  `Given` in `src/shared/fit.ts`, `src/main/news.ts`.
 - **state:** `state.md`: where the topic's work stands, in a few lines, rewritten and not added to. Not the status of a
-  session. In the code: `TopicFiles.state`; the tool is `write_state`.
+  session. In the code: `TopicFiles.state`; the tool is `write_state`; one that was written is a `StateWrite`.
+- **cannot be read now:** Said of a file that a `context.md` names and that is not there, or that does not open: nobody
+  knows what it says, which is not the same as nothing. In the code: `cannotBeRead` in `src/main/workspace.ts`,
+  `unreadable`.
 - **decision:** Something you settled that holds after today, written into the topic's `decisions.md` or the list its
   repository keeps. In the code: `record_decision`; `src/main/decisions.ts`.
 - **entry:** One decision as it stands in a file: a list item, a table row or a dated line, with an id such as `^k3v9`.
@@ -46,8 +54,8 @@ to the one in bold.
   again. In the code: `EntryKind` `"dropped"`; `rejected` for the tool.
 - **history:** `decisions-history.md`: what a later decision replaced or changed, and by what. In the code: `historyOf`,
   `Replaced`, `Amended`.
-- **receipt:** The line under your message that says what was recorded from it, with Change and Undo. In the code:
-  `Receipt`, `MessageNote`.
+- **receipt:** The line under your message that says what was recorded from it, with Change and Undo; also that a
+  description or a state was rewritten, with Undo. In the code: `Receipt`, `BriefNote`, `MessageNote`.
 - **backlog:** `backlog.md`: what is still to be done in the topic, as a checklist the sessions read and keep. The window
   has no tasks: only what stands there under "Waiting on you" is on the page, as what only you can do. In the code:
   `TopicFiles.backlog`; `onlyYouIn`, `TopicPage.onlyYou`.
@@ -151,8 +159,12 @@ Words that are easy to mix up. "Closed" means two things in the code; the docs u
   `SessionStatus` `"closed"`; `rest` ends a process and changes nothing else.
 - **cut off:** Its process ended while it was going: mag was closed, or the process broke off. In the code:
   `Session.ended`, `CutOff`; `src/shared/process-end.ts`.
-- **going on by itself:** mag has a session it cut off go on after it was closed, without you. In the code:
-  `haveItGoOn`, `toGoOn`, `createGoOn` in `src/main/go-on.ts`; `goOnText`, `isGoOn` for what the session is told.
+- **going on by itself:** mag has a session go on without you, once: one it cut off, after it was closed, and one whose
+  turn the usage limit broke off, when that is over. In the code: `haveItGoOn`, `toGoOn`, `createGoOn` in
+  `src/main/go-on.ts`; `goOnText`, `limitOverText`, `isGoOn` for what the session is told.
+- **usage limit:** How much Claude answers you in some hours or a week, by your plan; Claude Code refuses a turn over it,
+  and mostly says until when. In the code: `USAGE_LIMIT`, `limit` on the refusal in the chat; `Session.goesOn` while a
+  session waits for its end, `Session.leftAtLimit` for why one does not.
 - **deleted:** Out of mag for good. Its transcripts, its copies and its journal go to the Trash, and its id stays in
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with

@@ -7,7 +7,7 @@ import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/d
 import { isPage, PAGE_SCHEME } from "../shared/page.ts";
 import { needWords, startsWith } from "../shared/needs.ts";
 import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
-import { isGoing, runName, runsOf } from "../shared/schedule.ts";
+import { isBeforeNext, isGoing, runName, runsOf, wasBrokenOff } from "../shared/schedule.ts";
 import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
@@ -34,7 +34,7 @@ import { othersOf, placeOf } from "./login-shell.ts";
 import { answerMcp } from "./mcp.ts";
 import { createFind, type Find } from "./find.ts";
 import { createMemory, type MemoryHub } from "./memory.ts";
-import { openedBy } from "./one-mag.ts";
+import { isOpenElsewhere, openedBy } from "./one-mag.ts";
 import { createRemovals, type Removals } from "./removals.ts";
 import { answerPage, PAGE_LIMIT, showPage } from "./pages.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
@@ -250,6 +250,9 @@ const openWorkspace = (root: string): Workspace => {
     onStoppedWaiting(id) {
       return memory.stopped(id, "It was interrupted.", "working");
     },
+    onGoesOnNoMore(id, { after }) {
+      return memory.goesOnNoMore(id, after);
+    },
     onRemove(id, status) {
       return memory.removed(id, status);
     },
@@ -299,6 +302,7 @@ const openWorkspace = (root: string): Workspace => {
       return showList(sessions.shown());
     },
     needs: sessions.setNeeds,
+    atLimit: sessions.atLimit,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
   });
   const sources = createSources({
@@ -350,7 +354,10 @@ const openWorkspace = (root: string): Workspace => {
       startRun(sessions, schedule);
     },
     isGoing(id) {
-      return sessions.list().some(s => s.schedule === id && isGoing(s));
+      return sessions.list().some(s => s.schedule === id && isBeforeNext(s));
+    },
+    wasBrokenOff(id, at) {
+      return sessions.list().some(s => s.schedule === id && isBeforeNext(s) && wasBrokenOff(s, at));
     },
     onChange(list) {
       return send("schedules:changed", list);
@@ -376,8 +383,16 @@ const openWorkspace = (root: string): Workspace => {
   const clock = setInterval(() => {
     opened.stillOpen();
     schedules.tick();
+    goOn.tick();
   }, SCHEDULES_TICK_MS);
-  const goOn = createGoOn({ sessions, memory, failed: unexpected });
+  const goOn = createGoOn({
+    sessions,
+    memory,
+    failed: unexpected,
+    isAlone() {
+      return !isOpenElsewhere(root);
+    },
+  });
   current = { root, sessions, memory, sources, find, removals, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
   memory.copyAll().catch(unexpected);
@@ -1091,7 +1106,10 @@ const start = async () => {
     failed: unexpected,
   });
   // Awake again: what was missed is due now, not at the next tick.
-  powerMonitor.on("resume", () => current?.schedules.tick());
+  powerMonitor.on("resume", () => {
+    current?.schedules.tick();
+    current?.goOn.tick();
+  });
   registerIpc();
   serveDrawings(drawingOf);
   protocol.handle(PAGE_SCHEME, request => answerPage(request.url));

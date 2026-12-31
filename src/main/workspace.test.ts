@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildCompacted, contextText, CONTEXT_PARTS, fitUnsorted, lostNote, PART_MAX, relationNote, runNote, UNSORTED_SHARE } from "./context.ts";
+import { buildCompacted, buildContext, contextText, CONTEXT_PARTS, fitUnsorted, lostNote, PART_MAX, relationNote, runNote, UNSORTED_SHARE, type Context, type ContextInput } from "./context.ts";
 import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
 import { firstProse, parseContext, withBody, withTitle } from "./frontmatter.ts";
-import { createTopic, cwdText, cwdTopic, ensureWorkspace, folderName, movedFile, moveTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, setTopicFolder, topicContext, topicPaths } from "./workspace.ts";
+import { createTopic, cwdText, cwdTopic, ensureWorkspace, folderName, movedFile, moveTopic, readContextInput, readTopicFiles, renameTopic, resolveCwd, scanTopic, setTopicFolder, topicPaths } from "./workspace.ts";
 
 const workspace = (): string => {
   const root = mkdtempSync(join(tmpdir(), "mag-"));
@@ -25,6 +25,9 @@ const workspace = (): string => {
   put(".hidden/context.md", "never a topic");
   return root;
 };
+
+/** What a session of the topic starts with. */
+const topicContext = (root: string, topic: string, situation: Partial<ContextInput> = {}): Context => buildContext({ ...readContextInput(root, topic), ...situation });
 
 test("front matter: keys, quotes and body", () => {
   const doc = parseContext("---\nTitle: \"Hello\"\ncwd: ~/x\n# a comment\n---\n\nBody");

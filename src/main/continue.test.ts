@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { stoppedIn } from "../shared/closing.ts";
@@ -14,158 +14,17 @@ import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up
 const { home: HOME } = useStandIn("mag-continue-");
 
 const { standing } = await import("./agent-tools.ts");
-const { createGoOn } = await import("./go-on.ts");
-const { hookSettings, startHookServer, toolsConfig } = await import("./hook-server.ts");
-const { createMemory } = await import("./memory.ts");
-const { openedBy } = await import("./one-mag.ts");
-const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
-const { createSources } = await import("./sources.ts");
-const { conversationAt, createTranscripts, transcriptPath } = await import("./transcript.ts");
-const { createTopic, ensureWorkspace, sessionsFile } = await import("./workspace.ts");
-fixSpawnHelper();
-
-const GATHER_MS = 50;
+const { again, fresh: open, GATHER_MS, open: openAt, RUNNING } = await import("./stand-in/mag.ts");
 type Mag = Awaited<ReturnType<typeof open>>;
-const RUNNING = new Set<Mag>();
-
-const open = async (root: string) => {
-  const { lastOpenAtMs, gone } = openedBy(root);
-  const said: (readonly [string, string])[] = [];
-  const heard: (readonly [string, string])[] = [];
-  /** What each session was given of its source, at every start of it. */
-  const given = new Map<string, readonly string[]>();
-  // eslint-disable-next-line no-restricted-syntax -- the list of sessions is asked for before there is a memory
-  const made: { memory?: ReturnType<typeof createMemory> } = {};
-  const hooks = await startHookServer({
-    context(id, event, part) {
-      if (part !== "source" && part !== "took-over") return "";
-      const text = sources.part(id, part, event);
-      given.set(id, [...(given.get(id) ?? []), ...(text ? [text] : [])]);
-      return text;
-    },
-    event(id, event) {
-      sessions.hook(id, event);
-      const text = memory.told(id, event);
-      if (text) heard.push([id, text]);
-      return text;
-    },
-    async permission() {
-      return null;
-    },
-    switching() {
-      return false;
-    },
-    async tools() {
-      return undefined;
-    },
-  });
-  const sessions = createSessions({
-    root,
-    settings: hookSettings(hooks.port),
-    tools: toolsConfig(hooks.port),
-    alone: true,
-    lastOpenAtMs,
-    cwdOf() {
-      return root;
-    },
-    harnessTitle() {
-      return "";
-    },
-    writtenAt: conversationAt,
-    onData() {
-      return undefined;
-    },
-    onChange() {
-      return undefined;
-    },
-    onDied(id, status) {
-      memory.died(id, status);
-    },
-    onPutAway(id, status) {
-      memory.stopped(id, "The person closed it before it was done.", status);
-    },
-    onRemove(id, status) {
-      memory.removed(id, status);
-    },
-    onDeleted(id) {
-      memory.deleted(id);
-    },
-    tookFirst(id) {
-      return made.memory?.tookFirst(id) ?? false;
-    },
-    onSay(session, text, by, from) {
-      return memory.journal.said(session.id, { topic: session.topic, by, text, ...(from && { from }) });
-    },
-    onPut(id, message, k, after) {
-      return memory.journal.put(id, message, k, after);
-    },
-  });
-  const memory = createMemory({
-    root,
-    sessions,
-    readChat: createTranscripts().read,
-    standing(s) {
-      return s.hidden ? "closed by the person" : s.status;
-    },
-    tell(id, text) {
-      said.push([id, text]);
-      sessions.send(id, text, "mag");
-    },
-    gatherMs: GATHER_MS,
-  });
-  made.memory = memory;
-  const sources = createSources({
-    sessions,
-    memory,
-    cwdOf() {
-      return root;
-    },
-  });
-  const goOn = createGoOn({
-    sessions,
-    memory,
-    failed(error) {
-      throw error;
-    },
-    gapMs: 20,
-  });
-  const mag = {
-    root,
-    sessions,
-    memory,
-    goOn,
-    sources,
-    given,
-    /** What mag typed into a session by itself, and what it told one along with something else. */
-    said,
-    heard,
-    quit() {
-      goOn.dispose();
-      memory.dispose();
-      gone();
-      sessions.dispose();
-      hooks.close();
-      RUNNING.delete(mag);
-    },
-  };
-  RUNNING.add(mag);
-  return mag;
-};
+const { isOver, later, NOTHING_MS, refused, shop: openShop, waitsFor } = await import("./stand-in/limit.ts");
+const { transcriptPath } = await import("./transcript.ts");
+const { createTopic, sessionsFile } = await import("./workspace.ts");
 
 const fresh = async (): Promise<Mag> => {
-  const root = mkdtempSync(join(HOME, "shop-"));
-  ensureWorkspace(root);
-  createTopic(root, "", "Refunds");
-  createTopic(root, "", "Warehouse");
-  process.env.STAND_IN = root;
-  return open(root);
-};
-const again = async (mag: Mag): Promise<Mag> => {
-  mag.quit();
-  const next = await open(mag.root);
-  next.memory.catchUp();
-  next.goOn.start();
-  return next;
+  const mag = await open(HOME);
+  createTopic(mag.root, "", "Refunds");
+  createTopic(mag.root, "", "Warehouse");
+  return mag;
 };
 after(() => {
   for (const mag of RUNNING) mag.quit();
@@ -339,10 +198,10 @@ That work is this session's now. When more comes of it, mag tells you here. The 
   mag.sessions.send(release.id, "How is it going?", "owner");
   await answered(mag, release.id, "Answer to: How is it going?");
   mag.sessions.send(stock.id, "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>", "mag");
-  await until("the new one is woken", () => mag.said.length > 0);
+  await until("the new one is woken", () => mag.woke.length > 0);
   await wait(GATHER_MS * 4);
-  assert.deepEqual(mag.said.map(([to]) => to), [next.id]);
-  assert.match(mag.said[0]?.[1] ?? "", /asked "Count the stock by size"\) finished its turn:\n {2}The scan found one more\./);
+  assert.deepEqual(mag.woke.map(([to]) => to), [next.id]);
+  assert.match(mag.woke[0]?.[1] ?? "", /asked "Count the stock by size"\) finished its turn:\n {2}The scan found one more\./);
   mag.quit();
 });
 
@@ -362,7 +221,7 @@ test("a report the person does not need counts as told, and nothing else happens
   mag.sessions.send(release.id, "And now?", "owner");
   await answered(mag, release.id, "Answer to: And now?");
   await wait(GATHER_MS * 4);
-  assert.deepEqual([mag.said, starts(mag).length], [[], count + 1]);
+  assert.deepEqual([mag.woke, starts(mag).length], [[], count + 1]);
   mag.quit();
 });
 
@@ -389,7 +248,7 @@ const coordinator = async () => {
   const transcript = transcriptPath(release.id, root);
   mkdirSync(dirname(transcript), { recursive: true });
   writeFileSync(transcript, `${said("a1", 5, "The prices are done, the rest is on its way.")}\n${said("a2", 6, "Nothing needed.")}\n`);
-  const mag = await open(root);
+  const mag = await openAt(root);
   const gives = (from: string, to: string, id: string, minute: number, text: string) =>
     mag.memory.journal.append(to, { k: "said", id, at: at(minute), topic: "", by: "agent", from, text, uuid: `u-${id}` });
   const ends = (session: string, message: string, to: string, when: string, text: string) =>
@@ -435,14 +294,14 @@ for (const [ticked, ticks] of Object.entries(TICKS)) {
       const all = mag.sessions.list();
       assert.deepEqual(all.filter(s => ownerOf(s, all) === next.id).map(s => s.id), children.map(s => s.id));
       if (order === "before") finish();
-      await until("the other giver is told", () => mag.said.some(([to]) => to === other.id));
-      const toldTo = (id: string) => [...mag.said, ...mag.heard].filter(([to]) => to === id).map(([, text]) => text).join();
+      await until("the other giver is told", () => mag.woke.some(([to]) => to === other.id));
+      const toldTo = (id: string) => [...mag.woke, ...mag.heard].filter(([to]) => to === id).map(([, text]) => text).join();
       if (ticks.length > 0) await until("it is told", () => /asked "Count the bags"/.test(toldTo(next.id)));
       await wait(GATHER_MS * 6);
       const told = toldTo(next.id);
       assert.deepEqual(["boxes", "bags"].map(t => told.split(`asked "Count the ${t}"`).length - 1), ["boxes", "bags"].map(t => Number((ticks as readonly string[]).includes(t))));
       assert.doesNotMatch(told, /coins|Fix the prices/);
-      assert.equal(mag.said.filter(([to]) => to === other.id).length, 1);
+      assert.equal(mag.woke.filter(([to]) => to === other.id).length, 1);
       const left = ["boxes", "bags"].filter(t => !(ticks as readonly string[]).includes(t)).map(t => ["Release", `Count the ${t}`]);
       assert.deepEqual(waiting(mag, "refunds").sort(), left.sort());
       // Opened again, the one before takes nothing back, and hears only of what is still its own.
@@ -595,8 +454,26 @@ test("the report the person picked is the one it starts from, though a later one
   assert.match(part, /<said>\nAnswer to: [\s\S]*Count the stock\n<\/said>/);
   assert.doesNotMatch(part, /Later:/);
   await wait(GATHER_MS * 4);
-  assert.match([...mag.said, ...mag.heard].filter(([to]) => to === next.id).map(([, text]) => text).join(), /Later: e-third\./);
+  assert.match([...mag.woke, ...mag.heard].filter(([to]) => to === next.id).map(([, text]) => text).join(), /Later: e-third\./);
   assert.equal(mag.memory.journal.of(stock.id).ends.filter(e => !e.given && e.message === message && e.id === "e-third").length, 0);
   assert.match(mag.sources.part(next.id, "source", { source: "clear" }), /<said>\nAnswer to: /);
+  mag.quit();
+});
+
+test("closing one that waits for the usage limit ends that wait: the row says so, a session that goes on from it is told, and neither starts it again", async () => {
+  const mag = await openShop(HOME);
+  const id = await refused(mag, "Count the till");
+  const { at = "" } = waitsFor(mag, id) ?? {};
+  mag.sessions.putAway(id);
+  await wait(100);
+  assert.deepEqual([waitsFor(mag, id), rowOf(mag, id)?.stoppedByClose?.goesOnAt], [undefined, at]);
+  isOver(mag);
+  const next = mag.sources.start({ kind: "session", session: id }, "Go on with the till");
+  await until("it answers", () => now(mag, next.id).lastMessage !== "");
+  assert.match(plain(mag.given.get(next.id)?.[0] ?? "", {}), /It had not said anything\.[\s\S]* When it was closed, at <when>, this was still going and was stopped: the wait for the usage limit \(it was to go on by itself .*at about \d\d:\d\d\)\. How far it had got is not known\. Nothing starts it again by itself/);
+  const count = starts(mag).length;
+  later(mag);
+  await wait(NOTHING_MS);
+  assert.deepEqual([starts(mag).length, now(mag, id).status, now(mag, id).hidden], [count, "closed", true]);
   mag.quit();
 });

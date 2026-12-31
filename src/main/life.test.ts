@@ -20,7 +20,7 @@ const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
 const { promptsFrom } = await import("../shared/go-back.ts");
 const { takenBackAt } = await import("../shared/transcript.ts");
 const { conversationAt, createTranscripts } = await import("./transcript.ts");
-const { ensureWorkspace } = await import("./workspace.ts");
+const { ensureWorkspace, sessionsFile } = await import("./workspace.ts");
 fixSpawnHelper();
 
 const chatOf = (sessions: ReturnType<typeof createSessions>, id: string) => {
@@ -120,8 +120,10 @@ const answered = (mag: Mag, id: string, text: string) => until(`an answer to ${t
 test("there is no claude: it is said, and the message goes in once there is one", async () => {
   const mag = await fresh();
   renameSync(join(BIN, STAND), join(BIN, "away"));
-  const { id } = mag.sessions.start("", "hello", { effort: "max", mode: "auto" });
+  const asked = { session: "giver", message: "m1a2b3" };
+  const { id } = mag.sessions.start("", "hello", { effort: "max", mode: "auto" }, { by: "giver", asked });
   await settled(mag, id, "closed");
+  assert.deepEqual((JSON.parse(readFileSync(sessionsFile(mag.root), "utf8")) as readonly Session[]).map(s => s.asked), [asked]);
   renameSync(join(BIN, "away"), join(BIN, STAND));
   const { ended } = now(mag, id);
   assert.equal(ended?.why, "missing");

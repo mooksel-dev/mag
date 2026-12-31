@@ -527,7 +527,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
             </span>
           )
         : null}
-      <SessionDot session={session} viewed={props.viewed === session.id} title={mark === "waits" ? waitsIn(session).map(wait => waitWords(wait)).join("\n") : undefined} />
+      <SessionDot session={session} viewed={props.viewed === session.id} />
       {props.naming === session.id
         ? (
             <NameField name={session.name} onDone={name => props.onNamed(session.id, name)} />

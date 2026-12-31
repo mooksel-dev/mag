@@ -38,11 +38,11 @@ const MODELS: readonly ModelChoice[] = [
 type Answer = { readonly result?: { readonly content: readonly { readonly text: string }[]; readonly isError: boolean } };
 
 /** The tools of session "me" in this mode, over a workspace on disk and sessions that only write down what is asked. */
-const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}, models = MODELS) => {
+const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}, models = MODELS, own: Partial<Session> = {}) => {
   const root = mkdtempSync(join(tmpdir(), "mag-tools-"));
   ensureWorkspace(root);
   createTopic(root, "", "Pay");
-  const me = session("me", { info: { model: "", effort: "", mode, contextSize: 0 } });
+  const me = session("me", { info: { model: "", effort: "", mode, contextSize: 0 }, ...own });
   const log: unknown[] = [];
   const waits = new Map<string, readonly Need[]>(others.map(s => [s.id, s.needs ?? []]));
   const needsOf = (id: string): readonly Need[] => waits.get(id) ?? [];
@@ -85,6 +85,9 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
       return undefined;
     },
     isGoing() {
+      return false;
+    },
+    wasBrokenOff() {
       return false;
     },
     onChange() {
@@ -165,7 +168,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     const answer = (await answerMcp(server, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })) as Answer;
     return { text: answer.result?.content[0]?.text ?? "", failed: answer.result?.isError ?? true };
   };
-  const said = (text: string, by: Author = "owner", from = "me") => void memory.journal.said(from, { topic: "pay", by, text });
+  const said = (text: string, by: Author = "owner", from = "me") => memory.journal.said(from, { topic: "pay", by, text });
   return {
     root,
     server,
@@ -226,16 +229,16 @@ const AGENT_PICK = { ...RUNS, model: "claude-opus-5-6", why: WHY };
 
 test("a session starts by the word of the person: under this one, under another, or by itself in another topic", async () => {
   const { log, call, said, needs, server } = setUp("default", [session("en")]);
-  said("Open a session for refunds, and one under it for each country");
+  const asked = { session: "me", message: said("Open a session for refunds, and one under it for each country") };
   const quote = "Open a session for refunds";
   await call("start_session", { ...PIECE, quote });
   await call("start_session", { ...PIECE, name: "Poland", under: "en", quote: "under it for each country" });
   await call("start_session", { ...PIECE, name: "Tidy up", topic: "", mode: "plan", quote });
   assert.deepEqual(log, [
     // Its own mode when none is asked for: the settings of Claude Code may say a wider one.
-    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "me", fork: false }, { name: "Refunds", by: "me", agentPick: AGENT_PICK }],
-    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "en", fork: false }, { name: "Poland", by: "me", agentPick: AGENT_PICK }],
-    ["start", "", "Look into refunds", { mode: "plan", ...RUNS }, { name: "Tidy up", by: "me", agentPick: AGENT_PICK }],
+    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "me", fork: false }, { name: "Refunds", by: "me", agentPick: AGENT_PICK, asked }],
+    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "en", fork: false }, { name: "Poland", by: "me", agentPick: AGENT_PICK, asked }],
+    ["start", "", "Look into refunds", { mode: "plan", ...RUNS }, { name: "Tidy up", by: "me", agentPick: AGENT_PICK, asked }],
   ]);
   assert.deepEqual(needs(), []);
   assert.match(String(server.tools.find(t => t.name === "start_session")?.input.mode?.description), /Left out: the one this session/);
@@ -243,9 +246,20 @@ test("a session starts by the word of the person: under this one, under another,
   assert.match((await call("start_session", { ...PIECE, quote, under: "en", topic: "" })).text, /is in its topic/);
 });
 
+test("Fable said earlier in the session above gives none when the newer words here ask for another model", async () => {
+  const { log, call, said, needs } = setUp("default", [session("above")], {}, MODELS, { by: "above" });
+  said("Open a session for refunds on Fable", "owner", "above");
+  const message = said("Open a session for refunds on Opus only");
+  const quote = "Open a session for refunds";
+  assert.match((await call("start_session", { ...PIECE, model: "fable", quote })).text, /did not name Fable there\. Proposed/);
+  assert.deepEqual([log, needs().length], [[], 1]);
+  await call("start_session", { ...PIECE, quote });
+  assert.deepEqual((log[0] as readonly unknown[]).at(-1), { name: "Refunds", by: "me", agentPick: AGENT_PICK, asked: { session: "me", message } });
+});
+
 test("the agent picks the model and the effort of what it starts and says why; a fork goes on with its parent's", async () => {
   const { log, call, said } = setUp("default");
-  said("Open a session for refunds");
+  const asked = { session: "me", message: said("Open a session for refunds") };
   const quote = "Open a session for refunds";
   const { model: _model, effort: _effort, why: _why, ...bare } = PIECE;
   for (const some of [{}, { model: "opus", effort: "high" }, { model: "opus", why: WHY }, { effort: "high", why: WHY }]) {
@@ -256,7 +270,7 @@ test("the agent picks the model and the effort of what it starts and says why; a
   assert.match((await call("start_session", { ...PIECE, fork: true, quote })).text, /leave `model`, `effort` and `why` out/);
   assert.deepEqual(log, []);
   await call("start_session", { ...bare, fork: true, quote });
-  assert.deepEqual(log.at(-1), ["start", "pay", "Look into refunds", { mode: "default", parent: "me", fork: true }, { name: "Refunds", by: "me" }]);
+  assert.deepEqual(log.at(-1), ["start", "pay", "Look into refunds", { mode: "default", parent: "me", fork: true }, { name: "Refunds", by: "me", asked }]);
   // An older version is in no list, and goes by its full id.
   await call("start_session", { ...PIECE, model: "claude-opus-5-5", quote });
   assert.equal(log.length, 2);

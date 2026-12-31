@@ -12,7 +12,7 @@ acme/                                 the workspace: your repositories, untouche
       decisions.md
       shop/
         context.md                    a project: what it is, its repos, its people; "cwd: shop"
-        state.md                      where the work stands (short; rewritten, not appended)
+        state.md                      where the work stands (rewritten, not appended; best short)
         decisions.md                  how you work here (an entry each, with an id mag gives it); what the project
                                       itself decided is in its repository, docs/decisions.md
         decisions-history.md          what was replaced or taken back, and by what
@@ -63,6 +63,9 @@ A session that was going when it was closed keeps what it did in its row until i
 the time (`at`), its `status` and what it had running (`background`). A mag up to 0.4 passes over it, and leaves it there
 when it starts the session: a row that says the session began a turn after that time (`began`) has nothing stopped.
 
+A session an agent started on words of yours has `asked` in its row, `{"session":"…","message":"m1a2b3"}`: the message it
+quoted, which is one only in the session it was written in. An older mag keeps the line and shows nothing of it.
+
 A copy of a conversation is a JSON list of the chat's items in their order, each with its `kind` and `id`: `user`,
 `assistant`, `command`, `tool`, `note`, and `left` with the `items` the conversation went back from. Of a `tool` the
 `input` and `result` are empty, but for a question or a plan you answered: empty means not kept. mag changes a copy only
@@ -88,11 +91,18 @@ tells only the last and counts the others as told. A report for a session you cl
 When a turn of a session comes to its end and another session has to know, the journal of the session that did the work
 gets a line: `{"k":"ended","id":"e1a2b3","at":"…","to":"…","wake":true,"failed":false,"text":"…","message":"m1a2b3",…}`.
 `to` is the session that is told, `message` the given work the turn was for, a line for each when it answered several;
-`still` names what was left running: when that ends, the work gets one more such line. A turn of your own has `"by":"owner"` in the place of
-`message`, also when it wakes the session that is told. `{"k":"given","ids":["e1a2b3"],"at":"…"}` says which
-of them were told. When a session is deleted, its lines nobody was told go to the journal of the session they are for,
-with `of`, the deleted one, and `asked`, the first words of the work. mag 0.4.0 and older knows neither
-`message` nor `by`: it reads each line with `wake` as the end of all the work that session had.
+`still` names what was left running: when that ends, the work gets one more such line. A turn of your own has no
+`message` and `"wake":false`. `{"k":"given","ids":["e1a2b3"],"at":"…"}` says which
+of the ends in this journal were told: an id names an end only within its journal. When a session is deleted, its lines nobody was told go to the journal of the session they are for,
+with `of`, the deleted one, and `asked`, the first words of the work. mag 0.4.0 and older knows no
+`message`: it reads each line with `wake` as the end of all the work that session had.
+
+When a session rewrites a state, its journal gets `{"k":"state","at":"…","topic":"…","file":"…","before":"…","wrote":"…"}`,
+with what the file said before and the fingerprint (SHA-1) of what the session wrote; `at` is the time the file has
+since. An Undo is offered only while the file says the very text with that fingerprint. The lines that came and went
+are shown as long as that text is still found, in the file or as the `before` of another such line. The Undo is
+`{"k":"undone","change":"state:<session>:<at>","at":"…"}`. An older mag reads past `wrote` and past such an Undo. Its own
+lines have no `wrote`, so a state it wrote cannot be undone, and it wrote `at` a moment after the file.
 
 `context.md` may open with front matter:
 
@@ -138,12 +148,15 @@ Look at what was merged last week and tell me what I should know, in five lines.
 
 Claude Code takes at most 10,000 characters from a hook, so the context goes in through several `SessionStart` hooks, a
 part from each (`CONTEXT_PARTS` in `src/main/context.ts`): what the topic is, how work goes in mag, what the topics above
-say, the topic's own decisions, and its state. What is above and the topic's decisions may take two hooks each. After a
-compaction one more part says where the rest of the talk can be looked up. A session that goes on from another one gets
-two more (`SOURCE_PARTS`): the last answer of that one, or the report, word for word up to 8,000 characters, and, when it
-took its place, the child sessions, the given work and the reports. No entry is cut in the middle: when the
-decisions are too many, the newest go in whole and the others by their first words, and the session is told which file
-has the rest.
+say, the topic's own decisions, its state, and what is open there: the tasks, the other sessions, the messages to sort.
+What is above, the topic's decisions and its state may take two hooks each. After a compaction one more part says where
+the rest of the talk can be looked up. A session that goes on from another one gets two more (`SOURCE_PARTS`): the last
+answer of that one, or the report, word for word up to 8,000 characters, and, when it took its place, the child
+sessions, the given work and the reports. No entry is cut in the middle: when the decisions are too many, the newest go in
+whole and the others by their first words, and under the list stands how many are there only so, how many not at all,
+and in which file all of them are. A state goes in whole as far as two hooks hold it, about 18,600 characters; of a
+longer one the beginning, with the file that has the rest. A file that a `context.md` names and that cannot be read now
+is named as such.
 
 ## Joining workspaces
 

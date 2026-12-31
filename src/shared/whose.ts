@@ -15,8 +15,8 @@ const takersOf = (session: Session, sessions: readonly Session[]): readonly Sess
 /** The session this one stands under, by its id. */
 export const ownerOf = (session: Session, sessions: readonly Session[]): string | undefined => takersOf(session, sessions)[0]?.id ?? session.parent ?? session.by;
 
-/** Those that had to know what the person does in the session: its agent began it, or it took it over. The one that has to now is the first. */
-export const leadsOf = (session: Session, sessions: readonly Session[]): readonly string[] => [...takersOf(session, sessions).map(s => s.id), ...(session.by ? [session.by] : [])];
+/** The session that has to know what the person does in this one: its agent began it, or it took it over. */
+export const leadOf = (session: Session, sessions: readonly Session[]): string | undefined => takersOf(session, sessions)[0]?.id ?? session.by;
 
 /** Whether the session belongs to the other one now: it stands under it, or was begun by its agent. */
 export const isOf = (session: Session, above: string, sessions: readonly Session[]): boolean => {

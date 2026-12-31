@@ -3,7 +3,7 @@ import { chmodSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
-import { isCutOffByMag, lastLines, whyEnded, MID_TURN, type CutOff, type Ended, type LeftToPerson } from "../shared/process-end.ts";
+import { isCutOffByMag, lastLines, whyEnded, whyNotAnyMore, MID_TURN, type CutOff, type Ended, type GoesOn, type LeftAtLimit, type LeftToPerson } from "../shared/process-end.ts";
 import { EMPTY_INFO, footerInfo, infoFromHook, isMode, modelToKeep, runsWith, stripAnsi } from "../shared/session-info.ts";
 import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, nextStatus, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
@@ -12,7 +12,7 @@ import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import type { Author, Message, PutLine } from "../shared/journal.ts";
 import { lesserMode } from "../shared/schedule.ts";
 import { movedPath } from "../shared/tree.ts";
-import type { AgentPick, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartedFrom, StartOptions, StoredSession } from "../shared/types.ts";
+import type { AgentPick, AskedIn, HookEvent, Need, PermissionMode, Repick, Session, SessionInfo, StartedFrom, StartOptions, StoredSession } from "../shared/types.ts";
 import { hasDialog } from "../shared/screen-ask.ts";
 import { goBackIn } from "./go-back.ts";
 import { KEY_ENV, SESSION_ENV } from "./hook-server.ts";
@@ -77,6 +77,8 @@ type SessionsDeps = {
   onDied?(id: string, status: Session["status"]): void;
   /** The person, or an agent, stopped a session that mag was about to have go on. */
   onStoppedWaiting?(id: string): void;
+  /** It was to go on by itself after the usage limit, and does not: something else decided. */
+  onGoesOnNoMore?(id: string, was: GoesOn): void;
   /** The person put it away while it worked. */
   onPutAway?(id: string, status: Session["status"]): void;
   /** It is about to be deleted, with all that is written down of it. */
@@ -174,6 +176,8 @@ type Typed = {
   readonly id: string | undefined;
   /** The `n` of its last line there on where mag has it. */
   readonly n: number;
+  /** It has the session go on after the usage limit: it is typed only while the session is as it was refused then. */
+  readonly refusal?: GoesOn;
 };
 
 /** A message to send; with the id it has in the journal when it was said before. */
@@ -294,6 +298,7 @@ export type StartedBy = {
   readonly by?: string;
   readonly proposal?: string;
   readonly agentPick?: AgentPick;
+  readonly asked?: AskedIn;
   /** The person had it go on from another session, or take the place of one. */
   readonly source?: StartedFrom;
 };
@@ -335,6 +340,15 @@ const withoutMag = (s: SessionRecord, at: string): SessionRecord => {
   return { ...s, status: "closed", background: [], ...(was && { ended: { why: "mag", said: "", at, was } }) };
 };
 
+/** One that was to go on by itself after the usage limit does not. What stopped with its process meanwhile is no reason to go on either. */
+const leftAtLimit = (s: SessionRecord, why?: LeftAtLimit): SessionRecord => ({ ...s, goesOn: undefined, leftAtLimit: why, ended: undefined });
+
+/** Whatever changed in it, one that waits for the usage limit does so only as it was refused. */
+const asRefused = (s: SessionRecord): SessionRecord => {
+  const why = whyNotAnyMore(s);
+  return why ? leftAtLimit(s, why) : s;
+};
+
 const leaveToPerson = (s: SessionRecord, why: LeftToPerson): SessionRecord => ({ ...s, status: "closed", ...(s.ended && { ended: { ...s.ended, leftToPerson: why } }) });
 
 /** A crash this soon after mag had a session go on may be of that session's making: it is not tried again. */
@@ -347,6 +361,8 @@ const atMagStart = (s: SessionRecord, lastOpenAtMs: number): SessionRecord => {
   // Its row still says what it did: mag crashed.
   const wasRunning = s.status !== "closed" && !wasWaiting;
   const next = wasRunning ? withoutMag(s, s.lastActiveAt) : { ...s, status: "closed" as const, background: [] };
+  // It goes on when the usage limit is over, not because mag was closed.
+  if (next.goesOn) return next;
   if (!next.ended || !isCutOffByMag(next.ended) || next.ended.leftToPerson || next.hidden) return next;
   if (wasRunning && hadItGoOnAt !== undefined && lastOpenAtMs - Date.parse(hadItGoOnAt) < SOON_MS) return leaveToPerson(next, "crashed-soon");
   if (next.ended.was === undefined && Date.parse(next.ended.at) < lastOpenAtMs) return leaveToPerson(next, "older");
@@ -538,8 +554,12 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   const update = (id: string, patch: (r: SessionRecord) => SessionRecord) => {
-    list = list.map(r => (r.id === id ? changed(r, patch(r)) : r));
+    const before = list.find(r => r.id === id);
+    list = list.map(r => (r.id === id ? asRefused(changed(r, patch(r))) : r));
     sync([id]);
+    const after = list.find(r => r.id === id);
+    const isOver = before?.goesOn !== undefined && after !== undefined && after.goesOn === undefined;
+    if (isOver && after.magHadItGoOnAt === before.magHadItGoOnAt) deps.onGoesOnNoMore?.(id, before.goesOn);
   };
 
   const find = (id: string): SessionRecord => {
@@ -595,6 +615,7 @@ export const createSessions = (deps: SessionsDeps) => {
     const held = behind.flatMap(message => put(id, message, "held") ?? []);
     if (held.length > 0) queued.set(id, held);
     const how = wayOf(find(id), { kind: "resume" });
+    const beginsTurn = first !== undefined && !isCommand(first.text);
     // Not the id it had: the harness may still have a file by it, with nothing in it to go on from.
     const fresh = randomUUID();
     update(id, r => ({
@@ -602,9 +623,12 @@ export const createSessions = (deps: SessionsDeps) => {
       status: "starting",
       hidden: false,
       lastActiveAt: now(),
-      ended: undefined,
+      // One that waits for the usage limit is told then what stopped with its last process.
+      ended: r.goesOn && !beginsTurn ? r.ended : undefined,
+      ...(beginsTurn && { goesOn: undefined, leftAtLimit: undefined }),
       stoppedByClose: undefined,
       ...(how.kind === "new" && {
+        goesOn: undefined,
         resumeId: fresh,
         earlier: [...(r.earlier ?? []), r.resumeId],
         // Something was said in it once. A session that never came to start has lost nothing.
@@ -705,8 +729,11 @@ export const createSessions = (deps: SessionsDeps) => {
       if (!before) return;
       const isCut = AT_WORK.has(did) || comesBack(before.background ?? []);
       const why = whyEnded(code, wasReady);
+      // One that waits for the usage limit and does not start would be tried again and again.
+      const isLeft = !wasReady && before.goesOn !== undefined;
+      if (isLeft) goesOnNoMore(record.id, "failed");
       // One that was to go on and did not come to it still has to.
-      const was = before.ended?.was ?? (why === "work" ? { status: did, background: before.background ?? [] } : undefined);
+      const was = isLeft ? undefined : before.ended?.was ?? (why === "work" ? { status: did, background: before.background ?? [] } : undefined);
       const ended: Ended = { why, said: why === "start" ? lastLines(left) : "", at: now(), ...(was && { was }) };
       update(record.id, r => ({ ...r, status: "closed", background: [], ...(isCut && { ended }) }));
       if (AT_WORK.has(did)) deps.onDied?.(record.id, did);
@@ -724,14 +751,15 @@ export const createSessions = (deps: SessionsDeps) => {
   const doing = (id: string): Session["status"] => (booting.has(id) ? "starting" : (list.find(r => r.id === id)?.status ?? "closed"));
   const isAtWork = (id: string): boolean => AT_WORK.has(doing(id));
 
-  /** The turn is the person's if the session is not heard from for this long. */
-  const freeIfSilent = (id: string, ms: number) => {
+  /** The turn is the person's if the session is not heard from for this long; `then`: what else comes of that. */
+  const freeIfSilent = (id: string, ms: number, then?: () => void) => {
     const heard = find(id).lastActiveAt;
     setTimeout(() => {
       const record = list.find(r => r.id === id);
       if (record?.status !== "working" || record.lastActiveAt !== heard) return;
       compacting.delete(id);
       update(id, r => ({ ...r, status: "your-turn" }));
+      then?.();
     }, ms).unref();
   };
 
@@ -874,7 +902,7 @@ export const createSessions = (deps: SessionsDeps) => {
       // A question that came up meanwhile would take it for its answer.
       const waits = mustWait(id) || (await look(id)) || mustWait(id);
       // Its process went before it was typed: it is still held, and not for the next one.
-      if (ptys.get(id) !== pty) return;
+      if (ptys.get(id) !== pty || isCalledOff(id, message)) return;
       if (waits) queue(id, message);
       else typeNow(id, pty, message);
     }, wait);
@@ -886,9 +914,32 @@ export const createSessions = (deps: SessionsDeps) => {
     setTimeout(() => ptys.has(id) && deps.onChange(shown()), typing + takenMs + AFTER_MS).unref();
   };
 
+  /**
+   * Whether a message that has the session go on after the usage limit is not to be typed any more: it got another model or
+   * mode, asked something or began a turn since mag decided to send it. The session is then left to the person.
+   */
+  const isCalledOff = (id: string, { refusal }: Typed): boolean => {
+    const record = list.find(r => r.id === id);
+    if (!refusal || !record) return false;
+    if (record.leftAtLimit) return true;
+    const why = whyNotAnyMore({ ...record, goesOn: refusal });
+    if (record.failed && !why) return false;
+    const isInTurn = !record.failed;
+    update(id, r => ({ ...leftAtLimit(r, isInTurn ? undefined : why ?? undefined), status: !isInTurn && r.status === "working" ? "your-turn" : r.status }));
+    deps.onGoesOnNoMore?.(id, refusal);
+    return true;
+  };
+
+  /** What the person has written is back in the prompt, unless they wrote on in the empty one meanwhile: then it comes with the next message that is sent. */
+  const bringBack = (id: string, pty: Proc, draft: Draft) => {
+    const now = drafts.get(id) ?? NO_DRAFT;
+    if (now.text === draft.text && now.recalled === draft.recalled) pty.write(PUT_ASIDE);
+    else drafts.set(id, { ...now, text: now.text.slice(draft.text.length), aside: draft.text });
+  };
+
   /** What the person is writing there themself is put aside first, else it would be sent with it. */
   const typeNow = (id: string, pty: Proc, message: Typed) => {
-    if (!put(id, message, "handed")) return;
+    if (!message.refusal && !put(id, message, "handed")) return;
     noteSent(id, message.text);
     typedAt.set(id, Date.now());
     askIfTaken(id);
@@ -901,14 +952,22 @@ export const createSessions = (deps: SessionsDeps) => {
       if (await look(id)) drafts.set(id, { ...NO_DRAFT, text: message.text });
       else pty.write("\r");
     };
+    const begin = () => {
+      // One that could still be called off was said to nobody until now.
+      if (message.refusal) put(id, asTyped(id, { text: message.text, by: "mag" }), "handed");
+      taking(typeInto(pty, message, enter));
+    };
     if (!isDrafting(draft)) {
       drafts.set(id, afterSending(draft));
-      taking(typeInto(pty, message, enter));
+      begin();
       return;
     }
     pty.write(PUT_ASIDE);
     taking(ASIDE_MS + message.text.length / PIECE);
-    setTimeout(() => taking(typeInto(pty, message, enter)), ASIDE_MS);
+    setTimeout(() => {
+      if (isCalledOff(id, message)) bringBack(id, pty, draft);
+      else begin();
+    }, ASIDE_MS);
   };
 
   const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
@@ -963,7 +1022,16 @@ export const createSessions = (deps: SessionsDeps) => {
   /** It is shown as starting and has no process: mag has it go on in a moment. */
   const waitsToGoOn = (id: string): boolean => !ptys.has(id) && list.some(r => r.id === id && r.status === "starting" && r.ended !== undefined);
 
+  /** One that waits for the usage limit does not go on by itself; nothing for any other. */
+  const goesOnNoMore = (id: string, why?: LeftAtLimit) => {
+    if (list.some(r => r.id === id && r.goesOn)) update(id, r => leftAtLimit(r, why));
+  };
+
   const interrupt = (id: string): Promise<boolean> => {
+    const waiting = list.find(r => r.id === id && r.goesOn);
+    goesOnNoMore(id, "stopped");
+    // Its turn is over: an Esc in its terminal would be for something else there.
+    if (waiting && waiting.status !== "working") return Promise.resolve(false);
     if (waitsToGoOn(id)) {
       update(id, r => leaveToPerson(r, "stopped"));
       deps.onStoppedWaiting?.(id);
@@ -1012,6 +1080,9 @@ export const createSessions = (deps: SessionsDeps) => {
     if (!isOther(record, event)) return record;
     return {
       ...record,
+      // What the usage limit broke off is not in this one.
+      goesOn: undefined,
+      leftAtLimit: undefined,
       resumeId: event.session_id,
       earlier: [...(record.earlier ?? []).filter(own => own !== event.session_id), record.resumeId],
     };
@@ -1030,7 +1101,7 @@ export const createSessions = (deps: SessionsDeps) => {
   };
 
   // Written down at once: the next time mag starts it could not tell any more.
-  if (deps.alone) sync(list.filter(r => r.ended?.leftToPerson || waitsToGoOn(r.id)).map(r => r.id));
+  if (deps.alone) sync(list.filter(r => r.ended?.leftToPerson || r.goesOn || waitsToGoOn(r.id)).map(r => r.id));
 
   return {
     list(): readonly Session[] {
@@ -1085,6 +1156,7 @@ export const createSessions = (deps: SessionsDeps) => {
         ...(from.by && { by: from.by }),
         ...(from.proposal && { proposal: from.proposal }),
         ...(from.agentPick && { agentPick: from.agentPick }),
+        ...(from.asked && { asked: from.asked }),
         ...from.source,
       };
       list = [...list, record];
@@ -1113,6 +1185,41 @@ export const createSessions = (deps: SessionsDeps) => {
     /** The latest active first. */
     toGoOn(): readonly Session[] {
       return list.filter(r => waitsToGoOn(r.id)).map(publicView).sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
+    },
+
+    /**
+     * The usage limit broke off its last turn: writes down when it goes on by itself, or why it does not. Says whether it
+     * does: not one that began another turn or was closed meanwhile.
+     */
+    atLimit(id: string, then: Pick<GoesOn, "at" | "after"> | LeftAtLimit): boolean {
+      const { failed, hidden, status, info = EMPTY_INFO } = find(id);
+      if (!failed || hidden || AT_WORK.has(status)) return false;
+      const goesOn = typeof then === "string" ? undefined : { ...then, model: info.model, mode: info.mode };
+      update(id, r => ({ ...r, goesOn, leftAtLimit: typeof then === "string" ? then : undefined }));
+      return goesOn !== undefined;
+    },
+
+    goesOnNoMore,
+
+    /**
+     * The usage limit is over, and its process is told so. First its row says that mag had it go on and that it works, in
+     * one write: when mag falls over right after that, it is left to the person.
+     */
+    goOnAfterLimit(id: string, text: string) {
+      const { goesOn } = find(id);
+      update(id, ({ ended, ...r }) => ({
+        ...r,
+        goesOn: undefined,
+        magHadItGoOnAt: now(),
+        status: "working",
+        // Until it was told: mag may be closed again before that.
+        ...(ended && { ended: { ...ended, was: { status: "working", background: ended.was?.background ?? [] } } }),
+      }));
+      freeIfSilent(id, OPENING_MS, () => {
+        update(id, r => ({ ...r, leftAtLimit: "failed" }));
+        if (goesOn) deps.onGoesOnNoMore?.(id, goesOn);
+      });
+      pass(id, { text, own: false, id: undefined, n: 0, refusal: goesOn });
     },
 
     couldNotGoOn(id: string, why: LeftToPerson) {
@@ -1227,7 +1334,9 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /** Closes the session: ends its process and hides it. The person's message opens it again. */
     putAway(id: string) {
-      const going = cutOffOf(find(id));
+      const { goesOn } = find(id);
+      const going = cutOffOf(find(id)) ?? (goesOn && { status: "your-turn", background: [] });
+      goesOnNoMore(id);
       if (isAtWork(id)) deps.onPutAway?.(id, doing(id));
       void end(id);
       isDone("close", id);
@@ -1239,7 +1348,7 @@ export const createSessions = (deps: SessionsDeps) => {
         hidden: true,
         ended: undefined,
         needs: undefined,
-        ...(going && { stoppedByClose: { ...going, at: now() } }),
+        ...(going && { stoppedByClose: { ...going, at: now(), ...(goesOn && { goesOnAt: goesOn.at }) } }),
       }));
     },
 
@@ -1344,6 +1453,7 @@ export const createSessions = (deps: SessionsDeps) => {
       if (isDrafting(drafts.get(id) ?? NO_DRAFT)) return "Something is typed in the session's terminal and not sent. Send it or take it away first.";
       const messages = deps.promptsFrom?.(id, message) ?? [];
       if (messages.length === 0) return "That message is no longer in the conversation.";
+      goesOnNoMore(id, "stopped");
       goingBack.add(id);
       try {
         const isNew = !ptys.has(id);
@@ -1432,17 +1542,19 @@ export const createSessions = (deps: SessionsDeps) => {
       const background = backgroundAfter(listed, event);
       // The first message of a run is its recipe; one after its first answer is someone's, unless mag or the harness wrote it.
       const talked = (r: SessionRecord) => r.schedule !== undefined && r.lastMessage !== "" && prompt !== null && !isWake(prompt) && !isNobodys(prompt, listed);
+      const failed = failedAfter(known.failed ?? false, event);
       update(id, r => ({
         ...follow(r, event),
         ...(talked(r) && { talked: true }),
+        ...(!failed && { goesOn: undefined, leftAtLimit: undefined }),
         deaf: undefined,
-        ended: opens ? r.ended : undefined,
+        ended: opens || (r.goesOn && failed) ? r.ended : undefined,
         background,
         info: infoFromHook(r.info ?? EMPTY_INFO, event, switchedFrom.get(id)),
         nextModel: modelToKeep(r.nextModel, event),
         status: asking ? "needs-you" : nextStatus(r.status, event, opens),
         unread: unreadAfter(r.unread ?? false, event, woken.has(id)),
-        failed: failedAfter(r.failed ?? false, event),
+        failed,
         // A reminder that the session waits is not work in it.
         lastActiveAt: event.hook_event_name === "Notification" ? r.lastActiveAt : now(),
         ...(event.last_assistant_message

@@ -13,7 +13,7 @@ export type End = {
   readonly book: string;
   /** Who has to know: the session that gave the work. */
   readonly to: string;
-  /** It is woken: by work it gave, and once by what the person then had done there. Anything else comes along with something else. */
+  /** The end is that of work it gave, so it is woken. What the person asked for there only comes along with something else. */
   readonly wake: boolean;
   readonly failed: boolean;
   readonly text: string;
@@ -21,8 +21,6 @@ export type End = {
   readonly still?: string;
   /** The message that gave the work the turn was for. None on a turn of the person's own, nor from a mag up to 0.4. */
   readonly message?: string;
-  /** It was a turn of the person's own, which is no report of given work, also when it wakes. An end with neither this nor `message` is of a mag up to 0.4. */
-  readonly by?: "owner";
   /** The first words of that work, when its message went with a deleted session. */
   readonly asked?: string;
   readonly given: boolean;
@@ -36,16 +34,14 @@ export type EndLine = { readonly name: string; readonly place: string; readonly 
 
 /**
  * Of the ends written to one session, in the order they were written, those it still has to be told: the last one of
- * each piece of work it gave, and beside them the last one of what the person did in each session, and what they did
- * there that wakes it. An end before one
+ * each piece of work it gave, and beside them the last one of what the person did in each session. An end before one
  * that was told is told with it.
  */
 export const waitingIn = (ends: readonly End[]): readonly End[] => {
   const last = new Map<string, End>();
   for (const end of ends) {
     const quiet = `${end.session} quiet`;
-    const waking = end.by === "owner" ? `${end.session} answer` : `${end.session} work ${end.message ?? ""}`;
-    const kind = end.wake ? waking : quiet;
+    const kind = end.wake ? `${end.session} work ${end.message ?? ""}` : quiet;
     if (!end.given) last.set(kind, end);
     else for (const told of [kind, quiet]) last.delete(told);
   }
@@ -86,8 +82,8 @@ export const howOf = (end: End): string =>
 
 /** What the person did there is no report of given work, and says so. */
 const askedOf = ({ asked, end }: EndLine): string => {
-  if (end.by === "owner") return ", asked by the person";
-  return asked ? `, asked "${asked.replace(/"/g, "'")}"` : "";
+  if (asked) return `, asked "${asked.replace(/"/g, "'")}"`;
+  return end.wake || end.message ? "" : ", asked by the person";
 };
 
 const lineOf = (line: EndLine, max: number): string => {
@@ -108,6 +104,9 @@ export const wakeText = (lines: readonly EndLine[]): string => `${ENDS_MARK}\n\n
 /** The same for a session that is at work or was just written to: it only comes along. */
 export const alongText = (lines: readonly EndLine[], room = ENDS_MAX): string => `${ALONG_MARK}\n${all(lines, room - ALONG_MARK.length - 1)}`;
 
+/** An end by its name: its id is unique only among those of the session that ended, wherever it is written down. */
+export const endName = (end: Pick<End, "session" | "id">): string => `${end.session}|${end.id}`;
+
 export type EndNote = { readonly name: string; readonly session: string; readonly failed: boolean; readonly still: string };
 
 /** A message with which mag itself begins a turn. The answer to it may be that nothing is needed. */
@@ -118,8 +117,12 @@ const LINES = /^- "(.+?)" \(session ([\w-]+)(?:, in ".*?")?(?:, asked (?:"(.*?)"
 /** What a line of such a message is about: the work, by its first words, or a turn of the person's own in that session. */
 export type Told = { readonly session: string; readonly asked: string; readonly isPersons: boolean };
 
-export const toldIn = (text: string): readonly Told[] =>
-  text.includes(ENDS_MARK) ? [...text.matchAll(LINES)].map(([, , session = "", asked = "", person]): Told => ({ session, asked, isPersons: person !== undefined })) : [];
+const toldBehind = (mark: string, text: string): readonly Told[] =>
+  text.includes(mark) ? [...text.matchAll(LINES)].map(([, , session = "", asked = "", person]): Told => ({ session, asked, isPersons: person !== undefined })) : [];
+
+/** What the message that woke a session told, and what a session at work was told along with a step. */
+export const toldIn = (text: string): readonly Told[] => toldBehind(ENDS_MARK, text);
+export const toldAlong = (text: string): readonly Told[] => toldBehind(ALONG_MARK, text.slice(Math.max(0, text.indexOf(ALONG_MARK))));
 
 /** The sessions such a message is about; null when it is another message. */
 export const endsIn = (text: string): readonly EndNote[] | null =>

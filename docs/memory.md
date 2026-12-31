@@ -30,6 +30,21 @@ sessions here know", opens the decisions and the state.
   decision the session sees the lines of the description and of the state that are closest to it, so that an old one is
   mended at once. After a topic gets another name, mag tells the next of its sessions that does something where the old
   one still stands.
+- **The state says how old it is.** Each session that starts is given `state.md` whole, up to about 18,600 characters,
+  with when it was written, by which session while nobody wrote there past mag, and how many sessions of the topic
+  ended a turn since. A session may make it as long as it wants, and hears once what that costs when it goes over 4,800
+  characters, whether it wrote with `write_state`, Edit, Write or a command that names the file: every session reads all
+  of it, so details and what is finished belong in a file of their own that the state names. When a session rewrote it
+  with `write_state`, the chat shows which lines came and went, with Undo as long as nobody wrote there since.
+- **What a session does not have is named.** mag counts as known to a session only what stood in the parts it was
+  given, what it was told since and what it wrote itself. A long list of decisions ends with how many are there by their
+  first words and how many not at all. One that was left out is told whole when it changes. A session cannot write over a
+  state or a description it has not got whole: it is shown what the file says first.
+- **A file that cannot be read is not an empty one.** When a `context.md` names a file for the decisions, the state or
+  the backlog and it is not there now, as on another branch, or a file does not open, the topic's page and the
+  sessions that start say "Cannot be read now" with its path. An open session is told once. Nothing in it counts as
+  gone, and once it is back, the sessions hear what changed in it. While its folder is not there, no session writes the
+  state or a decision there: mag refuses with the path, instead of making a new folder in the place of one that is away.
 - **A complaint is no decision.** When you say what is wrong or missing, the session is told to record what you want
   to be so in the end, and a way to it only when you named that way yourself. A way it worked out from your complaint is
   its proposal until you take it up.
@@ -78,12 +93,16 @@ in the background, the one silent longest first, and says so once, on the worksp
 A long session fills Claude Code's context. Claude Code then compacts it: a summary takes the place of what was said,
 the last messages stay word for word, and the work goes on. On a Claude subscription it writes the summary in the
 background while there is still room, so nothing waits for it. mag never compacts by itself and changes no setting of
-it. It adds four things:
+it. It adds five things:
 
-- **What to keep.** As the summary is begun, mag asks for what stands in no file: why something was chosen, what was
-  tried and dropped, what was promised and not done yet, and what you said in passing about how you want things done.
+- **What to keep.** As the summary is begun, mag asks for what stands in no file, under one heading, "In no file": why
+  something was chosen, what was tried and dropped, what was promised and not done yet, and what you said in passing
+  about how you want things done.
+- **What to put away.** Right after it the session is asked, once, to write these down where they last: as decisions, in
+  the state, in a file the state names; when it plans, as soon as the mode is over. mag does not check that it was done.
 - **The topic's files go in again,** so what was decided does not depend on the summary.
-- **Your messages that were not sorted yet come back whole,** so a decision in one of them can still be recorded.
+- **All your messages that were not sorted yet come back,** whole as long as they fit, else as much of each as there is
+  room for, so a decision in one of them can still be recorded.
 - **The whole talk can be searched** (`read_session` with `find`, also from before a compaction or a `/clear`). The
   session is told to look there before it says that it does not know or asks you again: by itself it does not think of
   that.
@@ -104,18 +123,18 @@ and what you send meanwhile goes in after it.
   below it that is done, which is for the work that part was given for. A turn you began is yours. A session is done
   with its work once nothing is left that brings it back by itself: an agent it sent, or a session it gave a part to.
   A command, a monitor or a timer may run for good, so it holds no report back; the report names it, and when it ends
-  after all, its turn is reported too. A report waits while you write in that session, and not while it is at other
+  after all, its turn is reported too. A session the usage limit broke off is still at its work as long as it is to go on
+  by itself; that it stopped is reported only when it does not. One that waits for the limit is not woken by work it gave out: what
+  ended comes along when it goes on, or with your next message there. A report waits while you write in that session, and not while it is at other
   given work. Ends within twenty seconds go together, in one turn. That session writes to you when what you asked for
   is ready, when you have to decide, or when something does not agree; otherwise it says nothing, and only a line
-  names the work that finished. When a session it started ends its work with a question, you answer there, and what
-  comes of that wakes it once, told as asked by you. What else you ask for in a session it started wakes nobody, nor
-  does work you stopped or a turn of yours that broke off: it learns of them with your next message there, in a short
-  line beside the reports. In a session it did not start, what you ask for reaches nobody. A session you closed is not
-  woken: the report stands on its topic's page, under Unread, leads to where it was said, and is told once you write
-  to that session again, or once you continue from it in a new one; Dismiss takes it off the page untold. One you deleted is told nothing, and what a deleted session had not told goes to the one that
-  gave it the work. A session you began yourself has only you to tell, with its mark. What you have typed in a
-  terminal and not sent is put aside for that moment and comes back. Ends that came while mag was closed are found
-  when it opens.
+  names the work that finished. What you ask for in a session it started wakes nobody, also when you answer a question
+  its work ended with, nor does work you stopped: it learns of both with its next step, in a short line beside the
+  reports. In a session it did not start, what you ask for reaches nobody. A session you closed is not woken: the
+  report stands on its topic's page, under Unread, leads to where it was said, and is told once you write to that
+  session again, or once you continue from it in a new one; Dismiss takes it off the page untold. One you deleted is told nothing, and what a deleted session had not told goes to the one that gave it
+  the work. A session you began yourself has only you to tell, with its mark. What you have typed in a terminal and
+  not sent is put aside for that moment and comes back. Ends that came while mag was closed are found when it opens.
 - **Whoever gives work out coordinates it.** A topic has no chat above its sessions: the session you asked for the whole
   thing gives parts to others, looks at what comes back, and keeps the topic's files true.
 - **You can go on from closed work without carrying it over.** Continue in a new session, on a closed session or on a

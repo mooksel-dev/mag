@@ -1,7 +1,7 @@
 import { needWords, openNeeds } from "./needs.ts";
 import type { CutOff } from "./process-end.ts";
 import { isTimer } from "./status.ts";
-import { clock, momentOf } from "./time.ts";
+import { atAbout, clock, momentOf } from "./time.ts";
 import { isLive } from "./tree.ts";
 import type { BackgroundTask, Session, WorkRef } from "./types.ts";
 import { ownerOf, workTakerOf } from "./whose.ts";
@@ -9,8 +9,11 @@ import { ownerOf, workTakerOf } from "./whose.ts";
 // What closing a session stops, in the words the person reads before it and everybody after it, and what goes on without
 // it. mag knows what was going at that moment, not what became of it.
 
+/** What a session is at; `goesOnAt`: it waits for the end of the usage limit, about then, and was to go on by itself. */
+type Going = CutOff & { readonly goesOnAt?: string };
+
 /** What a session did when it was closed. */
-export type StoppedByClose = CutOff & { readonly at: string };
+export type StoppedByClose = Going & { readonly at: string };
 
 const KINDS: Readonly<Record<string, readonly [string, string]>> = {
   subagent: ["the agent", "agents"],
@@ -38,9 +41,10 @@ const curly = (name: string): string => `“${name}”`;
 const straight = (name: string): string => `"${name.replace(/"/g, "'")}"`;
 
 /** "its turn, 2 agents (“Check the prices”, “Read the list”), the command “pnpm dev”"; "" for nothing. */
-const goingWords = (was: CutOff, quote = curly): string =>
+const goingWords = (was: Going, quote = curly): string =>
   [
     inTurn(was) ? "its turn" : "",
+    was.goesOnAt ? `the wait for the usage limit (it was to go on by itself ${atAbout(was.goesOnAt)})` : "",
     ...[...Object.keys(KINDS), ""].map((kind) => {
       const tasks = was.background.filter(t => kindOf(t) === kind);
       return tasks.length > 0 ? named(kind, tasks, quote) : "";
@@ -114,7 +118,7 @@ export const deletingWords = (session: Session, sessions: readonly Session[], ti
 };
 
 const leaving = (session: Session): readonly string[] => {
-  const stops = goingWords({ status: session.status, background: session.background ?? [] });
+  const stops = goingWords({ status: session.status, background: session.background ?? [], ...(session.goesOn && { goesOnAt: session.goesOn.at }) });
   return [...(stops ? [`Stops: ${stops}.`] : []), ...unanswered(session)];
 };
 

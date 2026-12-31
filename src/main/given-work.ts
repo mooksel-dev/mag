@@ -1,7 +1,7 @@
-import { ASKED_MAX, isWake, toldIn, type End, type Told } from "../shared/ends.ts";
+import { ASKED_MAX, isWake, toldIn, type End } from "../shared/ends.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
-import { isGoOn } from "../shared/process-end.ts";
+import { isAfterLimit, isGoOn } from "../shared/process-end.ts";
 import { firstLine } from "../shared/status.ts";
 import { AGENT_WROTE } from "../shared/tail.ts";
 import { isTaskNotice, noticeCall, type ChatItem } from "../shared/transcript.ts";
@@ -31,8 +31,8 @@ type GivenWorkDeps = {
   itemsOf(id: string): readonly ChatItem[];
 };
 
-/** A command the harness runs by itself is no turn. */
-const opens = (item: ChatItem): boolean =>
+/** Whether an item begins a turn. A command the harness runs by itself is none. */
+export const opens = (item: ChatItem): boolean =>
   (item.kind === "user" && !item.midTurn) || (item.kind === "command" && item.prompt === true) || (item.kind === "note" && item.task === true && !item.midTurn);
 
 const turnsIn = (items: readonly ChatItem[]): readonly Turn[] => {
@@ -131,7 +131,12 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
    */
   const worksAt = (id: string, turns: readonly Turn[], moment: string): readonly Message[] | null => {
     const began = turns.filter(turn => turn[0] && opens(turn[0]) && itemAt(turn[0]) <= moment).at(-1);
-    if (began) return worksIn(id, turns, turns.indexOf(began));
+    if (began) {
+      // What came into that turn later was not known yet.
+      const soFar = began.filter(item => itemAt(item) <= moment).map(item => (item.told ? { ...item, told: item.told.filter(t => t.at <= moment) } : item));
+      const at = turns.indexOf(began);
+      return worksIn(id, [...turns.slice(0, at), soFar], at);
+    }
     const word = journal.of(id).messages.filter(m => m.by !== "mag" && !m.dropped && !m.joined && !isReport(m) && m.at <= moment).at(-1);
     return word ? [word].filter(isWork) : null;
   };
@@ -142,10 +147,6 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     const named = parts.filter(m => (which.message ? m.id === which.message : which.asked ? firstWords(m) === which.asked : true));
     return named.at(-1);
   };
-
-  /** Whether the giver was woken by this, and not only told of it beside something else. */
-  const isWaking = (giver: string, text: string, { session, isPersons }: Told): boolean =>
-    !isPersons || journal.of(session).ends.some(e => e.to === giver && e.wake && e.by === "owner" && text.includes(firstLine(e.text)));
 
   /** The person had the session take over a part that another one gave: it is for none of the work it was given itself. */
   const isTakenOver = (id: string, part: Message): boolean => part.from !== undefined && part.from !== id;
@@ -164,10 +165,31 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
   const worksOfWord = (id: string, turns: readonly Turn[], text: string, said: readonly Message[], until: string): readonly Message[] => {
     const report = said.find(isReport);
     if (report) return worksOfParts(id, turns, [partOf(id, report.from ?? "", {}, report.at)], until);
-    const told = toldIn(text).filter(t => isWaking(id, text, t));
+    const told = toldIn(text).filter(t => !t.isPersons);
     if (told.length > 0) return worksOfParts(id, turns, told.map(t => partOf(id, t.session, t, until || "~")), until);
+    // Nothing came between that turn and this one: what it was for, this one is for.
+    const before = isGoOn(text) && turns.length > 0 ? worksIn(id, turns, turns.length - 1) : [];
+    const isOpen = (work: Message): boolean => unfinished(id).some(m => m.id === work.id);
+    if (isAfterLimit(text) && before.length > 0) return before;
+    if (before.some(isOpen)) return before.filter(isOpen);
     const last = takenLast(id, until);
-    return last.length === 0 && isGoOn(text) && turns.length > 0 ? worksIn(id, turns, turns.length - 1) : last;
+    return last.length > 0 ? last : before;
+  };
+
+  /** Nothing says what a part was given for: only when there is one piece of work it can be is it that, so that nobody hears of another's. */
+  const onlyOne = (id: string): readonly Message[] => (unfinished(id).length === 1 ? unfinished(id) : []);
+
+  /** The work a turn was told of ended parts of, beside what it was at. */
+  const worksOfTold = (id: string, turns: readonly Turn[], at: number): readonly Message[] => {
+    const turn = turns[at] ?? [];
+    const began = itemAt(turn[0]);
+    return turn.flatMap(item => item.told ?? []).filter(t => !t.isPersons).flatMap((t) => {
+      const part = partOf(id, t.session, t, t.at);
+      if (!part) return onlyOne(id);
+      const isStopped = journal.of(t.session).ends.filter(e => e.message === part.id && e.at <= t.at).at(-1)?.wake === false;
+      // What this very turn gave out is of what the turn is for already.
+      return isStopped || (began !== "" && part.at >= began) ? [] : worksOfPart(id, turns.slice(0, at), part) ?? onlyOne(id);
+    });
   };
 
   const once = (works: readonly Message[]): readonly Message[] => works.filter((m, i) => works.findIndex(other => other.id === m.id) === i);
@@ -190,7 +212,7 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
       const isTimer = i === 0 && item.kind === "user" && item.sent === true && said.length === 0;
       return isTimer ? leftRunning(id, until) : [];
     });
-    return once(works);
+    return once([...works, ...worksOfTold(id, turns, at)]);
   };
 
   const isPersonsOwn = (m: Message): boolean => m.by === "owner" || m.by === "schedule";
@@ -238,7 +260,10 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
 
     /** The work of a session that these ends of parts are for. */
     worksOf(id: string, ends: readonly End[]): readonly Message[] {
-      return once(worksOfParts(id, turnsIn(itemsOf(id)), ends.map(e => partOf(id, e.session, e, e.at))));
+      const turns = turnsIn(itemsOf(id));
+      return once(ends.flatMap((e) => {
+        return worksOfPart(id, turns, partOf(id, e.session, e, e.at)) ?? onlyOne(id);
+      }));
     },
 
     /** The harness says that a turn begins, and with what. */
@@ -246,10 +271,11 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
       prompts.set(id, prompt);
     },
 
-    /** The turn the session is on, or was on last. */
-    ofTurn(id: string): Whose {
-      const turns = turnsIn(itemsOf(id));
-      const prompt = prompts.get(id);
+    /** The turn the session is on, or was on last; `moment`: the one it was on then. */
+    ofTurn(id: string, moment = ""): Whose {
+      const all = turnsIn(itemsOf(id));
+      const turns = moment ? all.filter(turn => itemAt(turn[0]) <= moment) : all;
+      const prompt = moment ? undefined : prompts.get(id);
       const last = turns.at(-1);
       const first = last?.[0];
       if (!last || !first || !opens(first) || (prompt !== undefined && !has(last, prompt))) return fromJournal(id, turns, prompt);

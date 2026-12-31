@@ -104,7 +104,7 @@ export const waitsWith = (session: Session): string =>
  */
 export const waitsIn = (session: Session): readonly Wait[] => {
   if (session.hidden || session.status === "working" || session.status === "starting") return [];
-  return waitsOf(session.status === "your-turn" ? (session.background ?? []) : [], session.waits);
+  return waitsOf(session.status === "your-turn" ? (session.background ?? []) : [], session.waits, session.goesOn);
 };
 
 /** How a topic under this one stands, with all that is under it. */

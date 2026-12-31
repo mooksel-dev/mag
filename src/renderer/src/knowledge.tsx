@@ -37,6 +37,7 @@ const inShort = (page: TopicPage): string => {
   const { added = [], gone = [], changed = [] } = page.elsewhere ?? {};
   const elsewhere = added.length + gone.length + changed.length;
   return [
+    page.unreadable.length > 0 ? `cannot be read now: ${page.unreadable.map(file => file.split("/").at(-1)).join(", ")}` : "",
     force > 0 ? `${force} decision${force === 1 ? "" : "s"}` : "",
     elsewhere > 0 ? `${elsewhere} changed in the file` : "",
     page.state ? `state written ${since(page.stateAt)}` : "",
@@ -58,10 +59,17 @@ export const Knowledge: React.FC<KnowledgeProps> = (props) => {
   const dropped = page.decisions.filter(e => e.kind === "dropped");
   const other = page.decisions.filter(e => e.kind === "other");
   const hasDecisions = page.decisions.length + page.waiting.length > 0 || page.elsewhere !== null;
-  if (!hasDecisions && !page.state && page.files.length + page.offers.length + page.above.length === 0) return null;
+  if (!hasDecisions && !page.state && page.files.length + page.offers.length + page.above.length + page.unreadable.length === 0) return null;
   return (
     <FoldedSection title="What sessions here know" note={inShort(page)} openFor={page.decisions.some(e => e.id === goTo?.id) ? goTo : null}>
       <div className="known">
+        {page.unreadable.map(file => (
+          <p key={file} className="offer">
+            Cannot be read now:
+            {" "}
+            <code>{file}</code>
+          </p>
+        ))}
         {hasDecisions
           ? (
               <Section

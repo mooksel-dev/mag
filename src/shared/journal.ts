@@ -102,8 +102,16 @@ export type RecordedLine = {
 
 export type UndoneLine = { readonly k: "undone"; readonly change: string; readonly at: string };
 
-/** A session rewrote where a topic stands: what the file said before it. */
-export type StateLine = { readonly k: "state"; readonly at: string; readonly topic: string; readonly file: string; readonly before: string };
+/** A session rewrote where a topic stands, at the time its file then has: what the file said before it. */
+export type StateLine = {
+  readonly k: "state";
+  readonly at: string;
+  readonly topic: string;
+  readonly file: string;
+  readonly before: string;
+  /** The fingerprint of what it wrote; not in a line of a mag that had no receipts for it. */
+  readonly wrote?: string;
+};
 
 /** A session rewrote what a topic says of itself: the whole file before it and since. */
 export type BriefLine = {
@@ -187,19 +195,23 @@ export type Recorded = Omit<RecordedLine, "k"> & { readonly session: string; rea
 
 export type Brief = Omit<BriefLine, "k"> & { readonly session: string; readonly undone: boolean };
 
+/** A state a session wrote. Its line has no id and names no message: the id is made of what never changes in it, the message is the last one before it. */
+export type StateWrite = Omit<StateLine, "k"> & { readonly session: string; readonly change: string; readonly message: string; readonly undone: boolean };
+
 export type Question = Omit<QuestionLine, "k"> & { readonly session: string; readonly pick?: Choice };
 
 export type Journal = {
   readonly messages: readonly Message[];
   readonly changes: readonly Recorded[];
   readonly briefs: readonly Brief[];
+  readonly states: readonly StateWrite[];
   readonly ends: readonly End[];
   readonly questions: readonly Question[];
   /** The messages of other sessions' agents the harness took, and whose work has no end yet, in the order it took them. No end is written while something is left that brings the session back by itself. */
   readonly open: ReadonlySet<string>;
 };
 
-export const EMPTY_JOURNAL: Journal = { messages: [], changes: [], briefs: [], ends: [], questions: [], open: new Set() };
+export const EMPTY_JOURNAL: Journal = { messages: [], changes: [], briefs: [], states: [], ends: [], questions: [], open: new Set() };
 
 const parseLine = (raw: string): JournalLine | null => {
   try {
@@ -221,6 +233,7 @@ export const readJournal = (session: string, source: string): Journal => {
   const messages = new Map<string, Message>();
   const changes = new Map<string, Recorded>();
   const briefs = new Map<string, Brief>();
+  const states = new Map<string, StateWrite>();
   const ends = new Map<string, End>();
   const questions = new Map<string, Question>();
   const patch = (id: string, more: Partial<Message>) => {
@@ -285,6 +298,13 @@ export const readJournal = (session: string, source: string): Journal => {
         briefs.set(line.change, { ...brief, session, undone: false });
         break;
       }
+      case "state": {
+        const { k: _k, ...state } = line;
+        const change = `state:${session}:${line.at}`;
+        const message = [...messages.values()].filter(m => !m.dropped).at(-1)?.id ?? "";
+        states.set(change, { ...state, session, change, message, undone: false });
+        break;
+      }
       case "kept": {
         const known = changes.get(line.change);
         if (known) changes.set(line.change, { ...known, kept: true });
@@ -293,7 +313,7 @@ export const readJournal = (session: string, source: string): Journal => {
       case "ended": {
         const { k: _k, ...end } = line;
         ends.set(line.id, { ...end, session: line.of ?? session, book: session, given: false });
-        if (!line.wake || line.of || line.by === "owner") break;
+        if (!line.wake || line.of) break;
         // One that names no work is of a mag that kept them by the session: it stood for all of them.
         for (const id of line.message ? [line.message] : [...open]) close(id);
         break;
@@ -319,11 +339,13 @@ export const readJournal = (session: string, source: string): Journal => {
         if (known) changes.set(line.change, { ...known, undone: true });
         const brief = briefs.get(line.change);
         if (brief) briefs.set(line.change, { ...brief, undone: true });
+        const state = states.get(line.change);
+        if (state) states.set(line.change, { ...state, undone: true });
         break;
       }
     }
   }
-  return { messages: [...messages.values()], changes: [...changes.values()], briefs: [...briefs.values()], ends: [...ends.values()], questions: [...questions.values()], open };
+  return { messages: [...messages.values()], changes: [...changes.values()], briefs: [...briefs.values()], states: [...states.values()], ends: [...ends.values()], questions: [...questions.values()], open };
 };
 
 /** Where the topics and their files are after a topic was moved: each as it is now, or as it was. */

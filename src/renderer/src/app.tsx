@@ -380,7 +380,7 @@ export const App: React.FC = () => {
   const titleOf = (path: string): string => findTopic(workspace.tree, path)?.title ?? path;
 
   /** Whether ending the session would stop anything of its own. */
-  const goesOn = (target: Session): boolean => target.status === "working" || target.status === "needs-you" || (target.background ?? []).length > 0;
+  const goesOn = (target: Session): boolean => target.status === "working" || target.status === "needs-you" || target.goesOn !== undefined || (target.background ?? []).length > 0;
 
   const putAway = async (target: Session) => {
     const what = closingWords(target, sessions, titleOf);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { closingWords, deletingWords, stoppedIn, stoppedLine, stoppedNote } from "./closing.ts";
-import { clock } from "./time.ts";
+import { atAbout, clock } from "./time.ts";
 import type { BackgroundTask, Session } from "./types.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2030, 2, 12, 10, minute)).toISOString();
@@ -56,6 +56,13 @@ test("after it was closed the chat says what was still going, and when, until it
   // A mag up to 0.4 started it and did not take this off the row.
   assert.equal(stoppedIn({ ...closed, began: at(6) }), null);
   assert.equal(stoppedIn(row("b")), null);
+});
+
+test("closing one that waits for the usage limit ends that wait, and says so before and after", () => {
+  const goesOn = { at: at(50), after: "x", model: "", mode: "" } as const;
+  const wait = `the wait for the usage limit (it was to go on by itself ${atAbout(at(50))})`;
+  assert.deepEqual(closingWords(row("a", { failed: true, goesOn, background: [SERVER] }), [], titleOf), [`Stops: ${wait}, the command “pnpm dev”.`]);
+  assert.equal(stoppedLine({ status: "your-turn", background: [], goesOnAt: at(50), at: at(5) }), `Still going when it was closed, ${clock(at(5))}: ${wait}.`);
 });
 
 test("closing says what waits for the person there and goes with it", () => {

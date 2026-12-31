@@ -2,7 +2,8 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import { isGoing, noteLabel, runName, runsOf } from "../../shared/schedule.ts";
 import { needWords, openNeeds } from "../../shared/needs.ts";
-import { markOf } from "../../shared/status.ts";
+import { waitsIn } from "../../shared/results.ts";
+import { markOf, waitWords } from "../../shared/status.ts";
 import { clock, dayLabel, timeOf } from "../../shared/time.ts";
 import type { Schedule, ScheduleDraft, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { DAY_NAMES, draftOf, HOUR_STEPS, nextTimes, parseWhen, textOf, WEEK, whenLabel, whenProblem, type WhenDraft } from "../../shared/when.ts";
@@ -220,7 +221,7 @@ const outcomeOf = (schedule: Schedule, run: Session): string => {
   const own = run.name === runName(schedule.title, new Date(run.createdAt)) ? "" : run.name;
   const asked = markOf(run) === "needs" ? openNeeds(run)[0] : undefined;
   const said = asked ? needWords(asked) : run.lastMessage;
-  return [own, said].filter(Boolean).join(" · ") || (isGoing(run) ? "At work" : "It said nothing");
+  return [own, ...waitsIn(run).map(wait => waitWords(wait, false)), said].filter(Boolean).join(" · ") || (isGoing(run) ? "At work" : "It said nothing");
 };
 
 /** Every run there was, the newest first. */
@@ -241,7 +242,7 @@ const Runs: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly 
             .map((run) => {
               const own = { ...run, hidden: false };
               return (
-                <button key={run.id} type="button" className={`prow ${markOf(own)}`} title={run.lastMessage || run.name} onClick={() => props.onSession(run.id)}>
+                <button key={run.id} type="button" className={`prow ${markOf(own)}`} title={[...waitsIn(run).map(wait => waitWords(wait)), run.lastMessage || run.name].join("\n\n")} onClick={() => props.onSession(run.id)}>
                   <SessionDot session={own} />
                   <span className="x">{outcomeOf(props.schedule, run)}</span>
                   <span className="m">

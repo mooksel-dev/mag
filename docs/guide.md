@@ -30,9 +30,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   back to the session that gave it. See [how a topic coordinates](memory.md#how-a-topic-coordinates).
 - **Context goes in through the harness's own hooks.** `SessionStart` hooks, one for each part, hand the session what
   holds for it: the topic, how work goes in mag, the rules and decisions of the topics above, the topic's own
-  decisions, and its state with what else is open. They run on startup, resume, `/clear` and compaction. After a
+  decisions, its state, and what else is open. They run on startup, resume, `/clear` and compaction. After a
   compaction they also say that the rest of the talk is not lost, and with which tool to look it up; before it, a
-  `PreCompact` hook says what the summary has to keep.
+  `PreCompact` hook says what the summary has to keep, and after it the session is asked to put that away in files.
 - **Status comes from hooks too.** `UserPromptSubmit`, `PostToolUse`, `PermissionRequest`, `Stop`, `StopFailure`,
   `Interrupt`, `Notification`, `PreCompact`, `PostCompact` and `SessionEnd` tell mag whether a session works, needs you
   (a permission, a question, a plan), ended its turn, broke off on an error or compacts its conversation.
@@ -95,7 +95,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   to start or close, which of two decisions holds), or it did not get a message of yours. A green ring
   works: its own turn goes on, or an agent it sent is at it. A red `!` broke off on an error, a blue dot has an answer
   you have not read, and stands inside the green ring while an agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it goes on by itself when what it waits
-  for is done. That is work it gave to another session, a command it left running, or a timer it set; the mark under
+  for is done. That is work it gave to another session, a command it left running, a timer it set, or the end of the
+  usage limit that broke its turn off; the mark under
   the pointer and the end of its chat say which, in the same words, and its row on the topic's page in fewer. A clock
   is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has going. A check
   is done. A session without a mark is closed, or has not run here yet. "N need you" and ⌘J go
@@ -155,7 +156,8 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **What sessions here know** is the last line of the page: the decisions, the state, the files in the topic's folder
   and what holds from the topics above. The sessions read and keep all that; you need it only to look something up, so
   it is closed until you click it, or until a hit in Find anything or a receipt leads you to a decision. A decision
-  opens to your words it rests on and the way to the message; one made since you last looked at the page says New.
+  opens to your words it rests on and the way to the message; one made since you last looked at the page says New. When a
+  file the topic keeps them in cannot be read now, the line says so.
 - **A new session** is started from the box under the page, or with `+` on the topic, which leads there. It starts with
   the model, effort and permission mode the box shows. Each topic keeps what you last picked in its box, until you pick
   Default there. What was never picked in a topic is as in the nearest topic above that has it, up to the workspace: a
@@ -181,7 +183,8 @@ How mag looks and what each part does. The memory of a topic and how its session
 - **A session an agent starts** gets the model and the effort its work needs, picked by that agent, which says why in a
   few words; only the permission mode is its own. The session stands in the agent's chat as a line: its name, which
   opens it, the model and the effort, and under them the reason. Both are changed right there, and on the card when it
-  is only proposed. The reason goes once the session runs with something else. Fable is yours to give: an agent gets it
+  is only proposed. Under the message in which you asked for it stands "Started from this:" with every session an agent
+  started on your words there, each a way in; it does not say whether all of the message was given out. The reason goes once the session runs with something else. Fable is yours to give: an agent gets it
   for a session only when you named it in your message, or press Create on a proposal that has it. Which model you want
   for which work, you say in your `CLAUDE.md`: that goes before what mag tells the agent.
 - **Under your message** stands what was recorded from it, in the words it was written with, and what became of it
@@ -239,6 +242,15 @@ How mag looks and what each part does. The memory of a topic and how its session
   that is turned off, it ends where the model's window does. A click shows the numbers, what fills the chat, and Compact.
 - **When something breaks** the chat says what, and what to do: `claude` was not found or did not start, the session was
   cut off in the middle of its work, its hooks do not reach mag.
+- **When the usage limit breaks a turn off,** the chat says under Claude Code's words when the session goes on by itself,
+  such as "Goes on by itself, once, at about 08:00", and every list shows it with an hourglass. At that time mag tells it
+  to look at what is done and go on from there. It is Claude Code's estimate, so work may go on sooner: Try again
+  asks at once, and whatever begins a turn before that time ends the wait. Don't, closing the session or a
+  question it asks you ends it too, and so does another model or permission mode: the limit was that model's, and a
+  session that may do more than before goes on only by your word. mag changes neither. When the session does not go on
+  by itself the chat says why, with Try again, which goes on with the model and the mode it has then: Claude Code did not
+  say until when, a step has no result and may have gone through, or the limit was there again after mag had it go on.
+  mag has to be open at that time, or goes on with it once you open it again.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the
   session draws it with mag's `draw` tool and it stands in the conversation, in the colours of your theme. In its
   corner: open it large, save it as a PNG, an SVG or a page. A ```` ```mermaid ```` block, in an answer or a file, is
@@ -318,9 +330,10 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
 - **Runs know the ones before them:** each is told what the last three said and where to read the rest.
 - **Tidying up:** when a new run starts, the earlier ones that are done and read are closed. One you have not read, one
   that broke off and one that still asks you something stay in the tree, without a process. One you wrote to, one that
-  still works or waits for a permission, and one that waits for a timer or for work it gave out stay as they are.
+  still works or waits for a permission, and one that waits for a timer, for work it gave out or for the end of the usage
+  limit stay as they are.
 - **While mag runs,** with its window open or closed. A time missed while mag was quit or the computer slept is made up
-  once, unless the next one is within the hour; when quitting cut a run off, that run goes on first. A time that comes while the last run still works, or waits for you, is
+  once, unless the next one is within the hour; when quitting or the usage limit broke a run off, that run goes on first and the times missed meanwhile are made up once after it. A time that comes while the last run still works, or waits for you, is
   skipped, and the page says so.
 - **On or off is kept on this computer,** not in the file: a workspace shared by two computers does not run everything
   twice, and a file that came with a pull starts nothing. When the file's permission mode changes, the schedule stops
