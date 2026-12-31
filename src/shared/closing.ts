@@ -3,8 +3,8 @@ import type { CutOff } from "./process-end.ts";
 import { isTimer } from "./status.ts";
 import { atAbout, clock, momentOf } from "./time.ts";
 import { isLive } from "./tree.ts";
-import type { BackgroundTask, Session, WorkRef } from "./types.ts";
-import { ownerOf, workTakerOf } from "./whose.ts";
+import type { BackgroundTask, Session } from "./types.ts";
+import { ownerOf } from "./whose.ts";
 
 // What closing a session stops, in the words the person reads before it and everybody after it, and what goes on without
 // it. mag knows what was going at that moment, not what became of it.
@@ -96,10 +96,8 @@ export const closingWords = (session: Session, sessions: readonly Session[], tit
  */
 export const deletingWords = (session: Session, sessions: readonly Session[], titleOf: (topic: string) => string): readonly string[] => {
   const rest = sessions.filter(s => s.id !== session.id);
-  const { continues, tookOver, tookWork = [] } = session;
-  const heirOf = (work: WorkRef): Session | undefined => rest.find(s => s.id === (workTakerOf(work, rest) ?? (tookOver ? continues : undefined)));
   const given = session.waits ?? [];
-  const taken = given.flatMap(w => tookWork.filter(t => t.session === w.id).slice(0, 1)).flatMap(work => heirOf(work) ?? []);
+  const taken = given.flatMap(w => rest.find(s => s.id === w.backTo) ?? []);
   const own = given.length - taken.length;
   const children = underIt(session, sessions);
   const back = children.flatMap((s) => {
@@ -118,7 +116,9 @@ export const deletingWords = (session: Session, sessions: readonly Session[], ti
 };
 
 const leaving = (session: Session): readonly string[] => {
-  const stops = goingWords({ status: session.status, background: session.background ?? [], ...(session.goesOn && { goesOnAt: session.goesOn.at }) });
+  // One that is only opened to look at has no turn; one that mag has go on does what it did before.
+  const status = session.onlyOpens ? "your-turn" : session.status === "starting" ? (session.ended?.was?.status ?? "starting") : session.status;
+  const stops = goingWords({ status, background: session.background ?? [], ...(session.goesOn && { goesOnAt: session.goesOn.at }) });
   return [...(stops ? [`Stops: ${stops}.`] : []), ...unanswered(session)];
 };
 

@@ -543,7 +543,10 @@ export const createSessions = (deps: SessionsDeps) => {
     return since ? { ...session, compacting: since } : session;
   };
   const withDialog = (session: Session): Session => (dialogs.has(session.id) && ptys.has(session.id) ? { ...session, dialog: true } : session);
-  const shown = (): readonly Session[] => list.map(asCounted).map(withDialog).map(asShown);
+  /** Its process starts, and no message is on its way there: somebody only looks at its terminal. */
+  const onlyOpens = (id: string): boolean => booting.has(id) && !carried.get(id)?.size && !queued.has(id);
+  const withStart = (session: Session): Session => (onlyOpens(session.id) ? { ...session, onlyOpens: true } : session);
+  const shown = (): readonly Session[] => list.map(asCounted).map(withDialog).map(withStart).map(asShown);
 
   const begun = (before: SessionRecord, after: SessionRecord): SessionRecord =>
     !AT_WORK.has(before.status) && AT_WORK.has(after.status) ? { ...after, began: now() } : after;
@@ -1105,7 +1108,7 @@ export const createSessions = (deps: SessionsDeps) => {
 
   return {
     list(): readonly Session[] {
-      return list.map(asCounted).map(withDialog);
+      return list.map(asCounted).map(withDialog).map(withStart);
     },
     shown,
 
@@ -1120,13 +1123,13 @@ export const createSessions = (deps: SessionsDeps) => {
      * A new session, started by its first message. A child runs in its parent's topic and, when no other is picked for
      * it, in its folder; a fork takes the parent's conversation with it (the parent may be working: the harness copies
      * what is there). What is not picked for it is as the session it is started from has it: the one whose agent
-     * started it, else its parent, else the one it goes on from. Started from none (a topic's page, a schedule), it is
-     * the harness's own default.
+     * started it, else its parent. Started from none (a topic's page, a schedule), it is the harness's own default. One
+     * that goes on from another session takes nothing from that by itself: all of it is on the box it is sent from.
      */
     start(topicPath: string, prompt: string, picked: StartOptions = {}, from: StartedBy = {}): Session {
       const id = randomUUID();
       const parent = picked.parent ? find(picked.parent) : null;
-      const startedFrom = list.find(r => r.id === from.by) ?? parent ?? list.find(r => r.id === from.source?.continues);
+      const startedFrom = list.find(r => r.id === from.by) ?? parent;
       const named = Object.fromEntries(Object.entries(picked).filter(([, value]) => value !== undefined && value !== "")) as StartOptions;
       const options: StartOptions = { ...(startedFrom && passesOn(startedFrom, startedFrom.id === from.by)), ...named };
       const topic = parent?.topic ?? topicPath;
@@ -1143,7 +1146,7 @@ export const createSessions = (deps: SessionsDeps) => {
         cwd: named.cwd && !options.fork && existsSync(named.cwd) ? named.cwd : parent ? folderOf(parent) : deps.cwdOf(topic),
         hidden: false,
         // What it is started with, until its hooks say what it has.
-        info: { ...EMPTY_INFO, model: from.agentPick?.model ?? options.model ?? "", effort: options.effort ?? "" },
+        info: { ...EMPTY_INFO, model: from.agentPick?.model ?? options.model ?? "", effort: options.effort ?? "", mode: options.mode ?? "" },
         ...((options.model || options.effort || options.mode) && {
           picked: { ...(options.model && { model: options.model }), ...(options.effort && { effort: options.effort }), ...(options.mode && { mode: options.mode }) },
         }),
@@ -1335,7 +1338,7 @@ export const createSessions = (deps: SessionsDeps) => {
     /** Closes the session: ends its process and hides it. The person's message opens it again. */
     putAway(id: string) {
       const { goesOn } = find(id);
-      const going = cutOffOf(find(id)) ?? (goesOn && { status: "your-turn", background: [] });
+      const going = (onlyOpens(id) ? null : cutOffOf(find(id))) ?? (goesOn && { status: "your-turn", background: [] });
       goesOnNoMore(id);
       if (isAtWork(id)) deps.onPutAway?.(id, doing(id));
       void end(id);

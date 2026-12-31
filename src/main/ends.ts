@@ -5,7 +5,7 @@ import { sameWords, type Message } from "../shared/journal.ts";
 import { comesBack } from "../shared/status.ts";
 import { itemAt } from "../shared/turns.ts";
 import type { ChatItem } from "../shared/transcript.ts";
-import type { BackgroundTask, OwedWork, Report, Session, ToldReport, WorkRef } from "../shared/types.ts";
+import type { Awaited, BackgroundTask, OwedWork, Report, Session, ToldReport, WorkRef } from "../shared/types.ts";
 import { leadOf, workTakerOf } from "../shared/whose.ts";
 import { createGivenWork, firstWords, type Whose } from "./given-work.ts";
 import type { JournalHub } from "./journal.ts";
@@ -292,11 +292,22 @@ export const createEnds = (deps: EndsDeps) => {
     return [...left.map(t => t.label), ...below.map(s => s.name)].map(label => label.replace(/"/g, "'")).join(", ").slice(0, STILL_MAX);
   };
 
+  /** Who hears of this work once the session that took it over is deleted; nobody for work it gave itself, nor when that one is gone. */
+  const heirOf = (work: Message, taker: string): string | undefined => {
+    if (work.from === undefined || work.from === taker) return undefined;
+    const heir = workTakerOf({ session: work.session, message: work.id }, deps.list().filter(s => s.id !== taker)) ?? work.from;
+    return sessionOf(heir) ? heir : undefined;
+  };
+
   /** The sessions that wait for work they gave, and what for. */
-  const waits = (): ReadonlyMap<string, readonly { readonly id: string; readonly name: string }[]> => {
-    const all = new Map<string, readonly { readonly id: string; readonly name: string }[]>();
+  const waits = (): ReadonlyMap<string, readonly Awaited[]> => {
+    const all = new Map<string, readonly Awaited[]>();
     for (const s of deps.list()) {
-      for (const giver of new Set(outIn(s).flatMap(m => given.giverOf(m) ?? []))) all.set(giver, [...(all.get(giver) ?? []), { id: s.id, name: s.name }]);
+      const works = outIn(s);
+      for (const giver of new Set(works.flatMap(m => given.giverOf(m) ?? []))) {
+        const backTo = works.filter(m => given.giverOf(m) === giver).flatMap(m => heirOf(m, giver) ?? [])[0];
+        all.set(giver, [...(all.get(giver) ?? []), { id: s.id, name: s.name, ...(backTo && { backTo }) }]);
+      }
     }
     return all;
   };
@@ -321,19 +332,21 @@ export const createEnds = (deps: EndsDeps) => {
     /** What a session gave to others: what is owed to it still, and the reports it was told, the newest first. */
     handedOut(id: string): { readonly work: readonly OwedWork[]; readonly reports: readonly ToldReport[] } {
       const isSame = (a: End, b: End): boolean => a.session === b.session && a.message === b.message;
-      const unfinished = deps.list().filter(s => s.id !== id).flatMap(s =>
-        [...given.unfinished(s.id), ...untaken(s.id).filter(given.isWork)]
-          .filter(m => given.giverOf(m) === id)
-          .map((m): OwedWork => ({ session: s.id, message: m.id, name: s.name, topic: s.topic, asked: firstWords(m), at: m.at, isReported: false })));
+      const isIn = (list: readonly OwedWork[], work: WorkRef): boolean => list.some(w => w.session === work.session && w.message === work.message);
+      const givenOut = (state: OwedWork["state"], of: (session: string) => readonly Message[]): readonly OwedWork[] =>
+        deps.list().filter(s => s.id !== id).flatMap(s =>
+          of(s.id).filter(m => given.giverOf(m) === id).map((m): OwedWork => ({ session: s.id, message: m.id, name: s.name, topic: s.topic, asked: firstWords(m), at: m.at, state })));
+      const unfinished = givenOut("open", own => [...given.unfinished(own), ...untaken(own).filter(given.isWork)]);
       const waiting = untoldTo(id).flatMap((e): readonly OwedWork[] => {
-        if (!e.wake || !e.message || unfinished.some(w => w.session === e.session && w.message === e.message)) return [];
+        if (!e.wake || !e.message || isIn(unfinished, { session: e.session, message: e.message })) return [];
         const from = sessionOf(e.session);
-        return [{ session: e.session, message: e.message, name: from?.name ?? e.name ?? "", topic: from?.topic ?? e.topic ?? "", asked: askedOf(e), at: e.at, isReported: true }];
+        return [{ session: e.session, message: e.message, name: from?.name ?? e.name ?? "", topic: from?.topic ?? e.topic ?? "", asked: askedOf(e), at: e.at, state: "waits" }];
       });
+      const more = givenOut("more", given.promised).filter(w => !isIn([...unfinished, ...waiting], w));
       const told = endsFor(id).filter(e => e.wake && e.message && e.given);
       const last = told.filter((e, i) => !told.slice(i + 1).some(later => isSame(e, later)));
       return {
-        work: [...unfinished, ...waiting].sort((a, b) => b.at.localeCompare(a.at)),
+        work: [...unfinished, ...waiting, ...more].sort((a, b) => b.at.localeCompare(a.at)),
         reports: last.sort((a, b) => b.at.localeCompare(a.at)).map((e): ToldReport => {
           const from = sessionOf(e.session);
           return { id: endName(e), session: from?.id ?? "", item: from ? answerAt(e) : "", name: from?.name ?? e.name ?? "", asked: askedOf(e), at: e.at };

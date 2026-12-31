@@ -197,6 +197,6 @@ const WorkRow: React.FC<WorkRowProps> = ({ work, session, place, on, onToggle })
       {[place, work.name].filter(Boolean).join(" › ")}
       <span className="came">{work.asked}</span>
     </span>
-    <span className="m">{work.isReported ? "its report waits" : session ? HOW[markOf(session)] ?? "" : ""}</span>
+    <span className="m">{work.state === "waits" ? "its report waits" : work.state === "more" ? "told once, more to come" : session ? HOW[markOf(session)] ?? "" : ""}</span>
   </label>
 );

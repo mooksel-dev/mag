@@ -583,9 +583,9 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
   const [picked, setPicked] = React.useState<{ readonly parent: string; readonly own: Picked }>({ parent: parent.id, own: {} });
   const own = picked.parent === parent.id ? picked.own : {};
   // What is not picked for it, it takes from its parent as it starts (sessions.start). "Never ask" it takes only from
-  // one that runs, whose hooks say so.
+  // one that runs, whose hooks say so: not of one that only starts.
   const { mode, ...runs } = runsWith(parent.info);
-  const passed = mode === "bypassPermissions" && parent.status === "closed" ? undefined : mode;
+  const passed = mode === "bypassPermissions" && (parent.status === "closed" || parent.status === "starting") ? undefined : mode;
   const base = { picks: { ...runs, ...(passed && { mode: passed }) }, whose: { model: AS_PARENT, effort: AS_PARENT, mode: AS_PARENT } };
   const { scroller, onScroll } = useStick({ opened: `${parent.id}:${fork}`, over: false, last: "" }, chat.items);
   const used = chat.tokens > 0 ? contextUsed({ tokens: chat.tokens, compactsAt: chat.compactsAt, contextSize: parent.info?.contextSize ?? 0 }) : null;

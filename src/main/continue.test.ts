@@ -94,7 +94,8 @@ test("from a closed session: its last words, word for word, in a part of their o
   assert.deepEqual([source?.name, source?.said, source?.topic, source?.cwd, source?.children], ["Refund rules", "Refunds are paid within 14 days.\n\nWhat is left: the letter.", "refunds", "", []]);
   assert.deepEqual([readFileSync(sessionsFile(mag.root), "utf8"), readFileSync(mag.memory.journal.fileOf(id), "utf8")], before);
 
-  const next = mag.sources.start({ kind: "session", session: id }, "Now the letter");
+  // What it runs with is what the box said, and nothing more.
+  const next = mag.sources.start({ kind: "session", session: id }, "Now the letter", { model: "opus", effort: "high", mode: "auto" });
   // A second click, also by another way.
   assert.equal(mag.sources.start({ kind: "session", session: id }, "Now the letter ").id, next.id);
   await until("it answers", () => now(mag, next.id).lastMessage !== "");
@@ -276,7 +277,7 @@ for (const [ticked, ticks] of Object.entries(TICKS)) {
       const { mag, release, other, children, stock, finish, ...pieces } = await coordinator();
       const shown = refsOf(mag, release.id);
       assert.deepEqual(shown?.children, children.map(s => s.id));
-      assert.deepEqual(shown?.work.map(w => [w.name, w.topic, w.asked, w.isReported]).sort(), [["Stock by size", "warehouse", "Count the bags", false], ["Stock by size", "warehouse", "Count the boxes", false]]);
+      assert.deepEqual(shown?.work.map(w => [w.name, w.topic, w.asked, w.state]).sort(), [["Stock by size", "warehouse", "Count the bags", "open"], ["Stock by size", "warehouse", "Count the boxes", "open"]]);
       assert.deepEqual(shown?.reports.map(r => [r.name, r.asked]), [["Prices", "Fix the prices"], ["Prices", "Write the prices"]]);
       if (order === "after") finish();
       const from = { kind: "coordinator", session: release.id } as const;
@@ -475,5 +476,81 @@ test("closing one that waits for the usage limit ends that wait: the row says so
   later(mag);
   await wait(NOTHING_MS);
   assert.deepEqual([starts(mag).length, now(mag, id).status, now(mag, id).hidden], [count, "closed", true]);
+  mag.quit();
+});
+
+/** A closed coordinator and the report of an executor that is still open. */
+const withReport = async (mode: "auto" | "bypassPermissions" = "auto") => {
+  const mag = await fresh();
+  const release = mag.sessions.start("refunds", "Hello", {}, { name: "Release" });
+  const stock = mag.sessions.start("warehouse", "Hello too", { mode }, { name: "Stock by size" });
+  for (const s of [release, stock]) await until("it answers", () => now(mag, s.id).lastMessage !== "");
+  mag.sessions.putAway(release.id);
+  agentGives(mag, release.id, stock.id, "Count the stock");
+  await until("the report waits", () => waiting(mag, "refunds").length === 1);
+  const from = { kind: "report", report: mag.memory.page("refunds")?.reports[0]?.id ?? "" } as const;
+  return { mag, release, stock, from };
+};
+
+test("a session that goes on from the report of one that never asks does not get that by itself, though that one is open", async () => {
+  const { mag, stock, from } = await withReport("bypassPermissions");
+  mag.sessions.hook(stock.id, { hook_event_name: "Notification", session_id: mag.sessions.where(stock.id).resumeId, permission_mode: "bypassPermissions" });
+  assert.equal(now(mag, stock.id).info?.mode, "bypassPermissions");
+  const next = mag.sources.start(from, "Order more");
+  await until("it is started", () => starts(mag).some(s => s.prompt === "Order more"));
+  assert.equal(starts(mag).find(s => s.prompt === "Order more")?.args.includes("--permission-mode"), false);
+  assert.equal(rowOf(mag, next.id)?.picked, undefined);
+  mag.quit();
+});
+
+test("closed before Claude had its message, the first one stands in nobody's way: the same words start another", async () => {
+  const { mag, from } = await withReport();
+  nextStart(mag, "asks");
+  const first = mag.sources.start(from, "Order more");
+  mag.sessions.putAway(first.id);
+  nextStart(mag, "ok");
+  const second = mag.sources.start(from, "Order more");
+  assert.notEqual(second.id, first.id);
+  await answered(mag, second.id, "Answer to: Order more");
+  assert.deepEqual(waiting(mag, "refunds"), []);
+  mag.quit();
+});
+
+test("a piece of work that a take-over is starting with is not taken by a session that goes on from its report as well", async () => {
+  const { mag, release, stock, from } = await withReport();
+  const message = refsOf(mag, release.id)?.work[0]?.message ?? "";
+  nextStart(mag, "asks");
+  mag.sources.start({ kind: "coordinator", session: release.id }, "Take it over", {}, { children: [], work: [{ session: stock.id, message }] });
+  const count = mag.sessions.list().length;
+  assert.throws(() => mag.sources.start(from, "Order more"), /“Take it over” is starting with this already/);
+  assert.equal(mag.sessions.list().length, count);
+  mag.quit();
+});
+
+test("a session opened only to look at its terminal has no turn: closing it says and keeps nothing; with a message on its way it does", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("refunds", "Hello");
+  await until("it answers", () => now(mag, id).status === "your-turn");
+  mag.sessions.rest(id);
+  nextStart(mag, "asks");
+  mag.sessions.open(id);
+  assert.deepEqual([now(mag, id).status, now(mag, id).onlyOpens], ["starting", true]);
+  mag.sessions.putAway(id);
+  assert.equal(rowOf(mag, id)?.stoppedByClose, undefined);
+  mag.sessions.send(id, "And now?", "owner");
+  assert.equal(now(mag, id).onlyOpens, undefined);
+  mag.sessions.putAway(id);
+  assert.equal(rowOf(mag, id)?.stoppedByClose?.status, "starting");
+  mag.quit();
+});
+
+test("a session says from its start which mode it was started with, so that the box of a child shows what the child gets", async () => {
+  const mag = await fresh();
+  nextStart(mag, "asks");
+  const { id } = mag.sessions.start("refunds", "Hello", { mode: "acceptEdits" });
+  assert.equal(now(mag, id).info?.mode, "acceptEdits");
+  mag.sessions.start("refunds", "And this", { parent: id });
+  await until("both are started", () => starts(mag).length === 2);
+  assert.equal(starts(mag).filter(s => s.args.includes("acceptEdits")).length, 2);
   mag.quit();
 });

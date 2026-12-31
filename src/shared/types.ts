@@ -278,14 +278,17 @@ export type SourceRef =
   | { readonly kind: "session" | "coordinator"; readonly session: string }
   | { readonly kind: "report"; readonly report: string };
 
-/** Given work of a closed session that is owed to it: unfinished, or `isReported` and nobody was told. */
+/**
+ * Given work of a closed session that is owed to it. open: it is unfinished. waits: its report came, and nobody was told.
+ * more: it was told while something still ran, and mag promised to tell what comes of that.
+ */
 export type OwedWork = WorkRef & {
   /** The session that does it, by its name, and the topic it is in. */
   readonly name: string;
   readonly topic: string;
   readonly asked: string;
   readonly at: string;
-  readonly isReported: boolean;
+  readonly state: "open" | "waits" | "more";
 };
 
 /** A report a session was told: where it stands. `session` is "" for one that was deleted. */
@@ -362,6 +365,8 @@ export type Session = StartedFrom & {
   readonly stoppedByClose?: StoppedByClose;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
   readonly deaf?: true;
+  /** Its process starts, and nothing was said to it: it is only opened, and has no turn. */
+  readonly onlyOpens?: true;
   /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
   readonly dialog?: true;
   /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear). */
@@ -385,12 +390,15 @@ export type Session = StartedFrom & {
   /** What it waits for the person with. */
   readonly needs?: readonly Need[];
   /** The sessions it gave work to that are not done: the end of one brings it back by itself. */
-  readonly waits?: readonly { readonly id: string; readonly name: string }[];
+  readonly waits?: readonly Awaited[];
   /** What the session runs with, as its hooks and its terminal last showed it. */
   readonly info?: SessionInfo;
   /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
   readonly compacting?: string;
 };
+
+/** A session that is at work for another one. `backTo`: it took that work over, and the reports go back to this one when it is deleted. */
+export type Awaited = { readonly id: string; readonly name: string; readonly backTo?: string };
 
 /** A message of the person; its id is one in its session only. */
 export type AskedIn = { readonly session: string; readonly message: string };
