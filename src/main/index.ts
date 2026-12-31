@@ -19,7 +19,7 @@ import { createCatalogs } from "./catalog.ts";
 import { lookAt } from "./chosen.ts";
 import { joinWorkspace } from "./join.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
-import { relationNote, runNote, startedByNote } from "./context.ts";
+import { lostNote, relationNote, runNote, startedByNote } from "./context.ts";
 import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
@@ -386,22 +386,27 @@ const need = (): State => {
   return current;
 };
 
-const LOST_NOTE
-  = "This chat was held before in another conversation, which Claude Code has deleted since: you have only the topic's files. When the person refers to something said there and it is not in the files, say that you do not have it.";
-
 /** What a session is to the ones around it: the one it was started from, the schedule it is a run of. */
 const relationOf = (state: State, id: string, event: HookEvent): string => {
   const session = state.sessions.list().find(s => s.id === id);
   if (!session) return "";
-  const parent = state.sessions.parentOf(id);
+  // The chat goes on where another one was: it must not act as if it knew that one.
+  const isLost = state.sessions.where(id).lost === event.session_id;
+  return [isLost ? lostNote(id) : "", startOf(state, session, event, isLost)].filter(Boolean).join("\n");
+};
+
+/** What it was started from: a schedule, another session, or neither. */
+const startOf = (state: State, session: Session, event: HookEvent, isLost: boolean): string => {
+  const parent = state.sessions.parentOf(session.id);
   const schedule = session.schedule ? state.schedules.list().find(s => s.id === session.schedule) : undefined;
   if (schedule) return runNote(schedule, runsBefore(state, schedule, session));
-  // The chat goes on where another one was: it must not act as if it knew that one.
-  if (state.sessions.where(id).lost === event.session_id && !parent) return LOST_NOTE;
   const by = session.by ? state.sessions.list().find(s => s.id === session.by) : undefined;
   const started = session.by ? startedByNote(by?.name ?? "another session") : "";
-  if (!parent) return started;
+  // A fork that lost its conversation has nothing of the original's any more.
+  if (!parent || (isLost && session.fork)) return started;
   const at = state.sessions.where(parent.id);
+  const conversations = [...at.earlier, at.resumeId];
+  const transcripts = conversations.flatMap(own => findTranscript(own, at.cwd) ?? []);
   const busy = event.source === "fork" && (parent.status === "working" || parent.status === "needs-you");
   const relation = relationNote({
     parent: parent.name,
@@ -409,7 +414,9 @@ const relationOf = (state: State, id: string, event: HookEvent): string => {
     here: event.source === "fork",
     since: `${session.createdAt.slice(0, 16).replace("T", " ")} UTC`,
     busy,
-    transcripts: [...at.earlier, at.resumeId].flatMap(own => findTranscript(own, at.cwd) ?? []),
+    session: parent.id,
+    transcripts,
+    hasLost: transcripts.length < conversations.length,
   });
   return [relation, started].filter(Boolean).join(" ");
 };
@@ -421,7 +428,7 @@ const runsBefore = (state: State, schedule: Schedule, run: Session) =>
     .slice(0, RUNS_TOLD)
     .map((s) => {
       const at = state.sessions.where(s.id);
-      return { at: s.createdAt, said: s.lastMessage, transcript: findTranscript(at.resumeId, at.cwd) };
+      return { at: s.createdAt, said: s.lastMessage, session: s.id, transcript: findTranscript(at.resumeId, at.cwd) };
     });
 
 /** To the Trash; one that somebody took there first is where it should be. */

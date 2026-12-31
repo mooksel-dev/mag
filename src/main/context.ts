@@ -72,9 +72,16 @@ type Relation = {
   readonly since?: string;
   /** The parent works in the same folder while its fork starts. */
   readonly busy: boolean;
+  /** The parent's id. */
+  readonly session: string;
   /** Where the harness keeps the parent's conversation: several files when it went on in a new one. */
   readonly transcripts: readonly string[];
+  /** The harness has deleted a part of it, or all. */
+  readonly hasLost: boolean;
 };
+
+/** How a session looks up what was said in another one, or in itself, without a transcript. */
+const lookUp = (session: string): string => `read_session (session "${session}", \`find\`: a word or two of what you look for)`;
 
 /** What of a fork's conversation is not its own. It reads as its own, so the fork goes on as if it were the parent. */
 const FORK_COPY
@@ -101,17 +108,25 @@ export const relationNote = (r: Relation): string =>
             ]
           : []),
       ].join(" ")
-    : `This session was started from the session "${r.parent}" and starts clean: you do not have that conversation.${
-      r.transcripts.length > 0
-        ? ` When you need something from it, search its transcript, which can be long: ${r.transcripts.join(", then ")} (one JSON object per line, the newest last).`
-        : ""
-    }`;
+    : [
+        `This session was started from the session "${r.parent}" and starts clean: you do not have that conversation.`,
+        ...(r.transcripts.length > 0
+          ? [`When you need something from it, search its transcript, which can be long: ${r.transcripts.join(", then ")} (one JSON object per line, the newest last).`]
+          : []),
+        ...(r.hasLost
+          ? [r.transcripts.length > 0 ? `A part of it is in no transcript any more: look that up with ${lookUp(r.session)}.` : `When you need something from it, look it up with ${lookUp(r.session)}.`]
+          : []),
+      ].join(" ");
+
+/** Tells a session that its chat was held in a conversation which the harness deleted: it must not act as if it knew that one. */
+export const lostNote = (session: string): string =>
+  `This chat was held before in another conversation, which Claude Code has deleted since: you do not have it, only the topic's files. mag may have kept what was said there. When the person refers to something from it that is not in the files, look it up with ${lookUp(session)}; when it is not there either, say that you do not have it.`;
 
 /** Tells a session that another one's agent started it, and that its first message is not the person's. */
 export const startedByNote = (by: string): string =>
   `This session was started by the agent of the session "${by}", which wrote its first message; the person did not.`;
 
-type RunBefore = { readonly at: string; readonly said: string; readonly transcript: string | null };
+type RunBefore = { readonly at: string; readonly said: string; readonly session: string; readonly transcript: string | null };
 
 /** Tells a run what started it, where its recipe is, and what the runs before it came to. */
 export const runNote = (schedule: Pick<Schedule, "title" | "when" | "file">, before: readonly RunBefore[]): string =>
@@ -120,7 +135,7 @@ export const runNote = (schedule: Pick<Schedule, "title" | "when" | "file">, bef
     ...(before.length > 0
       ? [
           "The runs before this one, the newest first; do not tell the person again what they were told:",
-          ...before.map(r => `- ${r.at}: ${r.said || "(no answer)"}${r.transcript ? ` (transcript: ${r.transcript})` : ""}`),
+          ...before.map(r => `- ${r.at}: ${r.said || "(no answer)"} (${r.transcript ? `transcript: ${r.transcript}` : `read_session has it, as session "${r.session}"`})`),
         ]
       : ["It is the first run."]),
   ].join("\n");
@@ -302,7 +317,7 @@ export const WHAT_TO_KEEP
  * whole, as long as they fit: it has their words nowhere else now.
  */
 export const buildCompacted = (session: string, unsorted: readonly Unsorted[] = []): string => {
-  const head = `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with read_session (session "${session}", \`find\`: a word or two of what you look for) before you ask the person for something they may have said, and before you say that you do not know.`;
+  const head = `## What was said before\nThis conversation was compacted: the summary holds only a part of what was said. The rest is not lost. Look it up with ${lookUp(session)} before you ask the person for something they may have said, and before you say that you do not know.`;
   if (unsorted.length === 0) return head;
   const title = "### Messages of the person from before it, not sorted yet";
   const list = unsorted.slice(0, UNSORTED_MAX);
