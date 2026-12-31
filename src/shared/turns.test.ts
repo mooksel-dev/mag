@@ -29,7 +29,7 @@ const tool = (id: string, minute: number, name = "Read", more: Partial<ChatTool>
   ...more,
 });
 const woke = (id: string, minute: number): ChatItem =>
-  user(id, minute, wakeText([{ name: "Tales", place: "", end: { id: "e", at: at(minute), session: "s1", book: "s1", to: "c", wake: true, failed: false, text: "Done", given: false } }]));
+  user(id, minute, wakeText([{ name: "Tales", place: "", asked: "", end: { id: "e", at: at(minute), session: "s1", book: "s1", to: "c", wake: true, failed: false, text: "Done", given: false } }]));
 
 const COMMAND: BackgroundTask = { id: "b1", type: "shell", label: "Check the shop every hour" };
 /** mag's message to a session that had this running when mag was closed. */

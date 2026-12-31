@@ -161,7 +161,7 @@ test("ends: work an agent gave wakes the idle session once for all that end toge
   assert.equal(told.length, 1);
   const [to, text = ""] = told[0] ?? [];
   assert.equal(to, "giver");
-  assert.match(text, /- "Session a" \(session a, in "Pay"\) finished its turn:\n {2}The webhook is fixed\.\n {2}Two tests added\./);
+  assert.match(text, /- "Session a" \(session a, in "Pay", asked "Fix the webhook"\) finished its turn:\n {2}The webhook is fixed\.\n {2}Two tests added\./);
   assert.doesNotMatch(text, /Waiting for a look/);
   assert.deepEqual(endsIn(text), [{ name: "Session a", session: "a", failed: false, still: "" }, { name: "Session b", session: "b", failed: false, still: "" }]);
   assert.deepEqual(handled, ["a", "b", "b"]);
@@ -815,4 +815,113 @@ test("ends: work that was told as done is not owed again when an older mag had n
   assert.deepEqual(memory.journal.of("work").ends.map(e => [e.text, e.wake]), [["Painted, nine of them.", true], ["Colours are done.", false]]);
   await wait(GATHER * 3);
   assert.equal(told.length, 0);
+});
+
+test("ends: two pieces of work given to one session are two reports, and what the person did there takes the place of neither", async () => {
+  const { memory, told, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  for (const [work, answer] of [["Check the prices", "Prices:\nall right."], ["Check the taxes", "Taxes:\none is wrong."]] as const) {
+    say("a", work, "agent", "giver");
+    memory.told("a", said(answer));
+  }
+  say("a", "And the shelves?");
+  memory.told("a", said("The shelves:\nthey are full."));
+  await wait(GATHER * 3);
+  assert.equal(told.length, 1);
+  const text = told[0]?.[1] ?? "";
+  assert.match(text, /asked "Check the prices"\) finished its turn:\n {2}Prices:\n {2}all right\./);
+  assert.match(text, /asked "Check the taxes"\) finished its turn:\n {2}Taxes:\n {2}one is wrong\./);
+  assert.match(text, /asked by the person\) finished its turn:\n {2}The shelves: they are full\./);
+  assert.deepEqual(endsIn(text)?.map(e => e.session), ["a", "a", "a"]);
+  assert.ok(memory.journal.of("a").ends.every(e => e.given));
+});
+
+test("ends: two pieces of work answered in one turn are an end each, and one that failed says so of both", async () => {
+  const { memory, told, say } = setUp([GIVER, session("lead"), session("a")]);
+  say("a", "Check the prices", "agent", "giver");
+  say("a", "Check the taxes", "agent", "lead");
+  memory.told("a", event("StopFailure", { last_assistant_message: "Overloaded." }));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to).sort(), ["giver", "lead"]);
+  assert.match(told.find(([to]) => to === "giver")?.[1] ?? "", /asked "Check the prices"\) stopped before it was done:\n {2}Overloaded\./);
+  assert.doesNotMatch(told.find(([to]) => to === "giver")?.[1] ?? "", /taxes/);
+});
+
+test("ends: only what stood in the message that was taken counts as told", async () => {
+  const { memory, told, harness, say } = setUp([GIVER, session("a", { by: "giver" })]);
+  harness.takes = false;
+  for (const work of ["Check the prices", "Check the taxes"]) {
+    say("a", work, "agent", "giver");
+    memory.told("a", said(`Done: ${work}`));
+    await wait(GATHER * 3);
+  }
+  assert.equal(told.length, 2);
+  const given = () => memory.journal.of("a").ends.map(e => e.given);
+  memory.told("giver", event("UserPromptSubmit", { prompt: told[1]?.[1] ?? "" }));
+  assert.deepEqual(given(), [false, true]);
+  // The process is gone, and the first one was never taken.
+  memory.closed("giver");
+  assert.match(memory.told("giver", event("UserPromptSubmit", { prompt: "Hello" })), /Done: Check the prices/);
+  assert.deepEqual(given(), [true, true]);
+});
+
+test("ends: work that waits for another session is not done with a second one, and each comes back when it is", async () => {
+  const { memory, clock, told, set, say } = setUp([GIVER, session("mid", { by: "giver" }), session("leaf", { by: "mid" })]);
+  say("mid", "Check the prices", "agent", "giver");
+  clock.minute += 1;
+  say("leaf", "Read the price list", "agent", "mid");
+  set("leaf", { status: "working" });
+  memory.told("mid", said("Sent someone to read it."));
+  clock.minute += 1;
+  say("mid", "Check the taxes", "agent", "giver");
+  memory.told("mid", said("The taxes are right."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["giver"]);
+  assert.match(told[0]?.[1] ?? "", /asked "Check the taxes"\) finished its turn:\n {2}The taxes are right\./);
+  assert.doesNotMatch(told[0]?.[1] ?? "", /Sent someone/);
+  // It is told while the person talks to the one between: their turn is then also that of the work it was for.
+  set("leaf", { status: "your-turn" });
+  set("mid", { status: "working" });
+  say("mid", "How is it going?");
+  memory.told("leaf", said("Nine prices."));
+  assert.match(memory.told("mid", TOOL), /Nine prices\./);
+  set("mid", { status: "your-turn" });
+  memory.told("mid", said("All nine prices are right."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["giver", "giver"]);
+  assert.match(told[1]?.[1] ?? "", /asked "Check the prices"\) finished its turn:\n {2}All nine prices are right\./);
+});
+
+test("ends: a chain whose last session left a command running reports again once that is over", async () => {
+  const { memory, told, set, say } = setUp([GIVER, session("mid", { by: "giver" }), session("leaf", { by: "mid" })]);
+  say("mid", "Ship it", "agent", "giver");
+  say("leaf", "Watch the build", "agent", "mid");
+  set("leaf", { background: [{ id: "b1", type: "shell", label: "Wait for CI" }] });
+  memory.told("leaf", said("It runs."));
+  await wait(GATHER * 3);
+  memory.told("mid", said("The build runs."));
+  await wait(GATHER * 3);
+  assert.match(told.find(([to]) => to === "giver")?.[1] ?? "", /finished its turn, but still has "Session leaf" going:\n {2}The build runs\./);
+  set("leaf", { background: [] });
+  memory.told("leaf", event("UserPromptSubmit", { prompt: "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>" }));
+  memory.told("leaf", said("It is green."));
+  await wait(GATHER * 3);
+  memory.told("mid", said("Shipped."));
+  await wait(GATHER * 3);
+  assert.deepEqual(told.map(([to]) => to), ["mid", "giver", "mid", "giver"]);
+  assert.match(told[3]?.[1] ?? "", /asked "Ship it"\) finished its turn:\n {2}Shipped\./);
+});
+
+test("ends: a journal of an older mag names no work: the last end of a session stands for those before it", async () => {
+  const { memory, told } = setUp([GIVER, session("a", { by: "giver" })]);
+  const end = { k: "ended" as const, to: "giver", wake: true, failed: false };
+  memory.journal.append("a", { ...end, id: "e1", at: at(1), text: "Prices." }, { ...end, id: "e2", at: at(2), text: "Taxes." });
+  memory.catchUp();
+  await wait(GATHER * 3);
+  assert.equal(told.length, 1);
+  assert.match(told[0]?.[1] ?? "", /- "Session a" \(session a, in "Pay"\) finished its turn:\n {2}Taxes\./);
+  assert.doesNotMatch(told[0]?.[1] ?? "", /Prices/);
+  await wait(GATHER * 3);
+  assert.equal(memory.told("giver", TOOL), "");
+  // Lines in chats of before are still read.
+  assert.deepEqual(endsIn(told[0]?.[1] ?? ""), [{ name: "Session a", session: "a", failed: false, still: "" }]);
 });
