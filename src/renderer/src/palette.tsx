@@ -45,31 +45,36 @@ const keyOf = (target: Picked): string => {
   return target.kind === "schedule" ? `schedule:${target.schedule.id}` : target.kind;
 };
 
+/** What some words were found in: those typed now, or those that stood there a moment ago. */
+type Looked = { readonly words: string; readonly found: readonly Found[] };
+
+const NOTHING: Looked = { words: "", found: [] };
+
 /** What the words are in, a moment after the typing stops; what was found before stands until then. */
-const useFound = (query: string, off: boolean): readonly Found[] => {
-  const [written, setWritten] = React.useState<readonly Found[]>([]);
-  const [said, setSaid] = React.useState<readonly Found[]>([]);
+const useFound = (query: string, off: boolean): readonly Looked[] => {
+  const [written, setWritten] = React.useState(NOTHING);
+  const [said, setSaid] = React.useState(NOTHING);
   React.useEffect(() => {
     // The talks are read while the person begins to type.
     if (!off) void api().invoke("find:said", "").catch(() => undefined);
   }, [off]);
   React.useEffect(() => {
     if (off || query.trim().length < QUERY_MIN) {
-      setWritten([]);
-      setSaid([]);
+      setWritten(NOTHING);
+      setSaid(NOTHING);
       return;
     }
     let live = true;
     const timer = setTimeout(() => {
-      void api().invoke("find:written", query).then(found => live && setWritten(found));
-      void api().invoke("find:said", query).then(found => live && setSaid(found));
+      void api().invoke("find:written", query).then(found => live && setWritten({ words: query, found }));
+      void api().invoke("find:said", query).then(found => live && setSaid({ words: query, found }));
     }, TYPING_MS);
     return () => {
       live = false;
       clearTimeout(timer);
     };
   }, [query, off]);
-  return [...written, ...said];
+  return [written, said];
 };
 
 type FoundRowProps = { readonly found: Found; readonly query: string; readonly tree: Topic; readonly sessions: readonly Session[] };
@@ -94,13 +99,17 @@ const FoundRow: React.FC<FoundRowProps> = ({ found, query, tree, sessions }) => 
 export const Palette: React.FC<PaletteProps> = (props) => {
   const [query, setQuery] = React.useState("");
   const [at, setAt] = React.useState(0);
+  /** Enter was pressed on these words: the first thing they are in is picked as soon as it is found. */
+  const [isEntered, setEntered] = React.useState(false);
   const [files, setFiles] = React.useState<readonly TopicFile[]>([]);
   const list = React.useRef<HTMLDivElement>(null);
   const isWide = props.topicsOnly === true || query.trim().length < QUERY_MIN;
   const names = findTargets(props.tree, props.sessions, props.schedules, query, props.topicsOnly ? "topic" : undefined, files)
     .filter(t => t.kind !== "topic" || !props.topicsOnly || (props.mayPick?.(t.topic.path) ?? true))
     .slice(0, isWide ? SHOWN : NAMES_SHOWN);
-  const found: readonly Picked[] = [...names, ...useFound(query, props.topicsOnly === true)];
+  const looked = useFound(query, props.topicsOnly === true);
+  const found: readonly Picked[] = [...names, ...looked.flatMap(l => l.found)];
+  const wordsOf = (target: Picked): string => looked.find(l => isFound(target) && l.found.includes(target))?.words ?? query;
 
   React.useEffect(() => {
     if (!props.topicsOnly) void api().invoke("file:list").then(setFiles).catch(() => undefined);
@@ -113,8 +122,13 @@ export const Palette: React.FC<PaletteProps> = (props) => {
   const pick = (target: Picked | undefined) => {
     if (!target) return;
     props.onClose();
-    props.onPick(target, query);
+    props.onPick(target, wordsOf(target));
   };
+
+  React.useEffect(() => {
+    const first = found[at];
+    if (isEntered && first && wordsOf(first) === query) pick(first);
+  });
 
   return (
     <>
@@ -127,6 +141,7 @@ export const Palette: React.FC<PaletteProps> = (props) => {
           onChange={(e) => {
             setQuery(e.target.value);
             setAt(0);
+            setEntered(false);
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
@@ -135,7 +150,8 @@ export const Palette: React.FC<PaletteProps> = (props) => {
               e.preventDefault();
               setAt((at + step + found.length) % Math.max(1, found.length));
             }
-            if (e.key === "Enter") pick(found[at]);
+            if (e.key === "Enter" && at > 0) pick(found[at]);
+            else if (e.key === "Enter") setEntered(true);
             if (e.key === "Escape") {
               e.stopPropagation();
               props.onClose();
