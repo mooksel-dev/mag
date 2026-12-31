@@ -14,6 +14,7 @@ import { focusComposer, giveBack } from "./drafts.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
 import { isKeptApart, keepApart } from "./apart.ts";
+import { CopiesTold } from "./copies-told.tsx";
 import { ChosenScreen, FirstScreen, OneOfMany } from "./first-screen.tsx";
 import { addFresh } from "./fresh.ts";
 import { Palette, type Picked } from "./palette.tsx";
@@ -797,17 +798,24 @@ export const App: React.FC = () => {
                           sessions={sessions}
                           schedules={schedules}
                           naming={naming?.kind === "topic" && naming.id === here.path}
-                          note={here.path === "" && asFolder && !apart
+                          note={here.path === ""
                             ? (
-                                <OneOfMany
-                                  here={asFolder}
-                                  onJoin={(root, folder) => void open(root, [folder])}
-                                  onLook={folder => void look(folder)}
-                                  onLeave={() => {
-                                    keepApart(workspace.root);
-                                    setApart(true);
-                                  }}
-                                />
+                                <>
+                                  <CopiesTold />
+                                  {asFolder && !apart
+                                    ? (
+                                        <OneOfMany
+                                          here={asFolder}
+                                          onJoin={(root, folder) => void open(root, [folder])}
+                                          onLook={folder => void look(folder)}
+                                          onLeave={() => {
+                                            keepApart(workspace.root);
+                                            setApart(true);
+                                          }}
+                                        />
+                                      )
+                                    : null}
+                                </>
                               )
                             : null}
                           onNamed={(title) => {
