@@ -1404,7 +1404,8 @@ export const createMemory = (deps: MemoryDeps) => {
       seen.got(session, file, next);
       news.own(session, f => f === file);
       if (after === before) return "It says that already.";
-      const message = journal.of(session).messages.filter(m => !m.dropped).at(-1)?.id ?? "";
+      refresh(session);
+      const message = journal.of(session).messages.filter(m => !m.dropped && m.uuid !== undefined).at(-1)?.id ?? "";
       journal.append(session, { k: "brief", change: `b${hash(`${session}${now().getTime()}${next}`).slice(0, 8)}`, message, at: now().toISOString(), topic, file, before, after });
       return `Written: ${file}. The person sees what changed, with Undo.`;
     },

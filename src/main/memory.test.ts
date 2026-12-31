@@ -511,7 +511,7 @@ test("the state is not written over what the session has not seen", () => {
   assert.equal(readFileSync(file("pay", "state.md"), "utf8"), "By hand. Refunds next.\n");
 });
 
-test("a rewritten state stands under the message that led to it, not under one Claude does not have yet", () => {
+test("a rewritten state or description stands under the message that led to it, not under one Claude does not have yet", () => {
   for (const put of ["held", "handed"] as const) {
     const { memory, talks } = setUp([session("a")]);
     talks.a = [user("u1", "Bring the state up to date", 1)];
@@ -520,10 +520,12 @@ test("a rewritten state stands under the message that led to it, not under one C
     memory.journal.put("a", next, "held");
     if (put === "handed") memory.journal.put("a", next, "handed");
     memory.writeState("a", "pay", "The till is done.");
+    memory.writeContext("a", "pay", "Payments of the shop.");
     const shown = () => Object.entries(memory.chat("a")?.notes ?? {}).map(([item, note]) => [item, note.briefs.map(b => b.what)]);
-    assert.deepEqual(shown(), [["u1", ["state"]]], put);
+    const both = [["u1", ["description", "state"]]];
+    assert.deepEqual(shown(), both, put);
     memory.journal.drop("a", next);
-    assert.deepEqual(shown(), [["u1", ["state"]]], put);
+    assert.deepEqual(shown(), both, put);
   }
 });
 
