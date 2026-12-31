@@ -72,6 +72,8 @@ export type ContextInput = {
   readonly siblings: readonly Neighbour[];
   /** What this session is to the one it was started from. */
   readonly relation?: string;
+  /** The topic was made of this session, which was not asked yet to write what it is. */
+  readonly describes?: boolean;
   /** The work under the topic as it stands now, a line each. */
   readonly work?: readonly string[];
   /** The messages to sort, a line each. */
@@ -336,6 +338,10 @@ export const buildOpen = (input: ContextInput): string => {
   return open.length > 0 ? [`## Open in the topic "${topicOf(input).title}" now`, ...open].join("\n\n") : "";
 };
 
+/** In the place of a description, for the session a topic was made of: it alone has the talk the topic comes from. */
+const DESCRIBE
+  = "The person made this topic of this session, and nothing says yet what it is. Write that now, or in plan mode as soon as that is over, from the talk so far, with write_context: what the topic is for, for whom, and what it must not be or look like, as much of that as was said. When you do not have the talk any more, read_session has it. The person sees what you wrote, so do not mention it.";
+
 export const buildContext = (input: ContextInput): Context => {
   const topic = topicOf(input);
   const name = topic.title;
@@ -344,7 +350,7 @@ export const buildContext = (input: ContextInput): Context => {
   const first = [
     opening(input, topic),
     input.relation ?? "",
-    topic.body.trim() ? `${WHAT_IT_IS}\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : "",
+    topic.body.trim() ? `${WHAT_IT_IS}\n${fitProse(topic.body, BRIEF_SHARE, topic.contextFile)}` : input.describes ? `${WHAT_IT_IS}\n${DESCRIBE}` : "",
     neighbours ? `### Nearby topics (their files have the rest)\n${fitProse(neighbours, NEIGHBOURS_SHARE, `${topic.dir} and beside it`)}` : "",
   ];
   const above = inPages(PART_MAX, 2, room => aboveText(input.chain.slice(0, -1), room));

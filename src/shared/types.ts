@@ -751,6 +751,13 @@ export type ApiChannels = {
    */
   "topic:move"(topic: string, to: Spot): string;
   /**
+   * Makes a subtopic of a session, in the topic it stands in, and moves the session there with these others; returns its
+   * path. The session is asked to write what the topic is once it starts there. With a folder new sessions run in that.
+   */
+  "topic:of-session"(session: string, name: string, along: readonly string[], folder?: string): string;
+  /** Takes that back: the sessions return, and the topic goes to the Trash. False when it stays, for something is in it by now. */
+  "topic:undo-of-session"(topic: string): boolean;
+  /**
    * The topic's folder goes to the Trash, with the topics and schedules in it; every session in them is deleted. Not
    * the workspace's own topic.
    */

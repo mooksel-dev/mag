@@ -46,6 +46,7 @@ import { createAgents } from "./agents.ts";
 import { folderFacts } from "./folder.ts";
 import { createChatWatch } from "./chat-watch.ts";
 import { agentsFolder, conversationAt, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
+import { createTopicOfSession, type TopicOfSession } from "./topic-of-session.ts";
 import { createUpdates, updateWords } from "./updates.ts";
 import {
   createTopic,
@@ -120,6 +121,7 @@ type State = {
   readonly memory: MemoryHub;
   readonly find: Find;
   readonly removals: Removals;
+  readonly topicOfSession: TopicOfSession;
   readonly connectors: ConnectorsHub;
   readonly schedules: Schedules;
   readonly clock: NodeJS.Timeout;
@@ -295,6 +297,7 @@ const openWorkspace = (root: string): Workspace => {
     onHandled(id) {
       return sessions.seen(id);
     },
+    askedToDescribe: sessions.askedToDescribe,
     needs: sessions.setNeeds,
     atLimit: sessions.atLimit,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
@@ -317,6 +320,14 @@ const openWorkspace = (root: string): Workspace => {
       return shell.trashItem(path);
     },
     failed: unexpected,
+  });
+  const topicOfSession = createTopicOfSession({
+    root,
+    sessions,
+    onMade() {
+      return send("tree:changed", workspaceOf(root));
+    },
+    deleteTopic,
   });
   const connectors = createConnectors({
     bin: claudeBin,
@@ -380,7 +391,7 @@ const openWorkspace = (root: string): Workspace => {
       return !isOpenElsewhere(root);
     },
   });
-  current = { root, sessions, memory, find, removals, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
+  current = { root, sessions, memory, find, removals, topicOfSession, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
   memory.copyAll().catch(unexpected);
   removals.finish().catch(unexpected);
@@ -694,6 +705,8 @@ const registerIpc = () => {
     if (before !== after) memory.tellTopic(topic, [`The person renamed this topic: "${before}" is "${after}" now.`, memory.renamed(topic, before)].filter(Boolean).join(" "));
   });
   handle("topic:move", moveTopicTo);
+  handle("topic:of-session", (session, name, along, folder) => need().topicOfSession.make(session, name, along, folder));
+  handle("topic:undo-of-session", topic => need().topicOfSession.undo(topic));
   handle("topic:delete", deleteTopic);
   handle("topic:page", (topic, stamp) => current?.memory.page(topic, stamp) ?? null);
   handle("topic:use-file", (topic, key, path) => keepFileAt(need().root, topic, key, path));

@@ -125,6 +125,7 @@ export const open = async (root: string, alone = true, takenMs?: number, isWhole
       sessions.send(id, text, "mag");
     },
     atLimit: sessions.atLimit,
+    askedToDescribe: sessions.askedToDescribe,
     gatherMs: GATHER_MS,
   });
   const goOn = createGoOn({

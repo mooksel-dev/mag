@@ -5,7 +5,8 @@ import type { Session } from "../../shared/types.ts";
 export type Place =
   /** A topic's page. */
   | { readonly kind: "topic"; readonly path: string }
-  | { readonly kind: "new-topic"; readonly parent: string }
+  /** `of`: the session the topic is made of. */
+  | { readonly kind: "new-topic"; readonly parent: string; readonly of?: string }
   | { readonly kind: "session"; readonly id: string }
   /** A child session not started yet. */
   | { readonly kind: "child"; readonly parent: string; readonly fork: boolean }

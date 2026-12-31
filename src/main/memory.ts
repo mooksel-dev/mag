@@ -50,6 +50,8 @@ type MemoryDeps = {
   now?(): Date;
   /** Types a message of mag into a session, resuming it when it is closed. */
   tell?(session: string, text: string): void;
+  /** The session was asked to write what the topic made of it is. */
+  askedToDescribe?(session: string): void;
   /** Sends what the person picked, as their own words. */
   say?(session: string, text: string): void;
   /** The end of this session's turn will be told by another one: it is nothing to read by itself. */
@@ -580,7 +582,7 @@ export const createMemory = (deps: MemoryDeps) => {
   const readStart = (session: Session, relation: string): Pick<Session, "topic"> & Pick<Start, "input" | "context"> => {
     const { topic } = session;
     const files = readContextInput(root, topic);
-    const input = { ...files, stateWritten: writtenLine(topic, files, session.id), ...(relation && { relation }) };
+    const input = { ...files, stateWritten: writtenLine(topic, files, session.id), ...(relation && { relation }), ...(session.describes && { describes: true }) };
     return { topic, input, context: buildContext(input) };
   };
 
@@ -975,6 +977,7 @@ export const createMemory = (deps: MemoryDeps) => {
       const next = { ...start, handed: { ...start.handed, [name]: text } };
       starts.set(id, next);
       noteHanded(id, name, text, next);
+      if (name === "topic" && start.input.describes) deps.askedToDescribe?.(id);
       return text;
     },
 
