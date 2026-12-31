@@ -69,7 +69,8 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
   `PreModelSwitch`, `PostModelSwitch`, `SessionEnd` and `PermissionRequest`; `additionalContext` in a hook's answer; and
   `permissions.allow` in `--settings` for the tools of mag that run without asking.
 - **What `--resume` brings back:** the timers that repeat (`recurring` in the `session_crons` of a `Stop`), the
-  permission mode and the model of the last answer; and that no turn begins by it.
+  permission mode and the model of the last answer; that no turn begins by it; and the words of its notice of what the
+  last process did not finish (`isLostNote` in `src/shared/transcript.ts`).
 - **`/model` and `/effort`** typed into a session that runs. While its cache is warm Claude Code asks in its terminal
   whether to switch the model; for a switch mag typed, the `PreModelSwitch` hook answers that it may, as the picker has
   said what it costs (`shared/switch-cost.ts`): the tokens of the last request and how long the provider keeps them, both
@@ -228,9 +229,13 @@ turn a session is shown as starting.
 
 Claude Code begins no turn when it only resumes a conversation, so the session has to be told something. The message is
 mag's (`goOnText` in `src/shared/process-end.ts`), stands in the chat as one small line, and may be answered with
-"Nothing needed", which is not shown. A session that gave work to others is told nothing of a break: they go on as
-well, and it hears of their end as always. It hears that one stopped when that one does not go on. A run of a schedule
-goes on like any session, and a time of that schedule missed meanwhile waits until the run is over.
+"Nothing needed", which is not shown. The line names what stopped: all that still ran at the session's last `Stop`; what
+was started in the very turn that was cut off mag does not know. Claude Code notes what stopped too, a command without
+its name. Next to a line that names something such a note reads as the same said twice, and the chat leaves it out. Where
+mag named nothing or said nothing, as after you closed the session yourself, it is shown (`rowsOf` in
+`src/shared/turns.ts`). A session that gave work to others is told nothing of a break: they go on as well, and it hears of
+their end as always. It hears that one stopped when that one does not go on. A run of a schedule goes on like any session,
+and a time of that schedule missed meanwhile waits until the run is over.
 
 Some are left to you, with Have it go on in the chat: a session that was going on by itself for less than five minutes
 when mag crashed, one you stopped while it waited for its turn, one that a mag up to 0.4 cut off some time before it was

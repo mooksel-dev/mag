@@ -110,16 +110,17 @@ export const goOnText = (ended: Ended, { gaveWork }: { readonly gaveWork: boolea
 
 export const isGoOn = (text: string): boolean => Object.values(LEADS).some(lead => text.startsWith(lead));
 
-/** The labels of what ended, as taskLine wrote them. */
-const lostIn = (text: string): string => [...text.matchAll(/^- [^"\n]*"(.*)"/gm)].map(([, label]) => `“${label}”`).join(", ");
+/** The labels of what ended, as taskLine wrote them; "" when it names none. */
+export const lostIn = (text: string): string => [...text.matchAll(/^- [^"\n]*"(.*)"/gm)].map(([, label]) => `“${label}”`).join(", ");
 
 /** What the person reads in the place of that message. */
-export const goOnLine = (text: string): string =>
-  text.startsWith(LEADS.work)
-    ? "Its process ended in the middle of this, and it was asked to go on"
-    : text.includes(IN_A_TURN)
-      ? "mag was closed in the middle of this, and had it go on"
-      : `mag was closed, and this stopped with it: ${lostIn(text)}`;
+export const goOnLine = (text: string): string => {
+  const lost = lostIn(text);
+  const isOwnProcess = text.startsWith(LEADS.work);
+  if (!isOwnProcess && !text.includes(IN_A_TURN)) return `mag was closed, and this stopped with it: ${lost}`;
+  const line = isOwnProcess ? "Its process ended in the middle of this, and it was asked to go on" : "mag was closed in the middle of this, and had it go on";
+  return lost ? `${line}. Stopped with it: ${lost}` : line;
+};
 
 const SAID_LINES = 6;
 const SAID_MAX = 600;

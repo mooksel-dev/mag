@@ -168,9 +168,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   the last in a row stands whole, and "nothing needed" is not shown. What nobody said is one small line: a command with
   what it printed, which a click opens, a switch of the model or the effort, a task that ended. When Claude could not
   answer, the chat says why, and Try again asks it to. A message of yours takes six lines until you open it. When you
-  come back, a line says what is new since you last looked, and the chat opens there; a long answer is shown from its
-  beginning. A block of code is in the colours of the language it names, with Copy in its corner; one that names none
-  stays plain.
+  come back, a line says what is new since you last looked, and the chat opens there: only when something was said or a
+  question was asked since, not for steps alone. A long answer is shown from its beginning. A block of code is in the
+  colours of the language it names, with Copy in its corner; one that names none stays plain.
 - **An agent a session sent** has a row of its own among the steps, where the session sent it. The row says how the
   agent stands for as long as it lives: that it works and what it does at the moment, or how it ended (finished, failed
   and why, stopped, or did not finish because Claude Code's process ended first), with its steps and how long it
@@ -267,9 +267,9 @@ on the Dock icon is how many sessions wait for you.
 
 ⌘Q quits mag and ends its sessions. When something is still going, or a schedule is on, mag first says what would stop.
 The sessions that were going go on by themselves when you open mag again, one after the other: each looks at what is
-done already and goes on from there, and one that had asked you something asks again. A small line in the chat says that
-mag had it go on, or names what had stopped. The same after mag crashed; only when it crashes again within five minutes
-of that, the sessions wait for your word, so that one of them cannot bring mag down again and again.
+done already and goes on from there, and one that had asked you something asks again. A small line in the chat says so,
+with the names of what it had running, as far as mag knows them. The same after mag crashed; only when it crashes again
+within five minutes of that, the sessions wait for your word, so that one of them cannot bring mag down again and again.
 
 ## Schedules
 

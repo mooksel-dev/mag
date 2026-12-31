@@ -1,8 +1,9 @@
 import { ENDS_MARK, endsIn, isWake, type EndNote } from "./ends.ts";
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
+import { isGoOn, lostIn } from "./process-end.ts";
 import { modelLabel } from "./session-info.ts";
-import type { ChatCommand, ChatItem, ChatTool } from "./transcript.ts";
+import { isLostNote, type ChatCommand, type ChatItem, type ChatTool } from "./transcript.ts";
 
 // The rows a conversation is drawn as. A turn that is over is one line of what was done and the answer; the turn that
 // goes on is shown as it comes. Of the turns nobody asked for, only the last one in a row stands whole.
@@ -95,6 +96,19 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
 export const begins = (item: ChatItem): boolean =>
   (item.kind === "user" && !item.midTurn) || item.kind === "command" || item.kind === "left" || (item.kind === "note" && item.task === true && !item.midTurn);
 
+/**
+ * Without the harness's notes of what was lost, beside a message of mag that has the session go on and names what stopped:
+ * a command has no name in them, so they read as the same said twice. They come right before that message, in the middle
+ * of its turn, or right after it. After a turn with a step such a note may be of something started since.
+ */
+const withoutToldTwice = (items: readonly ChatItem[]): readonly ChatItem[] =>
+  items.filter((item, i) => {
+    if (!isLostNote(item)) return true;
+    const before = items.slice(0, i).filter(other => other.kind !== "note" && (item.midTurn ? begins(other) : other.kind !== "assistant")).at(-1);
+    const next = items.slice(i).find(other => other.kind !== "note");
+    return ![before, next].some(other => other?.kind === "user" && isGoOn(other.text) && lostIn(other.text) !== "");
+  });
+
 const turnsIn = (items: readonly ChatItem[]): readonly (readonly ChatItem[])[] => {
   const turns: ChatItem[][] = [];
   for (const item of items) {
@@ -117,21 +131,24 @@ const endOf = (item: ChatItem): number => {
   return Number.isNaN(at) ? 0 : at + (item.kind === "tool" ? item.tookMs : 0);
 };
 
+/** A call that is itself for the person: something drawn, a question, a session started or proposed. */
+const isForPerson = (tool: ChatTool): boolean => isDrawn(tool) || isStart(tool) || TALK.has(tool.name) || tool.name === WHICH_TOOL;
+
 /** What of a finished turn is said to the person; the rest of it is work. */
 const isShown = (item: ChatItem, i: number, answer: number): boolean => {
   if (item.kind === "user" || item.kind === "command" || item.kind === "left") return true;
   if (item.kind === "note") return item.stopped === true || item.failed === true;
   if (item.kind === "assistant") return i > answer || item.text.length >= LONG_SAID;
-  return isDrawn(item) || isStart(item) || TALK.has(item.name) || item.name === WHICH_TOOL;
+  return isForPerson(item);
 };
+
+/** Whether mag, or something that ended, asked if the person has to know: "nothing needed" is then not shown. */
+const mayNeedNothing = (turn: readonly ChatItem[]): boolean => isUnasked(turn) || (turn[0]?.kind === "user" && isWake(turn[0].text));
 
 /** A turn that is over. */
 const finishedRows = (turn: readonly ChatItem[]): readonly Row[] => {
   const unasked = isUnasked(turn);
-  const began = turn[0];
-  // mag, or something that ended, asked whether the person has to know; they have not.
-  const mayNeedNothing = unasked || (began?.kind === "user" && isWake(began.text));
-  const items = mayNeedNothing ? turn.filter(i => i.kind !== "assistant" || !isNothingNeeded(i.text)) : turn;
+  const items = mayNeedNothing(turn) ? turn.filter(i => i.kind !== "assistant" || !isNothingNeeded(i.text)) : turn;
   const answer = items.reduce((last, item, i) => (item.kind === "tool" && !KEEPING.has(item.name) ? i : last), -1);
   const isSilent = unasked && items.length < turn.length && !items.some(i => i.kind === "assistant");
   const rows: Row[] = [];
@@ -207,7 +224,7 @@ const withSettings = (rows: readonly Row[]): readonly Row[] => {
 };
 
 /** The rows of a conversation. `live`: its last turn still goes on. */
-export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(withoutOldProposals(items), live));
+export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(withoutToldTwice(withoutOldProposals(items)), live));
 
 const turnRows = (items: readonly ChatItem[], live: boolean): readonly Row[] => {
   const turns = turnsIn(items);
@@ -229,6 +246,25 @@ export const rowAt = (row: Row): string => {
   if (row.kind === "drawing") return row.tool.startedAt;
   return row.kind === "item" ? itemAt(row.item) : row.at;
 };
+
+/** Steps and notes are no news. Nor is a step that waits for a permission: once given, nothing tells it from the others. */
+const isNews = (item: ChatItem): boolean => {
+  if (item.kind === "tool") return isForPerson(item);
+  if (item.kind === "user") return endsIn(item.text) !== null;
+  return item.kind === "assistant" || (item.kind === "note" && item.failed === true);
+};
+
+/**
+ * Whether something came between two times for the person to read or to answer: the line in the chat goes by this, the dot
+ * in the tree by unreadAfter. What was said on the way to a "nothing needed" that is not shown is none. It looks at what
+ * was said and not at the rows, which fold while the person reads.
+ */
+export const hasNews = (items: readonly ChatItem[], left: string, back: string): boolean =>
+  turnsIn(items).some((turn) => {
+    const said = turn.filter(item => item.kind === "assistant").at(-1);
+    const cameToNothing = mayNeedNothing(turn) && said !== undefined && isNothingNeeded(said.text);
+    return turn.some(item => itemAt(item) > left && itemAt(item) <= back && isNews(item) && !(cameToNothing && item.kind === "assistant"));
+  });
 
 /** Whether the row has the message somewhere inside. */
 export const holds = (row: Row, id: string): boolean =>

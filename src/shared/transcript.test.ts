@@ -2,6 +2,7 @@ import { findMessages, myMessages, outcomes } from "./session-index.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NEWS_MARK } from "./news.ts";
+import { goOnText } from "./process-end.ts";
 import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, transcriptReader, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
 
 const line = (value: unknown): string => JSON.stringify(value);
@@ -129,6 +130,17 @@ test("what another session or a program wrote is found, but is no message of the
   );
   assert.deepEqual(myMessages(items).map(m => m.id), ["u1"]);
   assert.deepEqual(findMessages(items, "paper").map(m => [m.text, m.mine]), [["Count the paper", false], ["The paper is here", false], ["Order more paper", true]]);
+});
+
+test("the message with which mag has a session go on is no message of the person, and is not found", () => {
+  const items = parseTranscript(
+    [
+      line({ type: "user", uuid: "u1", message: { content: "Count the paper once the shop is closed" } }),
+      line({ type: "user", uuid: "u2", message: { content: goOnText({ why: "mag", said: "", at: "" }, { gaveWork: false }) } }),
+    ].join("\n"),
+  );
+  assert.deepEqual(myMessages(items).map(m => m.id), ["u1"]);
+  assert.deepEqual(findMessages(items, "closed").map(m => m.id), ["u1"]);
 });
 
 test("a run of steps in one line, and a word for each", () => {

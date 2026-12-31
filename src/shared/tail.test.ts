@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { goOnText } from "./process-end.ts";
 import { foundText, spokenIn } from "./tail.ts";
 import type { ChatItem, ChatTool } from "./transcript.ts";
 
@@ -44,6 +45,11 @@ test("what was said: each message, the last answer of each turn, and what was pi
       ["you", "Blue then."],
     ],
   );
+});
+
+test("that mag had the session go on is said by mag, not by the person", () => {
+  const goesOn = goOnText({ why: "mag", said: "", at: "" }, { gaveWork: false });
+  assert.deepEqual(spokenIn([user("fix it"), user(goesOn)]).map(s => [s.who, s.text]), [["person", "fix it"], ["mag", "(mag was closed in the middle of this, and had it go on)"]]);
 });
 
 test("what was said is found by stems, those messages first that hold most of the words, and told in order with who said it when", () => {
