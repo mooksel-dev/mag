@@ -1,7 +1,7 @@
 import { ASKED_MAX, isWake, toldIn, type End, type Told } from "../shared/ends.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
 import { isNothingNeeded } from "../shared/nothing-needed.ts";
-import { isGoOn } from "../shared/process-end.ts";
+import { isAfterLimit, isGoOn } from "../shared/process-end.ts";
 import { firstLine } from "../shared/status.ts";
 import { AGENT_WROTE } from "../shared/tail.ts";
 import { isTaskNotice, noticeCall, type ChatItem } from "../shared/transcript.ts";
@@ -147,6 +147,9 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     if (report) return worksOfParts(id, turns, [partOf(id, report.from ?? "", {}, report.at)], until);
     const told = toldIn(text).filter(t => isWaking(id, text, t));
     if (told.length > 0) return worksOfParts(id, turns, told.map(t => partOf(id, t.session, t, until || "~")), until);
+    // Nothing came between that turn and this one: what it was for, this one is for.
+    const before = isAfterLimit(text) && turns.length > 0 ? worksIn(id, turns, turns.length - 1) : [];
+    if (before.length > 0) return before;
     const last = takenLast(id, until);
     return last.length === 0 && isGoOn(text) && turns.length > 0 ? worksIn(id, turns, turns.length - 1) : last;
   };
@@ -225,10 +228,11 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
       prompts.set(id, prompt);
     },
 
-    /** The turn the session is on, or was on last. */
-    ofTurn(id: string): Whose {
-      const turns = turnsIn(itemsOf(id));
-      const prompt = prompts.get(id);
+    /** The turn the session is on, or was on last; `moment`: the one it was on then. */
+    ofTurn(id: string, moment = ""): Whose {
+      const all = turnsIn(itemsOf(id));
+      const turns = moment ? all.filter(turn => itemAt(turn[0]) <= moment) : all;
+      const prompt = moment ? undefined : prompts.get(id);
       const last = turns.at(-1);
       const first = last?.[0];
       if (!last || !first || !opens(first) || (prompt !== undefined && !has(last, prompt))) return fromJournal(id, turns, prompt);

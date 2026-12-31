@@ -23,7 +23,7 @@ import { createEnds } from "./ends.ts";
 import { parseContext, withBody, withKey } from "./frontmatter.ts";
 import { authorOf, createJournal, isCommand, isOwnCommand, nameFor, type MessageRef } from "./journal.ts";
 import { hasSkillOrCommand } from "./folder.ts";
-import { afterLimit, refusedAt } from "./go-on.ts";
+import { afterLimit, refusalIn, refusedAt } from "./go-on.ts";
 import { createNews } from "./news.ts";
 import { createOutside } from "./outside.ts";
 import { changeFile } from "./safe-write.ts";
@@ -241,6 +241,9 @@ export const createMemory = (deps: MemoryDeps) => {
     },
     titleOf: decisions.titleOf,
     itemsOf: talk,
+    isWaitingForLimit(session) {
+      return session.goesOn !== undefined || limitLooks.has(session.id);
+    },
     send(session, text) {
       return deps.tell?.(session, text);
     },
@@ -249,6 +252,9 @@ export const createMemory = (deps: MemoryDeps) => {
     },
     ...(deps.gatherMs !== undefined && { gatherMs: deps.gatherMs }),
   });
+
+  /** The sessions whose turn broke off on the usage limit and whose transcript has no line of it yet: what the hook said, and the next look. */
+  const limitLooks = new Map<string, { readonly said: string; readonly timer: NodeJS.Timeout }>();
 
   /** The state and the description each session last saw, by session and file: what it writes must not go over what it does not know. */
   const seenStates = new Map<string, string>();
@@ -394,17 +400,23 @@ export const createMemory = (deps: MemoryDeps) => {
     copy(id, at.resumeId, deps.readChat(at.resumeId, at.cwd));
   };
 
-  /** The sessions whose turn broke off on the usage limit and whose transcript has no line of it yet: the next look. */
-  const limitLooks = new Map<string, NodeJS.Timeout>();
-
-  /** The usage limit broke off the session's last turn: its transcript says until when. */
-  const atLimit = (id: string, looks = LIMIT_LOOKS) => {
-    clearTimeout(limitLooks.get(id));
-    limitLooks.delete(id);
-    if (!sessionOf(id)) return;
+  /** The usage limit broke off the session's last turn: its transcript says until when. Whoever gave that work hears of an end only when it does not go on. */
+  const atLimit = (id: string, said: string, looks = LIMIT_LOOKS) => {
     const then = afterLimit(talk(id), now());
-    if (then === null && looks > 0) limitLooks.set(id, setTimeout(() => atLimit(id, looks - 1), LIMIT_LOOK_MS));
-    else deps.atLimit?.(id, then ?? "no-time");
+    if (then === null && looks > 0) {
+      limitLooks.set(id, { said, timer: setTimeout(() => lookAgain(id, looks - 1), LIMIT_LOOK_MS) });
+      return;
+    }
+    if (!deps.atLimit?.(id, then ?? "no-time")) ends.ended(id, said, true);
+    ends.look(id);
+  };
+
+  /** Looks for the line of the refusal once more; with no looks left it is settled now. Nothing when it is known already. */
+  const lookAgain = (id: string, looks: number) => {
+    const look = limitLooks.get(id);
+    clearTimeout(look?.timer);
+    limitLooks.delete(id);
+    if (look && sessionOf(id)) atLimit(id, look.said, looks);
   };
 
   /** The workspace is closed: what is still being read is not written to it any more. */
@@ -820,6 +832,12 @@ export const createMemory = (deps: MemoryDeps) => {
       return refusedAt(deps.readChat(at.resumeId, at.cwd).items, line);
     },
 
+    /** It was to go on by itself after the usage limit, and does not: the end of that turn, held back until now, is written down. */
+    goesOnNoMore(id: string, line: string) {
+      const refusal = refusalIn(talk(id), line);
+      ends.ended(id, refusal?.text ?? "It stopped at the usage limit before it was done.", true, refusal?.at);
+    },
+
     /** What was sent to the session since it began its last turn and is not in its conversation: not mag's own. */
     untaken,
 
@@ -880,8 +898,7 @@ export const createMemory = (deps: MemoryDeps) => {
       if (!session || isSentAgents(event)) return "";
       const name = event.hook_event_name;
       if (name === "UserPromptSubmit") {
-        clearTimeout(limitLooks.get(id));
-        limitLooks.delete(id);
+        lookAgain(id, 0);
         ends.began(id, event.prompt ?? "");
       }
       if (name === "Stop" || name === "StopFailure" || name === "Interrupt") {
@@ -890,7 +907,10 @@ export const createMemory = (deps: MemoryDeps) => {
         refused.delete(id);
         copyNow(id);
       }
-      if (name === "StopFailure" && event.error === USAGE_LIMIT) atLimit(id);
+      if (name === "StopFailure" && event.error === USAGE_LIMIT) {
+        atLimit(id, event.last_assistant_message ?? "");
+        return "";
+      }
       if (name === "Stop" || name === "StopFailure") ends.ended(id, event.last_assistant_message ?? "", name === "StopFailure");
       if (name === "Interrupt") ends.interrupted(id);
       if (name === "Stop" || name === "StopFailure" || name === "Interrupt") ends.look(id);
@@ -971,6 +991,7 @@ export const createMemory = (deps: MemoryDeps) => {
 
     /** It is about to be deleted: what somebody waits for from it is told without it. */
     removed(id: string, status: Session["status"]) {
+      lookAgain(id, 0);
       return ends.removed(id, status);
     },
 
@@ -995,7 +1016,7 @@ export const createMemory = (deps: MemoryDeps) => {
 
     dispose() {
       // What a look would still find is written down now.
-      for (const id of [...limitLooks.keys()]) atLimit(id, 0);
+      for (const id of [...limitLooks.keys()]) lookAgain(id, 0);
       isDisposed = true;
       return ends.dispose();
     },

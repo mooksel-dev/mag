@@ -82,6 +82,15 @@ export const open = async (root: string, alone = true, takenMs?: number) => {
     onStoppedWaiting(id) {
       memory.stopped(id, "It was interrupted.", "working");
     },
+    onGoesOnNoMore(id, { after }) {
+      memory.goesOnNoMore(id, after);
+    },
+    onPutAway(id, status) {
+      memory.stopped(id, "The person closed it before it was done.", status);
+    },
+    onRemove(id, status) {
+      memory.removed(id, status);
+    },
     onSay(session, text, by, from) {
       said.push([session.id, text]);
       return memory.journal.said(session.id, { topic: session.topic, by, text, ...(from && { from }) });

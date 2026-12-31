@@ -248,6 +248,9 @@ const openWorkspace = (root: string): Workspace => {
     onStoppedWaiting(id) {
       return memory.stopped(id, "It was interrupted.", "working");
     },
+    onGoesOnNoMore(id, { after }) {
+      return memory.goesOnNoMore(id, after);
+    },
     onRemove(id, status) {
       return memory.removed(id, status);
     },

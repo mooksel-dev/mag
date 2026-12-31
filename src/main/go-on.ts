@@ -28,6 +28,12 @@ export const refusedAt = (items: readonly ChatItem[], line: string): string => {
   return last && lineOf(last) === line ? last.at ?? "" : "";
 };
 
+/** The refusal in this line, wherever it stands: what the harness said, and when. */
+export const refusalIn = (items: readonly ChatItem[], line: string): { readonly text: string; readonly at: string } | undefined => {
+  const refusal = items.filter(isRefusal).find(item => lineOf(item) === line);
+  return refusal?.at ? { text: refusal.text, at: refusal.at } : undefined;
+};
+
 /** What becomes of a session whose last turn the usage limit broke off; null while the conversation does not say yet that it did. */
 export const afterLimit = (items: readonly ChatItem[], now: Date): Pick<GoesOn, "at" | "after"> | LeftAtLimit | null => {
   const refusal = lastRefusal(items);

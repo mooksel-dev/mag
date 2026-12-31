@@ -736,14 +736,15 @@ export const createSessions = (deps: SessionsDeps) => {
   const doing = (id: string): Session["status"] => (booting.has(id) ? "starting" : (list.find(r => r.id === id)?.status ?? "closed"));
   const isAtWork = (id: string): boolean => AT_WORK.has(doing(id));
 
-  /** The turn is the person's if the session is not heard from for this long. */
-  const freeIfSilent = (id: string, ms: number) => {
+  /** The turn is the person's if the session is not heard from for this long; `then`: what else comes of that. */
+  const freeIfSilent = (id: string, ms: number, then?: () => void) => {
     const heard = find(id).lastActiveAt;
     setTimeout(() => {
       const record = list.find(r => r.id === id);
       if (record?.status !== "working" || record.lastActiveAt !== heard) return;
       compacting.delete(id);
       update(id, r => ({ ...r, status: "your-turn" }));
+      then?.();
     }, ms).unref();
   };
 
@@ -1150,6 +1151,7 @@ export const createSessions = (deps: SessionsDeps) => {
      * one write: when mag falls over right after that, it is left to the person.
      */
     goOnAfterLimit(id: string, text: string) {
+      const { goesOn } = find(id);
       update(id, ({ ended, ...r }) => ({
         ...r,
         goesOn: undefined,
@@ -1158,7 +1160,10 @@ export const createSessions = (deps: SessionsDeps) => {
         // Until it was told: mag may be closed again before that.
         ...(ended && { ended: { ...ended, was: { status: "working", background: ended.was?.background ?? [] } } }),
       }));
-      freeIfSilent(id, OPENING_MS);
+      freeIfSilent(id, OPENING_MS, () => {
+        update(id, r => ({ ...r, leftAtLimit: "failed" }));
+        if (goesOn) deps.onGoesOnNoMore?.(id, goesOn);
+      });
       send(id, text, "mag");
     },
 
