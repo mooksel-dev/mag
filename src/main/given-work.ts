@@ -1,5 +1,6 @@
 import { isWake } from "../shared/ends.ts";
 import { sameWords, type Message } from "../shared/journal.ts";
+import { isNothingNeeded } from "../shared/nothing-needed.ts";
 import { isGoOn } from "../shared/process-end.ts";
 import { isTaskNotice, noticeCall, type ChatItem } from "../shared/transcript.ts";
 import { isUnder } from "../shared/tree.ts";
@@ -72,7 +73,7 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     return from !== undefined && to !== undefined && isUnder(from, to);
   };
 
-  const isWork = (m: Message): boolean => m.by === "agent" && !m.dropped && !isReport(m) && (!m.from || sessionOf(m.from) !== undefined || !deps.isDeleted(m.from));
+  const isWork = (m: Message): boolean => m.by === "agent" && !m.dropped && !m.joined && !isReport(m) && (!m.from || sessionOf(m.from) !== undefined || !deps.isDeleted(m.from));
 
   /** A command the harness ran by itself ends no turn, so it would never be done. */
   const isOwnCommand = (m: Message): boolean => m.quiet === true && itemsOf(m.session).some(i => i.id === m.uuid && i.kind === "command" && !i.prompt);
@@ -80,10 +81,17 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
   /** Taken, and not ended for good yet, in the order it was taken; `until`: only what was given by then. */
   const unfinished = (id: string, until = ""): readonly Message[] => {
     const { messages, open } = journal.of(id);
-    return messages.filter(m => m.uuid && open.has(m.uuid) && isWork(m) && !isOwnCommand(m) && (until === "" || m.at <= until));
+    return [...open].flatMap(own => messages.find(m => m.id === own) ?? []).filter(m => isWork(m) && !isOwnCommand(m) && (until === "" || m.at <= until));
   };
 
   const takenLast = (id: string, until?: string): readonly Message[] => unfinished(id, until).slice(-1);
+
+  /** Something the harness ran came back, and nothing says which turn had started it. */
+  const leftRunning = (id: string, until?: string): readonly Message[] => {
+    const works = unfinished(id, until);
+    const last = [...journal.of(id).ends].reverse().find(e => e.still && works.some(m => m.id === e.message));
+    return last ? works.filter(m => m.id === last.message) : works.slice(-1);
+  };
 
   const messagesOf = (id: string, item: Extract<ChatItem, { readonly kind: "user" | "command" }>): readonly Message[] => {
     const { messages } = journal.of(id);
@@ -99,7 +107,7 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
         const began = item.call ? turnOfCall(turns.slice(0, at + 1), item.call) : -1;
         if (began === at) return [];
         if (began >= 0) return worksIn(id, turns, began);
-        return i === 0 ? takenLast(id, until) : [];
+        return i === 0 ? leftRunning(id, until) : [];
       }
       if (!isMessage(item) || (item.kind === "command" && !item.prompt)) return [];
       const said = messagesOf(id, item);
@@ -110,7 +118,7 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
         return last.length === 0 && isGoOn(item.text) && at > 0 ? worksIn(id, turns, at - 1) : last;
       }
       const isTimer = i === 0 && item.kind === "user" && item.sent === true && said.length === 0;
-      return isTimer ? takenLast(id, until) : [];
+      return isTimer ? leftRunning(id, until) : [];
     });
     return works.filter((m, i) => works.findIndex(other => other.id === m.id) === i);
   };
@@ -131,7 +139,7 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
     const works = said.filter(isWork);
     if (prompt !== undefined && isTaskNotice(prompt)) {
       const began = turnOfCall(turns, noticeCall(prompt));
-      return { works: [...works, ...(began >= 0 ? worksIn(id, turns, began) : takenLast(id))], isPersons: false };
+      return { works: [...works, ...(began >= 0 ? worksIn(id, turns, began) : leftRunning(id))], isPersons: false };
     }
     const first = prompt === undefined ? said[0] : [...said].reverse().find(m => sameWords(m.text) === sameWords(prompt));
     const isNobodys = prompt === undefined ? first === undefined : isWake(prompt);
@@ -158,6 +166,19 @@ export const createGivenWork = (deps: GivenWorkDeps) => {
       if (!last || !first || !opens(first) || (prompt !== undefined && !has(last, prompt))) return fromJournal(id, turns, prompt);
       const isPersons = isMessage(first) && !isWake(first.text) && !(first.kind === "user" && first.sent) && messagesOf(id, first).every(isPersonsOwn);
       return { works: worksIn(id, turns, turns.length - 1), isPersons };
+    },
+
+    /** Whether the harness said that a turn begins, and it did not end yet. */
+    isInTurn(id: string): boolean {
+      return prompts.has(id);
+    },
+
+    /** The last thing said for this work that says something. */
+    lastSaid(id: string, work: Message): string {
+      const turns = turnsIn(itemsOf(id));
+      const isFor = (turn: Turn, at: number): boolean => (turn[0] !== undefined && !opens(turn[0])) || worksIn(id, turns, at).some(m => m.id === work.id);
+      const said = turns.filter(isFor).flat().filter(i => i.kind === "assistant").filter(i => !isNothingNeeded(i.text));
+      return said.at(-1)?.text ?? "";
     },
 
     /** That turn is over: what comes from now on is of another one. */

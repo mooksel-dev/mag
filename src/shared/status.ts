@@ -169,10 +169,6 @@ export const waitWords = (wait: Wait, whole = true): string => {
   return whole ? `${wait.lead} ${names}. ${wait.then}` : `${wait.brief} ${names}`;
 };
 
-/** Whether the session's turn came to its end for now: not while it only waits for its own agents, which bring it back. */
-export const isOver = (event: HookEvent, background: readonly BackgroundTask[]): boolean =>
-  (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure") && !comesBack(background);
-
 /**
  * Whether there is something new to read, after an event: what a turn ended with is an answer also while agents the
  * session sent still work. Only the person's look takes that away (`seen` in sessions.ts): a prompt may be an agent's,

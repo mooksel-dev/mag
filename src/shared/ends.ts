@@ -19,6 +19,8 @@ export type End = {
   readonly text: string;
   /** What it left going when its turn ended, in the words of its list: it comes back by itself. "" for nothing. */
   readonly still?: string;
+  /** The message that gave the work the turn was for. None on a turn of the person's own, nor from a mag up to 0.4. */
+  readonly message?: string;
   readonly given: boolean;
   /** What the session was called and where it was, for when it is deleted before anyone was told. */
   readonly name?: string;

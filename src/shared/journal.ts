@@ -164,6 +164,8 @@ export type Message = Omit<SaidLine, "k"> & {
   readonly answers: string;
   readonly sorted: boolean;
   readonly dropped: boolean;
+  /** The harness took several messages as this one: they are here too, each by itself. */
+  readonly joined?: true;
   /** Nothing for one that was not sent yet, or by a mag up to 0.4. */
   readonly put?: Omit<PutLine, "id">;
 };
@@ -183,7 +185,7 @@ export type Journal = {
   readonly briefs: readonly Brief[];
   readonly ends: readonly End[];
   readonly questions: readonly Question[];
-  /** What the harness took since the last end that was for the one who gave the work: ids of the transcript, where several messages can be one. */
+  /** The messages the harness took that did not end for good, in the order it took them: an end takes out the one it is for, unless something still runs. */
   readonly open: ReadonlySet<string>;
 };
 
@@ -211,16 +213,26 @@ export const readJournal = (session: string, source: string): Journal => {
   const briefs = new Map<string, Brief>();
   const ends = new Map<string, End>();
   const questions = new Map<string, Question>();
-  const open = new Set<string>();
-  const seen = new Set<string>();
-  /** Taken once: when mag finds only later what a message was made of, that does not open it again. */
-  const take = (uuid: string) => {
-    if (!seen.has(uuid)) open.add(uuid);
-    seen.add(uuid);
-  };
   const patch = (id: string, more: Partial<Message>) => {
     const known = messages.get(id);
     if (known) messages.set(id, { ...known, ...more });
+  };
+  const open = new Set<string>();
+  /** The harness's ids of what ended for good: when mag finds only later what a message was made of, that does not open it again. */
+  const over = new Set<string>();
+  /** The message written down as the harness has it, by its id there. */
+  const found = new Map<string, string>();
+  const take = (id: string, uuid: string) => {
+    if (!over.has(uuid)) open.add(id);
+  };
+  const close = (id: string) => {
+    open.delete(id);
+    const uuid = messages.get(id)?.uuid;
+    if (uuid) over.add(uuid);
+  };
+  const join = (id: string) => {
+    open.delete(id);
+    patch(id, { joined: true });
   };
   for (const raw of source.split("\n")) {
     const line = raw === "" ? null : parseLine(raw);
@@ -230,11 +242,15 @@ export const readJournal = (session: string, source: string): Journal => {
         // Two mags can find the same words in a transcript: the first line stands.
         if (messages.has(line.id)) break;
         messages.set(line.id, messageOf(line, session));
-        if (line.uuid) take(line.uuid);
+        if (!line.uuid) break;
+        found.set(line.uuid, line.id);
+        if ([...messages.values()].some(m => m.uuid === line.uuid && m.id !== line.id)) join(line.id);
+        else take(line.id, line.uuid);
         break;
       }
       case "taken":
-        take(line.uuid);
+        join(found.get(line.uuid) ?? "");
+        take(line.id, line.uuid);
         patch(line.id, { uuid: line.uuid, ...(line.answers !== undefined && { answers: line.answers }) });
         break;
       case "held":
@@ -266,7 +282,9 @@ export const readJournal = (session: string, source: string): Journal => {
       case "ended": {
         const { k: _k, ...end } = line;
         ends.set(line.id, { ...end, session: line.of ?? session, book: session, given: false });
-        if (line.wake && !line.of) open.clear();
+        if (!line.wake || line.of || (line.message && line.still)) break;
+        // One that names no work is of a mag that kept them by the session: it stood for all of them.
+        for (const id of line.message ? [line.message] : [...open]) close(id);
         break;
       }
       case "given":

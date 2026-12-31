@@ -59,7 +59,7 @@ const setUp = () => {
       (isMid ? queued : user)(`n-${task}`, notice(task, call));
     },
     ended(message: string, still = "") {
-      journal.append("work", { k: "ended", id: `e-${message}`, at: now().toISOString(), to: "lead", wake: true, failed: false, text: "Done.", ...(still && { still }), message } as never);
+      journal.append("work", { k: "ended", id: `e-${message}`, at: now().toISOString(), to: "lead", wake: true, failed: false, text: "Done.", ...(still && { still }), message });
     },
     whose() {
       const { works, isPersons } = given.ofTurn("work");

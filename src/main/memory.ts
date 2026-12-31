@@ -5,7 +5,7 @@ import { alike, closestTo, plain, spoken, type Entry } from "../shared/decisions
 import { isQuoted, putAt, sameWords, wordCount, type Brief, type Message, type Choice, type Question, type Recorded, type Side } from "../shared/journal.ts";
 import { diffLines } from "../shared/news.ts";
 import { isOpen, needWords, openNeeds, ownWords } from "../shared/needs.ts";
-import { isOver, isSentAgents } from "../shared/status.ts";
+import { isSentAgents } from "../shared/status.ts";
 import { onlyYouIn } from "../shared/topic-files.ts";
 import { flatten, isWithin, movedPath } from "../shared/tree.ts";
 import type { BriefNote, Chat, Disagreement, DisagreementSide, HookEvent, MessageNote, Need, Origin, Receipt, Session, TopicPage, Waiting } from "../shared/types.ts";
@@ -762,12 +762,8 @@ export const createMemory = (deps: MemoryDeps) => {
       if (name === "Stop" && session.schedule) keepSaid(id);
       if (name === "UserPromptSubmit") ends.began(id, event.prompt ?? "");
       if (name === "Stop" || name === "StopFailure" || name === "Interrupt") refused.delete(id);
-      if (name === "Stop" || name === "StopFailure") {
-        // Its own agents or tasks will bring it back: that turn was not the end.
-        if (isOver(event, session.background ?? [])) ends.ended(id, event.last_assistant_message ?? "", name === "StopFailure");
-        else ends.paused(id);
-      }
-      if (name === "Interrupt") ends.stopped(id, "It was interrupted.", "working");
+      if (name === "Stop" || name === "StopFailure") ends.ended(id, event.last_assistant_message ?? "", name === "StopFailure");
+      if (name === "Interrupt") ends.interrupted(id);
       if (name === "Stop" || name === "StopFailure" || name === "Interrupt") ends.look(id);
       // With a tool's result while it works, else with the next message: nobody is woken for news.
       if (name === "PostToolUse") {
