@@ -605,14 +605,15 @@ const NameField: React.FC<{ readonly name: string; onDone(name: string): void }>
 
 /** A mark on a folded topic that leads to the session it is of. */
 const LeadingDot: React.FC<{ readonly mark: Mark; readonly title: string; onGo(): void }> = props => (
-  <span
+  <button
+    aria-label={props.title}
     onClick={(e) => {
       e.stopPropagation();
       props.onGo();
     }}
   >
     <Dot mark={props.mark} title={props.title} />
-  </span>
+  </button>
 );
 
 const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
