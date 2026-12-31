@@ -363,6 +363,14 @@ export const App: React.FC = () => {
     return target.status === "working" || target.status === "needs-you" ? "It is working." : "";
   };
 
+  /** Has a moved session go by the topic it stands in now, and not only from its next start on. The end of the usage limit it waits for has it go on all the same. */
+  const startAgain = async (target: Session) => {
+    const what = goesOn({ ...target, goesOn: undefined });
+    if (what && !window.confirm(`Go by ${titleOf(target.topic)} now?\n\n${what} That stops. The conversation is kept.`)) return;
+    TERMINALS.reset(target.id);
+    await api().invoke("session:start-again", target.id);
+  };
+
   const putAway = async (target: Session) => {
     const what = goesOn(target);
     if (what && !window.confirm(`Close “${target.name}”?\n\n${what} That stops. The conversation is kept.`)) return;
@@ -728,6 +736,7 @@ export const App: React.FC = () => {
                   asks={asks.filter(a => a.session === session.id)}
                   first={started?.id === session.id ? started.text : null}
                   onStop={() => void stop(session.id)}
+                  onStartAgain={() => void startAgain(session)}
                   goTo={found}
                   view={view}
                   terminals={TERMINALS}

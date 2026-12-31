@@ -46,6 +46,7 @@ type SessionViewProps = {
   onFile(path: string, how?: FileHow): void;
   onAgent(agent: AgentRef): void;
   onStop(): void;
+  onStartAgain(): void;
 };
 
 const PANEL_KEY = "mag.session-panel";
@@ -198,6 +199,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
                   onSession={props.onSession}
                   agents={agents}
                   onStop={props.onStop}
+                  onStartAgain={props.onStartAgain}
                 />
               )
             : null}
