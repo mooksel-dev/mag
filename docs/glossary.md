@@ -83,6 +83,11 @@ to the one in bold.
   the code: `SessionStatus`, `nextStatus`.
 - **mark:** The one sign a session has in every list: needs you, works, broke off, unread, waits, done. In the code:
   `Mark`, `markOf` in `src/shared/status.ts`.
+- **signal:** A mark you must not miss: needs you, broke off, unread or at work, in this order. Sessions with one are
+  always listed, and a folded session or topic shows the first of these that what is folded in it has. In the code:
+  `SIGNALS`, `signalOf` in `src/shared/tree.ts`.
+- **folded session:** One whose sessions under it you put away into its row in the tree. A folded topic is apart from it.
+  In the code: `TreeInput.foldedSessions`, `SessionRow.group`; kept in the window's `mag.folded-sessions`.
 - **going back:** Taking a conversation to before a message of yours, to say it in other words or to go on from an
   earlier answer. Claude Code does it, in its `/rewind`. In the code: `goBack`, `session:go-back`, `placesIn` in
   `src/shared/go-back.ts`; what the conversation went back from is a `ChatItem` of the kind `left`.
@@ -112,13 +117,13 @@ to the one in bold.
 
 Words that are easy to mix up. "Closed" means two things in the code; the docs use it only for the first.
 
-- **closed:** You chose Close, or said so in a session. Its process ends and it leaves Active; it is listed only under
+- **closed:** You chose Close, or said so in a session. Its process ends, and it is listed only under
   All. Its conversation, its journal and its row are kept. Open again, or a message to it, brings it back. In the code:
   put away (`putAway`, `session:put-away`); it sets `hidden: true` and the status `closed`.
-- **hidden:** Not in Active: a session you closed, or one that has not run here yet. It has no mark. In the code:
+- **hidden:** Not open: a session you closed, or one that has not run here yet. It has no mark. In the code:
   `Session.hidden`, `startsHidden`; the mark `quiet`.
 - **without a process:** The status `closed`: nothing runs, and the next message resumes the conversation
-  (`claude --resume`). Every session is so after mag quits, also one that is still in Active. In the code:
+  (`claude --resume`). Every session is so after mag quits, also one that is still open. In the code:
   `SessionStatus` `"closed"`; `rest` ends a process and changes nothing else.
 - **cut off:** Its process ended while it was going: mag was closed, or the process broke off. In the code:
   `Session.ended`, `CutOff`; `src/shared/process-end.ts`.

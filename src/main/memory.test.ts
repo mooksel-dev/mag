@@ -289,6 +289,21 @@ test("a message a session that runs did not take is said to be lost, also when a
   assert.equal(memory.missed("a"), false);
 });
 
+test("when the person last wrote in a session: not a command, not what they took back, not what others wrote there", () => {
+  const { memory, clock } = setUp([session("a"), session("b")]);
+  const say = (minute: number, text: string, by: "owner" | "agent" | "schedule" = "owner") => {
+    clock.now = new Date(at(minute));
+    return memory.journal.said("a", { topic: "pay", by, text });
+  };
+  say(1, "Look at the refunds");
+  say(2, "Use Postgres");
+  say(3, "/compact");
+  say(4, "The refunds are done", "agent");
+  say(5, "Read the inbox", "schedule");
+  memory.journal.drop(say(6, "Never mind"));
+  assert.deepEqual([memory.lastWrote("a"), memory.lastWrote("b")], [at(2), undefined]);
+});
+
 for (const [where, status] of [["the chat of a closed session", "closed"], ["the dot", "your-turn"], ["what is sent again", "starting"]] as const) {
   test(`a message that was taken as a part of another one is not lost: ${where}`, () => {
     const { memory, live, clock, talks } = setUp([session("a", { status, began: at(39) })]);

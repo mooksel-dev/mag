@@ -90,7 +90,7 @@ export const ChevronIcon = icon(ChevronRight, 12);
 export const SendIcon: React.FC = () => <ArrowUp className="ic" size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />;
 export const StopIcon: React.FC = () => <Square className="ic" size={12} fill="currentColor" aria-hidden />;
 
-const MARK_TITLES: Readonly<Record<Mark, string>> = {
+export const MARK_TITLES: Readonly<Record<Mark, string>> = {
   needs: "Needs you",
   working: "Working",
   failed: "Stopped before it was done",

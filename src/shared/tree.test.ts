@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findTargets } from "./search.ts";
-import { buildTree, canDrop, countMarks, mayMove, movedKeys, movedBy, movedPath, nested, parentOf, spotOn, type TreeInput } from "./tree.ts";
+import { buildTree, canDrop, countMarks, flatten, mayMove, movedKeys, movedBy, movedPath, nested, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 const topic = (path: string, ...children: readonly Topic[]): Topic => ({
@@ -28,13 +28,14 @@ const input = (patch: Partial<TreeInput>): TreeInput => ({
   root: ROOT,
   sessions: [],
   schedules: [],
-  filter: "active",
+  filter: "day",
+  now: Date.parse("2026-12-01T12:00:00Z"),
   folded: {},
+  foldedSessions: {},
   expanded: new Set(),
-  fresh: [],
-  here: "",
   selectedTopic: null,
   keep: null,
+  held: [],
   ...patch,
 });
 
@@ -45,19 +46,26 @@ const SESSIONS = [
   session("old", "mag/ui", { hidden: true }),
 ];
 
-test("Active keeps the branches with active sessions; a parent with one branch is written on its line", () => {
-  const tree = buildTree(input({ sessions: SESSIONS }));
-  assert.deepEqual(tree.nodes.map(n => [...n.lead.map(t => t.path), n.topic.path]), [["mag"], ["shop", "shop/arch"]]);
-  assert.deepEqual(tree.nodes[0].kids.map(n => n.topic.path), ["mag/core", "mag/ui"]);
-  assert.deepEqual([tree.quietTopics, tree.putAway], [2, 1]);
+test("every topic is there under every filter, in the same order, also one with nothing in it", () => {
+  const paths = (nodes: readonly TopicNode[]): readonly string[] => nodes.flatMap(n => [...n.lead.map(t => t.path), n.topic.path, ...paths(n.kids)]);
+  const all = flatten(ROOT).slice(1).map(t => t.path);
+  for (const filter of ["day", "last", "all"] as const) {
+    assert.deepEqual(paths(buildTree(input({ sessions: SESSIONS, filter })).nodes), all);
+    assert.deepEqual(paths(buildTree(input({ filter })).nodes), all);
+  }
 });
 
-test("All is the same tree in the same order, with the quiet topics and the put-away sessions added", () => {
-  const tree = buildTree(input({ sessions: SESSIONS, filter: "all" }));
-  assert.deepEqual(tree.nodes.map(n => n.topic.path), ["mag", "shop/arch", "life"]);
-  assert.deepEqual(tree.nodes[0].kids.map(n => n.topic.path), ["mag/core", "mag/docs", "mag/ui"]);
-  assert.deepEqual(tree.nodes[0].kids[2].rows.map(r => r.session.id), ["a", "old"]);
-  assert.equal(tree.quietTopics, 0);
+test("a parent with nothing of its own and one branch is written on its line, whatever the filter leaves out", () => {
+  const lines = (sessions: readonly Session[], filter: Filter) => buildTree(input({ sessions, filter })).nodes.map(n => [...n.lead.map(t => t.path), n.topic.path]);
+  assert.deepEqual(lines(SESSIONS, "day"), [["mag"], ["shop", "shop/arch"], ["life"]]);
+  const withOld = [...SESSIONS, session("old order", "shop", { hidden: true })];
+  for (const filter of ["day", "all"] as const) assert.deepEqual(lines(withOld, filter), [["mag"], ["shop"], ["life"]]);
+  assert.deepEqual(buildTree(input({ sessions: SESSIONS, selectedTopic: "shop" })).nodes[1].topic.path, "shop");
+});
+
+test("All adds the closed sessions; the other two list one only while it is on screen", () => {
+  const ui = (patch: Partial<TreeInput>) => buildTree(input({ sessions: SESSIONS, ...patch })).nodes[0].kids[2].rows.map(r => r.session.id);
+  assert.deepEqual([ui({ filter: "all" }), ui({}), ui({ keep: "old" })], [["a", "old"], ["a"], ["a", "old"]]);
 });
 
 test("a folded branch lists nothing and still reports what is in it", () => {
@@ -71,19 +79,6 @@ test("a session that answered while its agent works counts as not read and as at
   assert.deepEqual([counted.unread, counted.working, counted.done], [1, 1, 0]);
 });
 
-test("the topic the person is in stays in Active, and has its own line", () => {
-  const tree = buildTree(input({ sessions: SESSIONS, here: "life", selectedTopic: "life" }));
-  assert.ok(tree.nodes.some(n => n.topic.path === "life"));
-  const onShop = buildTree(input({ sessions: SESSIONS, here: "shop", selectedTopic: "shop" }));
-  assert.deepEqual(onShop.nodes[1].topic.path, "shop");
-});
-
-test("a topic just made stays in Active, its branch open, until it had a session", () => {
-  const made = (sessions: readonly Session[]) => buildTree(input({ sessions, fresh: ["shop/arch"] })).nodes;
-  assert.deepEqual(made([]).map(n => [...n.lead, n.topic].map(t => t.path)), [["shop", "shop/arch"]]);
-  assert.deepEqual(made([session("done", "shop/arch", { hidden: true })]), []);
-});
-
 test("three put-away sessions are listed, the newest first, and the rest are counted", () => {
   const away = [1, 2, 3, 4, 5].map(n => session(`o${n}`, "life", { hidden: true, lastActiveAt: `2026-12-0${n}T00:00:00Z` }));
   const life = (expanded: ReadonlySet<string>) =>
@@ -93,7 +88,7 @@ test("three put-away sessions are listed, the newest first, and the rest are cou
   assert.equal(life(new Set(["life"]))?.rows.length, 5);
 });
 
-test("a child stands under its parent, each a step further in; under a closed one it stands with the next above", () => {
+test("a child stands under its parent, each a step further in; under a closed one, or one that is gone, it stands by itself", () => {
   const all = [
     session("p", "x"),
     session("q", "x"),
@@ -104,8 +99,10 @@ test("a child stands under its parent, each a step further in; under a closed on
   ];
   const rows = nested(all);
   assert.deepEqual(rows.map(r => [r.session.id, r.depth]), [["p", 0], ["kid", 1], ["grandkid", 2], ["second", 1], ["q", 0], ["orphan", 0]]);
-  const without = nested(all.filter(s => s.id !== "kid"), all);
-  assert.deepEqual(without.map(r => [r.session.id, r.depth]), [["p", 0], ["grandkid", 1], ["second", 1], ["q", 0], ["orphan", 0]]);
+  for (const without of [all.filter(s => s.id !== "kid"), all.map(s => (s.id === "kid" ? { ...s, hidden: true } : s))]) {
+    const rest = nested(without).filter(r => r.session.id !== "kid");
+    assert.deepEqual(rest.map(r => [r.session.id, r.depth]), [["p", 0], ["second", 1], ["q", 0], ["grandkid", 0], ["orphan", 0]]);
+  }
 });
 
 test("a session of a topic whose folder is gone is still listed", () => {
@@ -149,9 +146,6 @@ test("a schedule has no row of its own: its latest run is a session of the topic
   // The old runs are on the schedule's page, also under All; the one on screen has a row.
   assert.deepEqual(life({ filter: "all" })?.rows.map(r => r.session.id), ["plain", "run 2", "from the run"]);
   assert.deepEqual(life({ keep: "run 1" })?.rows.map(r => r.session.id), ["plain", "run 2", "from the run", "run 1"]);
-  assert.equal(buildTree(input({ sessions, schedules: [on] })).putAway, 0);
-  // A topic whose schedule waits for its time is active, though there is nothing under it yet.
-  assert.deepEqual(buildTree(input({ schedules: [on, schedule("shop/schedules/report.md", { on: false })] })).nodes.map(n => [n.topic.path, n.rows.length]), [["life", 0]]);
 });
 
 test("older runs have a row while they work, ask, or once the person wrote there; the rest is a number at the latest", () => {
@@ -160,9 +154,29 @@ test("older runs have a row while they work, ask, or once the person wrote there
   const run = (h: number, patch: Partial<Session> = {}) => session(`run ${h}`, "life", { schedule: hourly.id, createdAt: at(h), unread: true, ...patch });
   const asked = { id: "p1", kind: "start", text: "Refunds", at: "" } as const;
   const sessions = [run(1, { status: "needs-you" }), run(2, { talked: true }), run(3), run(4, { unread: false }), run(5, { needs: [asked] }), run(6), run(7)];
-  const rows = (patch: Partial<TreeInput>) => buildTree(input({ sessions, schedules: [hourly], ...patch })).nodes[0]?.rows ?? [];
+  const rows = (patch: Partial<TreeInput>) => buildTree(input({ sessions, schedules: [hourly], ...patch })).nodes.find(n => n.topic.path === "life")?.rows ?? [];
   assert.deepEqual(rows({}).map(r => [r.session.id, r.run?.more]), [["run 7", 2], ["run 5", 0], ["run 2", 0], ["run 1", 0]]);
   assert.equal(rows({ keep: "run 3" }).some(r => r.session.id === "run 3"), true);
+});
+
+test("the signal of a folded topic is about every run in it, also an older one that has no row; its number counts the latest", () => {
+  const daily = schedule("life/schedules/daily.md");
+  const run = (day: number, patch: Partial<Session> = {}) => session(`run ${day}`, "life", { schedule: daily.id, createdAt: `2026-11-0${day}T09:00:00Z`, ...patch });
+  const folded = (...sessions: readonly Session[]) =>
+    (["day", "last", "all"] as const).map((filter) => {
+      const life = buildTree(input({ sessions, schedules: [daily], filter, folded: { life: true } })).nodes.find(n => n.topic.path === "life");
+      const signal = signalOf(life?.inside ?? []);
+      return [signal?.mark, signal?.session.id, signal?.count, life?.live.length];
+    });
+  const each = (...expected: readonly unknown[]) => [expected, expected, expected];
+  const [unread, failed, works] = [run(1, { unread: true }), run(2, { failed: true }), run(4, { status: "working" })];
+  assert.deepEqual(folded(unread, failed, works), each("failed", "run 2", 1, 1));
+  assert.deepEqual(folded(unread, works), each("unread", "run 1", 1, 1));
+  assert.deepEqual(folded(unread, failed, run(3, { status: "needs-you" }), works), each("needs", "run 3", 1, 2));
+  assert.deepEqual(folded(run(1), run(2, { hidden: true, failed: true }), works), each("working", "run 4", 1, 1));
+  // The click leads to it: on screen it has a row.
+  const open = buildTree(input({ sessions: [unread, failed, works], schedules: [daily], keep: "run 2" })).nodes.find(n => n.topic.path === "life");
+  assert.ok(open?.rows.some(r => r.session.id === "run 2"));
 });
 
 test("a topic goes under any topic but itself, those in it, and the one it is under already", () => {
@@ -217,4 +231,148 @@ test("a row that has the topic's parents on it moves whole among the first one's
 test("over a topic's row the edges mean beside it and the middle in it; under the row of an open one is after it", () => {
   assert.deepEqual([-0.1, 0.1, 0.5, 0.9].map(part => spotOn(part, false)), ["before", "before", "in", "after"]);
   assert.deepEqual([0.1, 0.5, 0.9, 4].map(part => spotOn(part, true)), ["before", "in", "in", "after"]);
+});
+
+// An invented shop: the coordinator of a release with nine open children, one of them with a child of its own.
+const SHOP = topic("", topic("shop", topic("shop/checkout"), topic("shop/returns")), topic("ideas"));
+const NOW = Date.parse("2026-12-10T12:00:00Z");
+const hoursAgo = (hours: number): string => new Date(NOW - hours * 3600_000).toISOString();
+const DONE: Partial<Session> = { status: "your-turn", lastActiveAt: hoursAgo(2) };
+const RELEASE = [
+  session("release", "shop", { ...DONE, unread: true }),
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => session(`part ${n}`, "shop", { ...DONE, parent: "release" })),
+  session("part 3 test", "shop", { ...DONE, parent: "part 3" }),
+];
+const withMarks = (marks: Readonly<Record<string, Partial<Session>>>): readonly Session[] => RELEASE.map(s => ({ ...s, ...marks[s.id] }));
+const NEEDS: Partial<Session> = { status: "needs-you" };
+const FAILED: Partial<Session> = { failed: true };
+const UNREAD: Partial<Session> = { unread: true };
+const WORKS: Partial<Session> = { status: "working" };
+
+const shopRows = (patch: Partial<TreeInput>, at = "shop"): readonly SessionRow[] => {
+  const all = (nodes: readonly TopicNode[]): readonly TopicNode[] => nodes.flatMap(n => [n, ...all(n.kids)]);
+  return all(buildTree(input({ root: SHOP, now: NOW, ...patch })).nodes).find(n => n.topic.path === at)?.rows ?? [];
+};
+const shut = (sessions: readonly string[]): Readonly<Record<string, boolean>> => Object.fromEntries(sessions.map(id => [id, true]));
+const ids = (rows: readonly SessionRow[]): readonly string[] => rows.map(r => r.session.id);
+
+test("a coordinator with nine open children folds to one row that counts what it hides, each once, and keeps its own mark", () => {
+  const sessions = withMarks({ "part 2": UNREAD, "part 7": NEEDS, "part 9": WORKS });
+  assert.equal(shopRows({ sessions }).length, 11);
+  assert.deepEqual(shopRows({ sessions }).filter(r => r.group).map(r => [r.session.id, r.group?.open]), [["release", true], ["part 3", true]]);
+  for (const folded of [["release"], ["release", "part 3"]]) {
+    const foldedSessions = shut(folded);
+    const rows = shopRows({ sessions, foldedSessions });
+    assert.deepEqual(rows.map(r => [r.session.id, r.group?.open, r.group?.hidden.length]), [["release", false, 10]]);
+    assert.equal(rows[0].session.unread, true);
+    const signal = signalOf(rows[0].group?.hidden ?? []);
+    assert.deepEqual([signal?.mark, signal?.session.id, signal?.count], ["needs", "part 7", 1]);
+  }
+});
+
+test("the signal of a fold: what needs the person, then what broke off, then what is unread, then what works", () => {
+  const signal = (marks: Readonly<Record<string, Partial<Session>>>) => {
+    const found = signalOf(shopRows({ sessions: withMarks(marks), foldedSessions: { release: true } })[0].group?.hidden ?? []);
+    return found && [found.mark, found.session.id, found.count];
+  };
+  assert.deepEqual(signal({ "part 1": WORKS, "part 2": UNREAD, "part 3": FAILED, "part 3 test": NEEDS, "part 5": NEEDS }), ["needs", "part 3 test", 2]);
+  assert.deepEqual(signal({ "part 1": WORKS, "part 2": UNREAD, "part 3": FAILED }), ["failed", "part 3", 1]);
+  assert.deepEqual(signal({ "part 1": WORKS, "part 2": UNREAD, "part 4": UNREAD }), ["unread", "part 2", 2]);
+  assert.deepEqual(signal({ "part 1": WORKS }), ["working", "part 1", 1]);
+  assert.equal(signal({}), null);
+});
+
+test("the session on screen stays under a fold with the way down to it, and folds away when the person leaves it", () => {
+  const sessions = withMarks({ "part 3 test": NEEDS, "part 5": NEEDS });
+  const foldedSessions = { release: true, "part 3": true };
+  const rows = shopRows({ sessions, foldedSessions, keep: "part 3 test" });
+  assert.deepEqual(rows.map(r => [r.session.id, r.depth]), [["release", 0], ["part 3", 1], ["part 3 test", 2]]);
+  assert.deepEqual(rows.map(r => r.group?.hidden.length), [8, undefined, undefined]);
+  // What is on screen is not behind the fold: the signal leads to the next one.
+  assert.equal(signalOf(rows[0].group?.hidden ?? [])?.session.id, "part 5");
+  assert.deepEqual(ids(shopRows({ sessions, foldedSessions, keep: "release" })), ["release"]);
+});
+
+test("whatever is folded and on screen, every session has a row or is counted once", () => {
+  const all = ids(shopRows({ sessions: RELEASE }));
+  for (const folded of [[], ["release"], ["part 3"], ["release", "part 3"]]) {
+    for (const keep of [null, ...all]) {
+      const foldedSessions = shut(folded);
+      const rows = shopRows({ sessions: RELEASE, foldedSessions, keep });
+      assert.deepEqual(rows.flatMap(r => [r.session.id, ...(r.group?.hidden ?? []).map(s => s.id)]).sort(), [...all].sort());
+      if (keep) assert.ok(ids(rows).includes(keep));
+    }
+  }
+});
+
+test("what is folded is kept by the session's id, apart from the topics and from other sessions", () => {
+  const sessions = [...RELEASE, session("shop", "shop", DONE), session("next", "shop", { ...DONE, parent: "shop" })];
+  assert.deepEqual(ids(shopRows({ sessions, foldedSessions: { release: true } })), ["release", "shop", "next"]);
+  assert.deepEqual(ids(shopRows({ sessions, foldedSessions: { shop: true } })).slice(-2), ["part 9", "shop"]);
+  assert.deepEqual(ids(shopRows({ sessions, folded: { release: true } })).length, 13);
+  assert.deepEqual(ids(shopRows({ sessions, folded: { shop: true } })), []);
+});
+
+const OLD: Partial<Session> = { status: "your-turn", lastActiveAt: hoursAgo(100) };
+
+test("Day lists what was active in the last 24 hours, Last 15 where the person wrote last; both add work and signals, however old", () => {
+  const sessions = [
+    ...Array.from({ length: 17 }, (_, n) => session(`talk ${n + 1}`, "shop", { ...OLD, wrote: hoursAgo(50 + n) })),
+    session("today", "shop", { ...OLD, lastActiveAt: hoursAgo(23) }),
+    session("yesterday", "shop", { ...OLD, lastActiveAt: hoursAgo(25) }),
+    session("asks", "shop/returns", { ...OLD, ...NEEDS }),
+    session("broke off", "shop/returns", { ...OLD, ...FAILED }),
+    session("not read", "shop/returns", { ...OLD, ...UNREAD, wrote: hoursAgo(1) }),
+    session("works", "shop/returns", { ...OLD, ...WORKS }),
+    session("waits", "shop/returns", { ...OLD, waits: [{ id: "works", name: "works" }] }),
+    session("closed", "shop/returns", { ...OLD, lastActiveAt: hoursAgo(1), hidden: true, wrote: hoursAgo(1) }),
+  ];
+  const signals = ["asks", "broke off", "not read", "works"];
+  assert.deepEqual(ids(shopRows({ sessions })), ["today"]);
+  assert.deepEqual(ids(shopRows({ sessions }, "shop/returns")), signals);
+  // "not read" is one of the fifteen and has a signal: it is there once.
+  assert.deepEqual(ids(shopRows({ sessions, filter: "last" })), Array.from({ length: 14 }, (_, n) => `talk ${n + 1}`));
+  assert.deepEqual(ids(shopRows({ sessions, filter: "last" }, "shop/returns")), signals);
+  assert.equal(shopRows({ sessions, filter: "all" }).length, 19);
+});
+
+test("a quiet parent is there for the way down to a listed child, and says so", () => {
+  const sessions = [
+    session("plan", "shop", OLD),
+    session("step", "shop", { ...OLD, parent: "plan" }),
+    session("fix", "shop", { ...DONE, parent: "step", wrote: hoursAgo(2) }),
+    session("quiet", "shop", { ...OLD, parent: "plan" }),
+  ];
+  for (const filter of ["day", "last"] as const) {
+    assert.deepEqual(shopRows({ sessions, filter }).map(r => [r.session.id, r.depth, r.isWay]), [["plan", 0, true], ["step", 1, true], ["fix", 2, undefined]]);
+  }
+  assert.deepEqual(shopRows({ sessions, foldedSessions: { plan: true } }).map(r => [r.session.id, r.group?.hidden.length]), [["plan", 2]]);
+  assert.ok(shopRows({ sessions, filter: "all" }).every(r => r.isWay === undefined));
+});
+
+test("the way up stops at the topic's border and at a parent that is closed or gone", () => {
+  const sessions = [
+    session("top", "shop", OLD),
+    session("closed", "shop", { ...OLD, parent: "top", hidden: true }),
+    session("under closed", "shop", { ...DONE, parent: "closed" }),
+    session("under gone", "shop", { ...DONE, parent: "gone" }),
+    session("elsewhere", "shop/checkout", { ...DONE, parent: "top" }),
+    session("back", "shop", { ...DONE, parent: "elsewhere" }),
+  ];
+  const loose = [["under closed", 0], ["under gone", 0], ["back", 0]];
+  assert.deepEqual(shopRows({ sessions }).map(r => [r.session.id, r.depth]), loose);
+  // So a fold cannot take them along, under any filter.
+  const foldedSessions = { top: true, closed: true, elsewhere: true };
+  assert.deepEqual(shopRows({ sessions, foldedSessions, filter: "all" }).map(r => [r.session.id, r.depth]), [["top", 0], ...loose, ["closed", 0]]);
+  assert.deepEqual(shopRows({ sessions }, "shop/checkout").map(r => [r.session.id, r.depth]), [["elsewhere", 0]]);
+});
+
+test("a row the filter lets go of stays while it is on screen or the pointer is over the list, and a closed one does not", () => {
+  const sessions = [session("read", "shop", OLD), session("other", "shop", DONE)];
+  assert.deepEqual(ids(shopRows({ sessions })), ["other"]);
+  assert.deepEqual(ids(shopRows({ sessions, keep: "read" })), ["read", "other"]);
+  assert.deepEqual(ids(shopRows({ sessions, held: ["read"] })), ["read", "other"]);
+  const { picked } = buildTree(input({ root: SHOP, now: NOW, sessions, held: ["read"] }));
+  assert.deepEqual(picked, ["read", "other"]);
+  assert.deepEqual(ids(shopRows({ sessions: [session("read", "shop", { ...OLD, hidden: true }), sessions[1]], held: ["read"] })), ["other"]);
 });

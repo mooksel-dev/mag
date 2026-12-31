@@ -200,7 +200,7 @@ const typeInto = (pty: Proc, typed: Typed, enter: () => void): number => {
   return whole;
 };
 
-/** Active are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
+/** Open are the sessions worked with here: not one put away, nor an imported one that has not run here yet. */
 export const startsHidden = (s: Session): boolean => s.hidden === true || !s.info;
 
 /** Something is asked of it that is not done. */
@@ -1120,7 +1120,7 @@ export const createSessions = (deps: SessionsDeps) => {
       sync();
     },
 
-    /** Into Active for good, also one that has not run here yet. */
+    /** Open for good, also one that has not run here yet. */
     bringBack(id: string) {
       isDone("open", id);
       return update(id, r => ({ ...r, hidden: false, info: r.info ?? EMPTY_INFO }));
