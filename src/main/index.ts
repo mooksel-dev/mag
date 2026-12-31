@@ -249,6 +249,10 @@ const openWorkspace = (root: string): Workspace => {
     onRemove(id, status) {
       return memory.removed(id, status);
     },
+    onDeleted(id) {
+      memory.deleted(id);
+      find.forget(id);
+    },
     takenBack(id, at) {
       return memory.takenBack(id, at);
     },
@@ -346,6 +350,9 @@ const openWorkspace = (root: string): Workspace => {
   const goOn = createGoOn({ sessions, memory, failed: unexpected });
   current = { root, sessions, memory, find, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
+  memory.copyAll().catch(unexpected);
+  // Of a deletion that was broken off.
+  Promise.all(sessions.deleted().map(id => discardOwn(memory, id))).catch(unexpected);
   void environment.then(() => current?.goOn === goOn && goOn.start());
   savePrefs({ root });
   app.dock?.setBadge(badgeOf(withJournal(sessions.shown())));
@@ -417,14 +424,31 @@ const runsBefore = (state: State, schedule: Schedule, run: Session) =>
       return { at: s.createdAt, said: s.lastMessage, transcript: findTranscript(at.resumeId, at.cwd) };
     });
 
-const deleteSession = (id: string): Promise<void> =>
-  need().sessions.remove(id, async (resumeId) => {
-    const kept = need().memory.copies.runFileOf(resumeId);
-    for (const file of [...conversationFiles(resumeId), ...(kept ? [kept] : [])]) await shell.trashItem(file);
-  }).then(async () => {
-    const file = need().memory.journal.fileOf(id);
-    if (existsSync(file)) await shell.trashItem(file);
-  });
+/** To the Trash; one that somebody took there first is where it should be. */
+const discardFile = async (file: string) => {
+  try {
+    await shell.trashItem(file);
+  } catch (error) {
+    if (existsSync(file)) throw error;
+  }
+};
+
+/** What mag wrote down of a session that is deleted: its copies and its journal. */
+const discardOwn = async (memory: MemoryHub, id: string) => {
+  for (const file of memory.ownFiles(id)) await discardFile(file);
+};
+
+const deleteSession = async (id: string) => {
+  const { sessions, memory } = need();
+  try {
+    await sessions.remove(id, async (resumeId) => {
+      const kept = memory.copies.runFileOf(resumeId);
+      for (const file of [...conversationFiles(resumeId), ...(kept ? [kept] : [])]) await discardFile(file);
+    });
+  } finally {
+    await discardOwn(memory, id);
+  }
+};
 
 const runSchedule = (id: string): Session => {
   const { sessions, schedules } = need();
@@ -467,7 +491,8 @@ const moveTopicTo = (topic: string, spot: Spot): string => {
 const deleteTopic = async (topic: string) => {
   const { root, sessions, memory, schedules } = need();
   if (topic === "") throw new Error("The workspace's own topic cannot be deleted");
-  for (const s of sessions.list().filter(s => isWithin(topic, s.topic))) await deleteSession(s.id);
+  // All at once: each is marked as deleted before the first file goes, so that a break in the middle leaves none behind.
+  await Promise.all(sessions.list().filter(s => isWithin(topic, s.topic)).map(s => deleteSession(s.id)));
   const dir = topicDir(root, topic);
   if (existsSync(dir)) await shell.trashItem(dir);
   schedules.forgetIn(topic);
