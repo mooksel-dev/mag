@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -174,8 +173,8 @@ test("in a journal of an older mag the parts of a message are found too, and it 
   const long = "Keep the ledger in Postgres because two processes write at the same time";
   const time = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
   const line = (id: string, minute: number, text: string) => ({ k: "said" as const, id, at: time(minute), topic: "a", by: "owner" as const, text });
-  const idOf = (uuid: string) => `m${createHash("sha1").update(uuid).digest("hex").slice(0, 6)}`;
-  const found = (uuid: string, minute: number, text: string) => ({ ...line(idOf(uuid), minute, text), uuid });
+  // Its id is made of the uuid, so the two go together.
+  const found = (id: string, uuid: string, minute: number, text: string) => ({ ...line(id, minute, text), uuid });
   journal.append(
     "s",
     line("m1", 1, "Fix the cart"),
@@ -183,9 +182,9 @@ test("in a journal of an older mag the parts of a message are found too, and it 
     line("m2", 2, "and the totals"),
     // Written down only once the next message was there.
     line("m4", 4, "before noon"),
-    found("gone-2", 3, "Fix the cart and the totals"),
-    found("u1", 5, "Fix the cart and the totals before noon"),
-    { k: "sorted", ids: ["m1", idOf("gone-2"), idOf("u1")], at: START },
+    found("m44dd2d", "gone-2", 3, "Fix the cart and the totals"),
+    found("mc5ea71", "u1", 5, "Fix the cart and the totals before noon"),
+    { k: "sorted", ids: ["m1", "m44dd2d", "mc5ea71"], at: START },
     // These two wholes were taken for the part that is nearly all of them.
     line("m6", 6, long),
     { k: "taken", id: "m6", uuid: "u2" },

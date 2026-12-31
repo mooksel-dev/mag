@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -802,7 +801,8 @@ test("ends: work that was told as done is not owed again when an older mag had n
     "work",
     { ...line, id: "m1", from: "giver", text: "Paint the boxes" },
     { ...line, id: "m2", from: "giver", text: "and count them" },
-    { ...line, id: `m${createHash("sha1").update("u1").digest("hex").slice(0, 6)}`, at: at(2), text: whole, uuid: "u1" },
+    // Its id is made of the uuid, so the two go together.
+    { ...line, id: "mc5ea71", at: at(2), text: whole, uuid: "u1" },
     { k: "ended", id: "e1", at: at(3), to: "giver", wake: true, failed: false, text: "Painted, nine of them." },
     { k: "given", ids: ["e1"], at: at(3) },
   );
