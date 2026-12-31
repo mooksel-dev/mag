@@ -404,8 +404,8 @@ const commandRan = (value: string): Ran => {
   return { printed: (tag(value, "local-command-stdout") ?? tag(value, "local-command-stderr") ?? "").replace(ANSI, "").trim() };
 };
 
-/** /compact, or /compact and what to keep. */
-const COMPACT_COMMAND = /^\/compact\b/;
+/** It is /compact, or /compact and what to keep. */
+export const asksToCompact = (text: string): boolean => /^\/compact\b/.test(text.trim());
 const COMPACT_DONE = /^Compacted\b/;
 const COMPACTED = "Compacted";
 
@@ -413,7 +413,7 @@ export const isCompacted = (item: ChatItem | undefined): boolean => item?.kind =
 
 /** How many compactions a chat has seen come to an end, also one that was cancelled or had nothing to do. */
 export const compactionsIn = (items: readonly ChatItem[]): number =>
-  items.filter(i => (i.kind === "command" && COMPACT_COMMAND.test(i.text)) || isCompacted(i)).length;
+  items.filter(i => (i.kind === "command" && asksToCompact(i.text)) || isCompacted(i)).length;
 
 /** When a request went, and for how many minutes the provider keeps what the model read then. */
 export type Cached = { readonly at: string; readonly minutes: number };

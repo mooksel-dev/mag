@@ -4,7 +4,7 @@ import { findTopic, titlesTo } from "../../shared/tree.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
 import { comesBack, waitPieces, waitsOf } from "../../shared/status.ts";
-import type { ChatItem } from "../../shared/transcript.ts";
+import { asksToCompact, isCompacted, type ChatItem } from "../../shared/transcript.ts";
 import { endedWords, isGoOn } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
 import { contextUsed } from "../../shared/context-used.ts";
@@ -219,10 +219,14 @@ const GoesOn: React.FC<{ readonly session: Session; readonly agents: ReadonlySet
   );
 };
 
-/** Whether the transcript has the message; once the turn is over, any later word of the person's stands for it. */
+/**
+ * Whether the transcript has the message; once the turn is over, any later word of the person's stands for it. Of a
+ * /compact that worked the chat has only the line across.
+ */
 const hasArrived = (sent: Pending, items: readonly ChatItem[], turnOver: boolean): boolean => {
-  const later = items.flatMap(i => ((i.kind === "user" || i.kind === "command") && !sent.known.has(i.id) ? [i] : []));
-  return later.some(i => sameWords(i.text) === sameWords(sent.text)) || (turnOver && later.length > 0);
+  const later = items.filter(i => !sent.known.has(i.id));
+  const words = later.flatMap(i => (i.kind === "user" || i.kind === "command" ? [sameWords(i.text)] : []));
+  return words.includes(sameWords(sent.text)) || (turnOver && words.length > 0) || (asksToCompact(sent.text) && later.some(isCompacted));
 };
 
 export const ChatView: React.FC<ChatViewProps> = (props) => {
@@ -246,6 +250,8 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   // What the harness never took is in the journal: `chat.unsent` has it.
   const unsent = chat.unsent ?? [];
   const pending = closed ? [] : sent.filter(p => !hasArrived(p, items, session.status === "your-turn") && !unsent.some(m => sameWords(m.text) === sameWords(p.text)));
+  /** Not the /compact that is being done. */
+  const isInQueue = (p: Pending): boolean => session.status === "working" && !(session.compacting && asksToCompact(p.text));
   /** The harness asks something, and what is sent waits for that. */
   const isAsked = session.status === "needs-you" || session.dialog === true;
   const unsaid = props.first !== null && !items.some(i => i.kind === "user" && i.at >= session.createdAt) ? props.first : null;
@@ -305,7 +311,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     return () => cancelAnimationFrame(frame);
   }, [props.target]);
 
-  const known = (): ReadonlySet<string> => new Set(items.flatMap(i => (i.kind === "user" || i.kind === "command" ? [i.id] : [])));
+  const known = (): ReadonlySet<string> => new Set(items.map(i => i.id));
   /** Shows a message before the transcript has it; what comes back takes it away. */
   const said = (text: string) => {
     follow();
@@ -466,7 +472,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           {pending.map((p, i) => (
             <div key={i} className="msg-user pending">
               <Sent text={p.text} />
-              {isAsked ? <small>Goes in once you answer</small> : session.status === "working" ? <small>In the queue: Claude takes it after the step it is on</small> : null}
+              {isAsked ? <small>Goes in once you answer</small> : isInQueue(p) ? <small>In the queue: Claude takes it after the step it is on</small> : null}
             </div>
           ))}
           {working
