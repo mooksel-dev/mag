@@ -281,6 +281,7 @@ Factories (`createSessions`, `createMemory`, …) are put together in `src/main/
 | `go-back.ts` | taking a conversation back in Claude Code's own menu, read off its terminal |
 | `news.ts` | telling open sessions what changed in the decisions they work by |
 | `ends.ts` | telling a session that work it gave out has ended |
+| `given-work.ts` | whose a turn is: which given work it was for, or the person's own |
 | `outside.ts` | decisions that changed in a file without mag |
 | `people.ts` | whose decision it is, in a repository several people commit to |
 | `left.ts` | copies of what the runs of schedules said |

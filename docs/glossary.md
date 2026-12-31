@@ -77,6 +77,12 @@ to the one in bold.
   conversation. Started by the person, or a fork, it runs with the model, effort and permission mode its parent has
   then; one an agent starts, with the model and effort that agent picked (`Session.agentPick`). In the code:
   `Session.parent`, `Session.fork`, `Launch`; `passesOn` in `src/main/sessions.ts`.
+- **given work:** A message of another session's agent that has a session do something. It is unfinished from when Claude
+  Code took it until a turn for it ends with nothing left running. What a session writes to the one that began it is no
+  given work. In the code: `createGivenWork` in `src/main/given-work.ts`; `Journal.open` for what is unfinished.
+- **report:** What a turn for given work ended with, on its way to the session that gave it. In the code: an `End` with
+  `wake` and the `message` it answers, written as the journal's line `ended` and told once `given` names it;
+  `waitingIn` in `src/shared/ends.ts`, `src/main/ends.ts`; `Report` for one that waits for a session you closed.
 - **panel of a session:** What a session has, on the right of its chat: sessions, agents, what still runs, what came
   out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's conversation.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In

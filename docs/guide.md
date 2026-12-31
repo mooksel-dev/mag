@@ -119,7 +119,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   broke off, and for each question about two decisions that cannot both hold: a click leads into the session, where
   you answer. Only you can do is a line that opens to what is to be done outside mag (sign a contract, ask a
   customer), as a session wrote it down for you; a click on one puts it in the box. Unread is what you have not read
-  yet, with what came of it under the name. Going on is what works now, and after it the sessions that wait, and not
+  yet, with what came of it under the name, and each report for a session of the topic you closed: a click leads to
+  where it was said, and that session is told with your next message there. Going on is what works now, and after it the sessions that wait, and not
   for you, with what for. Needs you, Unread and Going on are about the topics under this one too, with the topic's
   name before the session's. Each subtopic is a line that says how many of its sessions need you, broke off, are
   unread or work, and how much there only you can do; the quiet ones come last. Then come the topic's other sessions,

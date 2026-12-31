@@ -124,8 +124,8 @@ const Command: React.FC<{ readonly command: ChatCommand; readonly open: boolean;
 /** The message mag wakes a session with, as the person needs it: which work ended. */
 const Ends: React.FC<{ readonly ends: readonly EndNote[]; onSession?(id: string): void }> = props => (
   <div className="note ends">
-    {props.ends.map(e => (
-      <span key={e.session} className={e.failed ? "bad" : ""}>
+    {props.ends.map((e, i) => (
+      <span key={`${e.session}:${i}`} className={e.failed ? "bad" : ""}>
         <button className="link" disabled={!props.onSession} onClick={() => props.onSession?.(e.session)}>
           {e.name}
         </button>
