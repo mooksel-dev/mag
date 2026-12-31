@@ -255,6 +255,10 @@ const openWorkspace = (root: string): Workspace => {
       memory.deleted(id);
       find.forget(id);
     },
+    tookFirst(id) {
+      // The list is shown once before there is a memory.
+      return current?.memory.tookFirst(id) ?? false;
+    },
     takenBack(id, at) {
       return memory.takenBack(id, at);
     },

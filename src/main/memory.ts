@@ -202,6 +202,12 @@ export const createMemory = (deps: MemoryDeps) => {
 
   const talk = (id: string): readonly ChatItem[] => conversation(id).items;
 
+  /**
+   * Whether the harness took the first message of a session the person began; a later one stands for it when that was
+   * dropped, but not a command to the harness itself.
+   */
+  const tookFirst = (id: string): boolean => journal.of(id).messages.some((m, i) => m.uuid !== undefined && m.by === "owner" && (i === 0 || !m.quiet));
+
   /** Brings the session's journal up to its transcript. */
   const refresh = (id: string) => {
     const session = sessionOf(id);
@@ -698,6 +704,7 @@ export const createMemory = (deps: MemoryDeps) => {
     journal,
     decisions,
     refresh,
+    tookFirst,
     chat,
     /** The sessions that asked which of two statements holds and have no pick yet. */
     asksWhich(): ReadonlySet<string> {

@@ -254,10 +254,24 @@ export type Need = {
 /** What the person said to one of them: the word of its button; "" leaves it. `picked`: the session starts with these instead. */
 export type NeedAnswer = { readonly need: string; readonly words: string; readonly picked?: Picked };
 
+/** A piece of given work: the session that does it, and the message that gave it. */
+export type WorkRef = { readonly session: string; readonly message: string };
+
+/** What a new session starts from, written with its row and never changed after that. */
+export type StartedFrom = {
+  /** The session whose words it goes on from: one the person had closed, or the one that wrote the report. */
+  readonly continues?: string;
+  /** The open child sessions of that one the person had it take over. */
+  readonly tookOver?: readonly string[];
+  /** The unfinished given work it took over: its end is told here. */
+  readonly tookWork?: readonly WorkRef[];
+};
+
 /** The model (by its full name, where that is known) and effort an agent gave a session it started, and why, in its words. */
 export type AgentPick = { readonly model: string; readonly effort: string; readonly why: string };
 
-export type Session = {
+/** `tookOver` and `tookWork` are there once its first message was taken: they count from then on. */
+export type Session = StartedFrom & {
   /** The harness's own session id: mag passes it with --session-id and resumes with --resume. */
   readonly id: string;
   readonly topic: string;
