@@ -96,10 +96,12 @@ body.resizing { cursor: col-resize; user-select: none }
 .row:hover .meta, .row.menu-on .meta { display: none }
 /* What stands in a topic, sessions and subtopics, has its marks on one line and its names on another. */
 .row.session { position: relative; padding-left: calc(4px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)) }
-/* The arrow of a session with others under it stands before its mark, so that the marks keep to one line. */
-.row.session .tw { position: absolute; top: 5px; left: calc(-7px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)); height: 17px }
+/* The arrow of a session with others under it stands on the line of its topic, which it covers: so it is clear of the mark, and the marks keep to one line. */
+.row.session .tw { position: absolute; top: 5px; left: max(-7px, calc(-12px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in))); height: 17px; background: var(--desk) }
+.row.session:is(:hover, .menu-on) .tw { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
+.row.session.sel .tw { background: var(--sel) }
 .row.session .tw.open .ic { transform: rotate(90deg) }
-.row.session .tw:hover { background: var(--press); color: var(--text) }
+.row.session .tw.can:hover { background: linear-gradient(var(--press), var(--press)), var(--desk); color: var(--text) }
 .row.session:is(.quiet, .done, .waits) .name { color: var(--muted) }
 .row.session:is(.old, .way) .name { color: var(--faint) }
 .row.session:is(.unread, .needs, .failed) .name { font-weight: 500 }
