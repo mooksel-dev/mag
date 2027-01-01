@@ -74,6 +74,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   A session stands under the one that started it, a run of a schedule under its topic with a clock. Rows stay where they
   are when a status changes. A folded topic shows the marks of what is inside it, also of an older run of a
   schedule that stopped or was not read, and how many open sessions are in it.
+  The tree is about a quarter of the window wide, from 264 to 344 points, until you drag its edge; a double-click on
+  the edge goes back to that.
 - **Which sessions are listed** is the switch above the tree; it hides no topic. Day lists those that were active in the
   last 24 hours. Last 15 lists the open sessions you wrote in last, fifteen at most, by your own last message and not by
   Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, has
