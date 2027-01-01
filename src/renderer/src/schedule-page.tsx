@@ -1,6 +1,6 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { isGoing, noteLabel, runName, runsOf } from "../../shared/schedule.ts";
+import { isGoing, noteLabel, runName, runsOf, timesLabel } from "../../shared/schedule.ts";
 import { waitsIn, waitsWith } from "../../shared/results.ts";
 import { briefWait, markOf, waitsLine } from "../../shared/status.ts";
 import { clock, dayLabel, timeOf } from "../../shared/time.ts";
@@ -96,7 +96,7 @@ const startOf = (kind: Kind, before: WhenDraft): WhenDraft => {
   }
 };
 
-const WhenField: React.FC<{ readonly when: WhenDraft; onChange(when: WhenDraft): void }> = (props) => {
+const WhenField: React.FC<{ readonly when: WhenDraft; readonly isOn: boolean; onChange(when: WhenDraft): void }> = (props) => {
   const { when, onChange } = props;
   const text = textOf(when);
   const problem = whenProblem(text);
@@ -198,7 +198,7 @@ const WhenField: React.FC<{ readonly when: WhenDraft; onChange(when: WhenDraft):
                 <p className="bad">That time has passed.</p>
               )
             : (
-                <p className="none">{next.map(t => clock(t.toISOString())).join(", then ")}</p>
+                <p className="none">{timesLabel(next, props.isOn)}</p>
               )}
     </section>
   );
@@ -403,7 +403,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
                       onChange={e => change({ ...form, recipe: e.target.value })}
                     />
                   </section>
-                  <WhenField when={form.when} onChange={when => change({ ...form, when })} />
+                  <WhenField when={form.when} isOn={schedule?.on ?? true} onChange={when => change({ ...form, when })} />
                   <section>
                     <h3>With</h3>
                     <div className="line with">

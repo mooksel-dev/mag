@@ -608,6 +608,8 @@ export type StoredSession = Session & {
   readonly picked?: Picked;
   /** The model it was switched to and has not answered with, as --model takes it: the harness resumes with that of the last answer. */
   readonly nextModel?: string;
+  /** The permission mode picked for it while it had no process, for as long as it runs with it. */
+  readonly nextMode?: PermissionMode;
   /** The conversation it had to begin anew with, because the harness no longer had the one before. */
   readonly lost?: string;
   /** When it was last had go on after it was cut off, by mag or by the person's button. */
@@ -962,7 +964,7 @@ export type ApiChannels = {
   "drawing:save"(title: string, code: string): void;
   /** The models and commands the session's harness offers. */
   "session:catalog"(id: string): Catalog;
-  /** Switches the session's permission mode, as Shift+Tab does; returns the mode it got to. */
+  /** Another permission mode for the session: as Shift+Tab switches it, or for its next start. Returns the mode it got to. */
   "session:mode"(id: string, mode: PermissionMode): PermissionMode | "";
   /** Another model or effort for the session: shown at once, without starting it for that. */
   "session:pick"(id: string, pick: Repick): void;

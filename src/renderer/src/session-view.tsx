@@ -10,6 +10,7 @@ import { useChat } from "./conversation.tsx";
 import { Crumbs } from "./crumbs.tsx";
 import { EndedCard } from "./ended.tsx";
 import { Dot, PanelIcon } from "./icons.tsx";
+import type { PanelShown } from "./panel-shown.ts";
 import { SessionPanel, stillRunning } from "./session-panel.tsx";
 import type { Terminals } from "./terminals.ts";
 import type { FileHow } from "./file-acts.ts";
@@ -28,6 +29,7 @@ type SessionViewProps = {
   readonly tree: Topic;
   readonly sessions: readonly Session[];
   readonly schedules: readonly Schedule[];
+  readonly panel: PanelShown;
   /** A file or an agent's conversation is open on the right, where the panel stands otherwise. */
   readonly isPlaceTaken: boolean;
   onFreePlace(): void;
@@ -52,15 +54,8 @@ type SessionViewProps = {
   onContinue(kind: "session" | "coordinator"): void;
 };
 
-const PANEL_KEY = "mag.session-panel";
-/** Narrower than this the chat needs the room, until the person asks for the panel. */
-const ROOM_FOR_PANEL = 1200;
-
-/** As the person left it, in any session; before they did, where there is room. */
-const isPanelOn = (): boolean => (localStorage.getItem(PANEL_KEY) ?? (window.innerWidth >= ROOM_FOR_PANEL ? "on" : "off")) === "on";
-
 export const SessionView: React.FC<SessionViewProps> = (props) => {
-  const { session, view } = props;
+  const { session, view, panel } = props;
   const id = session.id;
   const running = session.status !== "closed";
   const read = useChat(id, running, session.status);
@@ -68,15 +63,13 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
   const chat = React.useMemo(() => ({ ...read, items: markAsked(markCutOff(read.items, isInTurn), props.asks) }), [read, isInTurn, props.asks]);
   const host = React.useRef<HTMLDivElement>(null);
   const agents = useSessionAgents(session, chat.items, props.onAgent);
-  const [panel, setPanel] = React.useState(isPanelOn);
   /** The ⌘Fs pressed in a session: with each the panel's search takes the cursor, and in no other session. */
   const [search, setSearch] = React.useState({ session: id, count: 0 });
   const [target, setTarget] = React.useState<Target | null>(null);
   const active = agents.atWork.length + stillRunning(session, agents).length;
-  const isPanelShown = panel && !props.isPlaceTaken;
+  const isPanelShown = panel.isShown && !props.isPlaceTaken;
   const showPanel = (on: boolean) => {
-    localStorage.setItem(PANEL_KEY, on ? "on" : "off");
-    setPanel(on);
+    panel.show(on);
     if (on) props.onFreePlace();
   };
   const togglePanel = () => {
@@ -232,7 +225,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
               )
             : null}
         </div>
-        {panel
+        {panel.isShown
           ? (
               <SessionPanel
                 key={id}
@@ -242,6 +235,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
                 schedules={props.schedules}
                 tree={props.tree}
                 items={chat.items}
+                notes={chat.notes}
                 agents={agents}
                 search={search.session === id ? search.count : 0}
                 onMessage={(message) => {

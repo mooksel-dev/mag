@@ -1,7 +1,7 @@
 // A stand-in for claude in tests: no model and no network, only mag's own hooks. It behaves as the file "mode" in
 // STAND_IN says, and writes down every start in "starts" there.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
@@ -131,7 +131,7 @@ if (from && existsSync(file)) {
 let menu = null;
 const answersTo = ({ text }) => [...(text.includes("EDIT") ? ["Restore code and conversation", "Restore conversation", "Restore code"] : ["Restore conversation"]), "Summarize from here", "Never mind"];
 const draw = () => {
-  if (!menu) return process.stdout.write("\x1b[2J\x1b[H❯ \r\n  auto mode on (shift+tab to cycle)");
+  if (!menu) return process.stdout.write(`\x1b[2J\x1b[H❯ \r\n  ${footer} (shift+tab to cycle)`);
   const row = (isAt, text) => `  ${isAt ? "❯" : " "} ${text}`;
   const at = said[menu.at];
   const lines = menu.answer === null
@@ -165,7 +165,7 @@ const menuKey = (key) => {
  */
 let dialog = null;
 const drawDialog = () => {
-  if (!dialog) return process.stdout.write(`\x1b[2J\x1b[H${"─".repeat(60)}\r\n❯ \r\n${"─".repeat(60)}\r\n  auto mode on (shift+tab to cycle)`);
+  if (!dialog) return process.stdout.write(`\x1b[2J\x1b[H${"─".repeat(60)}\r\n❯ \r\n${"─".repeat(60)}\r\n  ${footer} (shift+tab to cycle)`);
   const lines = {
     offer: ["  Claude can learn your shop: set it up?", "", ...["Run the setup", "Not now"].map((o, i) => `  ${i === dialog.at ? "❯" : " "} ${o}`), "", "  enter to confirm · esc to cancel"],
     setup: ["  Teach Claude about your shop?", "", "  ❯ Also read the till  on", "    Continue", "", "  ↑/↓ to navigate · space to toggle · esc to cancel"],
@@ -244,8 +244,15 @@ const turn = async (text) => {
 
 /** What the footer says of the permission mode, in the order Shift+Tab goes through them; the file "footer" names the first. */
 const FOOTERS = ["auto mode on", "manual mode on", "accept edits on", "plan mode on"];
-let footer = existsSync(join(home, "footer")) ? readFileSync(join(home, "footer"), "utf8").trim() : FOOTERS[0];
-const drawFooter = () => process.stdout.write(`\x1b[?2004h❯ \r\n  ${footer} (shift+tab to cycle)`);
+const asked = { auto: FOOTERS[0], manual: FOOTERS[1], acceptEdits: FOOTERS[2], plan: FOOTERS[3] }[arg("--permission-mode")];
+/** The one its conversation had last: resumed without a mode it goes on in that, as the harness does. */
+const own = `footer-${id}`;
+const footerIn = name => (existsSync(join(home, name)) ? readFileSync(join(home, name), "utf8").trim() : undefined);
+let footer = footerIn("footer") ?? asked ?? footerIn(own) ?? FOOTERS[0];
+const drawFooter = () => {
+  writeFileSync(join(home, own), footer);
+  process.stdout.write(`\x1b[?2004h❯ \r\n  ${footer} (shift+tab to cycle)`);
+};
 
 process.stdin.setRawMode?.(true);
 let aside = "";

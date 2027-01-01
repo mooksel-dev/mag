@@ -21,9 +21,9 @@ const place = (tree: Topic, path: string): string =>
 const parentPath = (path: string): string => path.split("/").slice(0, -1).join("/");
 
 /**
- * Every word typed has to be in the name or the place. A name that starts with the words comes first, then one that
- * holds them, then a match by place alone; within each, sessions by the latest activity, then topics in tree order,
- * then schedules, then the files of topics.
+ * Every word typed has to be in the name or the place. A name that is just what was typed comes first, then one that
+ * starts with it, then one that holds the words, then a match by place alone. Within each what is closed comes last, and
+ * before that: sessions by the latest activity, then topics in tree order, then schedules, then the files of topics.
  */
 export const findTargets = (
   tree: Topic,
@@ -49,12 +49,13 @@ export const findTargets = (
   const words = typed.split(/\s+/);
   const rank = (t: Target): number => {
     const name = t.name.toLowerCase();
-    if (name.startsWith(typed)) return 0;
-    return words.every(w => name.includes(w)) ? 1 : 2;
+    if (name === typed) return 0;
+    if (name.startsWith(typed)) return 1;
+    return words.every(w => name.includes(w)) ? 2 : 3;
   };
   return targets
     .filter(t => words.every(w => `${t.name} ${t.place}`.toLowerCase().includes(w)))
-    .map((target, i) => ({ target, i, rank: rank(target) }))
-    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((target, i) => ({ target, i, rank: rank(target), isClosed: target.kind === "session" && target.session.hidden === true }))
+    .sort((a, b) => a.rank - b.rank || Number(a.isClosed) - Number(b.isClosed) || a.i - b.i)
     .map(({ target }) => target);
 };

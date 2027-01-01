@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plainModel } from "./session-info.ts";
-import { dollarsLabel, isWarm, readingPrice } from "./switch-cost.ts";
+import { dollarsLabel, isWarm, readingPrice, switchWords } from "./switch-cost.ts";
 
 const AT = "2026-12-30T10:00:00Z";
 const later = (minutes: number) => Date.parse(AT) + minutes * 60_000;
@@ -21,6 +21,15 @@ test("it costs nothing on top once nothing is kept, right after a compaction and
   assert.deepEqual([59, 61].map(m => isWarm(chat(260_000), later(m))), [true, false]);
   assert.deepEqual([4, 6].map(m => isWarm(chat(260_000, 5), later(m))), [true, false]);
   assert.deepEqual([isWarm(chat(0), later(1)), isWarm({ tokens: 0 }, later(1))], [false, false]);
+});
+
+test("the list of models says what a switch costs now, or that it is free", () => {
+  const words = (minutes: number, kept = 60) => switchWords(chat(291_000, kept), later(minutes));
+  const costs = "The price beside a model is what a switch to it costs now: it has to read the whole chat (291k).";
+  assert.equal(words(10), `${costs} After an hour without an answer a switch is free. API prices of December 2026.`);
+  assert.equal(words(1, 5), `${costs} After five minutes without an answer a switch is free. API prices of December 2026.`);
+  assert.equal(words(61), "A switch is free now. The price beside a model is what the next answer pays to read the whole chat (291k) with it. API prices of December 2026.");
+  assert.equal(switchWords(chat(0), later(1)), "");
 });
 
 test("the words", () => {

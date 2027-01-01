@@ -114,8 +114,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   something else instead, the proposal goes, and Claude is told.
 - **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
   decisions, a topic's state, backlog and files, and what you or Claude said in any session. It leads to the very place.
-  Any form of a word will do; a version number (`1.2.3`, `v1.2.3`) finds that version and no other. `+` and `⋯` show on
-  a row under the pointer; a right-click opens the same menu.
+  The one whose name is just what you typed comes first, and closed sessions come after open ones. Any form of a word
+  will do; a version number (`1.2.3`, `v1.2.3`) finds that version and no other. `+` and `⋯` show on a row under the
+  pointer; a right-click opens the same menu.
 - **A new topic** is made with `+` at the top of the tree, or New subtopic in a topic's menu: a page with a name to
   type and two buttons. Create makes it as it is: its sessions run where those of the topic above do. Create in a
   folder… has you choose a folder, a repository say, and the topic's sessions run there; without a name the topic
@@ -251,13 +252,14 @@ How mag looks and what each part does. The memory of a topic and how its session
   Files stay as they are, unless you tick Put the files back too; that covers what Claude changed with its own tools,
   not what a command changed. mag does this through Claude Code's own `/rewind`, so what came before a compaction is
   out of its reach. When it does not work, your words are in the box again with the reason.
-- **Another model or effort** is picked under the box and holds at once, also in the middle of a turn. A session that
-  does not run is not started for it: your next message goes in with it. Another model reads the whole chat again, while
-  the one that has it pays little for it: beside each model stands what that costs now, by Anthropic's API prices (on a
-  subscription it counts towards your limits instead). After an hour without an answer (five minutes with some API keys)
-  nobody has the chat any more: a switch is free, and beside each model stands what the next answer pays to read it.
-  Another effort has nothing read again. The list also says whether new sessions get that model too. You can ask an
-  agent for it as well: "put the checks on Sonnet".
+- **Another model, effort or permission mode** is picked under the box and holds at once, also in the middle of a turn.
+  A session that does not run is not started for it: your next message goes in with it, also when mag was closed in
+  between. Only the mode has to wait while Claude Code starts or asks you something. Another model reads the whole chat
+  again, while the one that has it pays little for it: beside each model stands what that costs now, by Anthropic's API
+  prices (on a subscription it counts towards your limits instead). After an hour without an answer (five minutes with
+  some API keys) nobody has the chat any more: a switch is free, and beside each model stands what the next answer pays
+  to read it. Another effort has nothing read again. The list also says whether new sessions get that model too. You can
+  ask an agent for it as well: "put the checks on Sonnet".
 - **The ring under the box** says how much of its room the chat has used. The room ends where Claude Code sums the chat
   up by itself, at about 367k tokens for the current models, unless you set another window there (`/autocompact`); when
   that is turned off, it ends where the model's window does. A click shows the numbers, what fills the chat, and Compact.
@@ -294,15 +296,19 @@ How mag looks and what each part does. The memory of a topic and how its session
   those git knows of in the folder, without what it ignores; a folder that is no git checkout has none, and there you
   type the path.
 - **The panel of a session** stands on the right of its chat and says what the session has. Where it comes from
-  names, each apart, the session it stands under, the one whose agent started it, the one that waits for its work, the
-  one it continues and what it took over. Sessions from here are those started from it or taken over by it, and those
-  it gave work to while they are at it: the ones that need you first, what is done and what
-  you closed behind a line. Agents are those at work, and in a line how the others ended. Still running is what it left
-  behind: a command, a timer with its next time. Then come the schedules of its topic, the files and pull requests that
-  came out, your messages, and what a session of the topic gets. What there is none of is said in one line at the end. A
-  click leads to each of them; a file or an agent's conversation opens in the place of the panel, and closing it brings
-  the panel back as you left it. The button at the top right hides it for all sessions, and then says how much is still
-  going. ⌘F shows it with the cursor in its search, which looks through what you and Claude said here.
+  has one line for each session it has to do with there: the one it works for (that one waits for what comes of it), the
+  one whose agent started it, the one it stands under, the one it took over from and the one it continues. A session that
+  is several of these has the first of them in its line and the rest in the tooltip. Sessions from here are those started
+  from it or taken over by it, and those it gave work to while they are at it: the ones that need you first, what is done
+  and what you closed behind a line. Agents are those at work, and in a line how the others ended. Still running is what
+  it left behind: a command, a timer with its next time. Then come the schedules of its topic, the files and pull
+  requests that came out, the messages you wrote (not a schedule's recipe, nor what another session gave it), and what a
+  session of the topic gets. What there is none of is not named; a topic without a schedule has New schedule at the end.
+  A click leads to each of them; a file or an agent's conversation opens in the place of the panel, and closing it
+  brings the panel back as you left it. The button at the top right hides it for all sessions, and then says how much is
+  still going. In a window narrower than 1200 points the panel goes by itself, so that the chat has the room, and is
+  back once the window is wider; its button shows it there too. ⌘F shows it with the cursor in its search, which looks
+  through what you and Claude said here.
 - **Files** open beside what you read, with a click: text to read, code in the colours of its language, a picture as
   the picture, a folder as its list, each name a way further. An HTML file is shown as the page it is, Markdown as it
   reads, and Preview and Source at the top switch between that and the text as it is written. A page gets what stands
@@ -343,8 +349,8 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   moment, a cron line, or none: then it runs by hand. The model, the effort and the permission mode are the schedule's
   own. A new one offers Auto: in a mode that asks, a run stops at the first permission and waits for you.
 - **It lives on the topic's page,** and on the pages of the topics above, with its times, its next run and what the
-  last one said. Its own page lists the runs by day,
-  also the old ones, and any of them opens as it was; Settings is there too.
+  last one said. Its own page lists the runs by day, also the old ones, and any of them opens as it was. Settings is
+  there too, with the next three times; while the schedule is off, they are those it has once it is turned on.
 - **In the tree** a run stands among the topic's sessions, with a clock that leads to the schedule. All always has the
   latest open one; Day and Last 15 list it by the same rule as any session. Older ones that stopped or were not read
   are a number on the latest. The schedule's line on the topic's page says what the last run came to. A run is an

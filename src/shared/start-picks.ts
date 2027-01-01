@@ -1,19 +1,17 @@
-import { runsWith } from "./session-info.ts";
+import { isOffered, runsWith } from "./session-info.ts";
 import { pathsTo } from "./tree.ts";
 import type { PermissionMode, Picked, Session } from "./types.ts";
 
 // What the person last picked in a topic's box for a new session: its model, effort and permission mode. The topic's
 // next session starts with them. What was never picked in a topic is as in the nearest topic above that has it, up to
 // the workspace itself; what none of them has is the harness's own default.
-// "Never ask" is not kept, so no session gets it without being given it by hand.
+// "Never ask" is not kept.
 
 /** By the topic's path. Up to 0.4.0 a topic kept only its mode, as a word. */
 export type StartPicks = Readonly<Record<string, Picked | PermissionMode>>;
 
 /** What a topic's next session has where nothing is picked in the topic itself, and the topic each of these is from. */
 export type PicksAbove = { readonly picks: Picked; readonly from: Readonly<Partial<Record<keyof Picked, string>>> };
-
-const KEPT: ReadonlySet<unknown> = new Set<PermissionMode>(["default", "acceptEdits", "plan", "auto"]);
 
 const word = (value: unknown): string => (typeof value === "string" ? value : "");
 
@@ -24,7 +22,7 @@ export const picksIn = (picks: StartPicks, topic: string): Picked => {
   return {
     ...(word(model) && { model: word(model) }),
     ...(word(effort) && { effort: word(effort) }),
-    ...(KEPT.has(mode) && { mode: mode as PermissionMode }),
+    ...(isOffered(mode) && { mode }),
   };
 };
 

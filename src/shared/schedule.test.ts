@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isGoing, mayGive, nextLabel, noteLabel, runName, runTitle } from "./schedule.ts";
+import { isGoing, mayGive, nextLabel, noteLabel, runName, runTitle, timesLabel } from "./schedule.ts";
 import type { Schedule, Session } from "./types.ts";
 
 const NOW = new Date(2026, 11, 22, 10);
@@ -33,6 +33,12 @@ test("how a schedule stands, for its row", () => {
   assert.equal(nextLabel({ ...SCHEDULE, problem: "x" }, NOW), "broken");
   assert.equal(nextLabel({ ...SCHEDULE, when: "", next: "" }, NOW), "by hand");
   assert.equal(noteLabel(`${new Date(2026, 11, 21, 9).toISOString()} skipped: the run before it was still going`, NOW), "Yesterday 09:00 skipped: the run before it was still going");
+});
+
+test("the next times of a schedule; one that is off says that it has to be turned on for them", () => {
+  const times = [23, 24].map(day => new Date(2026, 11, day, 9));
+  assert.equal(timesLabel(times, true, NOW), "Tomorrow 09:00, then 24 Dec 09:00");
+  assert.equal(timesLabel(times, false, NOW), "Once it is turned on: tomorrow 09:00, then 24 Dec 09:00");
 });
 
 test("no session gives more rights than it has", () => {

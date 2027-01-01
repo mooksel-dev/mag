@@ -3,6 +3,7 @@ import { isNothingNeeded } from "./nothing-needed.ts";
 import { inWords } from "./pictures.ts";
 import { AGENT_WROTE } from "./tail.ts";
 import type { ChatItem, ChatTool } from "./transcript.ts";
+import type { Chat } from "./types.ts";
 
 // What a session holds, for its index: the files and pull requests that came out of it, and the person's own messages.
 
@@ -48,19 +49,22 @@ export const saidOf = (item: ChatItem): readonly Said[] =>
       ]
     : [];
 
+/** Of a schedule's recipe, or of work another session gave, only the notes tell that the person did not write it. */
+const saidIn = (items: readonly ChatItem[], notes: Chat["notes"]): readonly Said[] =>
+  items.flatMap(saidOf).map(said => ({ ...said, mine: said.mine && (notes?.[said.id]?.by ?? "owner") === "owner" }));
+
 /** The person's messages, the latest first. */
-export const myMessages = (items: readonly ChatItem[]): readonly Said[] =>
-  items.flatMap(saidOf).filter(s => s.mine && s.text.length > 0).reverse();
+export const myMessages = (items: readonly ChatItem[], notes?: Chat["notes"]): readonly Said[] =>
+  saidIn(items, notes).filter(s => s.mine && s.text.length > 0).reverse();
 
 const SNIPPET_BEFORE = 24;
 const SNIPPET = 120;
 
 /** Messages of either side that hold the words, the latest first, cut to the place that matched. */
-export const findMessages = (items: readonly ChatItem[], query: string): readonly Said[] => {
+export const findMessages = (items: readonly ChatItem[], query: string, notes?: Chat["notes"]): readonly Said[] => {
   const word = query.trim().toLowerCase();
   if (!word) return [];
-  return items
-    .flatMap(saidOf)
+  return saidIn(items, notes)
     .flatMap((said) => {
       const at = said.text.toLowerCase().indexOf(word);
       if (at < 0) return [];

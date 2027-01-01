@@ -48,6 +48,9 @@
   other session with your next message.
 - Resumed, Claude Code takes the model of the last answer. A model that was picked and has not answered yet is kept in
   the session's row (`nextModel`) and passed with `--model` until it has.
+- Resumed, Claude Code takes the permission mode the session had, but after "Ask first" the one its settings name, when
+  they name one. A mode picked while the session has no process is kept in its row (`nextMode`) and passed with
+  `--permission-mode`, at each start until a hook says that the session runs in another one. Bypass is never passed so.
 - What a step changed outside this computer is read off its command or the tool's name (`src/shared/outside-steps.ts`),
   so mag can miss one.
 - One mag runs for its data folder. Starting it again opens the window of the one that runs, so no schedule runs twice.
@@ -69,8 +72,9 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
   `PreModelSwitch`, `PostModelSwitch`, `SessionEnd` and `PermissionRequest`; `additionalContext` in a hook's answer; and
   `permissions.allow` in `--settings` for the tools of mag that run without asking.
 - **What `--resume` brings back:** the timers that repeat (`recurring` in the `session_crons` of a `Stop`), the
-  permission mode and the model of the last answer; that no turn begins by it; and the words of its notice of what the
-  last process did not finish (`isLostNote` in `src/shared/transcript.ts`).
+  permission mode and the model of the last answer, unless `--permission-mode` and `--model` say others; that no turn
+  begins by it; and the words of its notice of what the last process did not finish (`isLostNote` in
+  `src/shared/transcript.ts`).
 - **`/model` and `/effort`** typed into a session that runs. While its cache is warm Claude Code asks in its terminal
   whether to switch the model; for a switch mag typed, the `PreModelSwitch` hook answers that it may, as the picker has
   said what it costs (`shared/switch-cost.ts`): the tokens of the last request and how long the provider keeps them, both
@@ -439,7 +443,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `prose.tsx`, `mermaid.tsx`, `drawing.tsx`, `pictures.tsx`, `clamp.tsx` | text, diagrams, pictures and files in the chat |
 | `terminals.ts` | one xterm per session |
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
-| `viewer.tsx`, `session-panel.tsx` | a file beside the chat; the panel of a session |
+| `viewer.tsx`, `session-panel.tsx`, `panel-shown.ts` | a file beside the chat; the panel of a session, and whether it is shown |
 | `file-acts.ts` | what a click on a file does, wherever the file stands, and the words of its menu |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace, and what a chosen folder becomes; a newer mag |
 | `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it; "Still has the context of …" under the chat of a moved session |

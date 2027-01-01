@@ -74,6 +74,10 @@ for (const [what, does, reason] of [
   ["it asks the person something", (mag: Mag, id: string) => heard(mag, id, { notification_type: "permission_prompt" }), "asked"],
   ["another model is picked", (mag: Mag, id: string) => mag.sessions.pick(id, { model: { value: "sonnet", model: "claude-sonnet-5-6" } }), "model"],
   ["another permission mode is picked", (mag: Mag, id: string) => void mag.sessions.mode(id, "plan"), "mode"],
+  ["another permission mode is picked while it has no process", (mag: Mag, id: string) => {
+    mag.sessions.rest(id);
+    void mag.sessions.mode(id, "plan");
+  }, "mode"],
   ["the conversation is cleared", (mag: Mag, id: string) => heard(mag, id, { hook_event_name: "SessionStart", source: "clear", session_id: "0b5e55ed-0000-4000-8000-000000000001" }), ""],
 ] as const) {
   test(`${what}: it does not go on by itself any more`, async () => {
