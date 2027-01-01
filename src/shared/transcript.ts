@@ -559,11 +559,15 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
   /** The harness says that something in the background ended: when that is an agent, its call says so from now on. */
   const ended = (said: string, at: string) => {
     if (!said.includes(NOTICE)) return;
-    const by = callOf((tag(said, "tool-use-id") ?? "").trim(), (tag(said, "task-id") ?? "").trim());
-    // It is said twice, as it happens and as the model is told: the first one stands.
-    if (!by || by.tool.agent.end) return;
-    const end = endIn(said, at, by.tool.summary);
-    if (end) set(by.index, { agent: { ...by.tool.agent, ...end } });
+    // Those that were at work when the session was closed are all in one notice.
+    const agents = [...said.matchAll(/<task-id>([^<]*)<\/task-id>/g)].map(m => (m[1] ?? "").trim());
+    for (const agent of agents.length > 0 ? agents : [""]) {
+      const by = callOf((tag(said, "tool-use-id") ?? "").trim(), agent);
+      // It is said twice, as it happens and as the model is told: the first one stands.
+      if (!by || by.tool.agent.end) continue;
+      const end = endIn(said, at, by.tool.summary);
+      if (end) set(by.index, { agent: { ...by.tool.agent, ...end } });
+    }
   };
   /** What a call that sent an agent got back: that it started in the background, or all of its work. */
   const answered = (index: number, call: string, block: Block, result: unknown, at: string) => {

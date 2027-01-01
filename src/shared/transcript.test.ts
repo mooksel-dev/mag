@@ -410,6 +410,11 @@ test("an agent that failed or was stopped says so, and why", () => {
   assert.deepEqual(agentOf(failed.join("\n"), "c1").end, { at: "2026-12-29T10:05:00Z", how: "failed", why: "Agent terminated early due to an API error: the limit is hit" });
   const killed = [...start, queued(notice("a1", "c1", "killed", "Agent \"Check the \"till\"\" was stopped"), "2026-12-29T10:05:00Z")];
   assert.deepEqual(agentOf(killed.join("\n"), "c1").end, { at: "2026-12-29T10:05:00Z", how: "stopped", why: "" });
+  // Of all that were at work when the session was closed Claude Code 2.1.358 tells in one notice, when the session goes on.
+  const names = "\"Check the till\" (a1), \"Count the coins\" (a2)";
+  const lost = `<task-notification>\n<task-id>a1</task-id>\n<task-id>a2</task-id>\n<status>stopped</status>\n<summary>2 background agents didn't finish before the previous session ended: ${names}.</summary>\n<note>No completion record was found for them in the previous session.</note>\n</task-notification>`;
+  const two = [...start, sends("c2", "Count the coins", "2026-12-29T10:00:03Z"), launched("c2", "a2", "2026-12-29T10:00:04Z"), queued(lost, "2026-12-29T10:05:00Z")].join("\n");
+  assert.deepEqual(["c1", "c2"].map(call => agentOf(two, call).end), ["c1", "c2"].map(() => ({ at: "2026-12-29T10:05:00Z", how: "stopped", why: "" })));
   // Something else that ended in the background is no agent's end.
   const shell = [...start, queued("<task-notification>\n<task-id>b7</task-id>\n<status>completed</status>\n<summary>Background command \"pnpm dev\" completed</summary>\n</task-notification>", "2026-12-29T10:05:00Z")];
   assert.equal(agentOf(shell.join("\n"), "c1").end, undefined);
