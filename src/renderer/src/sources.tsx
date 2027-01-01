@@ -8,7 +8,7 @@ import { Clamp } from "./clamp.tsx";
 import { usePicked } from "./drafts.ts";
 import { FileActsContext } from "./file-acts.ts";
 import { CloseIcon, Dot, SessionDot } from "./icons.tsx";
-import { Link, Rows, Section } from "./page-parts.tsx";
+import { FoldedSection, Link, Rows, Section } from "./page-parts.tsx";
 import { Prose } from "./prose.tsx";
 import { useReadAgain } from "./read-again.ts";
 import { SessionRow } from "./topic-page.tsx";
@@ -122,7 +122,7 @@ type TakeOverProps = {
   onSession(id: string, item?: string): void;
 };
 
-const REPORTS_SHOWN = 3;
+const REPORTS_SHOWN = 20;
 
 /** In the place of the topic's page: the coordinator that was closed, and what of it the new session takes over. */
 export const TakeOver: React.FC<TakeOverProps> = (props) => {
@@ -159,11 +159,11 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
           : null}
         {source.reports.length > 0
           ? (
-              <Section title="Reports it already got" note="they stay where they are">
+              <FoldedSection title="Reports it already got" note={source.reports.length === 1 ? "1, it stays where it is" : `${source.reports.length}, they stay where they are`}>
                 <Rows shown={REPORTS_SHOWN}>
                   {source.reports.map(report => (
+                    // Without a mark: how its session stands now is another thing, and may be said among those above.
                     <button key={report.id} className="prow" disabled={!report.session} title={[report.asked, report.said].filter(Boolean).join("\n\n")} onClick={() => props.onSession(report.session, report.item || undefined)}>
-                      <Dot mark="done" title="It was told this" />
                       <span className="x">
                         {report.name}
                         <span className="said">{saidLine(report.said, 200)}</span>
@@ -172,7 +172,7 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
                     </button>
                   ))}
                 </Rows>
-              </Section>
+              </FoldedSection>
             )
           : null}
       </div>
