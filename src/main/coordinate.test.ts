@@ -1093,6 +1093,21 @@ test("whom a session gave work to is known also when that work is done; a report
   assert.deepEqual([...memory.gaveTo()], [["giver", ["work", "other"]]]);
 });
 
+test("the sessions are read once to work out who waits and whom each gave work to, however many messages there are", () => {
+  const { memory, live, say } = setUp([GIVER, session("work", { by: "giver", status: "working" })]);
+  for (const part of ["the page", "the letter", "the prices", "the list"]) say("work", `Look at ${part}`, "agent", "giver");
+  const { sessions } = live;
+  let reads = 0;
+  Object.defineProperty(live, "sessions", {
+    get() {
+      reads += 1;
+      return sessions;
+    },
+  });
+  assert.deepEqual([[...memory.gaveTo().keys()], reads], [["giver"], 1]);
+  assert.deepEqual([[...memory.waits().keys()], reads], [["giver"], 2]);
+});
+
 test("the words of the person count for a session under theirs; a short answer only for what was just asked", () => {
   const { memory, say } = setUp([GIVER, session("work", { by: "giver", parent: "giver" })]);
   say("giver", "Open sessions as you need them");

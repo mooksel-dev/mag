@@ -63,9 +63,21 @@ export const createEnds = (deps: EndsDeps) => {
   /** What each session was told, in the turn it is on, of ended work it had given. */
   const toldInTurn = new Map<string, readonly End[]>();
 
-  const sessionOf = (id: string | undefined): Session | undefined => (id ? deps.list().find(s => s.id === id) : undefined);
+  /** While something is worked out for all the sessions at once: they are asked for at every message, and do not change meanwhile. */
+  let listForAll: readonly Session[] | null = null;
+  const list = (): readonly Session[] => listForAll ?? deps.list();
+  const forAll = <T>(workOut: () => T): T => {
+    listForAll = deps.list();
+    try {
+      return workOut();
+    } finally {
+      listForAll = null;
+    }
+  };
 
-  const given = createGivenWork({ journal, list: deps.list, isDeleted: deps.isDeleted, itemsOf: deps.itemsOf });
+  const sessionOf = (id: string | undefined): Session | undefined => (id ? list().find(s => s.id === id) : undefined);
+
+  const given = createGivenWork({ journal, list, isDeleted: deps.isDeleted, itemsOf: deps.itemsOf });
 
   /** What was sent to it after the last message the harness took: not taken up yet. An end that names one was told already. */
   const untaken = (id: string): readonly Message[] => {
@@ -80,7 +92,7 @@ export const createEnds = (deps: EndsDeps) => {
    * taken over by another one.
    */
   const receiverOf = (session: Session, work: Message | null): string | null => {
-    const to = work ? given.giverOf(work) : leadOf(session, deps.list());
+    const to = work ? given.giverOf(work) : leadOf(session, list());
     return to && to !== session.id && (sessionOf(to) || !deps.isDeleted(to)) ? to : null;
   };
 
@@ -117,7 +129,7 @@ export const createEnds = (deps: EndsDeps) => {
 
   /** The ends a session has to hear of, or did. One that was told to the one before it, or with a later one, is told. */
   const endsFor = (to: string): readonly End[] => {
-    const all = deps.list();
+    const all = list();
     const known = journal.ends();
     const own = known.filter(e => hearsOf(e, all) === to);
     const waited = new Set([...new Set(own.map(e => e.to))].flatMap(first => waitingIn(known.filter(e => e.to === first))));
@@ -204,7 +216,7 @@ export const createEnds = (deps: EndsDeps) => {
 
   /** The same for those that have still to hear of something this session did. */
   const lookAbove = (id: string) => {
-    const all = deps.list();
+    const all = list();
     for (const to of new Set(journal.of(id).ends.filter(e => !e.given).map(e => hearsOf(e, all)))) look(to);
   };
 
@@ -315,7 +327,7 @@ export const createEnds = (deps: EndsDeps) => {
    * writes something down asks anew after that.
    */
   const lookAround = () => {
-    const all = deps.list();
+    const all = list();
     const { ofTurn, isPartFor, left } = given.look();
     const untold = remembered((id: string) => untoldTo(id).filter(e => e.wake));
     const giversOf = remembered((id: string) => new Set(journal.of(id).messages.filter(given.isWork).map(given.giverOf)));
@@ -355,22 +367,22 @@ export const createEnds = (deps: EndsDeps) => {
   /** What will be told of again: what the session left running itself, and a session it gave a part to that left something. */
   const stillOf = (session: Session, work: Message | null, left: readonly BackgroundTask[]): string => {
     const { isPartFor } = given.look();
-    const below = deps.list().filter(s => (s.background ?? []).length > 0 && given.promised(s.id).some(m => given.giverOf(m) === session.id && isPartFor(session.id, m, work)));
+    const below = list().filter(s => (s.background ?? []).length > 0 && given.promised(s.id).some(m => given.giverOf(m) === session.id && isPartFor(session.id, m, work)));
     return [...left.map(t => t.label), ...below.map(s => s.name)].map(label => label.replace(/"/g, "'")).join(", ").slice(0, STILL_MAX);
   };
 
   /** Who hears of this work once the session that took it over is deleted; nobody for work it gave itself, nor when that one is gone. */
   const heirOf = (work: Message, taker: string): string | undefined => {
     if (work.from === undefined || work.from === taker) return undefined;
-    const heir = workTakerOf({ session: work.session, message: work.id }, deps.list().filter(s => s.id !== taker)) ?? work.from;
+    const heir = workTakerOf({ session: work.session, message: work.id }, list().filter(s => s.id !== taker)) ?? work.from;
     return sessionOf(heir) ? heir : undefined;
   };
 
   /** The sessions that wait for work they gave, and what for. */
-  const waits = (): ReadonlyMap<string, readonly Awaited[]> => {
+  const waits = (): ReadonlyMap<string, readonly Awaited[]> => forAll(() => {
     const all = new Map<string, readonly Awaited[]>();
     const { outIn } = lookAround();
-    for (const s of deps.list()) {
+    for (const s of list()) {
       const works = outIn(s);
       for (const giver of new Set(works.flatMap(m => given.giverOf(m) ?? []))) {
         const backTo = works.filter(m => given.giverOf(m) === giver).flatMap(m => heirOf(m, giver) ?? [])[0];
@@ -378,17 +390,17 @@ export const createEnds = (deps: EndsDeps) => {
       }
     }
     return all;
-  };
+  });
 
   /** The sessions each one gave work to, whatever came of it. */
-  const gaveTo = (): ReadonlyMap<string, readonly string[]> => {
+  const gaveTo = (): ReadonlyMap<string, readonly string[]> => forAll(() => {
     const all = new Map<string, readonly string[]>();
     const { giversOf } = lookAround();
-    for (const { id } of deps.list()) {
+    for (const { id } of list()) {
       for (const giver of giversOf(id)) if (giver) all.set(giver, [...(all.get(giver) ?? []), id]);
     }
     return all;
-  };
+  });
 
   /** The report a session was started from. What comes of that work after it is told as ever. */
   const reportAtStart = ({ tookWork = [] }: Pick<Session, "tookWork">): End | undefined => {
@@ -413,7 +425,7 @@ export const createEnds = (deps: EndsDeps) => {
       const isSame = (a: End, b: End): boolean => a.session === b.session && a.message === b.message;
       const isIn = (list: readonly OwedWork[], work: WorkRef): boolean => list.some(w => w.session === work.session && w.message === work.message);
       const givenOut = (state: OwedWork["state"], of: (session: string) => readonly Message[]): readonly OwedWork[] =>
-        deps.list().filter(s => s.id !== id).flatMap(s =>
+        list().filter(s => s.id !== id).flatMap(s =>
           of(s.id).filter(m => given.giverOf(m) === id).map((m): OwedWork => ({ session: s.id, message: m.id, name: s.name, topic: s.topic, asked: firstWords(m), at: m.at, state })));
       const unfinished = givenOut("open", own => [...given.unfinished(own), ...untaken(own).filter(given.isWork)]);
       const waiting = untoldTo(id).flatMap((e): readonly OwedWork[] => {
@@ -442,7 +454,7 @@ export const createEnds = (deps: EndsDeps) => {
       const at = known.findIndex(e => endName(e) === report);
       const end = known[at];
       if (!end?.wake || !end.message || known.slice(at).some(e => e.given && e.session === end.session && e.message === end.message)) return null;
-      return { end, to: hearsOf(end, deps.list()) };
+      return { end, to: hearsOf(end, list()) };
     },
 
     /** The person needs no word of this report: it counts as told. */
@@ -455,8 +467,8 @@ export const createEnds = (deps: EndsDeps) => {
 
     /** The reports that wait for sessions of the topic, or of one under it, that the person closed: nothing wakes those. Those of an older mag name no work, and stay as they were. */
     reports(topic: string): readonly Report[] {
-      const closed = deps.list().filter(s => s.hidden && isWithin(topic, s.topic));
-      const all = deps.list();
+      const closed = list().filter(s => s.hidden && isWithin(topic, s.topic));
+      const all = list();
       const untold = new Set(journal.ends().filter(e => !e.given && e.wake && e.message).map(e => hearsOf(e, all)));
       return closed.filter(to => untold.has(to.id)).flatMap(to =>
         waitingFor(to.id).filter(e => e.wake && e.message).map((end): Report => {
@@ -564,7 +576,7 @@ export const createEnds = (deps: EndsDeps) => {
       const session = sessionOf(id);
       if (!session) return;
       const own = journal.of(id).ends.filter(e => e.session === id);
-      const all = deps.list();
+      const all = list();
       const givers = [...new Set(own.map(e => hearsOf(e, all)))].filter(to => sessionOf(to) || !deps.isDeleted(to));
       for (const { to, end } of givers.flatMap(to => waitingIn(endsFor(to).filter(e => own.includes(e))).map(end => ({ to, end })))) {
         const { session: _session, book: _book, given: _given, ...line } = end;
@@ -591,8 +603,7 @@ export const createEnds = (deps: EndsDeps) => {
      * where they left theirs.
      */
     rebuild() {
-      const last = deps
-        .list()
+      const last = list()
         .filter(session => !isBusy(session) && !deps.isWaitingForLimit(session) && !session.hidden && !isKnown(session.id))
         .flatMap(session => given.ofTurn(session.id).works.filter(work => work.from && !work.sorted).map(work => ({ session, work })))
         // What was given last comes first: whoever gave it may have been waiting for it in turn.
@@ -603,7 +614,7 @@ export const createEnds = (deps: EndsDeps) => {
         if (end.kind !== "assistant") note(session, work, "It was cut off in the middle of its work when mag closed. A message to it goes on from there.", true);
         else if (!isNothingNeeded(end.text) && !stillWaits(session.id, work)) note(session, work, end.text, false, { still: stillOf(session, work, []) });
       }
-      for (const session of deps.list()) look(session.id);
+      for (const session of list()) look(session.id);
     },
 
     dispose() {
