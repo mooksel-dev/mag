@@ -87,17 +87,17 @@ How mag looks and what each part does. The memory of a topic and how its session
   "7 more…": a click lists them too. A topic with none listed and no topics under it is shut, with their number on its
   row: its arrow lists them all. Either holds until you fold the topic or press the switch again. A session that would
   leave the list stays while you have it open, while the pointer is over the tree, and while its menu or the field for
-  its name is open. All lists every session with the time since it was last used, the closed ones dimmer. In each of
-  them a session whose parent was closed, deleted or moved to another topic stands by itself, until a new session takes
-  it over.
-- **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them into
+  its name is open. All lists every session with the time since it was last used. A closed one is dimmer and says so in
+  its row; Day and Last 15 list it only while you have it open. In all three a session whose parent was closed, deleted
+  or moved to another topic stands by itself, until a new session takes it over.
+- **Folding a session.** One with others under it has an arrow before its name (← and → do the same): it folds them into
   its row, and mag remembers that on this computer. Nothing else changes: they go on, and what you have not read stays
   unread. The row then says how many sessions it hides, as "+9". Beside that stands the most important of what they
   have, with how many have it: needs you, then stopped, then not read, then works. A click there, or Tab from the row
   and Enter, leads to the first of them. The session you have open stays in sight under a folded one, with those between
   them, until you go elsewhere. These rows have no arrow and no number of their own: all that is hidden is counted once,
   on the folded row above them.
-- **Marks:** every open session has one. A yellow dot needs you: the session stands still until you answer (a
+- **Marks** say how an open session stands. A yellow dot needs you: the session stands still until you answer (a
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes to
   start or close, which of two decisions holds), or it did not get a message of yours, or may not have got it, and you
   send that one again or drop it. A green ring works: its own turn goes on, or an agent it sent is at it. A red `!`
@@ -108,8 +108,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   the end of the usage limit that broke its turn off; the mark under the pointer and the end of its chat say which, in
   one sentence and in the same words, also once mag was closed and opened again, and its row on the topic's page in
   fewer. A clock is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has
-  going. A check is done. A session without a mark is closed, or has not run here yet. "N need you" and ⌘J go through
-  the ones that need you.
+  going. One that is done has no mark in the tree, since most are, and a check in the other lists. There one without a
+  mark is closed, or has not run here yet. "N need you" and ⌘J go through the ones that need you.
 - **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
   puts in its own form, or what it asks you to allow, comes as a card at the end of the chat, and the session waits for
   it with a yellow dot; among the steps it has a line once you have answered. One that waited when mag was closed, and

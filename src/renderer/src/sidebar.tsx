@@ -536,7 +536,8 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
             </span>
           )
         : null}
-      <SessionDot session={session} viewed={props.viewed === session.id} />
+      {/* Most sessions are done: with a mark on each of them the others would not stand out. */}
+      {mark === "done" ? <Dot mark="quiet" title={MARK_TITLES.done} /> : <SessionDot session={session} viewed={props.viewed === session.id} />}
       {props.naming === session.id
         ? (
             <NameField name={session.name} onDone={name => props.onNamed(session.id, name)} />
@@ -544,6 +545,14 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
         : (
             <>
               <span className="name">{run ? runTitle(run.schedule, session) : session.name}</span>
+              {session.hidden
+                ? (
+                    <span className="closed">
+                      closed
+                      {run ? null : <span className="meta">{` · ${ago(session.lastActiveAt)}`}</span>}
+                    </span>
+                  )
+                : null}
               {run
                 ? (
                     <button
@@ -576,7 +585,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
                     </>
                   )
                 : null}
-              {!run && (session.hidden || props.filter === "all") ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
+              {!run && !session.hidden && props.filter === "all" ? <span className="meta">{ago(session.lastActiveAt)}</span> : null}
               <RowActions
                 add="New child session"
                 onAdd={() => props.onPlace({ kind: "child", parent: session.id, fork: false })}
