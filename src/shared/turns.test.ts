@@ -6,7 +6,7 @@ import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
 import { goOnLine, goOnText } from "./process-end.ts";
 import { parseTranscript, type ChatItem, type ChatTool } from "./transcript.ts";
-import { callThatAsked, didOf, hasNews, holds, knownDids, markCutOff, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
+import { callThatAsked, didOf, hasNews, holds, knownDids, markCutOff, outsideIn, rowsOf, stepsAtEnd, workTime, type Row } from "./turns.ts";
 import type { BackgroundTask, SessionStatus } from "./types.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
@@ -61,6 +61,17 @@ test("a turn that is over is one line and its answer; the one that goes on is sh
   assert.deepEqual(rowsOf(turn).map(r => holds(r, "now the tests")), [false, true, false]);
   // A step by itself is as short as the line would be.
   assert.deepEqual(shapes([user("ask", 0), tool("a", 1), said("answer", 2)]), ["ask", "tools:a", "answer"]);
+});
+
+test("the steps a chat ends with are those that are seen there without a click", () => {
+  const seen = (ids: readonly string[], last: readonly ChatItem[] = [], live = true): readonly string[] =>
+    stepsAtEnd([user("ask", 0), ...ids.map((id, i) => tool(id, i + 1, "Read", { done: id !== "now" })), ...last], live).map(step => step.id);
+  assert.deepEqual(seen(["a", "b", "c", "now"]), ["a", "b", "c", "now"]);
+  // Of a longer run the last ones are listed while it goes on; then it is one line.
+  assert.deepEqual(seen(["a", "b", "c", "d", "now"]), ["c", "d", "now"]);
+  assert.deepEqual(seen(["a", "b", "c", "d", "e"]), []);
+  assert.deepEqual(seen(["a", "b"], [said("words", 3)]), []);
+  assert.deepEqual(seen(["a", "b"], [said("answer", 3)], false), []);
 });
 
 test("what was said to the person stays: before the notes are kept, at length, in between, and what they answered", () => {

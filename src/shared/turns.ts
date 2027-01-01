@@ -254,6 +254,23 @@ const withSettings = (rows: readonly Row[]): readonly Row[] => {
 /** The rows of a conversation. `live`: its last turn still goes on. */
 export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(withoutToldTwice(withoutOldProposals(items)), live));
 
+/** This many steps in a row are listed as they are; more fold to one line. */
+const LISTED = 4;
+/** Of a long run that still goes on, the latest are listed. */
+const LATEST = 3;
+
+/** Those of the steps in a row that are seen without a click. */
+export const listedSteps = (tools: readonly ChatTool[]): readonly ChatTool[] => {
+  if (tools.length <= LISTED) return tools;
+  return tools.some(t => !t.done && !t.cutOff) ? tools.slice(-LATEST) : [];
+};
+
+/** The steps a conversation ends with, as far as they are seen without a click; none when it ends with anything else. */
+export const stepsAtEnd = (items: readonly ChatItem[], live: boolean): readonly ChatTool[] => {
+  const last = rowsOf(items, live).at(-1);
+  return last?.kind === "tools" ? listedSteps(last.tools) : [];
+};
+
 const turnRows = (items: readonly ChatItem[], live: boolean): readonly Row[] => {
   const turns = turnsIn(items);
   return turns.flatMap((turn, i): readonly Row[] => {

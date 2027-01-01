@@ -12,7 +12,7 @@ import { contextUsed } from "../../shared/context-used.ts";
 import { openNeeds } from "../../shared/needs.ts";
 import { changesFiles, placesIn } from "../../shared/go-back.ts";
 import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
-import { rowsOf, callThatAsked } from "../../shared/turns.ts";
+import { rowsOf, callThatAsked, stepsAtEnd } from "../../shared/turns.ts";
 import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { AimLine, TalkContext, type Talk } from "./acts.tsx";
 import { AgentsContext, AgentsLine, type SessionAgents } from "./agents.tsx";
@@ -31,7 +31,6 @@ import { aimBack, aimEdit, aimReply, cancelAim, focusComposer, setAim, setSent, 
 import { readAgain } from "./read-again.ts";
 import { RunBar, StartBar } from "./run-bar.tsx";
 import { ScreenCard, useScreenAsk } from "./screen-card.tsx";
-import { LATEST as LATEST_STEPS } from "./steps.tsx";
 import type { Terminals } from "./terminals.ts";
 import type { FileHow } from "./file-acts.ts";
 
@@ -275,8 +274,9 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const away = useAway(session);
   const live = session.status === "working" || session.status === "needs-you";
   const { agents } = props;
-  // Those the session waits for stand at the end of the chat already, as its last steps: unless there are more than fit there.
-  const agentsLine = agents.atWork.some(call => call.agent.background) || agents.atWork.length > LATEST_STEPS ? agents.atWork : [];
+  const atEnd = React.useMemo(() => (agents.atWork.length > 0 ? stepsAtEnd(items, live).map(step => step.id) : []), [agents.atWork, items, live]);
+  // Those that all stand at the end of the chat, as its last steps, are not told of again under them.
+  const agentsLine = agents.atWork.every(call => atEnd.includes(call.id)) ? [] : agents.atWork;
   const at = { opened: `${id}|${away.until}`, over: session.status === "your-turn", last: lastSaid(items) };
   const { scroller, stick, onScroll, below, toEnd, follow } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, openNeeds(session).map(n => n.id).join());
 

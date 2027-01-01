@@ -3,14 +3,10 @@ import { DRAW_TOOL } from "../../shared/drawing.ts";
 import { took } from "../../shared/time.ts";
 import { isAgentCall } from "../../shared/agents.ts";
 import { stepsSummary, toolVerb, type ChatTool } from "../../shared/transcript.ts";
+import { listedSteps } from "../../shared/turns.ts";
 import { AgentRow } from "./agents.tsx";
 import { Around, withNames } from "./around.ts";
 import { ChevronIcon } from "./icons.tsx";
-
-/** This many steps in a row are listed as they are; more fold to one line. */
-const LISTED = 4;
-/** Of a long run that still goes on, the latest are shown. */
-export const LATEST = 3;
 
 /** A step shorter than this took no time worth a word. */
 const SHOWN_MS = 100;
@@ -109,23 +105,22 @@ const Step: React.FC<{ readonly tool: ChatTool }> = (props) => {
 /** Tool calls in a row: quieter than speech; a long finished run is one line until it is opened. */
 export const Steps: React.FC<{ readonly tools: readonly ChatTool[]; /** Listed, however many. */ readonly all?: boolean }> = (props) => {
   const [open, setOpen] = React.useState(false);
-  const running = props.tools.some(t => !t.done && !t.cutOff);
-  const short = props.all === true || props.tools.length <= LISTED;
-  const shown = open || short ? props.tools : running ? props.tools.slice(-LATEST) : [];
+  const listed = props.all === true ? props.tools : listedSteps(props.tools);
+  const earlier = props.tools.length - listed.length;
   return (
     <div className="steps">
-      {short
+      {earlier === 0
         ? null
         : (
             <button className={`step ${open ? "open" : ""}`} onClick={() => setOpen(!open)}>
               <span className="chev">
                 <ChevronIcon />
               </span>
-              <span>{running && !open ? `${props.tools.length - LATEST} earlier steps` : stepsSummary(props.tools)}</span>
+              <span>{listed.length > 0 && !open ? `${earlier} earlier steps` : stepsSummary(props.tools)}</span>
             </button>
           )}
       {/* An agent is no step: its row lives as long as it does, and opens its own conversation. */}
-      {shown.map(t => (isAgentCall(t) ? <AgentRow key={t.id} call={t} /> : <Step key={t.id} tool={t} />))}
+      {(open ? props.tools : listed).map(t => (isAgentCall(t) ? <AgentRow key={t.id} call={t} /> : <Step key={t.id} tool={t} />))}
     </div>
   );
 };
