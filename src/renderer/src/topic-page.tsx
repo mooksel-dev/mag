@@ -1,6 +1,6 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { branchOf, resultsOf, saidAt, sessionsByPart, sessionsOf, waitsIn, waitsWith, type Branch } from "../../shared/results.ts";
+import { branchOf, resultsOf, saidAt, sessionsByPart, sessionsOf, waitsIn, waitsWith, whyStopped, type Branch } from "../../shared/results.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
 import { briefWait, markOf, saidLine, waitsLine } from "../../shared/status.ts";
 import { clock, shortClock, timeOf } from "../../shared/time.ts";
@@ -106,7 +106,15 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const bare = isBare(page, topic, sessions, schedules);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
   const row = (s: Session, when = shortClock(saidAt(s))) => (
-    <SessionRow key={s.id} session={s} schedule={schedules.find(of => of.id === s.schedule)} place={placeOf(s)} when={when} onOpen={() => props.onSession(s.id)} />
+    <SessionRow
+      key={s.id}
+      session={s}
+      schedule={schedules.find(of => of.id === s.schedule)}
+      place={placeOf(s)}
+      when={when}
+      titleOf={path => titleOf(props.workspace.tree, path)}
+      onOpen={() => props.onSession(s.id)}
+    />
   );
 
   return (
@@ -331,36 +339,38 @@ type SessionRowProps = {
   readonly place: string;
   /** When it said what it said last. */
   readonly when: string;
+  titleOf(topic: string): string;
   onOpen(): void;
 };
 
 /**
- * A session: its name, and what it said last, or why it waits for the person; what it asks is in its chat. That stands
- * beside the name, and under it where it is news to them: there it has the room to be read.
+ * A session: its name, and what it said last, or why it waits for the person, or stopped; what it asks is in its chat.
+ * That stands beside the name, and under it where it is news to them: there it has the room to be read.
  */
 export const SessionRow: React.FC<SessionRowProps> = (props) => {
   const { session } = props;
   const mark = markOf(session);
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
   const waits = waitsWith(session);
+  const stopped = whyStopped(session, props.titleOf);
   const going = waitsIn(session);
   // What it said before the turn it is in is no news of that turn; with its own turn over it has answered, also while an agent of it works.
   const isInTurn = session.status === "working" || session.status === "starting";
   const answer = isInTurn ? "" : saidLine(session.lastMessage, 200);
   const waitsFor = going.map(briefWait).join(" · ");
-  const isNews = mark === "needs" || mark === "unread";
+  const isNews = mark === "needs" || mark === "unread" || stopped !== "";
   const said = isNews ? "" : [waitsFor, answer].filter(Boolean).join(" · ");
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
-      title={[name, waits && `Waits for you: ${waits}`, waitsLine(going), session.lastMessage].filter(Boolean).join("\n\n")}
+      title={[name, waits && `Waits for you: ${waits}`, stopped && `Stopped: ${stopped}`, waitsLine(going), session.lastMessage].filter(Boolean).join("\n\n")}
       onClick={props.onOpen}
     >
       <SessionDot session={session} />
       <span className="x">
         {name}
         {said ? <span className="said">{said}</span> : null}
-        {isNews ? [mark === "needs" ? waits : answer, waitsFor].filter(Boolean).map(line => <span key={line} className="came">{line}</span>) : null}
+        {isNews ? [mark === "needs" ? waits : stopped || answer, waitsFor].filter(Boolean).map(line => <span key={line} className="came">{line}</span>) : null}
       </span>
       <span className="m">{mark === "needs" ? "waits for you" : mark === "failed" ? "stopped" : isInTurn ? "working" : props.when}</span>
     </button>

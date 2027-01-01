@@ -1,5 +1,7 @@
+import { startedAgainWords } from "./closing.ts";
 import { needWords, openNeeds } from "./needs.ts";
-import { markOf, waitsOf, type Mark, type Wait } from "./status.ts";
+import { endedWords } from "./process-end.ts";
+import { isCutByStartingAgain, markOf, waitsOf, type Mark, type Wait } from "./status.ts";
 import { dayLabel } from "./time.ts";
 import { countMarks, currentIn, isLive, isWithin, workIn } from "./tree.ts";
 import type { Report, Schedule, Session, Topic } from "./types.ts";
@@ -101,6 +103,16 @@ export const waitsWith = (session: Session): string =>
     ...(session.asksWhich ? ["Asks which of two statements holds"] : []),
     ...openNeeds(session).map(needWords),
   ].join(" · ");
+
+/** Why a session stopped, in a line; "" for one that did not, and for one whose turn broke off on an error: that is what it said last. */
+export const whyStopped = (session: Session, titleOf: (topic: string) => string): string => {
+  if (markOf(session) !== "failed") return "";
+  if (session.ended) return endedWords(session.ended).title;
+  if (!isCutByStartingAgain(session)) return "";
+  // It goes by the topic it started again in, also once it was moved on from there.
+  const { topic } = session.goesBy ?? session;
+  return startedAgainWords(topic === null ? "" : titleOf(topic));
+};
 
 /**
  * What a session waits for that is not the person; nothing while it is at work itself, nor once the person closed it,

@@ -237,6 +237,22 @@ test("a turn that broke off on an error says so, read or not, until the session 
   assert.equal(markOf(session({ failed: true, status: "working" })), "working");
 });
 
+test("a session that started again in the middle of its work has stopped until its next turn; one that was closed, or only had a command left running, has not", () => {
+  const server = { id: "1", type: "shell", label: "dev server" };
+  const agent = { id: "2", type: "subagent", label: "Check the prices" };
+  const mark = (stopped: Partial<NonNullable<Session["stopped"]>>, more: Partial<Session> = {}) =>
+    markOf(session({ began: "2026-12-24T12:00:00.000Z", ...more, stopped: { status: "working", background: [], at: "2026-12-24T12:05:00.000Z", how: "started-again", ...stopped } }));
+  assert.deepEqual([mark({}), mark({}, { unread: true }), mark({}, { status: "closed" })], ["failed", "failed", "failed"]);
+  // It had asked something; its turn was over, and an agent it sent was still at work.
+  assert.deepEqual([mark({ status: "needs-you" }), mark({ status: "your-turn", background: [server, agent] })], ["failed", "failed"]);
+  assert.equal(mark({ status: "your-turn", background: [server] }), "done");
+  assert.equal(mark({}, { status: "starting" }), "working");
+  assert.equal(mark({}, { began: "2026-12-24T12:06:00.000Z" }), "done");
+  assert.equal(mark({ how: "closed" }, { hidden: true }), "quiet");
+  // Opened again, and not gone on with yet.
+  assert.equal(mark({ how: "closed" }), "done");
+});
+
 test("after a new process nothing runs behind a session; one that resumed has its repeating timers again", () => {
   const next = Date.parse("2026-12-24T12:00:00.000Z");
   const crons = [{ id: "every", prompt: "look at the shop", recurring: true, next_fire_at: next }, { id: "once", prompt: "ring the bell", recurring: false, next_fire_at: next }];

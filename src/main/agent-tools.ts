@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { Connection, Connectors } from "../shared/connectors.ts";
-import { stoppedIn, stoppedNote } from "../shared/closing.ts";
+import { startedAgainWords, stoppedIn, stoppedNote } from "../shared/closing.ts";
 import { endedWords } from "../shared/process-end.ts";
 import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
 import { isWake } from "../shared/ends.ts";
@@ -14,6 +14,7 @@ import { foundText, spokenIn } from "../shared/tail.ts";
 import { flatten, isLive, isWithin } from "../shared/tree.ts";
 import { isUnder, ownerOf } from "../shared/whose.ts";
 import { isOpen, needWords } from "../shared/needs.ts";
+import { isCutByStartingAgain } from "../shared/status.ts";
 import { EFFORTS, PERMISSION_MODES, type Ask, type Chat, type ModelChoice, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
 import { untilAbout } from "../shared/time.ts";
@@ -389,6 +390,7 @@ export const standing = (session: Session, asks: readonly Ask[]): string => {
   if (session.missed) return `waits for the person: a message sent there ${session.missed === "lost" ? "did not reach Claude" : "may not have reached Claude"}`;
   if (session.goesOn) return `stopped at the usage limit ${untilAbout(session.goesOn.at)}; then it goes on by itself`;
   if (session.ended) return `stopped: ${endedWords(session.ended).title}`;
+  if (isCutByStartingAgain(session)) return `stopped: ${startedAgainWords()}`;
   if (session.failed) return "stopped on an error";
   const behind = (session.background ?? []).map(t => `${t.type} "${t.label}"`);
   const needs = (session.needs ?? []).filter(isOpen);

@@ -97,14 +97,14 @@ How mag looks and what each part does. The memory of a topic and how its session
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes to
   start or close, which of two decisions holds), or it did not get a message of yours, or may not have got it, and you
   send that one again or drop it. A green ring works: its own turn goes on, or an agent it sent is at it. A red `!`
-  stopped: its last turn broke off on an error, or its process ended while it worked. A blue dot has an answer you have
-  not read, and stands inside the green ring while an agent the session sent is still at it. An hourglass waits, and not
-  for you: its turn is over, and it goes on by itself when what it waits for is done. That is work it gave to another
-  session, a command it left running, a timer it set, or the end of the usage limit that broke its turn off; the mark
-  under the pointer and the end of its chat say which, in one sentence and in the same words, and its row on the topic's
-  page in fewer. A clock is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a
-  chat has going. A check is done. A session without a mark is closed, or has not run here yet. "N need you" and ⌘J go
-  through the ones that need you.
+  stopped: its last turn broke off on an error, its process ended while it worked, or you had it start again in another
+  topic in the middle of its work. A blue dot has an answer you have not read, and stands inside the green ring while an
+  agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it goes on by itself
+  when what it waits for is done. That is work it gave to another session, a command it left running, a timer it set, or
+  the end of the usage limit that broke its turn off; the mark under the pointer and the end of its chat say which, in
+  one sentence and in the same words, and its row on the topic's page in fewer. A clock is only for what goes by the
+  clock: a schedule, its runs, and a timer in the list of what a chat has going. A check is done. A session without a
+  mark is closed, or has not run here yet. "N need you" and ⌘J go through the ones that need you.
 - **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
   puts in its own form comes as a card in the chat, and the session waits for it with a yellow dot. A question at the
   end of an answer is a part of that answer: the session has a blue dot until you have read it, and you answer in the
@@ -146,8 +146,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   next message, in the same conversation. One at work, or with something still running, goes on as it is: a move stops
   nothing. As long as the two topics differ, a line under its chat says so, "Still has the context of Refunds, until it
   starts again", and Switch to Returns now starts it again at once, after it has said what that stops. What was still
-  going then stands at the end of its chat until its next turn, with Have it go on beside it. A `/clear` or a compaction
-  brings the new topic too.
+  going then stands at the end of its chat until its next turn, with Have it go on beside it. One this cut off in the
+  middle of its work has the red `!` until then, and its row on a topic's page says that it was cut off when it started
+  again, and in which topic; it does not go on by itself. A `/clear` or a compaction brings the new topic too.
 - **Make a topic of this…** in a session's menu is for a talk that has grown into a direction of its own. The page has
   the session's name as the topic's, and lists the sessions that go along: this one, and the open ones under it, ticked.
   The topic is made in the one the session stands in, so all that holds there holds in it too; its other sessions,

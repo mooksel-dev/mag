@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchOf, waitsIn, waitsWith, resultsOf, sessionsOf, sessionsByPart, sessionsFrom, type Results } from "./results.ts";
+import { branchOf, waitsIn, waitsWith, whyStopped, resultsOf, sessionsOf, sessionsByPart, sessionsFrom, type Results } from "./results.ts";
 import { buildTree } from "./tree.ts";
 import type { Need, Report, Schedule, Session, Topic } from "./types.ts";
 
@@ -103,6 +103,21 @@ test("What a session proposed stands in a line, and a question of before is none
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { dialog: true })), "Claude Code asks something in its terminal");
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: "lost" })), "A message did not reach Claude");
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: "unclear" })), "A message may not have reached Claude");
+});
+
+test("Why a session stopped stands in a line, also that it started again in the middle of its work, and in which topic", () => {
+  const titles: Readonly<Record<string, string>> = { refunds: "Refunds", returns: "Returns" };
+  const why = (patch: Partial<Session>) => whyStopped(session("pay", "refunds", at(26, 9), patch), path => titles[path] ?? path);
+  const stopped = { status: "working", background: [], at: at(26, 10), how: "started-again" } as const;
+  const ended = { said: "", at: at(26, 10) };
+  assert.equal(why({ stopped }), "It was cut off when it started again in Refunds");
+  // Moved on since, it still goes by the topic it started again in; that one may be deleted by now.
+  assert.equal(why({ stopped, goesBy: { topic: "returns", isIdle: true } }), "It was cut off when it started again in Returns");
+  assert.equal(why({ stopped, goesBy: { topic: null, isIdle: true } }), "It was cut off when it started again");
+  assert.equal(why({ stopped, ended: { ...ended, why: "mag" } }), "mag was closed in the middle of its work");
+  assert.equal(why({ ended: { ...ended, why: "work" } }), "It was cut off in the middle of its work");
+  // Nothing stopped, or it is at work again.
+  assert.deepEqual([why({}), why({ stopped, status: "working" }), why({ stopped, began: at(26, 11) }), why({ stopped: { ...stopped, how: "closed" }, hidden: true })], ["", "", "", ""]);
 });
 
 test("What a session left going is told once its turn is over, and the sessions it waits for until it works again or is closed", () => {

@@ -168,8 +168,9 @@ Words that are easy to mix up. "Closed" means two things in the code; the docs u
 - **without a process:** The status `closed`: nothing runs, and the next message resumes the conversation
   (`claude --resume`). Every session is so after mag quits, also one that is still open. In the code:
   `SessionStatus` `"closed"`; `rest` ends a process and changes nothing else.
-- **cut off:** Its process ended while it was going: mag was closed, or the process broke off. In the code:
-  `Session.ended`, `CutOff`; `src/shared/process-end.ts`.
+- **cut off:** Its process ended while it was going: mag was closed, the process broke off, or you had the session start
+  again in another topic in the middle of its work. In the code: `Session.ended`, `CutOff`; `src/shared/process-end.ts`;
+  of one that started again `Session.stopped`, `isCutByStartingAgain` in `src/shared/status.ts`.
 - **going on by itself:** mag has a session go on without you, once: one it cut off, after it was closed, and one whose
   turn the usage limit broke off, when that is over. In the code: `haveItGoOn`, `toGoOn`, `createGoOn` in
   `src/main/go-on.ts`; `goOnText`, `limitOverText`, `isGoOn` for what the session is told.

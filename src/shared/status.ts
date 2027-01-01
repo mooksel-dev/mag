@@ -1,5 +1,6 @@
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { isOpen } from "./needs.ts";
+import type { CutOff } from "./process-end.ts";
 import { clock, untilAbout } from "./time.ts";
 import { endedTask, isTaskNotice } from "./transcript.ts";
 import type { BackgroundTask, HookEvent, Session, SessionStatus } from "./types.ts";
@@ -210,6 +211,16 @@ export const failedAfter = (current: boolean, event: HookEvent): boolean => {
   return WORKING_EVENTS.has(event.hook_event_name) || event.hook_event_name === "Stop" ? false : current;
 };
 
+/** Whether a turn of it was on: also one that had only begun, or asked the person something. */
+export const inTurn = ({ status }: Pick<CutOff, "status">): boolean => status === "working" || status === "needs-you" || status === "starting";
+
+/**
+ * Whether it started again in the middle of its work, its own or that of an agent it sent, and began no turn since. A
+ * command it had only left running was no work of its own.
+ */
+export const isCutByStartingAgain = ({ stopped, began = "" }: Session): boolean =>
+  stopped?.how === "started-again" && began <= stopped.at && (inTurn(stopped) || comesBack(stopped.background));
+
 /** The one mark a session carries in every list. Every open session has one; "quiet" is one that is not open. */
 export type Mark = "needs" | "working" | "failed" | "unread" | "waits" | "done" | "quiet";
 
@@ -218,7 +229,7 @@ export const markOf = (session: Session, viewed = false): Mark => {
   if (session.hidden) return "quiet";
   if (session.status === "needs-you" || session.dialog || session.missed || session.asksWhich) return "needs";
   if (session.status === "working" || session.status === "starting") return "working";
-  if ((session.failed || session.ended) && !session.goesOn) return "failed";
+  if ((session.failed || session.ended || isCutByStartingAgain(session)) && !session.goesOn) return "failed";
   // It proposed a session, and the person pressed nothing: also when that was read.
   if (session.needs?.some(isOpen)) return "needs";
   if (session.goesOn) return "waits";

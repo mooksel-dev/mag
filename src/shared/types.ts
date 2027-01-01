@@ -366,7 +366,7 @@ export type Session = StartedFrom & {
   readonly refusedUntil?: RefusedUntil;
   /** Its process ended by itself before it was done: why, until the session goes on. */
   readonly ended?: Ended;
-  /** What was going when it was closed, or started again in another topic, until it begins a turn. It marks nothing. */
+  /** What was going when it was closed, or started again in another topic, until it begins a turn. One that was at work when it started again has stopped. */
   readonly stopped?: Stopped;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
   readonly deaf?: true;

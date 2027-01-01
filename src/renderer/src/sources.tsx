@@ -142,7 +142,7 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
         {children.length > 0
           ? (
               <Section title="Child sessions" note="all of them go under the new one">
-                {children.map(s => <SessionRow key={s.id} session={s} place="" when={shortClock(s.lastActiveAt)} onOpen={() => props.onSession(s.id)} />)}
+                {children.map(s => <SessionRow key={s.id} session={s} place="" when={shortClock(s.lastActiveAt)} titleOf={props.titleOf} onOpen={() => props.onSession(s.id)} />)}
               </Section>
             )
           : null}

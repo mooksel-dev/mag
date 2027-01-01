@@ -1,6 +1,6 @@
 import { needWords, openNeeds } from "./needs.ts";
 import type { CutOff } from "./process-end.ts";
-import { isTimer } from "./status.ts";
+import { inTurn, isTimer } from "./status.ts";
 import { atAbout, clock, momentOf } from "./time.ts";
 import { isLive } from "./tree.ts";
 import type { BackgroundTask, Session } from "./types.ts";
@@ -28,8 +28,6 @@ const OTHER = ["the task", "tasks"] as const;
 const NAMED_MAX = 5;
 
 const kindOf = (task: BackgroundTask): string => (isTimer(task) ? "timer" : KINDS[task.type] ? task.type : "");
-
-const inTurn = ({ status }: CutOff): boolean => status === "working" || status === "needs-you" || status === "starting";
 
 const named = (kind: string, tasks: readonly BackgroundTask[], quote: (name: string) => string): string => {
   const [one, many] = KINDS[kind] ?? OTHER;
@@ -66,6 +64,9 @@ export const stoppedLine = (stopped: Stopped): string =>
 /** The same for an agent: in a list of sessions, and for a session that goes on from this one. */
 export const stoppedNote = (stopped: Stopped): string =>
   `When ${WHEN[stopped.how]}, at ${momentOf(stopped.at)}, this was still going and was stopped: ${goingWords(stopped, straight)}. How far it had got is not known${inTurn(stopped) ? ", nor what else that turn had started" : ""}.`;
+
+/** Why it is not at work any more, in a line of a list. `topic`: the title of the one it started again in, when that is known. */
+export const startedAgainWords = (topic = ""): string => `It was cut off when it started again${topic && ` in ${topic}`}`;
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 

@@ -3,7 +3,9 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { restartingWords, stoppedIn } from "../shared/closing.ts";
+import { markOf } from "../shared/status.ts";
 import type { HookEvent, StoredSession } from "../shared/types.ts";
+import { standing } from "./agent-tools.ts";
 import type { Mag } from "./stand-in/mag.ts";
 import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
 
@@ -454,7 +456,7 @@ const stoppedOf = (mag: Mag, id: string) => {
 };
 const SERVER = { id: "b1", type: "shell", command: "pnpm dev" };
 
-test("a session that started again in the middle of its turn says what stopped until the next turn, also after mag was closed and its terminal opened", async () => {
+test("a session that started again in the middle of its turn has stopped, and says so until the next turn, also after mag was closed and its terminal opened", async () => {
   const mag = await shop();
   const id = await begin(mag);
   mag.sessions.send(id, "LONG look", "owner");
@@ -464,6 +466,7 @@ test("a session that started again in the middle of its turn says what stopped u
   await settled(mag, id);
   assert.deepEqual(stoppedOf(mag, id), ["started-again", "working", []]);
   assert.equal(now(mag, id).ended, undefined);
+  assert.deepEqual([markOf(now(mag, id)), standing(now(mag, id), [])], ["failed", "stopped: It was cut off when it started again"]);
   mag.sessions.rest(id);
   mag.sessions.open(id);
   await settled(mag, id);
@@ -472,9 +475,12 @@ test("a session that started again in the middle of its turn says what stopped u
   heard(mag, id, { hook_event_name: "PreCompact", trigger: "manual" });
   heard(mag, id, { hook_event_name: "PostCompact", trigger: "manual" });
   assert.deepEqual(stoppedOf(mag, id), ["started-again", "working", []]);
+  assert.equal(markOf(now(mag, id)), "failed");
   // Whoever begins it: this is typed in the terminal.
   heard(mag, id, { hook_event_name: "UserPromptSubmit", prompt: "Go on" });
   assert.equal(stoppedOf(mag, id), null);
+  heard(mag, id, { hook_event_name: "Stop", last_assistant_message: "Done" });
+  assert.deepEqual([markOf(now(mag, id)), standing(now(mag, id), [])], ["unread", "its turn ended"]);
 });
 
 test("started again with a command left running it names that, not the timer that repeats; with nothing going it names nothing", async () => {
@@ -491,6 +497,7 @@ test("started again with a command left running it names that, not the timer tha
   await mag.sessions.startAgain(id);
   await settled(mag, id);
   assert.deepEqual(stoppedOf(mag, id), ["started-again", "your-turn", ["pnpm dev"]]);
+  assert.notEqual(markOf(now(mag, id)), "failed");
   // Sent while its process still starts, a message ends it as well.
   mag.sessions.rest(id);
   mag.sessions.open(id);
