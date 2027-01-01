@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { limitOverText } from "./process-end.ts";
 import { parseTranscript } from "./transcript.ts";
-import type { SessionInfo } from "./types.ts";
-import { afterLimit, whyNotAnyMore, type GoesOn } from "./usage-limit.ts";
+import type { Session, SessionInfo } from "./types.ts";
+import { atAbout } from "./time.ts";
+import { afterLimit, leftAtLimitWords, whyNotAnyMore, type GoesOn } from "./usage-limit.ts";
 
 // What becomes of a turn the usage limit broke off, by what is left of it in the transcript and by the session's row.
 
@@ -45,4 +46,16 @@ test("a session goes on after the usage limit only as it was refused: with its m
   assert.equal(still({ info: undefined }), "model");
   assert.equal(still({ status: "needs-you" }), "asked");
   assert.equal(whyNotAnyMore({ status: "needs-you", info: info() }), null);
+});
+
+test("a session that does not go on by itself says when the limit ends, as long as a turn would only be refused", () => {
+  const refusedUntil = { at: new Date(AT * 1000).toISOString(), model: "claude-opus-5-6" };
+  const words = (patch: Partial<Session> = {}, now = NOW): string => leftAtLimitWords({ failed: true, refusedUntil, info: info(), leftAtLimit: "stopped", ...patch }, now);
+  const why = "This does not go on by itself.";
+  assert.equal(words(), `The limit ends ${atAbout(refusedUntil.at, NOW)}. ${why}`);
+  assert.equal(words({}, new Date(AT * 1000)), why);
+  // That was the limit of another model.
+  assert.equal(words({ info: info({ model: "claude-sonnet-5-6" }) }), why);
+  assert.equal(words({ refusedUntil: undefined }), why);
+  assert.equal(words({ refusedUntil: undefined, leftAtLimit: undefined }), "");
 });

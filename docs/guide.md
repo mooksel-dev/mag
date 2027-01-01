@@ -290,8 +290,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   asks at once, and whatever begins a turn before that time ends the wait. Don't, closing the session or a
   question it asks you ends it too, and so does another model or permission mode: the limit was that model's, and a
   session that may do more than before goes on only by your word. mag changes neither. When the session does not go on
-  by itself the chat says why, with Try again, which goes on with the model and the mode it has then: Claude Code did not
-  say until when, a step has no result and may have gone through, or the limit was there again after mag had it go on.
+  by itself the chat says about when the limit ends and why, with Try again, which goes on with the model and the mode it
+  has then: Claude Code did not say until when, a step has no result and may have gone through, or the limit was there
+  again after mag had it go on.
   mag has to be open at that time, or goes on with it once you open it again.
   After Don't, reports of work it gave out begin no turn there either: your next message brings them.
 - **Pictures in the chat.** Ask for a diagram, a chart or a mockup, or something to try with sliders and buttons: the

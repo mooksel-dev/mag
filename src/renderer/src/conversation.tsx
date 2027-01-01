@@ -303,7 +303,7 @@ const Failed: React.FC<{ readonly id: string; readonly text: string; readonly la
 
 /** What becomes of a turn the usage limit broke off: when it goes on by itself, or why it does not and what can be done. */
 const AfterLimit: React.FC<{ readonly talk: Talk; readonly again: React.ReactNode }> = ({ talk, again }) => {
-  const { goesOn, leftAtLimit } = talk.limit;
+  const { goesOn } = talk.limit;
   if (goesOn) {
     return (
       <span className="after-limit">
@@ -318,7 +318,7 @@ const AfterLimit: React.FC<{ readonly talk: Talk; readonly again: React.ReactNod
   }
   // Its next turn is on the way.
   if (!again) return null;
-  const why = leftAtLimitWords(leftAtLimit);
+  const why = leftAtLimitWords(talk.limit, new Date());
   return (
     <span className="after-limit">
       {why ? `${why} ` : ""}

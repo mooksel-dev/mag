@@ -20,8 +20,8 @@ export type Talk = {
   /** The person's last message, when it can be said once more in its own place; "" for none. */
   readonly last: string;
   onRetry(text: string, message: string): void;
-  /** Of a last turn the usage limit broke off: when it goes on by itself, or why it does not. */
-  readonly limit: Pick<Session, "goesOn" | "leftAtLimit">;
+  /** Of a last turn the usage limit broke off: when it goes on by itself, or why it does not, and until when the limit stands. */
+  readonly limit: Pick<Session, "goesOn" | "leftAtLimit" | "failed" | "refusedUntil" | "info">;
   /** It is not to go on by itself. */
   onDont(): void;
   onTerminal(): void;

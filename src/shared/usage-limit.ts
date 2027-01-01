@@ -1,5 +1,6 @@
 import { isAfterLimit } from "./process-end.ts";
 import { EMPTY_INFO, isSameModel } from "./session-info.ts";
+import { atAbout } from "./time.ts";
 import type { ChatItem } from "./transcript.ts";
 import { opens } from "./turns.ts";
 import type { PermissionMode, Session } from "./types.ts";
@@ -59,8 +60,17 @@ const LEFT_WORDS: Readonly<Record<LeftAtLimit, string>> = {
   stopped: "This does not go on by itself.",
   failed: "mag could not have this go on.",
 };
-/** What the person reads of it; "" when mag does not know why, as of a refusal from before mag looked for one. */
-export const leftAtLimitWords = (why: LeftAtLimit | undefined): string => (why ? LEFT_WORDS[why] : "");
+/**
+ * What the person reads of it: about when the limit ends, as long as a turn would only be refused, and why this does not go
+ * on by itself. "" when mag knows neither, as of a refusal from before mag looked for one.
+ */
+export const leftAtLimitWords = (session: Pick<Session, "failed" | "refusedUntil" | "info" | "leftAtLimit">, now: Date): string => {
+  const { refusedUntil, leftAtLimit } = session;
+  return [
+    refusedUntil && isRefusedAt(session, now.getTime()) ? `The limit ends ${atAbout(refusedUntil.at, now)}.` : "",
+    leftAtLimit ? LEFT_WORDS[leftAtLimit] : "",
+  ].filter(Boolean).join(" ");
+};
 
 type Refusal = Extract<ChatItem, { readonly kind: "note" }> & { readonly limit: { readonly until: string } };
 const isRefusal = (item: ChatItem): item is Refusal => item.kind === "note" && item.limit !== undefined;
