@@ -98,6 +98,18 @@ export const foldTopic = (node: TopicNode, { folded, expanded, held }: Folds): F
   };
 };
 
+/** The rows from the top down, each as a menu key names it. */
+const keysOf = ({ rows, nodes }: Pick<Tree, "rows" | "nodes">): readonly string[] => [
+  ...rows.map(r => `session:${r.session.id}`),
+  ...nodes.flatMap(n => [`topic:${n.topic.path}`, ...keysOf({ rows: n.rows, nodes: n.kids })]),
+];
+
+/** The one row that Tab goes to: the selected one while it is shown, else the first. */
+export const tabRow = (tree: Pick<Tree, "rows" | "nodes">, selected: string): string | undefined => {
+  const keys = keysOf(tree);
+  return keys.includes(selected) ? selected : keys[0];
+};
+
 const PUT_AWAY_SHOWN = 3;
 const LAST_SHOWN = 15;
 const DAY_MS = 24 * 3600 * 1000;

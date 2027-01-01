@@ -1,5 +1,5 @@
 // The widths of the window's resizable panes (PaneHandle). A width is the window's view state, so it lives in the
-// renderer's localStorage, one key per pane; nothing stored means the pane's default.
+// renderer's localStorage, one key per pane; nothing stored means the pane's default, which the stylesheet says.
 //
 // A pane's limits are relative to its container (the grid it sits in): at least `min`, at most `share` of the
 // container (and `max`, when it has one) and never so wide that less than `keep` is left for the main column. The
@@ -19,15 +19,13 @@ type PaneLimits = {
   readonly max?: number;
   /** The main column keeps at least this many pixels. */
   readonly keep: number;
-  /** The width with nothing stored, as the stylesheet has it. */
-  readonly def: number;
 };
 
 export const PANES: Record<Pane, PaneLimits> = {
-  rail: { key: "mag.pane.rail", side: "left", min: 160, share: 0.4, keep: 480, def: 232 },
-  panel: { key: "mag.pane.panel", side: "right", min: 280, share: 0.7, keep: 360, def: 440 },
-  // A topic's page column: 420 by default, from 340 up to the container less 380 kept for the chat.
-  page: { key: "mag.pane.page", side: "right", min: 340, share: 1, keep: 380, def: 420 },
+  rail: { key: "mag.pane.rail", side: "left", min: 160, share: 0.4, keep: 480 },
+  panel: { key: "mag.pane.panel", side: "right", min: 280, share: 0.7, keep: 360 },
+  // A topic's page column: from 340 up to the container less 380 kept for the chat.
+  page: { key: "mag.pane.page", side: "right", min: 340, share: 1, keep: 380 },
 };
 
 /** The widest the pane may be in a container `container` px wide; never below its minimum. */

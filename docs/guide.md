@@ -74,6 +74,10 @@ How mag looks and what each part does. The memory of a topic and how its session
   is dimmer. A session stands under the one that started it, a run of a schedule under its topic with a clock. Rows stay
   where they are when a status changes. A folded topic shows the marks of what is inside it, also of an older run of a
   schedule that stopped or was not read, and how many open sessions are in it.
+  The tree is about a quarter of the window wide, from 264 to 344 points, until you drag its edge; a double-click on
+  the edge goes back to that.
+  Tab leads into the tree, to the row of what you have open or else to the first one; ↑ and ↓ walk the rows, and Enter
+  opens one.
 - **Which sessions are listed** is the switch above the tree; it hides no topic. Day lists those that were active in the
   last 24 hours. Last 15 lists the open sessions you wrote in last, fifteen at most, by your own last message and not by
   Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, has
@@ -132,8 +136,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   there. A closed session has two more, also at the end of its chat: Continue in a new session, which starts from its
   last answer, and, when it gave work or has open child sessions, Take over coordination, which shows first what the new
   one takes over ([how a topic coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the
-  closed session named above it; × there makes it a plain new session. What you write there, and the folder you pick, is
-  for that one only: the topic's own box does not get it, and what you wrote is there again when you open the same one
+  closed session named above it; × there makes it a plain new session. What you write there, and what you pick or untick
+  beside it, is for that one only: the topic's own box does not get it, and it is there again when you open the same one
   again. Delete takes it out of mag and moves its transcript and mag's copies of it to the Trash; its child sessions
   stay.
 - **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
@@ -225,7 +229,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   deploy, a record in a service) stands under that line in words, as far as the commands tell. Of the turns nobody asked
   for, only the last in a row stands whole, and "nothing needed" is not shown. What nobody said is one small line: a
   command with what it printed, which a click opens, a switch of the model or the effort, a task that ended. When Claude
-  could not answer, the chat says why, and Try again asks it to. A message of yours takes six lines until you open it.
+  could not answer, the chat says why, and Try again asks it to, with a message of its own: what you are writing in the
+  box stays there, also an Edit or a Reply. A message of yours takes six lines until you open it.
   When you come back, a line says what is new since you last looked, and the chat opens there: only when something was
   said or a question was asked since, not for steps alone. A long answer is shown from its beginning. A block of code is
   in the colours of the language it names, with Copy in its corner; one that names none stays plain.
@@ -254,11 +259,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   them. Esc or the Stop button stops the session; the button stands beside Send for as long as the session works. A
   message Claude had not begun to answer is then back in the box, to change and send again: Claude Code takes it out of
   the conversation.
+  While something is open over the window (⌘K, a menu, a list, a picture made large), Esc closes that and nothing else.
 - **What you can do with a message** shows beside it under the pointer. Reply quotes it, or the words you marked in it,
   over your answer; a click on a quote leads to the message it is from. Edit takes a message of yours into the box to
   say it in other words, and Go back to here goes on from an earlier answer. With these two nothing changes before you
   send: what will leave the chat is dimmed, and Esc lets go of it. Retry, on your last message, sends it once more at
   once. Then Claude forgets what came after, and it stays in the chat as one line that opens, "You went back here".
+  A dimmed message has no Retry: it leaves the chat for the one you are writing.
   Files stay as they are, unless you tick Put the files back too; that covers what Claude changed with its own tools,
   not what a command changed. mag does this through Claude Code's own `/rewind`, so what came before a compaction is
   out of its reach. When it does not work, your words are in the box again with the reason.
@@ -341,8 +348,9 @@ own actions. No permission layer and no other prompt. A `claude` you start yours
 ## In the background
 
 Closing the window (⌘W) leaves mag running: sessions work on and schedules start their runs. Click mag in the Dock to
-get the window back as it was. What you typed and did not send stays in its box, also after you quit mag. The number
-on the Dock icon is how many sessions wait for you.
+get the window back as it was. What you typed and did not send stays in its box, also after you quit mag. So does what
+you picked for the one session it is to start (another folder or model, what you unticked), until it is sent, or you
+leave the box with nothing in it. The number on the Dock icon is how many sessions wait for you.
 
 ⌘Q quits mag and ends its sessions. When something is still going, or a schedule is on, mag first says what would stop.
 The sessions that were going go on by themselves when you open mag again, one after the other: each looks at what is

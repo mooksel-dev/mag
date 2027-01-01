@@ -1,10 +1,11 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { hasHandedOut, sourceWords } from "../../shared/source.ts";
+import { hasHandedOut, sourceWords, takesWords } from "../../shared/source.ts";
 import { markOf, saidLine } from "../../shared/status.ts";
 import { clock, dayOf, shortClock } from "../../shared/time.ts";
 import type { OwedWork, Session, Source, SourceRef, Takes } from "../../shared/types.ts";
 import { Clamp } from "./clamp.tsx";
+import { usePicked } from "./drafts.ts";
 import { FileActsContext } from "./file-acts.ts";
 import { CloseIcon, Dot, SessionDot } from "./icons.tsx";
 import { Link, Rows, Section } from "./page-parts.tsx";
@@ -53,13 +54,15 @@ export const canTakeOver = async (session: Session): Promise<boolean> => {
 type SourceLineProps = {
   /** Undefined until it is read. */
   readonly source: Source | null | undefined;
+  readonly ticks: Ticks;
   onSession(id: string, item?: string): void;
   onDrop(): void;
 };
 
-/** Above the box: what the session that is written here goes on from. × makes it a plain new one again. */
-export const SourceLine: React.FC<SourceLineProps> = ({ source, onSession, onDrop }) => {
+/** Above the box: what the session that is written here goes on from, and what it takes over. × makes it a plain new one again. */
+export const SourceLine: React.FC<SourceLineProps> = ({ source, ticks, onSession, onDrop }) => {
   const words = source ? sourceWords(source) : null;
+  const takes = source ? takesWords(source, ticks.takes(source)) : "";
   return (
     <div className="kin source">
       {source && words
@@ -75,6 +78,7 @@ export const SourceLine: React.FC<SourceLineProps> = ({ source, onSession, onDro
                     </>
                   )
                 : null}
+              {takes ? ` · ${takes}` : null}
             </span>
           )
         : <span>{source === undefined ? "Reading what it goes on from…" : "What this was to go on from is not there any more: it was deleted, opened again, or told already"}</span>}
@@ -94,17 +98,15 @@ type Ticks = {
   takes(source: Source): Takes;
 };
 
-/** All of it is ticked, for the new session takes the place of the one before it, but for what the person unticks here, of this source. */
-export const useTicks = (from: SourceRef | null): Ticks => {
-  const of = JSON.stringify(from);
-  const [unticked, setUnticked] = React.useState<{ readonly of: string; readonly keys: readonly string[] }>({ of, keys: [] });
-  const keys = unticked.of === of ? unticked.keys : [];
-  const isTicked = (work: OwedWork): boolean => !keys.includes(keyOf(work));
+/** All of it is ticked, for the new session takes the place of the one before it, but for what the person unticks beside this draft. */
+export const useTicks = (draftKey: string): Ticks => {
+  const [{ unticked = [] }, pick] = usePicked(draftKey);
+  const isTicked = (work: OwedWork): boolean => !unticked.includes(keyOf(work));
   return {
     isTicked,
     toggle(work) {
       const key = keyOf(work);
-      setUnticked({ of, keys: isTicked(work) ? [...keys, key] : keys.filter(k => k !== key) });
+      pick({ unticked: isTicked(work) ? [...unticked, key] : unticked.filter(k => k !== key) });
     },
     takes(source) {
       return { children: source.children, work: source.work.filter(isTicked).map(({ session, message }) => ({ session, message })) };

@@ -80,10 +80,8 @@ const Choices: React.FC<ChoicesProps> = props => (
         className={`pi ${i === props.index ? "on" : ""}`}
         title={row.title}
         onMouseEnter={() => props.onOver(i)}
-        onMouseDown={(e) => {
-          e.preventDefault();
-          props.onPick(i);
-        }}
+        onMouseDown={e => e.preventDefault()}
+        onClick={e => !e.ctrlKey && props.onPick(i)}
       >
         <code>{row.name}</code>
         <span style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -275,7 +273,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
           }}
         />
         <div className="cfoot">
-          {props.children}
+          <div className="chips">{props.children}</div>
           {props.onInterrupt
             ? (
                 <button className="send stop" title="Stop  esc" aria-label="Stop" onClick={props.onInterrupt}>

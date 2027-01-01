@@ -1,6 +1,8 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { api } from "../../preload/api.ts";
 import type { PluginOption } from "../../shared/connectors.ts";
+import { useLayer } from "./layers.ts";
 
 type PluginOptionsProps = {
   readonly id: string;
@@ -16,6 +18,7 @@ export const PluginOptions: React.FC<PluginOptionsProps> = (props) => {
   const [values, setValues] = React.useState<Readonly<Record<string, string>>>({});
   const [saving, setSaving] = React.useState(false);
   React.useEffect(() => void api().invoke("connectors:options", props.id).then(setOptions), [props.id]);
+  useLayer(true, props.onClose, true);
 
   const lacks = (options ?? []).some(o => o.required && !o.set && !values[o.key]?.trim());
   const save = async () => {
@@ -25,18 +28,13 @@ export const PluginOptions: React.FC<PluginOptionsProps> = (props) => {
     if (saved) props.onClose();
   };
 
-  return (
+  return createPortal(
     <>
       <div className="veil dim" onPointerDown={props.onClose} />
       <form
         className="palette options"
         role="dialog"
         aria-label={`Options of ${props.title}`}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape") return;
-          e.stopPropagation();
-          props.onClose();
-        }}
         onSubmit={(e) => {
           e.preventDefault();
           if (!lacks && !saving) void save();
@@ -85,6 +83,7 @@ export const PluginOptions: React.FC<PluginOptionsProps> = (props) => {
           </button>
         </div>
       </form>
-    </>
+    </>,
+    document.body,
   );
 };

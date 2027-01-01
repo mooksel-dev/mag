@@ -418,7 +418,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `draft.ts`, `pictures.ts`, `drawing.ts` | a draft in the terminal; pictures and files in a message; a drawing's page |
 | `page.ts` | an HTML file shown as a page: its address, what it may load, where its links lead |
 | `at-files.ts` | a file being named with `@` in a message: where it is typed, which files fit, the best first |
-| `kept-drafts.ts` | what is typed and not sent, as it is kept between two runs of the app, and by which place: a topic's box, or what it goes on from |
+| `kept-drafts.ts` | what is typed and not sent, with what is picked for the one session it starts, as it is kept between two runs of the app, and by which place: a topic's box, or what it goes on from |
 | `outside-steps.ts` | which steps changed something outside this computer |
 | `topic-files.ts`, `quit.ts`, `time.ts` | the backlog as a list; what quitting cuts off; times in words |
 
@@ -446,6 +446,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
 | `viewer.tsx`, `session-panel.tsx`, `panel-shown.ts` | a file beside the chat; the panel of a session, and whether it is shown |
 | `file-acts.ts` | what a click on a file does, wherever the file stands, and the words of its menu |
+| `layers.ts` | what is open over the window: Esc closes the one on top, and the window's own keys wait |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace, and what a chosen folder becomes; a newer mag |
 | `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it; "Still has the context of …" under the chat of a moved session |
 | `claude-pick.tsx`, `helper-why.tsx` | which `claude` sessions run; why its key helper fails |

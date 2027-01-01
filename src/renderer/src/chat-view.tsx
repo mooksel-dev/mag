@@ -13,7 +13,7 @@ import { openNeeds } from "../../shared/needs.ts";
 import { changesFiles, placesIn } from "../../shared/go-back.ts";
 import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
 import { rowsOf, callThatAsked } from "../../shared/turns.ts";
-import type { Ask, AskAnswer, Chat, Picked, Session, StartOptions, Topic } from "../../shared/types.ts";
+import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { AimLine, TalkContext, type Talk } from "./acts.tsx";
 import { AgentsContext, AgentsLine, type SessionAgents } from "./agents.tsx";
 import { AskCard } from "./ask-card.tsx";
@@ -27,7 +27,7 @@ import { Dot } from "./icons.tsx";
 import { WhichCard } from "./which-card.tsx";
 import { AskedBefore, NeedsCard } from "./needs-card.tsx";
 import { Sent } from "./pictures.tsx";
-import { aimBack, aimEdit, aimReply, cancelAim, focusComposer, setAim, setSent, useAim, useSent, type Aim, type Pending } from "./drafts.ts";
+import { aimBack, aimEdit, aimReply, cancelAim, focusComposer, setAim, setSent, useAim, usePicked, useSent, type Aim, type Pending } from "./drafts.ts";
 import { readAgain } from "./read-again.ts";
 import { RunBar, StartBar } from "./run-bar.tsx";
 import { ScreenCard, useScreenAsk } from "./screen-card.tsx";
@@ -323,7 +323,6 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   };
   /** Says it in the place of an earlier message; when that did not work, it is in the box again and says why. */
   const sendInstead = async (text: string, to: Exclude<Aim, { readonly kind: "reply" }>) => {
-    cancelAim(key);
     follow();
     setSent(id, [{ text, known: known(), instead: to.message }]);
     const why = await api().invoke("session:go-back", id, to.message, text, to.files).catch(() => "mag could not go back to that message.");
@@ -336,8 +335,12 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     said(words);
     void api().invoke("session:send", id, words);
   };
+  /** Sends what is written in the box, and it alone goes where the box is aimed: a button that says something leaves both as they are. */
   const send = (text: string) => {
-    if (aim && aim.kind !== "reply") return void sendInstead(text, aim);
+    if (aim && aim.kind !== "reply") {
+      cancelAim(key);
+      return void sendInstead(text, aim);
+    }
     const words = aim ? replyText(aim.quote, text) : text;
     setAim(key, null);
     sendNow(words);
@@ -355,6 +358,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     && pending.length + unsent.length + openNeeds(session).length === 0;
   // When mag had the session go on, what the person said before that is still their last message.
   const lastOwn = items.filter(i => (i.kind === "user" && !isGoOn(i.text)) || i.kind === "command").at(-1);
+  const leaving = aim && aim.kind !== "reply" ? aim.message : undefined;
   const talk: Talk = {
     session: session.id,
     places,
@@ -367,20 +371,20 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     onBack(message) {
       act(() => aimBack(key, message));
     },
-    last: lastOwn && places.get(lastOwn.id) === lastOwn.id ? lastOwn.id : "",
+    // Not one that leaves the chat once the box is sent.
+    last: lastOwn && !leaving && places.get(lastOwn.id) === lastOwn.id ? lastOwn.id : "",
     onRetry(text, message) {
       void sendInstead(text, { kind: "edit", message, files: false });
     },
     limit: session,
     onDont: props.onStop,
     onTerminal: props.onTerminal,
-    onAgain: canGoBack && session.status !== "working" ? () => send(TRY_AGAIN) : undefined,
+    onAgain: canGoBack && session.status !== "working" ? () => sendNow(TRY_AGAIN) : undefined,
     quoted(quote, item) {
       return quotedFrom(items, quote, item);
     },
     onGo: goTo,
   };
-  const leaving = aim && aim.kind !== "reply" ? aim.message : undefined;
   const resend = (message: { readonly id: string; readonly text: string }) => {
     follow();
     setSent(id, [...pending, { text: message.text, known: known() }]);
@@ -581,8 +585,8 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
   const chat = useChat(parent.id, parent.status !== "closed", parent.status);
   const catalog = useCatalog("session", parent.id);
   const [limit, setLimit] = React.useState(PAGE);
-  const [picked, setPicked] = React.useState<{ readonly parent: string; readonly own: Picked }>({ parent: parent.id, own: {} });
-  const own = picked.parent === parent.id ? picked.own : {};
+  const draftKey = `child:${parent.id}`;
+  const [{ options = {} }, pick] = usePicked(draftKey);
   // What is not picked for it, it takes from its parent as it starts (sessions.start). "Never ask" it takes only from
   // one that runs, whose hooks say so: not of one that only starts.
   const { mode, ...runs } = runsWith(parent.info);
@@ -616,11 +620,11 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
         </div>
       </div>
       <Composer
-        draftKey={`child:${parent.id}`}
+        draftKey={draftKey}
         autoFocus
         rows={2}
         placeholder={fork ? "Try something else from here…" : "What should the child session do?"}
-        onSend={text => props.onStart(text, own)}
+        onSend={text => props.onStart(text, options)}
         commands={catalog.commands}
         files={{ session: parent.id }}
         top={(
@@ -656,7 +660,7 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
           </div>
         )}
       >
-        <StartBar catalog={catalog} options={own} base={base} onChange={next => setPicked({ parent: parent.id, own: next })} note="For this session only." />
+        <StartBar catalog={catalog} options={options} base={base} onChange={options => pick({ options })} note="For this session only." />
       </Composer>
     </div>
   );

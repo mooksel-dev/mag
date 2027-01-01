@@ -51,8 +51,8 @@ a.link { text-decoration: none }
 @keyframes spin { to { transform: rotate(360deg) } }
 
 /* the window: the sidebar on the desk, the sheet beside it behind a hairline, and the viewer's sheet beside that */
-.app { display: grid; grid-template-columns: max(210px, min(var(--rail-w, 264px), 40%)) 0 minmax(0, 1fr); height: 100% }
-.app.viewing { grid-template-columns: max(210px, min(var(--rail-w, 264px), 40%)) 0 minmax(0, 1fr) minmax(0, 1.05fr) }
+.app { display: grid; grid-template-columns: max(210px, min(var(--rail-w, clamp(264px, 24%, 344px)), 40%)) 0 minmax(0, 1fr); height: 100% }
+.app.viewing { grid-template-columns: max(210px, min(var(--rail-w, clamp(264px, 24%, 344px)), 40%)) 0 minmax(0, 1fr) minmax(0, 1.05fr) }
 .sheet { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--sheet); border-left: 1px solid var(--line); overflow: hidden; position: relative }
 .head { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--line); -webkit-app-region: drag }
 .head :is(button, a) { -webkit-app-region: no-drag }
@@ -301,7 +301,14 @@ body.resizing { cursor: col-resize; user-select: none }
 .composer { max-width: 736px; margin: 0 auto; background: var(--field); box-shadow: var(--e-raised); border-radius: 10px; padding: 13px 10px 9px 16px; position: relative }
 .composer:focus-within { box-shadow: 0 0 0 1.5px rgb(var(--ink) / .26), var(--e-raised) }
 .composer textarea { display: block; width: 100%; resize: none; background: none; border: 0; outline: 0; padding: 0; color: var(--text); font: 15px/22px var(--f-body); field-sizing: content; max-height: 220px }
-.cfoot { display: flex; align-items: center; gap: 4px; margin: 6px 0 0 -8px }
+/* its list of commands or files is for whoever types: with the focus elsewhere, Esc would stop the session and not close the list */
+.composer > .pop:not(:has(~ textarea:focus)) { display: none }
+/* a right click on a row would mark a word there, and the caret would be out of the text */
+.composer > .pop { user-select: none }
+.cfoot { display: flex; align-items: flex-end; gap: 4px; margin: 6px 0 0 -8px }
+/* in a narrow column they go on in the next line, and one that is wider than the column is cut: Stop and Send keep their place */
+.chips { flex: 1; min-width: 0; min-height: 30px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px } .chips > span:has(> .ring) { margin-left: auto }
+.chips > span, .chips .chip { max-width: 100% } .chip > span { overflow: hidden; text-overflow: ellipsis }
 .pictures { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px }
 .picture { position: relative; display: block }
 .picture > button:first-child { display: block; border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2) }
@@ -418,7 +425,7 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .prow.role .k { flex: none; width: 98px; color: var(--faint) } .prow:disabled { cursor: default } .prow:disabled:hover { background: none }
 .take-over .said-last { overflow-wrap: anywhere; max-width: 80ch } .take-over .said-last > .link { font-size: 12.5px; margin-bottom: 4px } /* Reversed, it holds on to its end, also when a diagram in it is drawn later. */
 .take-over .said-last .end { display: flex; flex-direction: column-reverse; max-height: 208px; overflow: hidden; margin-left: -12px; padding-left: 12px } .take-over .said-last .end > * { flex: none } .take-over .said-last .end.cut { mask-image: linear-gradient(transparent, #000 40px) }
-.kin.source .iconbtn { flex: none; margin-left: auto } .on-topic .kin { max-width: 924px; padding: 0 6px }
+.kin.source .iconbtn { flex: none; margin-left: auto } .kin.source span { white-space: normal } .on-topic .kin { max-width: 924px; padding: 0 6px }
 .stopped.closed .btns { margin-top: 6px }
 .on-topic .scroll { scrollbar-gutter: stable both-edges } .on-topic .composer-wrap { padding: 8px 28px 14px } .on-topic :is(.composer, .gline) { max-width: 924px }
 

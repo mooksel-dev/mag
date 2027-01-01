@@ -13,7 +13,8 @@ import { ConnectorsPage } from "./connectors-page.tsx";
 import { ContextMenu, type MenuItem, type MenuState } from "./context-menu.tsx";
 import { FileActsContext, fileItems, type FileActs } from "./file-acts.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { dropSent, focusComposer, giveBack } from "./drafts.ts";
+import { dropPicked, dropSent, focusComposer, giveBack } from "./drafts.ts";
+import { isCovered } from "./layers.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
 import { isKeptApart, keepApart } from "./apart.ts";
@@ -270,7 +271,10 @@ export const App: React.FC = () => {
 
   const keys = React.useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e) => {
-    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+    const isJump = e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k";
+    // The window's keys wait while anything is open over it; ⌘K alone closes what it opened.
+    if (isCovered() && !(isJump && jump)) return;
+    if (isJump) {
       e.preventDefault();
       setJump(jump ? null : { kind: "go" });
       return;
@@ -280,7 +284,8 @@ export const App: React.FC = () => {
       nextNeeds();
       return;
     }
-    if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).closest(".terminal-host")) return;
+    // Held down, Esc repeats: the press that closed something is not to stop the turn under it too.
+    if (e.key !== "Escape" || e.repeat || e.defaultPrevented || (e.target as HTMLElement).closest(".terminal-host")) return;
     if (doc) setDoc(null);
     else if (agents.length > 0) setAgents([]);
     else if (view === "chat" && session?.status === "working") void stop(session.id);
@@ -363,6 +368,7 @@ export const App: React.FC = () => {
   const begin = async (draft: string, text: string, starting: Promise<Session>) => {
     try {
       const next = await starting;
+      dropPicked(draft);
       setStarted({ id: next.id, text });
       chooseView("chat");
       go({ kind: "session", id: next.id });
