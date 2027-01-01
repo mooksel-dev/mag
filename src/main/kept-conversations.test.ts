@@ -311,6 +311,43 @@ test("a copy is made when a turn ends however it ends, when the session is close
   assert.ok(copied("one").includes(early));
 });
 
+test("the last words of a turn are in the copy too, which Claude Code writes after it has told of its end", () => {
+  const { open, transcript, copied } = shop([{ id: "one" }]);
+  const mag = open();
+  writeFileSync(transcript("one"), user("u1", null, "Order the porcelain", 1));
+  mag.event("one", "Stop");
+  appendFileSync(transcript("one"), answer("a1", "u1", "Porcelain is ordered", 2));
+  assert.ok(!copied("one").includes("Porcelain is ordered"));
+  // It waits for the person since a minute.
+  mag.event("one", "Notification");
+  assert.ok(copied("one").includes("Porcelain is ordered"));
+});
+
+test("a question that stands while Claude Code deletes the transcript keeps its words, and has its answer once it is given", async () => {
+  const { open, transcript, copied } = shop([{ id: "one" }]);
+  const mag = open();
+  const asks = line({ type: "assistant", uuid: "q", parentUuid: "u1", timestamp: at(2), message: { id: "q", content: [{ type: "tool_use", id: "ask", name: "AskUserQuestion", input: { questions: [{ question: "Which paper?", options: [{ label: "Recycled" }] }] } }] } });
+  writeFileSync(transcript("one"), user("u1", null, "Order paper", 1) + asks);
+  // The turn goes on, and waits for the person.
+  mag.event("one", "Notification");
+  rmSync(transcript("one"));
+  // The harness goes on in a file of the same name, which begins with what came back.
+  const picked = "Your questions have been answered: \"Which paper?\"=\"Recycled\". You can now continue with these answers in mind.";
+  writeFileSync(transcript("one"), line({ type: "user", uuid: "r", parentUuid: "q", timestamp: at(8), message: { content: [{ type: "tool_result", tool_use_id: "ask", content: picked }] } }) + answer("a1", "r", "Ordered", 9));
+  const whole = ["Order paper", "AskUserQuestion: Which paper?", "Ordered"];
+  assert.deepEqual(mag.words("one"), whole);
+  assert.match(await mag.readSession("one", "Recycled"), /their answer to this form/);
+  mag.event("one", "Stop");
+  const kept = copied("one");
+  mag.event("one", "Notification");
+  assert.equal(copied("one"), kept);
+  rmSync(transcript("one"));
+  for (const later of [mag, open()]) {
+    assert.deepEqual(later.words("one"), [FROM_COPY, ...whole]);
+    assert.match(await later.readSession("one", "Recycled"), /their answer to this form/);
+  }
+});
+
 test("at the opening every session is copied, all its conversations, the one silent longest first", async () => {
   const { open, transcript, copyFile } = shop([
     { id: "late", lastActiveAt: at(20) },

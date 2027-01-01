@@ -91,8 +91,8 @@ in the background, the one silent longest first, and says so once, on the worksp
   KB.
 - **Where:** in `.mag/journal/copies`, on this computer only. git ignores it, and only your account can read it. What was
   said can hold secrets, as the transcripts can.
-- **When:** as a turn ends, as you close the session, every ten minutes at most in a long turn, and when mag opens. What
-  you went back from does not come back with the copy.
+- **When:** as a turn ends, when a session begins to wait for you, as you close the session, every ten minutes at most in
+  a long turn, and when mag opens. What you went back from does not come back with the copy.
 - **How it is removed:** delete the session, or its topic: its copies go to the Trash with the rest of it. Closing a
   session keeps them, and so does time.
 - **What the chat says:** a part of which Claude Code has nothing any more stands under "From mag's copy: steps without

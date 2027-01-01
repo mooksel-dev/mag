@@ -1170,6 +1170,9 @@ export const createMemory = (deps: MemoryDeps) => {
         refused.delete(id);
         copyNow(id);
       }
+      // The harness writes the last words of a turn right after it has told of its end, and a question stands while the
+      // turn goes on: both are in the transcript once it tells that it waits for the person.
+      if (name === "Notification") copyNow(id);
       if (name === "StopFailure" && event.error === USAGE_LIMIT) {
         atLimit(id, event.last_assistant_message ?? "");
         return "";
