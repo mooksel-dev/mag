@@ -262,9 +262,10 @@ mag's (`goOnText` in `src/shared/process-end.ts`), stands in the chat as one sma
 was started in the very turn that was cut off mag does not know. Claude Code notes what stopped too, a command without
 its name. Next to a line that names something such a note reads as the same said twice, and the chat leaves it out. Where
 mag named nothing or said nothing, as after you closed the session yourself, it is shown (`rowsOf` in
-`src/shared/turns.ts`). A session that gave work to others is told nothing of a break: they go on as well, and it hears of
-their end as always. It hears that one stopped when that one does not go on. A run of a schedule goes on like any session,
-and a time of that schedule missed meanwhile waits until the run is over.
+`src/shared/turns.ts`). When mag was closed again and again while a question waited, the question and that line stand in
+the chat once, where they came last. A session that gave work to others is told nothing of a break: they go on as well,
+and it hears of their end as always. It hears that one stopped when that one does not go on. A run of a schedule goes on
+like any session, and a time of that schedule missed meanwhile waits until the run is over.
 
 Some are left to you, with Have it go on in the chat: a session that was going on by itself for less than five minutes
 when mag crashed, one you stopped while it waited for its turn, one that a mag up to 0.4 cut off some time before it was

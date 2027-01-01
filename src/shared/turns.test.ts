@@ -210,6 +210,17 @@ test("a question nobody answered that is asked again is one row; another questio
   assert.deepEqual(talk(tool("build", 2, "Bash", { input: "pnpm build", ...cutOff }), tool("new", 6, "Bash", { input: "pnpm build", ...waits })), ["ask", "work(tools:read)", "go on", "tools:new"]);
 });
 
+test("mag closed again and again while a question waits is one line and the question", () => {
+  const on = (id: string, minute: number, background: readonly BackgroundTask[] = []): ChatItem => ({ ...goesOn(minute, "needs-you", [...background]), id });
+  const ask = (id: string, minute: number, more: Partial<ChatTool>) => tool(id, minute, "AskUserQuestion", { input: "When does it come?", done: false, ...more });
+  const talk = [user("ask", 0), tool("read", 1), ask("q1", 2, { cutOff: true }), on("on1", 5), ask("q2", 6, { cutOff: true }), on("on2", 8)];
+  assert.deepEqual(shapes([...talk, ask("q3", 9, { asked: true })], true), ["ask", "tools:read", "on2", "tools:q3"]);
+  assert.deepEqual(shapes([...talk, ask("q3", 9, { done: true }), said("Thursday", 10)]), ["ask", "tools:read", "on2", "tools:q3", "Thursday"]);
+  // Something came in between, or more stopped the first time.
+  assert.deepEqual(shapes([user("ask", 0), on("on1", 5), said("still looking", 6), on("on2", 8)], true), ["ask", "on1", "still looking", "on2"]);
+  assert.deepEqual(shapes([user("ask", 0), on("on1", 5, [COMMAND]), on("on2", 8)], true), ["ask", "on1", "on2"]);
+});
+
 test("what a step changed outside this computer", () => {
   const bash = (input: string) => outsideOf(tool("b", 0, "Bash", { input }));
   assert.deepEqual(bash("cd site && git push -u origin main"), ["pushed to git"]);

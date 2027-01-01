@@ -1,7 +1,7 @@
 import { ENDS_MARK, endsIn, isWake, type EndNote } from "./ends.ts";
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
-import { isGoOn, lostIn } from "./process-end.ts";
+import { goOnLine, isGoOn, lostIn } from "./process-end.ts";
 import { modelLabel } from "./session-info.ts";
 import { isLostNote, type ChatCommand, type ChatItem, type ChatTool } from "./transcript.ts";
 
@@ -266,8 +266,15 @@ const withSettings = (rows: readonly Row[]): readonly Row[] => {
   return out;
 };
 
+/** What a row says of a session that was cut off and went on; "" for any other row. */
+const goOnIn = (row: Row | undefined): string => (row?.kind === "item" && row.item.kind === "user" && isGoOn(row.item.text) ? goOnLine(row.item.text) : "");
+
+/** The same said of it several times in a row is said once: mag was closed again and again while a question waited, say. */
+const withoutSameGoOn = (rows: readonly Row[]): readonly Row[] => rows.filter((row, i) => goOnIn(row) === "" || goOnIn(row) !== goOnIn(rows[i + 1]));
+
 /** The rows of a conversation. `live`: its last turn still goes on. */
-export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(withoutToldTwice(withoutOldQuestions(withoutOldProposals(items))), live));
+export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] =>
+  withoutSameGoOn(withSettings(turnRows(withoutToldTwice(withoutOldQuestions(withoutOldProposals(items))), live)));
 
 /** This many steps in a row are listed as they are; more fold to one line. */
 const LISTED = 4;
