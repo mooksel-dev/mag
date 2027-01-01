@@ -10,6 +10,7 @@ import {
   countMarks,
   findTopic,
   flatten,
+  foldTopic,
   isHeldStill,
   isOpen,
   movedKeys,
@@ -170,7 +171,12 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     setFolded(parentOf(to) === "" ? kept : { ...kept, [parentOf(to)]: false });
   }, [props.moved]);
 
-  const fold = (path: string, closed: boolean) => setFolded({ ...folded, [path]: closed });
+  const fold = (node: TopicNode) => {
+    const next = foldTopic(node, { folded, expanded, held: held.current });
+    held.current = next.held;
+    setExpanded(next.expanded);
+    setFolded(next.folded);
+  };
 
   const drag: DragProps = {
     spot,
@@ -355,7 +361,7 @@ type RowProps = SidebarProps & DragProps & {
   readonly sessionId: string | null;
   readonly here: string;
   readonly filter: Filter;
-  onFold(path: string, closed: boolean): void;
+  onFold(node: TopicNode): void;
   onFoldSession(id: string, closed: boolean): void;
   /** Lists every session of a topic, until a filter is picked. */
   onMore(key: string): void;
@@ -675,7 +681,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
           onClick={(e) => {
             if (!node.foldable) return;
             e.stopPropagation();
-            props.onFold(path, node.open);
+            props.onFold(node);
           }}
         >
           {node.open ? <OpenTopicIcon /> : <TopicIcon />}

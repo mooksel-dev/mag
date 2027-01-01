@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findTargets } from "./search.ts";
-import { buildTree, canDrop, countMarks, flatten, isHeldStill, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, openUnder, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
+import { buildTree, canDrop, countMarks, flatten, foldTopic, isHeldStill, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, openUnder, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 const topic = (path: string, ...children: readonly Topic[]): Topic => ({
@@ -351,7 +351,7 @@ test("Day lists what was active in the last 24 hours, Last 15 where the person w
   assert.equal(shopRows({ sessions, filter: "all" }).length, 19);
 });
 
-test("the open sessions a filter leaves out are counted under their topic, and listed once the person asks; one with nothing listed and no topic under it stays shut", () => {
+test("the open sessions a filter leaves out are counted under their topic, and listed once the person asks; one with nothing listed and no topic under it is shut, with an arrow", () => {
   const sessions = [
     session("today", "shop", { ...OLD, lastActiveAt: hoursAgo(2), wrote: hoursAgo(2) }),
     session("last week", "shop", OLD),
@@ -363,13 +363,59 @@ test("the open sessions a filter leaves out are counted under their topic, and l
   for (const filter of ["day", "last"] as const) {
     assert.deepEqual(listed({ filter }), [["today"], 2]);
     assert.deepEqual(listed({ filter, expanded: new Set(["shop"]) }), [["today", "last week", "last month"], 0]);
-    const empty = shopNode({ sessions, filter }, "shop/returns");
-    assert.deepEqual([empty?.open, empty?.foldable, empty?.live.length], [false, false, 1]);
+    const shutOne = shopNode({ sessions, filter }, "shop/returns");
+    assert.deepEqual([shutOne?.open, shutOne?.foldable, shutOne?.live.length], [false, true, 1]);
+    const empty = shopNode({ sessions, filter }, "shop/checkout");
+    assert.deepEqual([empty?.open, empty?.foldable, empty?.live.length], [false, false, 0]);
     // Open for the topics under it, it has the line, with nothing over it.
     const above = shopNode({ sessions: sessions.filter(s => s.id !== "today"), filter });
     assert.deepEqual([above?.open, above?.rows.length, above?.rest], [true, 0, 2]);
   }
   assert.deepEqual(listed({ filter: "all" }), [["today", "last week", "last month", "closed"], 0]);
+});
+
+type Folds = Pick<TreeInput, "folded" | "expanded" | "held">;
+const UNTOUCHED: Folds = { folded: {}, expanded: new Set(), held: [] };
+
+test("the arrow of a topic the filter leaves out lists all its open sessions; folded again, or after the switch, it is as it was", () => {
+  const sessions = [
+    session("refund rules", "shop/returns", OLD),
+    session("labels", "shop/returns", OLD),
+    session("closed", "shop/returns", { ...OLD, hidden: true }),
+    session("prices", "shop", { ...OLD, lastActiveAt: hoursAgo(2), wrote: hoursAgo(2) }),
+    session("names", "shop", OLD),
+  ];
+  for (const filter of ["day", "last"] as const) {
+    /** As the sidebar does it, with the pointer over the list: whatever was listed is held. */
+    const click = (at: string, folds: Folds): Folds => {
+      const held = buildTree(input({ root: SHOP, now: NOW, sessions, filter, ...folds })).listed;
+      const node = shopNode({ sessions, filter, ...folds, held }, at);
+      assert.ok(node?.foldable);
+      return foldTopic(node, { ...folds, held });
+    };
+    const returns = (patch: Partial<TreeInput>) => {
+      const node = shopNode({ sessions, filter, ...patch }, "shop/returns");
+      return [node?.open, ids(node?.rows ?? []), node?.rest];
+    };
+    const shutOne = [false, [], 0];
+    // Also one that was folded before, by hand or with all the others.
+    for (const folded of [{}, shut(["shop/returns"])]) {
+      assert.deepEqual(returns({ folded }), shutOne);
+      const opened = click("shop/returns", { ...UNTOUCHED, folded });
+      assert.deepEqual(returns(opened), [true, ["refund rules", "labels"], 0]);
+      const again = click("shop/returns", opened);
+      assert.deepEqual(returns(again), shutOne);
+      // The click is not taken for a wish to have it folded: it opens by itself for what the filter lists.
+      const answered = sessions.map(s => (s.id === "labels" ? { ...s, ...UNREAD } : s));
+      assert.deepEqual(returns({ ...again, sessions: answered }), [true, ["labels"], 1]);
+      // After the switch only what is remembered of the clicks is left, and that opens nothing.
+      assert.deepEqual(returns({ folded: opened.folded }), shutOne);
+    }
+    // One with something listed folds as ever, and has what was listed in full once it is open again.
+    const inFull = click("shop", { ...UNTOUCHED, expanded: new Set(["shop"]) });
+    assert.deepEqual([inFull.folded, [...inFull.expanded]], [{ shop: true }, ["shop"]]);
+    assert.deepEqual(ids(shopRows({ sessions, filter, ...click("shop", inFull) })), ["prices", "names"]);
+  }
 });
 
 test("a quiet parent is there for the way down to a listed child, and says so", () => {
