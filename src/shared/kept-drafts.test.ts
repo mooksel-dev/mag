@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keptText, movedDraft, readKept, sourceDraft, topicDraft, withGivenBack } from "./kept-drafts.ts";
+import { keptText, movedDraft, readKept, sourceDraft, topicDraft, withGivenBack, type PickedForOne, type Written } from "./kept-drafts.ts";
 import { withPut } from "./pictures.ts";
 
 test("drafts are kept as they were written, without the empty ones and without what is no draft", () => {
@@ -55,4 +55,18 @@ test("a message that did not go is in its box as it was written, before what was
   assert.deepEqual(withGivenBack({ text: "", pictures: [], files: [] }, message), { text: "Order ten packs", pictures: [picture], files: [file, folder] });
   assert.deepEqual(withGivenBack({ text: "And two more", pictures: [other], files: [file] }, message), { text: "Order ten packs\nAnd two more", pictures: [picture, other], files: [file, folder] });
   assert.deepEqual(withGivenBack({ text: "And two more", pictures: [], files: [] }, withPut("", [picture])), { text: "And two more", pictures: [picture], files: [] });
+});
+
+test("what is picked for the one session a message starts is kept with the message, but never that it asks nothing", () => {
+  const written = { text: "Take the spring market over", pictures: [], files: [] };
+  const picked: PickedForOne = { options: { model: "opus", effort: "high", mode: "plan" }, folder: "/shop/stall", unticked: ["van m1"] };
+  const again = (...drafts: readonly (readonly [string, unknown])[]) => [...readKept(keptText(new Map(drafts as readonly (readonly [string, Written])[])))].map(([, draft]) => draft);
+  assert.deepEqual(again(["a", { ...written, picked }], ["b", { ...written, picked: { folder: null } }]), [{ ...written, picked }, { ...written, picked: { folder: null } }]);
+  assert.deepEqual(again(["a", { ...written, picked: { options: { model: "opus", mode: "bypassPermissions" } } }]), [{ ...written, picked: { options: { model: "opus" } } }]);
+  // With nothing written there is no such session yet.
+  assert.deepEqual(again(["a", { ...written, text: " ", picked }]), []);
+  // What says nothing is left out, and the message stays.
+  for (const nothing of [{}, { options: {} }, null, 5, { options: "x", folder: 1, unticked: [2] }]) assert.deepEqual(again(["a", { ...written, picked: nothing }]), [written]);
+  // A start that is refused gives the message back to what was picked for it.
+  assert.deepEqual(withGivenBack({ ...written, text: "", picked }, "Take the spring market over"), { ...written, picked });
 });

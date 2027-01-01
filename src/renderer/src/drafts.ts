@@ -1,6 +1,6 @@
 import React from "react";
 import { sameWords } from "../../shared/journal.ts";
-import { keptText, readKept, withGivenBack, type Written } from "../../shared/kept-drafts.ts";
+import { isWritten, keptText, readKept, withGivenBack, type PickedForOne, type Written } from "../../shared/kept-drafts.ts";
 import { putIn } from "../../shared/pictures.ts";
 
 // What is typed and not sent yet, kept per place (a session, a topic, a new child), so looking at something else loses
@@ -57,6 +57,23 @@ export const usePictures = (key: string): readonly string[] => React.useSyncExte
 export const setFilesPut = (key: string, change: (paths: readonly string[]) => readonly string[]) => write(key, { ...writtenAt(key), files: [...new Set(change(writtenAt(key).files))] });
 
 export const useFilesPut = (key: string): readonly string[] => React.useSyncExternalStore(subscribe, () => writtenAt(key).files);
+
+/** Once the session it was picked for has started. */
+export const dropPicked = (key: string) => {
+  const { picked, ...written } = writtenAt(key);
+  if (picked) write(key, written);
+};
+
+const NOTHING_PICKED: PickedForOne = {};
+
+/** What is picked beside the message for the one session it starts. It goes with the message: a box that is opened with none has nothing picked. */
+export const usePicked = (key: string): readonly [PickedForOne, (more: PickedForOne) => void] => {
+  React.useLayoutEffect(() => {
+    if (!isWritten(writtenAt(key))) dropPicked(key);
+  }, [key]);
+  const picked = React.useSyncExternalStore(subscribe, () => writtenAt(key).picked ?? NOTHING_PICKED);
+  return [picked, more => write(key, { ...writtenAt(key), picked: { ...writtenAt(key).picked, ...more } })];
+};
 
 /** What is written for a topic's next session and not sent goes with the topic, when that one is moved. */
 export const moveDrafts = (keyNow: (key: string) => string) => {

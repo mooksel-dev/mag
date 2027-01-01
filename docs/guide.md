@@ -129,8 +129,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   at the end of its chat: Continue in a new session, which starts from its last answer, and, when it gave work or has
   open child sessions, Take over coordination, which shows first what the new one takes over ([how a topic
   coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the closed session named above it; ×
-  there makes it a plain new session. What you write there, and the folder you pick, is for that one only: the topic's
-  own box does not get it, and what you wrote is there again when you open the same one again. Delete takes it out of
+  there makes it a plain new session. What you write there, and what you pick or untick beside it, is for that one only:
+  the topic's own box does not get it, and it is there again when you open the same one again. Delete takes it out of
   mag and moves its transcript and mag's copies of it to the Trash; its child sessions stay.
 - **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
   workspace's name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The
@@ -328,8 +328,9 @@ own actions. No permission layer and no other prompt. A `claude` you start yours
 ## In the background
 
 Closing the window (⌘W) leaves mag running: sessions work on and schedules start their runs. Click mag in the Dock to
-get the window back as it was. What you typed and did not send stays in its box, also after you quit mag. The number
-on the Dock icon is how many sessions wait for you.
+get the window back as it was. What you typed and did not send stays in its box, also after you quit mag. So does what
+you picked for the one session it is to start (another folder or model, what you unticked), until it is sent, or you
+leave the box with nothing in it. The number on the Dock icon is how many sessions wait for you.
 
 ⌘Q quits mag and ends its sessions. When something is still going, or a schedule is on, mag first says what would stop.
 The sessions that were going go on by themselves when you open mag again, one after the other: each looks at what is

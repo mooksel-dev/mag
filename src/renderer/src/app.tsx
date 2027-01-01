@@ -12,7 +12,7 @@ import { ConnectorsPage } from "./connectors-page.tsx";
 import { ContextMenu, type MenuItem, type MenuState } from "./context-menu.tsx";
 import { FileActsContext, fileItems, type FileActs } from "./file-acts.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { dropSent, focusComposer, giveBack } from "./drafts.ts";
+import { dropPicked, dropSent, focusComposer, giveBack } from "./drafts.ts";
 import { isCovered } from "./layers.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
@@ -363,6 +363,7 @@ export const App: React.FC = () => {
   const begin = async (draft: string, text: string, starting: Promise<Session>) => {
     try {
       const next = await starting;
+      dropPicked(draft);
       setStarted({ id: next.id, text });
       chooseView("chat");
       go({ kind: "session", id: next.id });
