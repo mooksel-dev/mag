@@ -152,14 +152,26 @@ export const readOn = async (file: string, known: Reading | undefined, take: (re
 };
 
 /** What a transcript shows, and what it holds beside that. */
-export type Shown = { readonly items: readonly ChatItem[]; holds(id: string): boolean; cameBack(call: string): CameBack | undefined };
+export type Shown = {
+  readonly items: readonly ChatItem[];
+  holds(id: string): boolean;
+  cameBack(call: string): CameBack | undefined;
+  /** Of a file this is all of: it did not change while read and ends with a whole line. When it was last written, and whether it is still as it was read. */
+  readonly whole?: { readonly writtenAt: number; isStill(): boolean };
+};
 
 /** All of a transcript as it is at the moment this is done, read in pieces and kept nowhere. */
 export const readWhole = async (file: string): Promise<Shown> => {
   for (let reading = await readOn(file, undefined); ; reading = await readOn(file, reading)) {
     const info = statSync(file, { throwIfNoEntry: false });
     // Deleted meanwhile: what was read is the last there is of it.
-    if (!info || stampOf(info) === reading.stamp) return reading.reader.read();
+    if (!info) return reading.reader.read();
+    const { stamp, rest } = reading;
+    const isStill = (): boolean => {
+      const last = statSync(file, { throwIfNoEntry: false });
+      return last !== undefined && stampOf(last) === stamp;
+    };
+    if (stampOf(info) === stamp) return { ...reading.reader.read(), ...(rest.length === 0 && { whole: { writtenAt: info.mtimeMs, isStill } }) };
   }
 };
 

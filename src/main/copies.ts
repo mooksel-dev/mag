@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, type Stats } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { nextCopy, parseCopy } from "../shared/conversation-copy.ts";
 import type { ChatItem } from "../shared/transcript.ts";
@@ -104,6 +104,13 @@ export const createCopies = (root: string, failed: (error: unknown) => void = ()
       return copy.trouble ? copy : { ...copy, trouble: unwritten.get(session, conversation) ?? "" };
     },
 
+    /** Whether it was made from all of the transcript as it is. A copy made so has the time the transcript was written. */
+    isUpTo(session: string, conversation: string, transcript: Stats): boolean {
+      const copy = statSync(pathOf(session, conversation), { throwIfNoEntry: false });
+      // A file's time is set to a microsecond. A program can set that one back, and not the time of the last change.
+      return copy !== undefined && Math.abs(copy.mtimeMs - transcript.mtimeMs) < 0.002 && transcript.ctimeMs <= copy.ctimeMs;
+    },
+
     /**
      * Brings the copy up to what its transcript shows now. One that cannot be read is left as it is, and nothing is
      * written; nor is anything of a session that is deleted, also by another mag a moment ago.
@@ -131,6 +138,12 @@ export const createCopies = (root: string, failed: (error: unknown) => void = ()
           },
           { isPrivate: true },
         );
+        // Also when nothing in it changed. One written without this is read for once more.
+        if (shown.whole && isThere(file)) {
+          utimesSync(file, new Date(), shown.whole.writtenAt / 1000);
+          // Written to since it was read, and maybe given its old time again.
+          if (!shown.whole.isStill()) utimesSync(file, new Date(), new Date());
+        }
         // Deleted while this was on its way. One that was there before goes to the Trash with its folder.
         if (isNew && isThere(file) && isDeletedNow(root, session)) {
           rmSync(file);

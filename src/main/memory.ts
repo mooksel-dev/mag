@@ -46,8 +46,6 @@ type MemoryDeps = {
   readChat(resumeId: string, cwd: string): Transcript;
   /** How many tokens the session's chat has when the harness sums it up; 0 when it does not, or that is not known. */
   compactsAt?(id: string): number;
-  /** Whether mag copies every conversation, or only what the runs of schedules said; every one when nobody says. */
-  keepsAll?(): boolean;
   /** How a session stands, in words. */
   standing(session: Session): string;
   now?(): Date;
@@ -496,14 +494,9 @@ export const createMemory = (deps: MemoryDeps) => {
   /** When a session's conversation was last copied, in ms. */
   const copiedAt = new Map<string, number>();
 
-  /** What mag copies of a session's conversations. The one place that decides it. */
-  const whatToCopy = (session: Session): "all" | "said" | "nothing" => (deps.keepsAll?.() ?? true ? "all" : session.schedule ? "said" : "nothing");
-
   /** Brings mag's copy of a conversation of the session up to its transcript. */
   const copy = (id: string, own: string, shown: Shown) => {
-    const session = sessionOf(id);
-    const what = session ? whatToCopy(session) : "nothing";
-    if (what !== "nothing") copies.keep(id, own, what === "all" ? shown : { ...shown, items: shown.items.filter(i => i.kind === "user" || i.kind === "assistant") });
+    if (sessionOf(id)) copies.keep(id, own, shown);
   };
 
   /** The same for the one the session is on now. */
@@ -1038,6 +1031,7 @@ export const createMemory = (deps: MemoryDeps) => {
           const file = own ? findTranscript(own, at.cwd) : null;
           if (!file) continue;
           try {
+            if (copies.isUpTo(id, own, statSync(file))) continue;
             const shown = await readWhole(file);
             if (isDisposed) return;
             copy(id, own, shown);

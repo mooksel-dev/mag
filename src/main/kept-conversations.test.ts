@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -57,7 +57,7 @@ const shop = (rows: readonly Row[]) => {
   const broken = { at: "" };
   const errors: string[] = [];
 
-  const open = (keepsAll = true) => {
+  const open = () => {
     const sessions = createSessions({
       root,
       settings: "{}",
@@ -91,9 +91,6 @@ const shop = (rows: readonly Row[]) => {
       },
       now() {
         return new Date(clock.ms);
-      },
-      keepsAll() {
-        return keepsAll;
       },
       failed(error) {
         errors.push(error instanceof Error ? error.message : String(error));
@@ -364,21 +361,85 @@ test("at the opening every session is copied, all its conversations, the one sil
   for (const id of ["late", "e1", "e2", "middle", "stranger"]) writeFileSync(transcript(id), user(`u-${id}`, null, `Order ${id}`, 1));
   await open().memory.copyAll();
   const files = [copyFile("early", "e1"), copyFile("early", "e2"), copyFile("middle"), copyFile("late")];
-  const made = files.map(file => statSync(file).birthtimeMs);
+  // A copy has the time of what it was made from; when it was made is the time of its last change.
+  const made = files.map(file => statSync(file).ctimeMs);
   assert.deepEqual(made, [...made].sort((a, b) => a - b));
   // One that is no session of mag is not copied.
   assert.deepEqual(readdirSync(dirname(dirname(copyFile("late")))).sort(), ["early", "late", "middle"]);
 });
 
-test("until mag may keep everything it keeps what the runs of schedules said, and all of it from then on", async () => {
-  const { open, transcript, copied } = shop([{ id: "one" }, { id: "run", schedule: "schedules/daily.md" }]);
-  for (const id of ["one", "run"]) writeFileSync(transcript(id), TALK);
-  const mag = open(false);
-  for (const id of ["one", "run"]) mag.event(id, "Stop");
-  await mag.memory.copyAll();
-  assert.deepEqual([copied("one"), (JSON.parse(copied("run")) as readonly ChatItem[]).map(i => i.kind)], ["", ["user", "assistant"]]);
+test("at the opening a transcript is read for its copy only when it is not the version the copy was made from", async () => {
+  const { open, transcript, copied, copyFile } = shop([{ id: "one" }]);
+  const isMadeFromIt = () => Math.abs(statSync(copyFile("one")).mtimeMs - statSync(transcript("one")).mtimeMs) < 0.002;
+  writeFileSync(transcript("one"), TALK);
   await open().memory.copyAll();
-  for (const id of ["one", "run"]) assert.deepEqual((JSON.parse(copied(id)) as readonly ChatItem[]).map(i => i.kind), ["user", "tool", "assistant"]);
+  assert.ok(isMadeFromIt());
+  // Nothing happened to the transcript: the copy is not even looked into, or this would be put right.
+  const written = statSync(transcript("one")).mtimeMs / 1000;
+  writeFileSync(copyFile("one"), "[]");
+  utimesSync(copyFile("one"), written, written);
+  await open().memory.copyAll();
+  assert.equal(copied("one"), "[]");
+  // Written to, with its time set back, as a program that keeps dates does.
+  appendFileSync(transcript("one"), user("u2", "a1", "Make it blue", 5));
+  utimesSync(transcript("one"), written, written);
+  await open().memory.copyAll();
+  assert.ok(copied("one").includes("Make it blue"));
+  // A line that adds nothing to the copy: it is read once, and not again.
+  appendFileSync(transcript("one"), line({ type: "system", subtype: "turn_duration", uuid: "t1", parentUuid: "u2", timestamp: at(6) }));
+  await open().memory.copyAll();
+  assert.ok(isMadeFromIt());
+});
+
+test("what was written while a transcript was read for its copy is read at the next opening, also when the file got its old time again", async () => {
+  for (const isSetBack of [false, true]) {
+    const { open, transcript, copied } = shop([{ id: "one" }]);
+    writeFileSync(transcript("one"), TALK);
+    const written = new Date("2030-01-01T10:00:00Z");
+    utimesSync(transcript("one"), written, written);
+    const mag = open();
+    const { keep } = mag.memory.copies;
+    // Claude Code goes on between the read and the write of the copy.
+    Object.assign(mag.memory.copies, {
+      keep(...args: Parameters<typeof keep>) {
+        appendFileSync(transcript("one"), user("u2", "a1", "Make it blue", 5));
+        if (isSetBack) utimesSync(transcript("one"), written, written);
+        keep(...args);
+      },
+    });
+    await mag.memory.copyAll();
+    assert.ok(!copied("one").includes("Make it blue"));
+    await open().memory.copyAll();
+    assert.ok(copied("one").includes("Make it blue"));
+  }
+});
+
+test("a transcript that ends in the middle of a line is read at the next opening, also when it got its old time again", async () => {
+  const { open, transcript, copied } = shop([{ id: "one" }]);
+  writeFileSync(transcript("one"), TALK);
+  const next = user("u2", "a1", "And a teapot", 7);
+  appendFileSync(transcript("one"), next.slice(0, 40));
+  await open().memory.copyAll();
+  const written = statSync(transcript("one")).mtimeMs / 1000;
+  appendFileSync(transcript("one"), next.slice(40));
+  utimesSync(transcript("one"), written, written);
+  await open().memory.copyAll();
+  assert.ok(copied("one").includes("And a teapot"));
+});
+
+test("a chat that is read again while neither its transcript nor the copy changed is made of the same items", async () => {
+  const { open, transcript } = shop([{ id: "one" }]);
+  writeFileSync(transcript("one"), TALK);
+  await open().memory.copyAll();
+  // The end of the step is lost: the copy has it, and the two are put together.
+  writeFileSync(transcript("one"), TALK.slice(0, TALK.indexOf("\n", TALK.indexOf("\"tool_use\"")) + 1));
+  const mag = open();
+  const step = () => mag.chat("one").find(i => i.kind === "tool");
+  const first = step();
+  assert.equal(first?.kind === "tool" && first.done, true);
+  assert.equal(step(), first);
+  appendFileSync(transcript("one"), user("u2", "a1", "Make it blue", 5));
+  assert.notEqual(step(), first);
 });
 
 test("the chat of a session says when Claude Code has deleted its transcript", async () => {
