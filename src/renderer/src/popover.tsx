@@ -18,18 +18,27 @@ export const useDismiss = (open: boolean, ref: React.RefObject<HTMLElement | nul
 };
 
 const HEIGHT = 420;
+const WIDTH = 340;
+const WIDE = 430;
 const GAP = 12;
 
-type Place = { readonly under: boolean; readonly height: number };
+/** `room`: from the edge of the button it starts at to the far edge of the sheet. */
+type Place = { readonly under: boolean; readonly height: number; readonly width: number; readonly room: number };
 
-/** Above the button, as long as that has room; a button high up in a chat has it below. */
-const placeFor = (button: HTMLElement): Place => {
+/** Above the button, as long as that has room; a button high up in a chat has it below. Never past the sheet, which cuts it. */
+const placeFor = (button: HTMLElement, isFromRight: boolean): Place => {
   const at = button.getBoundingClientRect();
   const frame = button.closest(".scroll")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
   const above = at.top - frame.top - GAP;
   const below = frame.bottom - at.bottom - GAP;
   const under = above < HEIGHT && below > above;
-  return { under, height: Math.min(HEIGHT, under ? below : above) };
+  const sheet = (button.closest(".sheet") ?? document.body).getBoundingClientRect();
+  return {
+    under,
+    height: Math.min(HEIGHT, under ? below : above),
+    width: sheet.width - 2 * GAP,
+    room: (isFromRight ? at.right - sheet.left : sheet.right - at.left) - GAP,
+  };
 };
 
 type PopoverProps = {
@@ -53,6 +62,7 @@ export const Popover: React.FC<PopoverProps> = (props) => {
   const open = place !== null;
   const close = () => setPlace(null);
   const rise = props.rise ?? 34;
+  const isFromRight = props.align === "right";
   const ref = React.useRef<HTMLSpanElement>(null);
   useDismiss(open, ref, close);
   return (
@@ -65,17 +75,23 @@ export const Popover: React.FC<PopoverProps> = (props) => {
         disabled={props.disabled}
         onClick={(e) => {
           if (!open) props.onOpen?.();
-          setPlace(open ? null : placeFor(e.currentTarget));
+          setPlace(open ? null : placeFor(e.currentTarget, isFromRight));
         }}
       >
-        {props.face}
+        {props.caret ? <span>{props.face}</span> : props.face}
         {props.caret ? <CaretIcon /> : null}
       </button>
       {place
         ? (
             <div
               className={props.wide ? "pop wide" : "pop"}
-              style={{ [props.align === "right" ? "right" : "left"]: 0, ...(place.under ? { top: rise, bottom: "auto" } : { bottom: rise }), maxHeight: place.height }}
+              style={{
+                // Moved back by what has no room from there.
+                ...(isFromRight ? { right: 0, translate: `max(0px, 100% - ${place.room}px)` } : { left: 0, translate: `min(0px, ${place.room}px - 100%)` }),
+                ...(place.under ? { top: rise, bottom: "auto" } : { bottom: rise }),
+                maxHeight: place.height,
+                maxWidth: Math.min(props.wide ? WIDE : WIDTH, place.width),
+              }}
             >
               {props.children(close)}
             </div>

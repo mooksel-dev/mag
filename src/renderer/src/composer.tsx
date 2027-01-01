@@ -275,7 +275,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
           }}
         />
         <div className="cfoot">
-          {props.children}
+          <div className="chips">{props.children}</div>
           {props.onInterrupt
             ? (
                 <button className="send stop" title="Stop  esc" aria-label="Stop" onClick={props.onInterrupt}>

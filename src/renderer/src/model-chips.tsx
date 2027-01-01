@@ -62,7 +62,7 @@ export const ModelAndEffort: React.FC<ModelAndEffortProps> = (props) => {
   const efforts = current?.efforts.length ? current.efforts : EFFORTS;
   return (
     <>
-      <Popover className="chip" title="Model" caret face={props.model ? nameOfModel(catalog, props.model) : props.noModel} onOpen={props.onOpen}>
+      <Popover className="chip" title={props.model ? `Model: ${nameOfModel(catalog, props.model)}` : "Model"} caret face={props.model ? nameOfModel(catalog, props.model) : props.noModel} onOpen={props.onOpen}>
         {close => (
           <>
             <h6>Model</h6>

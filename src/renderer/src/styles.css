@@ -305,7 +305,10 @@ body.resizing { cursor: col-resize; user-select: none }
 .composer > .pop:not(:has(~ textarea:focus)) { display: none }
 /* a right click on a row would mark a word there, and the caret would be out of the text */
 .composer > .pop { user-select: none }
-.cfoot { display: flex; align-items: center; gap: 4px; margin: 6px 0 0 -8px }
+.cfoot { display: flex; align-items: flex-end; gap: 4px; margin: 6px 0 0 -8px }
+/* in a narrow column they go on in the next line, and one that is wider than the column is cut: Stop and Send keep their place */
+.chips { flex: 1; min-width: 0; min-height: 30px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px } .chips > span:has(> .ring) { margin-left: auto }
+.chips > span, .chips .chip { max-width: 100% } .chip > span { overflow: hidden; text-overflow: ellipsis }
 .pictures { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px }
 .picture { position: relative; display: block }
 .picture > button:first-child { display: block; border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2) }
