@@ -374,7 +374,7 @@ export type Session = StartedFrom & {
   readonly onlyOpens?: true;
   /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
   readonly dialog?: true;
-  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear): it stands there with Send and Drop. */
+  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear): it stands there until the person sends or drops it. */
   readonly missed?: "lost" | "unclear";
   /** What it asks in its chat now. Only the window puts it here: main tells of asks apart from the sessions. */
   readonly asks?: readonly Ask[];

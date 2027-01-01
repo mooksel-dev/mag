@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { endedWords, goOnLine, isGoOn } from "../shared/process-end.ts";
+import { endedWords, goOnLine, isGoOn, isToldByMessage } from "../shared/process-end.ts";
 import { markOf } from "../shared/status.ts";
 import type { StoredSession } from "../shared/types.ts";
 import type { Mag } from "./stand-in/mag.ts";
@@ -212,6 +212,9 @@ test("mag crashes once it handed a message to Claude, which has no receipt for i
   const last = await again(next, "crash");
   await wait(300);
   assert.deepEqual([now(last, id).status, unsent(last, id).length], ["closed", 2]);
+  // In its chat that message says what happened, and nothing else does.
+  const { ended } = now(last, id);
+  assert.ok(ended && isToldByMessage(ended, last.memory.chat(id)?.unsent ?? []));
 
   const [refund = "", receipt = ""] = before;
   last.goOn.sendAgain(id, refund);

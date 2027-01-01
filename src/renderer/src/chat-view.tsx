@@ -5,7 +5,7 @@ import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
 import { comesBack, waitPieces, waitsOf } from "../../shared/status.ts";
 import { asksToCompact, isCompacted, type ChatItem } from "../../shared/transcript.ts";
-import { endedWords, isGoOn } from "../../shared/process-end.ts";
+import { endedWords, isGoOn, isToldByMessage, unsentWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
 import { contextUsed } from "../../shared/context-used.ts";
 import { openNeeds } from "../../shared/needs.ts";
@@ -446,7 +446,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
             <div key={m.id} className="msg-user unsent">
               <Sent text={m.text} />
               <small>
-                {m.unclear ? "May not have reached Claude" : "Did not reach Claude"}
+                {unsentWords(m, session.ended)}
                 {closed
                   ? null
                   : (
@@ -455,7 +455,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
                       </button>
                     )}
                 <button className="link" onClick={() => resend(m)}>
-                  Send
+                  {m.unclear ? "Send again" : "Send"}
                 </button>
                 <button className="link" onClick={() => void api().invoke("message:drop", id, m.id).then(readAgain)}>
                   Drop
@@ -463,7 +463,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               </small>
             </div>
           ))}
-          {session.ended && !session.goesOn && session.status === "closed"
+          {session.ended && !session.goesOn && closed && !isToldByMessage(session.ended, unsent)
             ? (
                 <EndedCard
                   ended={session.ended}
