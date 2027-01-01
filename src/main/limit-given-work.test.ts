@@ -265,7 +265,8 @@ for (const [what, does] of [
     const { giver, work } = await refusedGiver(mag);
     isOver(mag);
     does(mag, giver);
-    await until("it is woken", () => told(mag, giver) === 1);
+    // The hook that says so comes a moment after the message is in the transcript.
+    await until("it is told", () => areTold(mag, work)[0] === true);
     await wait(NOTHING_MS);
     assert.deepEqual([told(mag, giver), areTold(mag, work)], [1, [true]]);
     mag.quit();
