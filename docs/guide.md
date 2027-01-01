@@ -114,8 +114,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   something else instead, the proposal goes, and Claude is told.
 - **⌘K** finds a topic, a session, a schedule or a file by its name, and under them what has the words you type:
   decisions, a topic's state, backlog and files, and what you or Claude said in any session. It leads to the very place.
-  Any form of a word will do; a version number (`1.2.3`, `v1.2.3`) finds that version and no other. `+` and `⋯` show on
-  a row under the pointer; a right-click opens the same menu.
+  The one whose name is just what you typed comes first, and closed sessions come after open ones. Any form of a word
+  will do; a version number (`1.2.3`, `v1.2.3`) finds that version and no other. `+` and `⋯` show on a row under the
+  pointer; a right-click opens the same menu.
 - **A new topic** is made with `+` at the top of the tree, or New subtopic in a topic's menu: a page with a name to
   type and two buttons. Create makes it as it is: its sessions run where those of the topic above do. Create in a
   folder… has you choose a folder, a repository say, and the topic's sessions run there; without a name the topic
