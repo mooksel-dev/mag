@@ -271,7 +271,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .step.started .chip { height: 22px; padding: 0 6px }
 .steps.agents-now { margin: 4px 0 }
 .note.agents-now { cursor: default; color: var(--muted) } .note.agents-now > .chev { margin-left: 2px }
-.step .dur { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; padding-left: 8px } .step .dur.asks { color: var(--sun-text) }
+.step .dur { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; padding-left: 8px }
 .detail { margin: 2px 0 8px 20px; background: var(--inset); border-radius: var(--r-ctl); padding: 10px 12px; font: 12px/1.6 var(--f-mono); max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
 .detail .del { color: var(--coral) } .detail .add { color: var(--mint) } .detail.res { color: var(--muted) }
 

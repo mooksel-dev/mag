@@ -26,7 +26,6 @@ const isWords = (tool: ChatTool): boolean =>
 const outcomeOf = (tool: ChatTool): string => {
   if (isSentBack(tool)) return "sent back";
   if (tool.failed) return "failed";
-  if (tool.asked) return "waits for you";
   if (tool.cutOff) return ASKS.has(tool.name) ? "not answered" : "cut off";
   if (!tool.done) return "running";
   return tool.tookMs >= SHOWN_MS ? took(tool.tookMs) : "";
@@ -67,7 +66,7 @@ const Step: React.FC<{ readonly tool: ChatTool }> = (props) => {
               </span>
             )
           : null}
-        <span className={`dur ${tool.asked ? "asks" : ""}`}>{outcomeOf(tool)}</span>
+        <span className="dur">{outcomeOf(tool)}</span>
       </button>
       {open && edit
         ? (
@@ -102,11 +101,15 @@ const Step: React.FC<{ readonly tool: ChatTool }> = (props) => {
   );
 };
 
-/** Tool calls in a row: quieter than speech; a long finished run is one line until it is opened. */
+/**
+ * Tool calls in a row: quieter than speech; a long finished run is one line until it is opened. One the person is asked
+ * about has no line while its card stands at the end of the chat: the card says all of it.
+ */
 export const Steps: React.FC<{ readonly tools: readonly ChatTool[]; /** Listed, however many. */ readonly all?: boolean }> = (props) => {
   const [open, setOpen] = React.useState(false);
   const listed = props.all === true ? props.tools : listedSteps(props.tools);
   const earlier = props.tools.length - listed.length;
+  if (props.tools.every(t => t.asked)) return null;
   return (
     <div className="steps">
       {earlier === 0
@@ -120,7 +123,7 @@ export const Steps: React.FC<{ readonly tools: readonly ChatTool[]; /** Listed, 
             </button>
           )}
       {/* An agent is no step: its row lives as long as it does, and opens its own conversation. */}
-      {(open ? props.tools : listed).map(t => (isAgentCall(t) ? <AgentRow key={t.id} call={t} /> : <Step key={t.id} tool={t} />))}
+      {(open ? props.tools : listed).filter(t => !t.asked).map(t => (isAgentCall(t) ? <AgentRow key={t.id} call={t} /> : <Step key={t.id} tool={t} />))}
     </div>
   );
 };
