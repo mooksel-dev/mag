@@ -138,6 +138,15 @@ export const waitsIn = (session: Session): readonly Wait[] => {
   return waitsOf(session.status === "your-turn" ? (session.background ?? []) : [], session.waits, session.goesOn);
 };
 
+/**
+ * What the end of a session's chat says of that: the same as its row. Not while the session stands at a question, for it
+ * goes on with the answer; nor of the usage limit alone, which the refusal in the chat says itself.
+ */
+export const waitsAtEnd = (session: Session): readonly Wait[] => {
+  const waits = session.status === "needs-you" ? [] : waitsIn(session);
+  return waits.every(wait => wait.kind === "limit") ? [] : waits;
+};
+
 /** What the row of a session says under the pointer of how it stands: what it wants of the person or why it stopped, what else it waits for, what it said last. */
 export const standingLines = (session: Session, titleOf: (topic: string) => string): readonly string[] => {
   const wants = waitsWith(session);

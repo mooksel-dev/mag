@@ -3,7 +3,8 @@ import { api } from "../../preload/api.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
-import { comesBack, waitPieces, waitsOf } from "../../shared/status.ts";
+import { waitsAtEnd } from "../../shared/results.ts";
+import { waitPieces } from "../../shared/status.ts";
 import { asksToCompact, isCompacted, type ChatItem } from "../../shared/transcript.ts";
 import { endedWords, isGoOn, isToldByMessage, unsentWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
@@ -208,11 +209,11 @@ const WorkingFor: React.FC<{ readonly since: string; readonly compacting?: boole
  */
 const GoesOn: React.FC<{ readonly session: Session; readonly agents: ReadonlySet<string>; readonly atWork: boolean; onSession(id: string): void }> = (props) => {
   const background = (props.session.background ?? []).filter(t => !props.agents.has(t.id) && !(props.atWork && t.type === "subagent"));
-  const waits = waitsOf(background, props.session.waits);
+  const waits = waitsAtEnd({ ...props.session, background });
   if (waits.length === 0) return null;
   return (
     <div className="note goes-on">
-      <Dot mark={comesBack(background) ? "working" : "waits"} />
+      <Dot mark={waits.some(wait => wait.kind === "work") ? "working" : "waits"} />
       <span>
         {waitPieces(waits).map(({ text, session }, at) =>
           session ? <button key={at} className="link" onClick={() => props.onSession(session)}>{text}</button> : text)}
@@ -495,7 +496,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           <AgentsContext.Provider value={agents.around}>
             <AgentsLine session={id} calls={agentsLine} />
           </AgentsContext.Provider>
-          {session.status === "your-turn" && !working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
+          {!working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
           {Object.values(chat.questions ?? {})
             .filter(q => q.state === "open" && !callThatAsked(items, q.id))
             .map(q => (

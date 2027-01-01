@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchOf, standingLines, waitsIn, waitsWith, whyStopped, resultsOf, sessionsOf, sessionsByPart, sessionsFrom, type Results } from "./results.ts";
+import { branchOf, standingLines, waitsAtEnd, waitsIn, waitsWith, whyStopped, resultsOf, sessionsOf, sessionsByPart, sessionsFrom, type Results } from "./results.ts";
+import { waitsLine } from "./status.ts";
 import { buildTree } from "./tree.ts";
 import type { Ask, Need, Report, Schedule, Session, Topic } from "./types.ts";
 
@@ -164,6 +165,18 @@ test("What a session left going is told once its turn is over, and the sessions 
   assert.deepEqual(leads({ status: "working", waits: [{ id: "mail", name: "The mail" }] }), []);
   assert.deepEqual(leads({ status: "closed", hidden: true, waits: [{ id: "mail", name: "The mail" }] }), []);
   assert.deepEqual(leads({ status: "your-turn" }), []);
+});
+
+test("The end of a chat says what its session waits for in the words of its row, also when its process is gone, as after mag was closed", () => {
+  const waits = [{ id: "times", name: "Delivery times" }];
+  const goesOn = { at: at(27, 8), after: "u1", model: "opus", mode: "auto" } as const;
+  const end = (patch: Partial<Session>) => waitsLine(waitsAtEnd(session("pay", "shop", at(26, 9), patch)));
+  for (const patch of [{ status: "closed", waits }, { status: "your-turn", waits }, { status: "your-turn", background: [{ id: "1", type: "shell", label: "dev server" }] }, { status: "closed", waits, goesOn }] as const) {
+    assert.equal(end(patch), waitsLine(waitsIn(session("pay", "shop", at(26, 9), patch))));
+  }
+  assert.equal(end({ status: "closed", waits }), "Waits for a session it gave work to: “Delivery times”. When that is done, it goes on by itself.");
+  // At a question it goes on with the answer, and the refusal of the usage limit says by itself when it does.
+  assert.deepEqual([end({ status: "needs-you", waits }), end({ status: "closed", goesOn }), end({ status: "closed", hidden: true, waits }), end({ status: "working", waits })], ["", "", "", ""]);
 });
 
 test("A topic under the page says how it stands with all that is under it", () => {
