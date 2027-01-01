@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { endedWords } from "../shared/process-end.ts";
+import { whyStopped } from "../shared/results.ts";
 import { markOf } from "../shared/status.ts";
 import { openNeeds } from "../shared/needs.ts";
 import type { Need, Session } from "../shared/types.ts";
@@ -195,7 +196,7 @@ test("the API refuses a turn: the session broke off with the harness's words, an
   const mag = await fresh();
   const { id } = mag.sessions.start("", "OVERLOAD");
   await settled(mag, id);
-  assert.equal(markOf(now(mag, id)), "failed");
+  assert.deepEqual([markOf(now(mag, id)), whyStopped(now(mag, id), topic => topic)], ["failed", "API Error: 529 Overloaded. Try again in a moment."]);
   const last = chatOf(mag.sessions, id).at(-1);
   assert.ok(last?.kind === "note" && last.failed && last.text.startsWith("API Error"));
   mag.sessions.send(id, "Try again.", "owner");

@@ -174,7 +174,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .msg-user.pending { opacity: .6 } .msg-user .quoted { display: block; margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 19px } .msg-user .quoted:first-child { margin-top: 0 }
 .msg-user small { display: block; color: var(--faint); font-size: 12px }
 .msg-user { position: relative } .msg-user.other { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted) }
-.msg-user.unsent { background: none; box-shadow: inset 0 0 0 1px var(--line-2) } .msg-user.unsent .link { margin-left: 10px; font-size: 12px }
+.msg-user.unsent { background: none; box-shadow: inset 0 0 0 1px var(--line-2) } .msg-user.unsent > small { display: flex; flex-wrap: wrap; column-gap: 10px } .msg-user.unsent .link { font-size: 12px }
 .msg-user button.quoted { text-align: left; white-space: pre-wrap } .msg-user button.quoted:hover { color: var(--text) }
 .msg-ai { position: relative }
 .msg-acts { position: absolute; z-index: 2; display: flex; opacity: 0; pointer-events: none; color: var(--faint) }
@@ -444,12 +444,12 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .tpage .mag-md { line-height: 21px } .tpage .mag-md p { white-space: normal; margin: 0 0 6px } .tpage .mag-md :is(ul, ol) { margin: 2px 0 6px; padding-left: 18px } .tpage .mag-md li { margin: 2px 0 }
 .prow.two { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: flex-start } .prow.two > :is(.dot, .ic) { margin-top: 3px } .prow.two > .marks { height: 21px }
 .prow + .fold { margin-top: 5px } .prow .x > .said { margin-left: 10px; font-weight: 400; font-size: 13px; color: var(--faint) } .prow:is(.unread, .working) .x > .said { color: var(--muted) }
-.prow.needs .m { color: var(--sun-text) }
+.prow.needs .m:not(.when) { color: var(--sun-text) }
 .tpage .none.aside { margin: 0 0 20px; font-size: 13px }
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
 .fold { display: flex; align-items: center; gap: 4px; text-align: left; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }
 .tpage .names { margin: 3px 0 0; max-width: 90ch; color: var(--faint); overflow-wrap: anywhere } .names button { color: var(--muted) } .names button:hover { color: var(--text); text-decoration: underline }
-.inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) }
+.inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) } .inside > .inside { margin: 0; padding: 0; border: 0 }
 .grp { font-size: 12.5px; color: var(--faint); margin: 6px 0 1px }
 .dec > button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; text-align: left; overflow: hidden; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 6px; overflow-wrap: anywhere }
 .dec > button em { font: 600 11.5px/1 var(--f-body); color: var(--sky); margin-right: 6px } .dec > button:hover { background: var(--hover) } .dec > button i { font-style: normal; color: var(--faint) } .dec.open > button { -webkit-line-clamp: none; font-weight: 550 }

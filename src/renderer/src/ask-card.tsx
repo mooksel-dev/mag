@@ -1,6 +1,7 @@
 import React from "react";
 import { alwaysOf } from "../../shared/ask-always.ts";
-import { toolSummary, toolTitle } from "../../shared/transcript.ts";
+import { askTitle, questionsOf, type Question } from "../../shared/asks.ts";
+import { toolSummary } from "../../shared/transcript.ts";
 import type { Ask, AskAnswer } from "../../shared/types.ts";
 import { FileActsContext } from "./file-acts.ts";
 import { Dot } from "./icons.tsx";
@@ -19,19 +20,7 @@ type AskCardProps = {
   onTerminal(): void;
 };
 
-type Question = {
-  readonly question: string;
-  readonly header?: string;
-  readonly multiSelect?: boolean;
-  readonly options?: readonly { readonly label: string; readonly description?: string }[];
-};
-
 const string = (value: unknown): string => (typeof value === "string" ? value : "");
-
-const questionsOf = (input: Readonly<Record<string, unknown>>): readonly Question[] =>
-  Array.isArray(input.questions)
-    ? (input.questions as readonly Question[]).filter(q => typeof q?.question === "string")
-    : [];
 
 const TerminalButton: React.FC<{ onClick(): void }> = props => (
   <button className="btn quiet" title="Answer in Claude Code's own prompt" onClick={props.onClick}>
@@ -40,7 +29,7 @@ const TerminalButton: React.FC<{ onClick(): void }> = props => (
 );
 
 const QuestionsCard: React.FC<AskCardProps> = (props) => {
-  const questions = questionsOf(props.ask.input);
+  const questions = questionsOf(props.ask);
   const [picked, setPicked] = React.useState<Readonly<Record<string, readonly string[]>>>({});
   const [other, setOther] = React.useState<Readonly<Record<string, string>>>({});
   const answerOf = (q: Question): string =>
@@ -110,7 +99,7 @@ const PlanCard: React.FC<AskCardProps> = (props) => {
     <div className="ask-card">
       <div className="q">
         <Dot mark="needs" />
-        Claude has a plan. Go ahead?
+        {askTitle(props.ask)}
       </div>
       <div className="plan">
         <Prose text={string(props.ask.input.plan)} onFile={(path, how) => acts.ask(path, { session: props.ask.session }, how)} />
@@ -195,10 +184,7 @@ const ToolCard: React.FC<AskCardProps> = (props) => {
     <div className="ask-card" ref={card} data-enter-allows="">
       <div className="q">
         <Dot mark="needs" />
-        Allow
-        {" "}
-        {toolTitle(props.ask.tool)}
-        ?
+        {askTitle(props.ask)}
       </div>
       {why ? <div className="why">{why}</div> : null}
       {detail ? <pre>{detail.length > DETAIL_LIMIT ? `${detail.slice(0, DETAIL_LIMIT)}\n…` : detail}</pre> : null}
@@ -267,7 +253,7 @@ const ToolCard: React.FC<AskCardProps> = (props) => {
 };
 
 export const AskCard: React.FC<AskCardProps> = props =>
-  props.ask.tool === "AskUserQuestion" && questionsOf(props.ask.input).length > 0
+  questionsOf(props.ask).length > 0
     ? (
         <QuestionsCard {...props} />
       )

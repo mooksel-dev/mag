@@ -99,7 +99,7 @@ message without such a line is from an older mag: when Claude did not confirm it
 An older mag reads past these lines. Version 0.4.0 and those before it say "Did not reach Claude" of a message that
 Claude may have begun on. Builds made after 0.4.0 and before these lines send it again by themselves when they open the
 workspace after a session was cut off. So before you go back to any of them, open the workspace once more in the newer
-mag, also after a crash, settle every "May not have reached Claude" with Send or Drop, and quit it while no session
+mag, also after a crash, settle every "May not have reached Claude" with Send again or Drop, and quit it while no session
 works, none has anything running behind it and no report waits to be told: of several from one session an older mag
 tells only the last and counts the others as told. A report for a session you closed waits until you write there.
 

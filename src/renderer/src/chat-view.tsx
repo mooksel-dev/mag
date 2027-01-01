@@ -3,9 +3,10 @@ import { api } from "../../preload/api.ts";
 import { findTopic, titlesTo } from "../../shared/tree.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
-import { comesBack, waitPieces, waitsOf } from "../../shared/status.ts";
+import { waitsAtEnd } from "../../shared/results.ts";
+import { waitPieces } from "../../shared/status.ts";
 import { asksToCompact, isCompacted, type ChatItem } from "../../shared/transcript.ts";
-import { endedWords, isGoOn } from "../../shared/process-end.ts";
+import { endedWords, isGoOn, isToldByMessage, unsentWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
 import { contextUsed } from "../../shared/context-used.ts";
 import { openNeeds } from "../../shared/needs.ts";
@@ -208,11 +209,11 @@ const WorkingFor: React.FC<{ readonly since: string; readonly compacting?: boole
  */
 const GoesOn: React.FC<{ readonly session: Session; readonly agents: ReadonlySet<string>; readonly atWork: boolean; onSession(id: string): void }> = (props) => {
   const background = (props.session.background ?? []).filter(t => !props.agents.has(t.id) && !(props.atWork && t.type === "subagent"));
-  const waits = waitsOf(background, props.session.waits);
+  const waits = waitsAtEnd({ ...props.session, background });
   if (waits.length === 0) return null;
   return (
     <div className="note goes-on">
-      <Dot mark={comesBack(background) ? "working" : "waits"} />
+      <Dot mark={waits.some(wait => wait.kind === "work") ? "working" : "waits"} />
       <span>
         {waitPieces(waits).map(({ text, session }, at) =>
           session ? <button key={at} className="link" onClick={() => props.onSession(session)}>{text}</button> : text)}
@@ -446,7 +447,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
             <div key={m.id} className="msg-user unsent">
               <Sent text={m.text} />
               <small>
-                {m.unclear ? "May not have reached Claude" : "Did not reach Claude"}
+                {unsentWords(m, session.ended)}
                 {closed
                   ? null
                   : (
@@ -455,7 +456,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
                       </button>
                     )}
                 <button className="link" onClick={() => resend(m)}>
-                  Send
+                  {m.unclear ? "Send again" : "Send"}
                 </button>
                 <button className="link" onClick={() => void api().invoke("message:drop", id, m.id).then(readAgain)}>
                   Drop
@@ -463,7 +464,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               </small>
             </div>
           ))}
-          {session.ended && !session.goesOn && session.status === "closed"
+          {session.ended && !session.goesOn && closed && !isToldByMessage(session.ended, unsent)
             ? (
                 <EndedCard
                   ended={session.ended}
@@ -495,7 +496,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           <AgentsContext.Provider value={agents.around}>
             <AgentsLine session={id} calls={agentsLine} />
           </AgentsContext.Provider>
-          {session.status === "your-turn" && !working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
+          {!working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
           {Object.values(chat.questions ?? {})
             .filter(q => q.state === "open" && !callThatAsked(items, q.id))
             .map(q => (

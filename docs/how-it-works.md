@@ -136,10 +136,10 @@ From Enter in the window to the answer in the chat. The names are files under `s
    `missed`. Claude Code sometimes takes several messages as one, as what is left standing in its prompt has the next
    one typed behind it: `reconcile` (`main/journal.ts`) ties each of them to that one, and none counts as lost.
    What was handed to a process that is gone, and is in no transcript, "may not have reached Claude" (`unclear`). mag
-   does not send it again by itself. Send does (`sendAgain`, `main/go-on.ts`), once however often it is pressed, and
-   not when the transcript has it meanwhile. Send permits one sending: the message is `held` again, so when mag is gone
-   before it was typed, it goes in by itself when the session goes on. When mag ends a process, or one ends before it
-   was ready, and no hook at all came since a message was handed over, Claude did not begin on it, and it is `held`
+   does not send it again by itself. Send again does (`sendAgain`, `main/go-on.ts`), once however often it is pressed,
+   and not when the transcript has it meanwhile. It permits one sending: the message is `held` again, so when mag is
+   gone before it was typed, it goes in by itself when the session goes on. When mag ends a process, or one ends before
+   it was ready, and no hook at all came since a message was handed over, Claude did not begin on it, and it is `held`
    again too (`takeBack`, `main/sessions.ts`); not in a session whose hooks do not reach mag.
    A command that is a prompt or a program (`/refund order 7`, `! ls`) is followed as a message is, by its line in the
    transcript. One of Claude Code's own that begins no turn (`/compact`, `/model`; `isOwnCommand` in `main/journal.ts`)
@@ -226,7 +226,7 @@ What no event says, and what mag shows then:
 | No hook reaches mag, though Claude Code runs | its terminal has a footer, or its transcript grows, and no `SessionStart` came | `deaf`: a note in the chat says that nothing of what it does reaches mag |
 | Claude Code opens something of its own in its terminal (a question, a menu) | the screen (`hasDialog`) | `dialog`: the yellow dot; what is sent waits |
 | A message was typed and never taken | twenty quiet seconds and no such line in the transcript, nor one it is a part of | `missed`: the yellow dot, "Did not reach Claude" |
-| A message was handed over and never confirmed, and the process is gone | no such line in the transcript; in the journal `handed`, or nothing on where an older mag had it | "May not have reached Claude", also beside the next process, and `missed`, so the yellow dot, until you press Send or Drop or close the session |
+| A message was handed over and never confirmed, and the process is gone | no such line in the transcript; in the journal `handed`, or nothing on where an older mag had it | "May not have reached Claude" and what ended while it was on its way (`unsentWords`), also beside the next process, and `missed`, so the yellow dot, until you press Send again or Drop or close the session |
 | The process ends in the middle of a turn | the pseudo-terminal's exit | the red `!` and why |
 | An agent the session sent ends, fails or is stopped | the transcript and the agent's files, not a hook: `SubagentStop` does not come for one that was stopped | its own row in the chat |
 | A command left running ends in a turn that is then stopped | the task notification that began that turn | it is off the list |
@@ -270,9 +270,10 @@ Some are left to you, with Have it go on in the chat: a session that was going o
 when mag crashed, one you stopped while it waited for its turn, one that a mag up to 0.4 cut off some time before it was
 last closed, and one that could not be made to go on (`errors.log` says why). One whose process did not start has that
 button too, and goes on with the next start of mag. One whose turn was to begin with a message that Claude may have
-begun on waits with Send and Drop on that message; Have it go on appears once no message stands there unsent. After
-Drop, or when the transcript turns out to have the message, the session still waits for that button. Which of these it
-was stands in the session's row, `ended.leftToPerson`.
+begun on waits with Send again and Drop on that message. The message says that mag was closed, so no card says it a
+second time (`isToldByMessage`); the card with Have it go on appears once no message stands there unsent. After Drop, or
+when the transcript turns out to have the message, the session still waits for that button. Which of these it was stands
+in the session's row, `ended.leftToPerson`.
 
 ## When the usage limit breaks off a turn
 
@@ -400,7 +401,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |
 | `journal.ts` | the journal's lines, and reading them |
 | `needs.ts` | what a session proposed and only the person's word does |
-| `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
+| `asks.ts`, `ask-always.ts`, `screen-ask.ts` | what a session asks, in words, for its card and its row; "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
 | `closing.ts` | what closing a session stops, and what goes on without it, in words |
 | `ends.ts`, `process-end.ts`, `nothing-needed.ts`, `news.ts` | words for work that ended, a process that ended and the message that has its session go on, an answer the person does not need, decisions that changed |
 | `usage-limit.ts` | a turn the usage limit broke off: its refusal in the transcript, until when the limit stands, and when the session goes on by itself or why not |
@@ -409,7 +410,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `server-draft.ts` | a server of the person's own, read from its guide |
 | `tree.ts`, `search.ts`, `find.ts` | the sidebar's tree, ⌘K by name, finding words in a text |
 | `whose.ts`, `roles.ts`, `source.ts` | whose a session and given work are now; what a session is to the others; what a new one goes on from |
-| `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for its panel |
+| `results.ts`, `session-index.ts` | what the work came to, for the page, and how a session stands, in words: what it wants of the person, why it stopped, what it waits for; what a session holds, for its panel |
 | `folder.ts` | how the window names a working folder and says what it gives a session |
 | `session-info.ts`, `start-picks.ts` | model, effort, mode and context of a session; what a topic's next session starts with |
 | `switch-cost.ts`, `context-used.ts` | what another model costs a chat now; how much of its room a chat has used |

@@ -70,9 +70,9 @@ How mag looks and what each part does. The memory of a topic and how its session
 
 - **The tree** on the left holds topics (branches) and their sessions (leaves). A topic has a folder and a bold name;
   the folder is open or shut as the topic is, and under the pointer it turns into the arrow that folds it. A session has
-  one of the marks below, or none. Every topic is always there, in your order; one with no open session in it is dimmer.
-  A session stands under the one that started it, a run of a schedule under its topic with a clock. Rows stay where they
-  are when a status changes. A folded topic shows the marks of what is inside it, also of an older run of a
+  one of the marks below, or none. Every topic is always there, in your order; one with no open session in it or below
+  is dimmer. A session stands under the one that started it, a run of a schedule under its topic with a clock. Rows stay
+  where they are when a status changes. A folded topic shows the marks of what is inside it, also of an older run of a
   schedule that stopped or was not read, and how many open sessions are in it.
 - **Which sessions are listed** is the switch above the tree; it hides no topic. Day lists those that were active in the
   last 24 hours. Last 15 lists the open sessions you wrote in last, fifteen at most, by your own last message and not by
@@ -81,10 +81,11 @@ How mag looks and what each part does. The memory of a topic and how its session
   no row of their own: the latest run is listed with their number, as "+2". An open session that is there only because a
   listed one stands under it is dimmer. How many more open sessions a topic has is a line under those that are listed,
   "7 more…": a click lists them too, until you press the switch again. A topic with none listed and no topics under it
-  stays shut, and its row has their number. A session that would leave the list stays while you have it open, while the
-  pointer is over the tree, and while its menu or the field for its name is open. All lists every session with the time
-  since it was last used, the closed ones dimmer. In each of them a session whose parent was closed, deleted or moved to
-  another topic stands by itself, until a new session takes it over.
+  is shut, with their number on its row: its arrow lists them all, until you fold it or press the switch again. A session
+  that would leave the list stays while you have it open, while the pointer is over the tree, and while its menu or the
+  field for its name is open. All lists every session with the time since it was last used, the closed ones dimmer. In
+  each of them a session whose parent was closed, deleted or moved to another topic stands by itself, until a new session
+  takes it over.
 - **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them into
   its row, and mag remembers that on this computer. Nothing else changes: they go on, and what you have not read stays
   unread. The row then says how many sessions it hides, as "+9". Beside that stands the most important of what they
@@ -96,14 +97,15 @@ How mag looks and what each part does. The memory of a topic and how its session
   permission, a question in Claude Code's form, a plan, something it opened in its terminal, or a session it proposes to
   start or close, which of two decisions holds), or it did not get a message of yours, or may not have got it, and you
   send that one again or drop it. A green ring works: its own turn goes on, or an agent it sent is at it. A red `!`
-  stopped: its last turn broke off on an error, or its process ended while it worked. A blue dot has an answer you have
-  not read, and stands inside the green ring while an agent the session sent is still at it. An hourglass waits, and not
-  for you: its turn is over, and it goes on by itself when what it waits for is done. That is work it gave to another
-  session, a command it left running, a timer it set, or the end of the usage limit that broke its turn off; the mark
-  under the pointer and the end of its chat say which, in one sentence and in the same words, and its row on the topic's
-  page in fewer. A clock is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a
-  chat has going. A check is done. A session without a mark is closed, or has not run here yet. "N need you" and ⌘J go
-  through the ones that need you.
+  stopped: its last turn broke off on an error, its process ended while it worked, or you had it start again in another
+  topic in the middle of its work. A blue dot has an answer you have not read, and stands inside the green ring while an
+  agent the session sent is still at it. An hourglass waits, and not for you: its turn is over, and it goes on by itself
+  when what it waits for is done. That is work it gave to another session, a command it left running, a timer it set, or
+  the end of the usage limit that broke its turn off; the mark under the pointer and the end of its chat say which, in
+  one sentence and in the same words, also once mag was closed and opened again, and its row on the topic's page in
+  fewer. A clock is only for what goes by the clock: a schedule, its runs, and a timer in the list of what a chat has
+  going. A check is done. A session without a mark is closed, or has not run here yet. "N need you" and ⌘J go through
+  the ones that need you.
 - **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
   puts in its own form comes as a card in the chat, and the session waits for it with a yellow dot. A question at the
   end of an answer is a part of that answer: the session has a blue dot until you have read it, and you answer in the
@@ -146,8 +148,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   next message, in the same conversation. One at work, or with something still running, goes on as it is: a move stops
   nothing. As long as the two topics differ, a line under its chat says so, "Still has the context of Refunds, until it
   starts again", and Switch to Returns now starts it again at once, after it has said what that stops. What was still
-  going then stands at the end of its chat until its next turn, with Have it go on beside it. A `/clear` or a compaction
-  brings the new topic too.
+  going then stands at the end of its chat until its next turn, with Have it go on beside it. One this cut off in the
+  middle of its work has the red `!` until then, and its row on a topic's page says that it was cut off when it started
+  again, and in which topic; it does not go on by itself. A `/clear` or a compaction brings the new topic too.
 - **Make a topic of this…** in a session's menu is for a talk that has grown into a direction of its own. The page has
   the session's name as the topic's, and lists the sessions that go along: this one, and the open ones under it, ticked.
   The topic is made in the one the session stands in, so all that holds there holds in it too; its other sessions,
@@ -159,10 +162,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   at work stop) and its schedules. The folder goes to the Trash, from where you can put it back by hand; the sessions
   are deleted as with Delete on each, their conversations in the Trash. The workspace's own topic cannot be deleted.
 - **A topic's page** is for coming back to the work: what needs you, what is new, what goes on. It is one column, and
-  what stands in one part is not listed again in another. Needs you has a line for each session that waits for you, and
-  for each question about two decisions that cannot both hold: a click leads into the session, where you answer. Stopped
-  has those with the red `!`. Only you can do is a line that opens to what is to be done outside mag (sign a contract,
-  ask a customer), as a session wrote it down for you; a click on one puts it in the box. Unread is what you have not
+  what stands in one part is not listed again in another. Needs you has each session that waits for you, with what it
+  wants under the name: the question itself and how many more there are, what it asks you to allow, that it has a plan,
+  or that only its terminal shows what it asks. So has each question about two decisions that cannot both hold. A click
+  leads into the session, where you answer. Stopped has those with the red `!`, each with why: the error, in Claude
+  Code's words when it gave any, how its process ended, or that it was cut off when it started again in another topic.
+  Only you can do is what is to be done outside mag (sign a contract, ask a customer), as a session wrote it down for
+  you: one thing as it is, more of them behind a line; a click on one puts it in the box. Unread is what you have not
   read yet, with what came of it under the name, and each report for a session of the topic you closed: a click leads to
   where it was said, and that session is told with your next message there. Under it are Continue in a new session,
   which starts from the report, and Dismiss, for one you do not need: it leaves the page and nobody is told. Going on is
@@ -170,10 +176,11 @@ How mag looks and what each part does. The memory of a topic and how its session
   Going on are about the topics under this one too, with the topic's name before the session's. Each subtopic with any
   of that is a line that says how many of its sessions need you, stopped, are unread or work, with the reports that wait
   there among the unread, and how much there only you can do; the others are one line of names, "Nothing unread in
-  Refunds, Search". Then come the topic's other sessions, a line each with what the session said last, and those you closed
-  behind a line; the workspace's page has instead what the work came to in all topics, by the day. Schedules lists every
-  schedule of the topic and of the topics under it, with where it is and when it runs; with none there is one line that
-  makes one. A long part shows its first rows, and a line brings the rest.
+  Refunds, Search". Then come the topic's other sessions, a line each with what the session said last, and those you
+  closed behind a line; the workspace's page has instead what the work came to in all topics, by the day. Schedules
+  lists every schedule of the topic and of the topics under it, with where it is and when it runs; with none there is
+  one line that makes one. A long part shows its first rows, and a line with an arrow under them, such as "6 more",
+  opens to the rest and folds it again.
 - **What sessions here know** is the last line of the page: the decisions, the state, the files in the topic's folder
   and what holds from the topics above. The sessions read and keep all that; you need it only to look something up, so
   it is closed until you click it, or until a hit in Find anything or a receipt leads you to a decision. A decision
@@ -238,12 +245,14 @@ How mag looks and what each part does. The memory of a topic and how its session
   when a turn is over, such as an offer to set something up. mag looks at the screen before it types: the chat then
   shows the question, or a button to the terminal, and your message waits. One that Claude Code never took, because the
   session quit first or because its terminal took the keys for something else, stays in the chat as "Did not reach
-  Claude", with Send and Drop. "May not have reached Claude" is one that was on its way when mag or Claude Code ended:
-  Claude may have begun on it, so look at what is done before you press Send. mag does not send it again by itself, nor
-  what you sent after it. One that still waited in mag when you quit goes in once the session goes on. Messages that
-  Claude Code took together stand in the chat as the one message it made of them. Esc or the Stop button stops the
-  session; the button stands beside Send for as long as the session works. A message Claude had not begun to answer is
-  then back in the box, to change and send again: Claude Code takes it out of the conversation.
+  Claude", with Send and Drop. "May not have reached Claude" is one that was on its way when mag or Claude Code ended,
+  and it says which: Claude may have begun on it, so look at what is done before you press Send again. mag does not send
+  it again by itself, nor what you sent after it. When it was mag that was closed, that is all the chat says of it;
+  after Drop it says that the session was cut off, with Have it go on. One that still waited in mag when you quit goes
+  in once the session goes on. Messages that Claude Code took together stand in the chat as the one message it made of
+  them. Esc or the Stop button stops the session; the button stands beside Send for as long as the session works. A
+  message Claude had not begun to answer is then back in the box, to change and send again: Claude Code takes it out of
+  the conversation.
 - **What you can do with a message** shows beside it under the pointer. Reply quotes it, or the words you marked in it,
   over your answer; a click on a quote leads to the message it is from. Edit takes a message of yours into the box to
   say it in other words, and Go back to here goes on from an earlier answer. With these two nothing changes before you

@@ -1,5 +1,8 @@
+import { askWords } from "./asks.ts";
+import { startedAgainWords } from "./closing.ts";
 import { needWords, openNeeds } from "./needs.ts";
-import { markOf, waitsOf, type Mark, type Wait } from "./status.ts";
+import { endedWords } from "./process-end.ts";
+import { firstLine, isCutByStartingAgain, markOf, waitsLine, waitsOf, type Mark, type Wait } from "./status.ts";
 import { dayLabel } from "./time.ts";
 import { countMarks, currentIn, isLive, isWithin, workIn } from "./tree.ts";
 import type { Report, Schedule, Session, Topic } from "./types.ts";
@@ -13,8 +16,8 @@ export type Day = { readonly day: string; readonly rows: readonly Session[] };
 export type Results = {
   /** What they said last, by the day they said it, the newest first. */
   readonly days: readonly Day[];
-  /** How many more there are than were asked for. */
-  readonly rest: number;
+  /** Those before them, in the same order, when there are more than were asked for. */
+  readonly earlier: readonly Session[];
 };
 
 /** When the session said what it said last. */
@@ -27,7 +30,7 @@ export const resultsOf = (sessions: readonly Session[], shown: number, at = new 
   const days = [...new Set(listed.map(s => dayLabel(saidAt(s), at)))];
   return {
     days: days.map(day => ({ day, rows: listed.filter(s => dayLabel(saidAt(s), at) === day) })),
-    rest: all.length - listed.length,
+    earlier: all.slice(shown),
   };
 };
 
@@ -94,13 +97,37 @@ const MISSED: Readonly<Record<NonNullable<Session["missed"]>, string>> = {
   unclear: "A message may not have reached Claude",
 };
 
-/** Why a session waits for the person, where a line can say it: what it proposed, a dialog, a lost message; "" for one that waits in its own chat only. */
-export const waitsWith = (session: Session): string =>
-  [
-    ...(session.dialog ? ["Claude Code asks something in its terminal"] : session.missed ? [MISSED[session.missed]] : []),
+/**
+ * What a session wants of the person, in a line: what it asks in its chat, or that only its terminal shows that; a message
+ * that was lost, what it proposed. "" for one that wants nothing of them.
+ */
+export const waitsWith = (session: Session): string => {
+  const asked = (session.asks ?? []).map(askWords);
+  const isInTerminal = session.dialog || (session.status === "needs-you" && asked.length === 0);
+  return [
+    ...asked,
+    ...(isInTerminal ? ["Claude Code asks something in its terminal"] : []),
+    ...(session.missed && !session.dialog ? [MISSED[session.missed]] : []),
     ...(session.asksWhich ? ["Asks which of two statements holds"] : []),
     ...openNeeds(session).map(needWords),
   ].join(" · ");
+};
+
+/** Why a session stopped, in a line; "" for one that did not. */
+export const whyStopped = (session: Session, titleOf: (topic: string) => string): string => {
+  if (markOf(session) !== "failed") return "";
+  // Of a session's first turn nobody wrote down when it began.
+  const { began = "", ended, saidAt = "", lastMessage } = session;
+  // Only a start that failed left words of its own.
+  if (ended) return [endedWords(ended).title, firstLine(ended.said)].filter(Boolean).join(": ");
+  if (isCutByStartingAgain(session)) {
+    // It goes by the topic it started again in, also once it was moved on from there.
+    const { topic } = session.goesBy ?? session;
+    return startedAgainWords(topic === null ? "" : titleOf(topic));
+  }
+  // The harness's own words for an error are the last thing said in that turn; an answer from before it is no reason.
+  return (saidAt >= began && lastMessage) || "Its turn broke off on an error";
+};
 
 /**
  * What a session waits for that is not the person; nothing while it is at work itself, nor once the person closed it,
@@ -109,6 +136,23 @@ export const waitsWith = (session: Session): string =>
 export const waitsIn = (session: Session): readonly Wait[] => {
   if (session.hidden || session.status === "working" || session.status === "starting") return [];
   return waitsOf(session.status === "your-turn" ? (session.background ?? []) : [], session.waits, session.goesOn);
+};
+
+/**
+ * What the end of a session's chat says of that: the same as its row. Not while the session stands at a question, for it
+ * goes on with the answer; nor of the usage limit alone, which the refusal in the chat says itself.
+ */
+export const waitsAtEnd = (session: Session): readonly Wait[] => {
+  const waits = session.status === "needs-you" ? [] : waitsIn(session);
+  return waits.every(wait => wait.kind === "limit") ? [] : waits;
+};
+
+/** What the row of a session says under the pointer of how it stands: what it wants of the person or why it stopped, what else it waits for, what it said last. */
+export const standingLines = (session: Session, titleOf: (topic: string) => string): readonly string[] => {
+  const wants = waitsWith(session);
+  const stopped = whyStopped(session, titleOf);
+  const said = session.lastMessage === stopped ? "" : session.lastMessage;
+  return [wants && `Waits for you: ${wants}`, stopped && `Stopped: ${stopped}`, waitsLine(waitsIn(session)), said].filter(Boolean);
 };
 
 /** How a topic under this one stands, with all that is under it. */

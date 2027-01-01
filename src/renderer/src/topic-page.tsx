@@ -1,12 +1,12 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { branchOf, resultsOf, saidAt, sessionsByPart, sessionsOf, waitsIn, waitsWith, type Branch } from "../../shared/results.ts";
+import { branchOf, resultsOf, saidAt, sessionsByPart, sessionsOf, standingLines, waitsIn, waitsWith, whyStopped, type Branch } from "../../shared/results.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
-import { briefWait, markOf, saidLine, waitsLine } from "../../shared/status.ts";
+import { briefWait, markOf, saidLine } from "../../shared/status.ts";
 import { clock, shortClock, timeOf } from "../../shared/time.ts";
 import { plainText } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
-import type { Disagreement, Report, Schedule, Session, Topic, TopicPage, Workspace } from "../../shared/types.ts";
+import type { Disagreement, OnlyYou, Report, Schedule, Session, Topic, TopicPage, Workspace } from "../../shared/types.ts";
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
 import { FileActsContext } from "./file-acts.ts";
@@ -105,9 +105,20 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const above = new Set([...parts.needYou, ...parts.stopped, ...parts.unread, ...parts.goingOn]);
   const bare = isBare(page, topic, sessions, schedules);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
-  const row = (s: Session, when = shortClock(saidAt(s))) => (
-    <SessionRow key={s.id} session={s} schedule={schedules.find(of => of.id === s.schedule)} place={placeOf(s)} when={when} onOpen={() => props.onSession(s.id)} />
+  const row = (s: Session, when = shortClock(saidAt(s)), isUnderItsMark = false) => (
+    <SessionRow
+      key={s.id}
+      session={s}
+      schedule={schedules.find(of => of.id === s.schedule)}
+      place={placeOf(s)}
+      when={when}
+      isUnderItsMark={isUnderItsMark}
+      titleOf={path => titleOf(props.workspace.tree, path)}
+      onOpen={() => props.onSession(s.id)}
+    />
   );
+  /** Under "Needs you" and "Stopped": what it said last came before that, so its time is when it was active last. */
+  const markedRow = (s: Session) => row(s, shortClock(s.lastActiveAt), true);
 
   return (
     <>
@@ -139,7 +150,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
                 <Rows shown={NEWS_SHOWN}>
                   {[
                     ...page.questions.map(q => <AskedRow key={q.id} question={q} sessions={sessions} placeOf={placeOf} onOpen={props.onSession} />),
-                    ...needYou.map(s => row(s)),
+                    ...needYou.map(markedRow),
                   ]}
                 </Rows>
               </Section>
@@ -148,27 +159,11 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
         {parts.stopped.length > 0
           ? (
               <Section title="Stopped">
-                <Rows shown={NEWS_SHOWN}>{parts.stopped.map(s => row(s))}</Rows>
+                <Rows shown={NEWS_SHOWN}>{parts.stopped.map(markedRow)}</Rows>
               </Section>
             )
           : null}
-        {onlyYou.length > 0
-          ? (
-              <FoldedSection title="Only you can do" note={onlyYou.length === 1 ? "1 thing" : `${onlyYou.length} things`}>
-                {onlyYou.map(item => (
-                  <button
-                    key={item.text}
-                    className="prow only-you"
-                    title="Puts it in the message: say that it is done, or ask for help"
-                    onClick={() => props.onWrite(item.text)}
-                  >
-                    <PersonIcon />
-                    <span className="x">{item.text}</span>
-                  </button>
-                ))}
-              </FoldedSection>
-            )
-          : null}
+        {onlyYou.length > 0 ? <OnlyYouCanDo items={onlyYou} onWrite={props.onWrite} /> : null}
         {unread.length + reports.length > 0
           ? (
               <Section title="Unread">
@@ -190,6 +185,23 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
       </div>
     </>
   );
+};
+
+/** What is to be done outside mag. One thing takes no more room than the line that would fold it, so it is not folded. */
+const OnlyYouCanDo: React.FC<{ readonly items: readonly OnlyYou[]; onWrite(text: string): void }> = ({ items, onWrite }) => {
+  const title = "Only you can do";
+  const rows = items.map(item => (
+    <button
+      key={item.text}
+      className="prow only-you"
+      title="Puts it in the message: say that it is done, or ask for help"
+      onClick={() => onWrite(item.text)}
+    >
+      <PersonIcon />
+      <span className="x">{item.text}</span>
+    </button>
+  ));
+  return rows.length === 1 ? <Section title={title}>{rows}</Section> : <FoldedSection title={title} note={`${rows.length} things`}>{rows}</FoldedSection>;
 };
 
 /** Every schedule of the topic, its own first, then those of the topics under it; with none, the way to make one. */
@@ -290,7 +302,7 @@ const AskedRow: React.FC<AskedRowProps> = (props) => {
         {name}
         <span className="came">{`Which holds? ${question.why}`}</span>
       </span>
-      <span className="m">waits for you</span>
+      <span className="m when">{shortClock(question.at)}</span>
     </button>
   );
 };
@@ -329,40 +341,43 @@ type SessionRowProps = {
   readonly schedule?: Schedule;
   /** The topic it is in, when it is not this one. */
   readonly place: string;
-  /** When it said what it said last. */
+  /** When it said what it said last, or came to how it stands. */
   readonly when: string;
+  /** The heading above it says that it waits for the person, or stopped: the row need not. */
+  readonly isUnderItsMark?: boolean;
+  titleOf(topic: string): string;
   onOpen(): void;
 };
 
 /**
- * A session: its name, and what it said last, or why it waits for the person; what it asks is in its chat. That stands
- * beside the name, and under it where it is news to them: there it has the room to be read.
+ * A session: its name, and what it said last, what it wants of the person, or why it stopped; they answer in its chat.
+ * That stands beside the name, and under it where it is news to them: there it has the room to be read.
  */
 export const SessionRow: React.FC<SessionRowProps> = (props) => {
   const { session } = props;
   const mark = markOf(session);
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
-  const waits = waitsWith(session);
-  const going = waitsIn(session);
+  const why = mark === "needs" ? waitsWith(session) : whyStopped(session, props.titleOf);
   // What it said before the turn it is in is no news of that turn; with its own turn over it has answered, also while an agent of it works.
   const isInTurn = session.status === "working" || session.status === "starting";
   const answer = isInTurn ? "" : saidLine(session.lastMessage, 200);
-  const waitsFor = going.map(briefWait).join(" · ");
-  const isNews = mark === "needs" || mark === "unread";
+  const waitsFor = waitsIn(session).map(briefWait).join(" · ");
+  const isNews = why !== "" || mark === "unread";
   const said = isNews ? "" : [waitsFor, answer].filter(Boolean).join(" · ");
+  const word = props.isUnderItsMark ? "" : mark === "needs" ? "waits for you" : mark === "failed" ? "stopped" : isInTurn ? "working" : "";
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
-      title={[name, waits && `Waits for you: ${waits}`, waitsLine(going), session.lastMessage].filter(Boolean).join("\n\n")}
+      title={[name, ...standingLines(session, props.titleOf)].join("\n\n")}
       onClick={props.onOpen}
     >
       <SessionDot session={session} />
       <span className="x">
         {name}
         {said ? <span className="said">{said}</span> : null}
-        {isNews ? [mark === "needs" ? waits : answer, waitsFor].filter(Boolean).map(line => <span key={line} className="came">{line}</span>) : null}
+        {isNews ? [why || answer, waitsFor].filter(Boolean).map(line => <span key={line} className="came">{line}</span>) : null}
       </span>
-      <span className="m">{mark === "needs" ? "waits for you" : mark === "failed" ? "stopped" : isInTurn ? "working" : props.when}</span>
+      {word ? <span className="m">{word}</span> : <span className="m when">{props.when}</span>}
     </button>
   );
 };
@@ -378,7 +393,6 @@ const Sessions: React.FC<OwnProps> = (props) => {
   const own = sessionsOf(props.topic.path, props.sessions, props.schedules);
   const open = own.open.filter(s => !props.above.has(s));
   const { closed } = own;
-  const [shown, setShown] = React.useState(CLOSED_SHOWN);
   if (open.length + closed.length === 0) return null;
   return (
     <Section title={own.open.length > open.length ? "Other sessions" : "Sessions"}>
@@ -386,16 +400,7 @@ const Sessions: React.FC<OwnProps> = (props) => {
       {closed.length > 0
         ? (
             <Folded title={`${closed.length} closed`} hint="Their conversations are kept: any of them opens again">
-              {closed.slice(0, shown).map(s => props.row(s))}
-              {closed.length > shown
-                ? (
-                    <button className="fold" onClick={() => setShown(shown + CLOSED_SHOWN)}>
-                      {closed.length - shown}
-                      {" "}
-                      earlier
-                    </button>
-                  )
-                : null}
+              <Rows shown={CLOSED_SHOWN}>{closed.map(s => props.row(s))}</Rows>
             </Folded>
           )
         : null}
@@ -472,27 +477,33 @@ type LatestProps = {
 };
 
 /** What the work in the whole workspace came to lately, by the day; read off the sessions, never written down. */
-const Latest: React.FC<LatestProps> = (props) => {
-  const [shown, setShown] = React.useState(RESULTS_SHOWN);
-  const { days, rest } = resultsOf(props.sessions, shown);
-  if (days.length === 0) return null;
+const Latest: React.FC<LatestProps> = props =>
+  props.sessions.length === 0
+    ? null
+    : (
+        <Section title="Latest">
+          <ResultsByDay {...props} shown={RESULTS_SHOWN} />
+        </Section>
+      );
+
+/** The first of them, and the others folded under them: a workspace has very many, so that fold too begins with its first ones. */
+const ResultsByDay: React.FC<LatestProps & { readonly shown: number }> = ({ sessions, shown, row }) => {
+  const { days, earlier } = resultsOf(sessions, shown);
   return (
-    <Section title="Latest">
+    <>
       {days.map(({ day, rows }) => (
         <React.Fragment key={day}>
           <div className="grp">{day}</div>
-          {rows.map(s => props.row(s, timeOf(saidAt(s))))}
+          {rows.map(s => row(s, timeOf(saidAt(s))))}
         </React.Fragment>
       ))}
-      {rest > 0
+      {earlier.length > 0
         ? (
-            <button className="fold" onClick={() => setShown(shown + RESULTS_MORE)}>
-              {rest}
-              {" "}
-              earlier
-            </button>
+            <Folded title={`${earlier.length} earlier`}>
+              <ResultsByDay sessions={earlier} shown={RESULTS_MORE} row={row} />
+            </Folded>
           )
         : null}
-    </Section>
+    </>
   );
 };

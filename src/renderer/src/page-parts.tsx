@@ -82,22 +82,13 @@ export const Folded: React.FC<{ readonly title: string; readonly hint?: string; 
   );
 };
 
-/** The first rows of a list, and a line that brings the rest. */
-export const Rows: React.FC<{ readonly shown: number; readonly children: readonly React.ReactNode[] }> = (props) => {
-  const [all, setAll] = React.useState(false);
-  const rest = all ? 0 : props.children.length - props.shown;
+/** The first rows of a list, and the others folded under them. `openFor`: as of a fold, for what is among the others. */
+export const Rows: React.FC<{ readonly shown: number; readonly children: readonly React.ReactNode[] } & OpensFor> = (props) => {
+  const others = props.children.slice(props.shown);
   return (
     <>
-      {rest > 0 ? props.children.slice(0, props.shown) : props.children}
-      {rest > 0
-        ? (
-            <button className="fold" onClick={() => setAll(true)}>
-              {rest}
-              {" "}
-              more
-            </button>
-          )
-        : null}
+      {props.children.slice(0, props.shown)}
+      {others.length > 0 ? <Folded title={`${others.length} more`} openFor={props.openFor}>{others}</Folded> : null}
     </>
   );
 };

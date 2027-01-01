@@ -1,6 +1,6 @@
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { stripAnsi } from "./session-info.ts";
-import type { BackgroundTask, SessionStatus } from "./types.ts";
+import type { BackgroundTask, SessionStatus, Unsent } from "./types.ts";
 
 // How a session's process ended when nobody ended it: what the person reads of it, and what the list marks. A process
 // that ends while the session does nothing is no news: the next message starts it again. And the message that has a session
@@ -76,6 +76,16 @@ export const endedWords = ({ why, was }: Ended): EndedWords => {
 
 /** Also when it could not start after that. */
 export const isCutOffByMag = ({ why, was }: Ended): boolean => why === "mag" || (why !== "work" && was !== undefined);
+
+/** What stands under a message that was sent and is not in the conversation. `ended`: how the process of its session ended, as long as that is known. */
+export const unsentWords = ({ unclear }: Unsent, ended?: Ended): string => {
+  if (!unclear) return "Did not reach Claude";
+  const what = !ended ? "mag or Claude Code was closed" : isCutOffByMag(ended) ? "mag was closed" : "Claude Code ended";
+  return `May not have reached Claude: ${what} while it was on its way. Look at what is done before you send it again.`;
+};
+
+/** Whether such a message says it all already: that mag was closed, and what to do about it. A process that ended by itself or did not start has more to say. */
+export const isToldByMessage = ({ why }: Ended, unsent: readonly Unsent[]): boolean => why === "mag" && unsent.some(m => m.unclear);
 
 const NOBODY = "Nobody typed this message.";
 const LEADS = {

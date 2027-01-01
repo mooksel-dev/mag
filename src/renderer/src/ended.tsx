@@ -1,6 +1,7 @@
 import React from "react";
 import { stoppedIn, stoppedLine } from "../../shared/closing.ts";
 import { endedWords, type Ended } from "../../shared/process-end.ts";
+import { isCutByStartingAgain } from "../../shared/status.ts";
 import type { Session } from "../../shared/types.ts";
 import { Dot } from "./icons.tsx";
 import { canTakeOver } from "./sources.tsx";
@@ -74,12 +75,13 @@ export const ClosedCard: React.FC<ClosedCardProps> = ({ session, onOpenAgain, on
   );
 };
 
-/** At the end of the chat of a session whose process was ended while it was going: what nobody finished. */
+/** At the end of the chat of a session whose process was ended while it was going: what nobody finished, with the mark the session has for it. */
 export const StoppedNote: React.FC<{ readonly session: Session; onGoOn?(): void }> = ({ session, onGoOn }) => {
   const stopped = stoppedIn(session);
   if (!stopped) return null;
   return (
     <div className="note goes-on">
+      {isCutByStartingAgain(session) ? <Dot mark="failed" /> : null}
       <span>
         {stoppedLine(stopped)}
         {" "}

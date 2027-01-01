@@ -366,7 +366,7 @@ export type Session = StartedFrom & {
   readonly refusedUntil?: RefusedUntil;
   /** Its process ended by itself before it was done: why, until the session goes on. */
   readonly ended?: Ended;
-  /** What was going when it was closed, or started again in another topic, until it begins a turn. It marks nothing. */
+  /** What was going when it was closed, or started again in another topic, until it begins a turn. One that was at work when it started again has stopped. */
   readonly stopped?: Stopped;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
   readonly deaf?: true;
@@ -374,8 +374,10 @@ export type Session = StartedFrom & {
   readonly onlyOpens?: true;
   /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
   readonly dialog?: true;
-  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear): it stands there with Send and Drop. */
+  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear): it stands there until the person sends or drops it. */
   readonly missed?: "lost" | "unclear";
+  /** What it asks in its chat now. Only the window puts it here: main tells of asks apart from the sessions. */
+  readonly asks?: readonly Ask[];
   /** It asked which of two statements holds, and the person has not picked. */
   readonly asksWhich?: true;
   /** The schedule it is a run of. */

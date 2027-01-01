@@ -190,14 +190,12 @@ const From: React.FC<{ readonly entry: Entry; readonly origin?: Origin; readonly
 /** Decisions, a line each; one opens to all its words. */
 const Entries: React.FC<EntriesProps> = (props) => {
   const [open, setOpen] = React.useState("");
-  const [all, setAll] = React.useState(false);
   const box = React.useRef<HTMLDivElement>(null);
   const list = newestFirst(props.entries);
   const { goTo } = props;
-  // Before it is drawn: the frame that scrolls has to find the whole list there.
+  // Before it is drawn: the frame that scrolls has to find it open.
   React.useLayoutEffect(() => {
     if (!goTo || !list.some(e => e.id === goTo.id)) return;
-    setAll(true);
     setOpen(goTo.id);
     const frame = requestAnimationFrame(() => {
       const entry = box.current?.querySelector(`[data-entry="${CSS.escape(goTo.id)}"]`);
@@ -206,43 +204,35 @@ const Entries: React.FC<EntriesProps> = (props) => {
     });
     return () => cancelAnimationFrame(frame);
   }, [goTo]);
-  const rest = all ? 0 : list.length - props.shown;
   return (
     <div ref={box}>
-      {(rest > 0 ? list.slice(0, props.shown) : list).map(e => (
-        <div key={e.id} data-entry={e.id} className={`dec ${open === e.id ? "open" : ""}`}>
-          <button onClick={() => setOpen(open === e.id ? "" : e.id)} aria-expanded={open === e.id}>
-            {props.newFrom && (props.origins?.[e.id]?.at ?? "") > props.newFrom ? <em>New</em> : null}
-            {e.lead}
-            {e.kind === "leaning" ? <i> leaning</i> : null}
-            {e.by
+      <Rows shown={props.shown} openFor={list.slice(props.shown).some(e => e.id === goTo?.id) ? goTo : null}>
+        {list.map(e => (
+          <div key={e.id} data-entry={e.id} className={`dec ${open === e.id ? "open" : ""}`}>
+            <button onClick={() => setOpen(open === e.id ? "" : e.id)} aria-expanded={open === e.id}>
+              {props.newFrom && (props.origins?.[e.id]?.at ?? "") > props.newFrom ? <em>New</em> : null}
+              {e.lead}
+              {e.kind === "leaning" ? <i> leaning</i> : null}
+              {e.by
+                ? (
+                    <i title={e.by === "Claude" ? "Claude decided this itself; your word goes before it" : `${e.by} decided this`}>
+                      {" "}
+                      {e.by}
+                    </i>
+                  )
+                : null}
+            </button>
+            {open === e.id
               ? (
-                  <i title={e.by === "Claude" ? "Claude decided this itself; your word goes before it" : `${e.by} decided this`}>
-                    {" "}
-                    {e.by}
-                  </i>
+                  <div className="whole">
+                    {pastLead(e) ? <Prose text={pastLead(e)} onFile={props.onFile} /> : null}
+                    <From entry={e} origin={props.origins?.[e.id]} onSession={props.onSession} />
+                  </div>
                 )
               : null}
-          </button>
-          {open === e.id
-            ? (
-                <div className="whole">
-                  {pastLead(e) ? <Prose text={pastLead(e)} onFile={props.onFile} /> : null}
-                  <From entry={e} origin={props.origins?.[e.id]} onSession={props.onSession} />
-                </div>
-              )
-            : null}
-        </div>
-      ))}
-      {rest > 0
-        ? (
-            <button className="fold" onClick={() => setAll(true)}>
-              {rest}
-              {" "}
-              more
-            </button>
-          )
-        : null}
+          </div>
+        ))}
+      </Rows>
     </div>
   );
 };
