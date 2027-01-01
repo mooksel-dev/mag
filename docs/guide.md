@@ -174,17 +174,17 @@ How mag looks and what each part does. The memory of a topic and how its session
   leads into the session, where you answer. Stopped has those with the red `!`, each with why: the error, in Claude
   Code's words when it gave any, how its process ended, or that it was cut off when it started again in another topic.
   Only you can do is what is to be done outside mag (sign a contract, ask a customer), as a session wrote it down for
-  you: one thing as it is, more of them behind a line; a click on one puts it in the box. Unread is what you have not
-  read yet, with what came of it under the name, and each report for a session of the topic you closed: a click leads to
-  where it was said, and that session is told with your next message there. Under it are Continue in a new session,
-  which starts from the report, and Don't pass it on, for one you do not need: it leaves the page, and nobody is told.
-  Going on is what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Stopped,
-  Unread and Going on are about the topics under this one too, with the topic's name before the session's. Each subtopic
-  with any of that is a line that says how many of its sessions need you, stopped, are unread or work, how many reports
-  wait there, and how much there only you can do; the others are one line of names, "Nothing unread in Refunds,
-  Search". Then come the topic's other sessions, a line each with what the session said last, and
-  those you closed behind a line. The workspace's page has instead what the work came to in all topics, by the day, and
-  has it before the topics, which the tree beside it shows already.
+  you: one thing as it is, more of them behind a line; a click on one puts it in the box, and on one of a topic under
+  this one leads to that topic's page. Unread is what you have not read yet, with what came of it under the name, and
+  each report for a session of the topic you closed: a click leads to where it was said, and that session is told with
+  your next message there. Under it are Continue in a new session, which starts from the report, and Don't pass it on,
+  for one you do not need: it leaves the page, and nobody is told. Going on is what works now, and after it the sessions
+  that wait, and not for you, with what for. Needs you, Stopped, Only you can do, Unread and Going on are about the
+  topics under this one too, with the topic's name in front. Each subtopic with any sessions that need you, stopped, are
+  unread or work, or with reports that wait there, is a line that says how many; the others are one line of names,
+  "Nothing unread in Refunds, Search". Then come the topic's other sessions, a line each with what the session said
+  last, and those you closed behind a line. The workspace's page has instead what the work came to in all topics, by the
+  day, and has it before the topics, which the tree beside it shows already.
   Schedules lists every schedule of the topic and of the topics under it, with where it is and when it runs; with none
   there is one line that makes one. A long part shows its first rows, and a line with an arrow under them, such as "6
   more", opens to the rest and folds it again.

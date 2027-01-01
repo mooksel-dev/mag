@@ -6,7 +6,7 @@ import { briefWait, markOf, saidLine } from "../../shared/status.ts";
 import { clock, shortClock, timeOf } from "../../shared/time.ts";
 import { plainText } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
-import type { Disagreement, OnlyYou, Report, Schedule, Session, Topic, TopicPage, Workspace } from "../../shared/types.ts";
+import type { Disagreement, Report, Schedule, Session, Topic, TopicPage, Workspace } from "../../shared/types.ts";
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
 import { FileActsContext } from "./file-acts.ts";
@@ -95,7 +95,6 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const newFrom = useLastVisit(props.workspace.root, topic.path);
   const acts = React.useContext(FileActsContext);
   const brief = briefLine(page.brief);
-  const onlyYou = page.onlyYou.filter(item => item.topic === topic.path);
   const reports = page.reports.filter(r => r.topic === topic.path);
   const parts = sessionsByPart(topic.path, sessions, schedules);
   // One that asked which of two statements holds stands there with its question.
@@ -167,7 +166,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               </Section>
             )
           : null}
-        {onlyYou.length > 0 ? <OnlyYouCanDo items={onlyYou} onWrite={props.onWrite} /> : null}
+        {page.onlyYou.length > 0 ? <OnlyYouCanDo {...props} /> : null}
         {unread.length + reports.length > 0
           ? (
               <Section title="Unread">
@@ -193,20 +192,26 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   );
 };
 
-/** What is to be done outside mag. One thing takes no more room than the line that would fold it, so it is not folded. */
-const OnlyYouCanDo: React.FC<{ readonly items: readonly OnlyYou[]; onWrite(text: string): void }> = ({ items, onWrite }) => {
+/**
+ * What is to be done outside mag. What stands in a topic under this one leads to that topic's page: what the person has to
+ * say about it belongs there. One thing takes no more room than the line that would fold it, so it is not folded.
+ */
+const OnlyYouCanDo: React.FC<TopicSectionsProps> = ({ page, topic, workspace, onTopic, onWrite }) => {
   const title = "Only you can do";
-  const rows = items.map(item => (
-    <button
-      key={item.text}
-      className="prow only-you"
-      title="Puts it in the message: say that it is done, or ask for help"
-      onClick={() => onWrite(item.text)}
-    >
-      <PersonIcon />
-      <span className="x">{item.text}</span>
-    </button>
-  ));
+  const rows = page.onlyYou.map((item) => {
+    const isHere = item.topic === topic.path;
+    return (
+      <button
+        key={`${item.topic}:${item.text}`}
+        className="prow only-you"
+        title={isHere ? "Puts it in the message: say that it is done, or ask for help" : "To the page of its topic"}
+        onClick={() => (isHere ? onWrite(item.text) : onTopic(item.topic))}
+      >
+        <PersonIcon />
+        <span className="x">{isHere ? item.text : `${titleOf(workspace.tree, item.topic)} › ${item.text}`}</span>
+      </button>
+    );
+  });
   return rows.length === 1 ? <Section title={title}>{rows}</Section> : <FoldedSection title={title} note={`${rows.length} things`}>{rows}</FoldedSection>;
 };
 
@@ -423,22 +428,20 @@ const standWords = ({ mark, count }: Branch["marks"][number]): string => (mark =
 const countWords = ({ length }: readonly Session[]): string => (length === 0 ? "" : length === 1 ? "1 session" : `${length} sessions`);
 
 /**
- * The topics right under this one: a line for each that has something to say (how the sessions in it stand, what only the
- * person can do there, how many sessions there are), and one line with the names of the others.
+ * The topics right under this one: a line for each that has something to say (how the sessions in it stand, how many
+ * reports wait there, how many sessions there are), and one line with the names of the others.
  */
 const Topics: React.FC<TopicSectionsProps> = (props) => {
   const { topic } = props;
   if (topic.children.length === 0) return null;
-  const kids = topic.children.map((kid) => {
-    return { kid, ...branchOf(kid, props.sessions, props.schedules, props.page.reports), onlyYou: props.page.onlyYou.filter(item => isWithin(kid.path, item.topic)).length };
-  });
-  const isQuiet = ({ marks, reports, onlyYou }: (typeof kids)[number]): boolean => marks.length + reports + onlyYou === 0;
+  const kids = topic.children.map(kid => ({ kid, ...branchOf(kid, props.sessions, props.schedules, props.page.reports) }));
+  const isQuiet = ({ marks, reports }: (typeof kids)[number]): boolean => marks.length + reports === 0;
   const [quiet, news] = [kids.filter(isQuiet), kids.filter(k => !isQuiet(k))];
   return (
     <Section title={topic.path === "" ? "Topics" : "Subtopics"}>
       <Rows shown={TOPICS_SHOWN}>
-        {news.map(({ kid, live, marks, reports, onlyYou }) => (
-          <button key={kid.path} className={`prow ${live.length + reports > 0 ? "" : "dim"}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
+        {news.map(({ kid, live, marks, reports }) => (
+          <button key={kid.path} className="prow" title={kid.summary} onClick={() => props.onTopic(kid.path)}>
             <TopicIcon />
             <span className="x">
               {kid.title}
@@ -453,14 +456,6 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
                     <span className="stand">
                       <Dot mark="unread" />
                       {reports === 1 ? "1 report waits" : `${reports} reports wait`}
-                    </span>
-                  )
-                : null}
-              {onlyYou > 0
-                ? (
-                    <span className="stand">
-                      <PersonIcon />
-                      {`${onlyYou} only you can do`}
                     </span>
                   )
                 : null}
