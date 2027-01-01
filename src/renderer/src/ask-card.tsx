@@ -4,6 +4,7 @@ import { toolSummary, toolTitle } from "../../shared/transcript.ts";
 import type { Ask, AskAnswer } from "../../shared/types.ts";
 import { FileActsContext } from "./file-acts.ts";
 import { Dot } from "./icons.tsx";
+import { isCovered } from "./layers.ts";
 import { Prose } from "./prose.tsx";
 
 // What the session asks before it goes on, answered in the chat: a tool to allow, a question with options, a plan to
@@ -178,7 +179,7 @@ const ToolCard: React.FC<AskCardProps> = (props) => {
     if (denying) return;
     const since = Date.now();
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || e.isComposing || e.shiftKey || !isFree(e.target)) return;
+      if (e.key !== "Enter" || e.isComposing || e.shiftKey || !isFree(e.target) || isCovered()) return;
       // One Enter answers one question: the first that waits.
       if (document.querySelector("[data-enter-allows]") !== card.current) return;
       if (Date.now() - since < KEY_GUARD_MS) return;

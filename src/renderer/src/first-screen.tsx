@@ -2,6 +2,7 @@ import React from "react";
 import { api } from "../../preload/api.ts";
 import type { ChosenFolder, FoundClaude } from "../../shared/types.ts";
 import { TopicIcon } from "./icons.tsx";
+import { useLayer } from "./layers.ts";
 
 // The first thing a person sees, before there is a workspace: that there is one workspace for all their work, what the
 // folder they choose becomes, and whether mag has the Claude Code it works through. Then what they chose, before it is
@@ -370,6 +371,7 @@ export const OneOfMany: React.FC<OneOfManyProps> = ({ here, ...props }) => {
 export const ChosenScreen: React.FC<ChosenProps> = (props) => {
   const { chosen } = props;
   const [anyway, setAnyway] = React.useState(false);
+  useLayer(props.onCancel !== undefined, () => props.onCancel?.());
   // Whoever takes the folder all the same is asked about its repositories next, when it has any that are no part of it.
   const onAnyway = () => (chosen.isRepository || chosen.repositories.length === 0 ? props.onOpen(chosen.root, []) : setAnyway(true));
   if (!anyway && chosen.inside) return <Inside {...props} inside={chosen.inside} onAnyway={onAnyway} />;

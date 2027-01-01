@@ -441,6 +441,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `schedule-page.tsx`, `connectors-page.tsx`, `plugin-options.tsx` | a schedule's page; the Connectors page |
 | `viewer.tsx`, `session-panel.tsx` | a file beside the chat; the panel of a session |
 | `file-acts.ts` | what a click on a file does, wherever the file stands, and the words of its menu |
+| `layers.ts` | what is open over the window: Esc closes the one on top, and the window's own keys wait |
 | `first-screen.tsx`, `update-line.tsx` | before there is a workspace, and what a chosen folder becomes; a newer mag |
 | `folder-line.tsx` | "Runs in …" under a box: the working folder, what it gives, and where to change it; "Still has the context of …" under the chat of a moved session |
 | `claude-pick.tsx`, `helper-why.tsx` | which `claude` sessions run; why its key helper fails |

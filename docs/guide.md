@@ -244,6 +244,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   Claude Code took together stand in the chat as the one message it made of them. Esc or the Stop button stops the
   session; the button stands beside Send for as long as the session works. A message Claude had not begun to answer is
   then back in the box, to change and send again: Claude Code takes it out of the conversation.
+  While something is open over the window (⌘K, a menu, a list, a picture made large), Esc closes that and nothing else.
 - **What you can do with a message** shows beside it under the pointer. Reply quotes it, or the words you marked in it,
   over your answer; a click on a quote leads to the message it is from. Edit takes a message of yours into the box to
   say it in other words, and Go back to here goes on from an earlier answer. With these two nothing changes before you

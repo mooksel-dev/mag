@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { marked, stems } from "../../shared/find.ts";
 import { findTargets, type Target } from "../../shared/search.ts";
 import { dayLabel } from "../../shared/time.ts";
@@ -6,6 +7,7 @@ import { titlesTo } from "../../shared/tree.ts";
 import { api } from "../../preload/api.ts";
 import type { Found, Schedule, Session, Topic, TopicFile } from "../../shared/types.ts";
 import { ClockIcon, ConnectorsIcon, FileIcon, TopicIcon, SessionDot } from "./icons.tsx";
+import { useLayer } from "./layers.ts";
 
 // Finds a thing by its name, and under the names what is written or was said with these words.
 
@@ -103,6 +105,10 @@ export const Palette: React.FC<PaletteProps> = (props) => {
   const [isEntered, setEntered] = React.useState(false);
   const [files, setFiles] = React.useState<readonly TopicFile[]>([]);
   const list = React.useRef<HTMLDivElement>(null);
+  const field = React.useRef<HTMLInputElement>(null);
+  useLayer(true, props.onClose, true);
+  // Not autoFocus: that is before the layer has seen where the focus was.
+  React.useLayoutEffect(() => field.current?.focus(), []);
   const isWide = props.topicsOnly === true || query.trim().length < QUERY_MIN;
   const names = findTargets(props.tree, props.sessions, props.schedules, query, props.topicsOnly ? "topic" : undefined, files)
     .filter(t => t.kind !== "topic" || !props.topicsOnly || (props.mayPick?.(t.topic.path) ?? true))
@@ -130,12 +136,12 @@ export const Palette: React.FC<PaletteProps> = (props) => {
     if (isEntered && first && wordsOf(first) === query) pick(first);
   });
 
-  return (
+  return createPortal(
     <>
       <div className="veil" onPointerDown={props.onClose} />
       <div className="palette" role="dialog" aria-label={props.placeholder}>
         <input
-          autoFocus
+          ref={field}
           value={query}
           placeholder={props.placeholder}
           onChange={(e) => {
@@ -152,10 +158,6 @@ export const Palette: React.FC<PaletteProps> = (props) => {
             }
             if (e.key === "Enter" && at > 0) pick(found[at]);
             else if (e.key === "Enter") setEntered(true);
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              props.onClose();
-            }
           }}
         />
         {found.length === 0
@@ -194,6 +196,7 @@ export const Palette: React.FC<PaletteProps> = (props) => {
               </div>
             )}
       </div>
-    </>
+    </>,
+    document.body,
   );
 };

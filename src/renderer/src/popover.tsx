@@ -1,8 +1,10 @@
 import React from "react";
 import { CaretIcon, CheckIcon } from "./icons.tsx";
+import { useLayer } from "./layers.ts";
 
 /** Calls back on a press outside the element, or Esc. */
 export const useDismiss = (open: boolean, ref: React.RefObject<HTMLElement | null>, onClose: () => void) => {
+  useLayer(open, onClose);
   const close = React.useRef(onClose);
   close.current = onClose;
   React.useEffect(() => {
@@ -10,17 +12,8 @@ export const useDismiss = (open: boolean, ref: React.RefObject<HTMLElement | nul
     const press = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) close.current();
     };
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      close.current();
-    };
     window.addEventListener("pointerdown", press, true);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("pointerdown", press, true);
-      window.removeEventListener("keydown", key, true);
-    };
+    return () => window.removeEventListener("pointerdown", press, true);
   }, [open, ref]);
 };
 

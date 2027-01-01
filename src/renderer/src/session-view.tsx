@@ -10,6 +10,7 @@ import { useChat } from "./conversation.tsx";
 import { Crumbs } from "./crumbs.tsx";
 import { EndedCard } from "./ended.tsx";
 import { Dot, PanelIcon } from "./icons.tsx";
+import { isCovered } from "./layers.ts";
 import { SessionPanel, stillRunning } from "./session-panel.tsx";
 import type { Terminals } from "./terminals.ts";
 import type { FileHow } from "./file-acts.ts";
@@ -104,7 +105,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
   };
   React.useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "f" || !e.metaKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== "f" || !e.metaKey || e.shiftKey || isCovered()) return;
       e.preventDefault();
       find.current();
     };

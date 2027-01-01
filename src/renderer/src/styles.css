@@ -301,6 +301,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .composer { max-width: 736px; margin: 0 auto; background: var(--field); box-shadow: var(--e-raised); border-radius: 10px; padding: 13px 10px 9px 16px; position: relative }
 .composer:focus-within { box-shadow: 0 0 0 1.5px rgb(var(--ink) / .26), var(--e-raised) }
 .composer textarea { display: block; width: 100%; resize: none; background: none; border: 0; outline: 0; padding: 0; color: var(--text); font: 15px/22px var(--f-body); field-sizing: content; max-height: 220px }
+/* its list of commands or files is for whoever types: with the focus elsewhere, Esc would stop the session and not close the list */
+.composer > .pop:not(:has(~ textarea:focus)) { display: none }
 .cfoot { display: flex; align-items: center; gap: 4px; margin: 6px 0 0 -8px }
 .pictures { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px }
 .picture { position: relative; display: block }
