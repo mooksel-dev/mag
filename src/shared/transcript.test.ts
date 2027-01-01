@@ -200,6 +200,19 @@ test("a question waits also when the harness gives its hook the fields in anothe
   }
 });
 
+test("what an agent of the session asks marks no step of the session's own that only reads the same", () => {
+  const calls = [
+    { type: "tool_use", id: "a", name: "Bash", input: { command: "pnpm test", description: "Run the tests" } },
+    { type: "tool_use", id: "b", name: "mcp__shop__count", input: { shelf: 1 } },
+  ];
+  const items = parseTranscript(line({ type: "assistant", uuid: "1", timestamp: "t", message: { content: calls } }));
+  const asks = [
+    { tool: "Bash", input: { command: "pnpm test --watch", description: "Run the tests" } },
+    { tool: "mcp__shop__count", input: { shelf: 2 } },
+  ];
+  assert.deepEqual(markAsked(items, asks), items);
+});
+
 test("a call that was stopped with its session was cut off, and did not fail", () => {
   const answered = (id: string, name: string, input: object, content: string) => [
     line({ type: "assistant", uuid: `c-${id}`, timestamp: "t", message: { content: [{ type: "tool_use", id, name, input }] } }),

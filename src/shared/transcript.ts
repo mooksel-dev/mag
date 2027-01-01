@@ -865,7 +865,7 @@ export const markAsked = (
     const ofTool = calls.filter(call => call.name === tool);
     const same = ofTool.filter(call => call.input === cut(toolInput(tool, input), INPUT_LIMIT));
     // The harness gives its hook the fields of a question in an order of its own. What the call's line says is the same then.
-    const alike = ofTool.filter(call => call.summary === toolSummary(tool, input));
+    const alike = tool === "AskUserQuestion" ? ofTool.filter(call => call.summary === toolSummary(tool, input)) : [];
     return (same.at(-1) ?? alike.at(-1))?.id;
   }));
   return items.map(i => (i.kind === "tool" && asked.has(i.id) ? { ...i, asked: true } : i));
