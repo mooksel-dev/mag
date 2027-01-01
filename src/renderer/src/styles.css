@@ -449,7 +449,7 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
 .fold { display: flex; align-items: center; gap: 4px; text-align: left; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }
 .tpage .names { margin: 3px 0 0; max-width: 90ch; color: var(--faint); overflow-wrap: anywhere } .names button { color: var(--muted) } .names button:hover { color: var(--text); text-decoration: underline }
-.inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) }
+.inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) } .inside > .inside { margin: 0; padding: 0; border: 0 }
 .grp { font-size: 12.5px; color: var(--faint); margin: 6px 0 1px }
 .dec > button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; text-align: left; overflow: hidden; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 6px; overflow-wrap: anywhere }
 .dec > button em { font: 600 11.5px/1 var(--f-body); color: var(--sky); margin-right: 6px } .dec > button:hover { background: var(--hover) } .dec > button i { font-style: normal; color: var(--faint) } .dec.open > button { -webkit-line-clamp: none; font-weight: 550 }

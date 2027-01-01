@@ -6,7 +6,7 @@ import { briefWait, markOf, saidLine } from "../../shared/status.ts";
 import { clock, shortClock, timeOf } from "../../shared/time.ts";
 import { plainText } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
-import type { Disagreement, Report, Schedule, Session, Topic, TopicPage, Workspace } from "../../shared/types.ts";
+import type { Disagreement, OnlyYou, Report, Schedule, Session, Topic, TopicPage, Workspace } from "../../shared/types.ts";
 import { whenLabel } from "../../shared/when.ts";
 import { useLastVisit } from "./around.ts";
 import { FileActsContext } from "./file-acts.ts";
@@ -163,23 +163,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               </Section>
             )
           : null}
-        {onlyYou.length > 0
-          ? (
-              <FoldedSection title="Only you can do" note={onlyYou.length === 1 ? "1 thing" : `${onlyYou.length} things`}>
-                {onlyYou.map(item => (
-                  <button
-                    key={item.text}
-                    className="prow only-you"
-                    title="Puts it in the message: say that it is done, or ask for help"
-                    onClick={() => props.onWrite(item.text)}
-                  >
-                    <PersonIcon />
-                    <span className="x">{item.text}</span>
-                  </button>
-                ))}
-              </FoldedSection>
-            )
-          : null}
+        {onlyYou.length > 0 ? <OnlyYouCanDo items={onlyYou} onWrite={props.onWrite} /> : null}
         {unread.length + reports.length > 0
           ? (
               <Section title="Unread">
@@ -201,6 +185,23 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
       </div>
     </>
   );
+};
+
+/** What is to be done outside mag. One thing takes no more room than the line that would fold it, so it is not folded. */
+const OnlyYouCanDo: React.FC<{ readonly items: readonly OnlyYou[]; onWrite(text: string): void }> = ({ items, onWrite }) => {
+  const title = "Only you can do";
+  const rows = items.map(item => (
+    <button
+      key={item.text}
+      className="prow only-you"
+      title="Puts it in the message: say that it is done, or ask for help"
+      onClick={() => onWrite(item.text)}
+    >
+      <PersonIcon />
+      <span className="x">{item.text}</span>
+    </button>
+  ));
+  return rows.length === 1 ? <Section title={title}>{rows}</Section> : <FoldedSection title={title} note={`${rows.length} things`}>{rows}</FoldedSection>;
 };
 
 /** Every schedule of the topic, its own first, then those of the topics under it; with none, the way to make one. */
@@ -392,7 +393,6 @@ const Sessions: React.FC<OwnProps> = (props) => {
   const own = sessionsOf(props.topic.path, props.sessions, props.schedules);
   const open = own.open.filter(s => !props.above.has(s));
   const { closed } = own;
-  const [shown, setShown] = React.useState(CLOSED_SHOWN);
   if (open.length + closed.length === 0) return null;
   return (
     <Section title={own.open.length > open.length ? "Other sessions" : "Sessions"}>
@@ -400,16 +400,7 @@ const Sessions: React.FC<OwnProps> = (props) => {
       {closed.length > 0
         ? (
             <Folded title={`${closed.length} closed`} hint="Their conversations are kept: any of them opens again">
-              {closed.slice(0, shown).map(s => props.row(s))}
-              {closed.length > shown
-                ? (
-                    <button className="fold" onClick={() => setShown(shown + CLOSED_SHOWN)}>
-                      {closed.length - shown}
-                      {" "}
-                      earlier
-                    </button>
-                  )
-                : null}
+              <Rows shown={CLOSED_SHOWN}>{closed.map(s => props.row(s))}</Rows>
             </Folded>
           )
         : null}
@@ -486,27 +477,33 @@ type LatestProps = {
 };
 
 /** What the work in the whole workspace came to lately, by the day; read off the sessions, never written down. */
-const Latest: React.FC<LatestProps> = (props) => {
-  const [shown, setShown] = React.useState(RESULTS_SHOWN);
-  const { days, rest } = resultsOf(props.sessions, shown);
-  if (days.length === 0) return null;
+const Latest: React.FC<LatestProps> = props =>
+  props.sessions.length === 0
+    ? null
+    : (
+        <Section title="Latest">
+          <ResultsByDay {...props} shown={RESULTS_SHOWN} />
+        </Section>
+      );
+
+/** The first of them, and the others folded under them: a workspace has very many, so that fold too begins with its first ones. */
+const ResultsByDay: React.FC<LatestProps & { readonly shown: number }> = ({ sessions, shown, row }) => {
+  const { days, earlier } = resultsOf(sessions, shown);
   return (
-    <Section title="Latest">
+    <>
       {days.map(({ day, rows }) => (
         <React.Fragment key={day}>
           <div className="grp">{day}</div>
-          {rows.map(s => props.row(s, timeOf(saidAt(s))))}
+          {rows.map(s => row(s, timeOf(saidAt(s))))}
         </React.Fragment>
       ))}
-      {rest > 0
+      {earlier.length > 0
         ? (
-            <button className="fold" onClick={() => setShown(shown + RESULTS_MORE)}>
-              {rest}
-              {" "}
-              earlier
-            </button>
+            <Folded title={`${earlier.length} earlier`}>
+              <ResultsByDay sessions={earlier} shown={RESULTS_MORE} row={row} />
+            </Folded>
           )
         : null}
-    </Section>
+    </>
   );
 };

@@ -16,8 +16,8 @@ export type Day = { readonly day: string; readonly rows: readonly Session[] };
 export type Results = {
   /** What they said last, by the day they said it, the newest first. */
   readonly days: readonly Day[];
-  /** How many more there are than were asked for. */
-  readonly rest: number;
+  /** Those before them, in the same order, when there are more than were asked for. */
+  readonly earlier: readonly Session[];
 };
 
 /** When the session said what it said last. */
@@ -30,7 +30,7 @@ export const resultsOf = (sessions: readonly Session[], shown: number, at = new 
   const days = [...new Set(listed.map(s => dayLabel(saidAt(s), at)))];
   return {
     days: days.map(day => ({ day, rows: listed.filter(s => dayLabel(saidAt(s), at) === day) })),
-    rest: all.length - listed.length,
+    earlier: all.slice(shown),
   };
 };
 

@@ -23,7 +23,7 @@ const schedule = (id: string, topic: string): Schedule => ({ id, topic, title: i
 const days = (r: Results) => r.days.map(d => [d.day, ...d.rows.map(s => s.id)].join(" "));
 const ids = (sessions: readonly Session[]) => sessions.map(s => s.id);
 
-test("What the work came to stands by the day it was said, the newest first, and the rest is counted", () => {
+test("What the work came to stands by the day it was said, the newest first, and after it those before them, to be shown the same way", () => {
   const sessions = [
     session("old", "shop", at(20, 9), { hidden: true }),
     session("pay", "shop/checkout", at(26, 9)),
@@ -32,7 +32,9 @@ test("What the work came to stands by the day it was said, the newest first, and
   ];
   assert.deepEqual(days(resultsOf(sessions, 9, NOW)), ["Today page pay", "Yesterday mail", "20 Dec old"]);
   const two = resultsOf(sessions, 2, NOW);
-  assert.deepEqual([days(two), two.rest], [["Today page pay"], 2]);
+  assert.deepEqual([days(two), ids(two.earlier)], [["Today page pay"], ["mail", "old"]]);
+  const before = resultsOf(two.earlier, 2, NOW);
+  assert.deepEqual([days(before), before.earlier], [["Yesterday mail", "20 Dec old"], []]);
 });
 
 test("A session that was only closed or opened since keeps the day of its answer", () => {
