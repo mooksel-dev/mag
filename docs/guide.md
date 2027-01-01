@@ -251,13 +251,14 @@ How mag looks and what each part does. The memory of a topic and how its session
   Files stay as they are, unless you tick Put the files back too; that covers what Claude changed with its own tools,
   not what a command changed. mag does this through Claude Code's own `/rewind`, so what came before a compaction is
   out of its reach. When it does not work, your words are in the box again with the reason.
-- **Another model or effort** is picked under the box and holds at once, also in the middle of a turn. A session that
-  does not run is not started for it: your next message goes in with it. Another model reads the whole chat again, while
-  the one that has it pays little for it: beside each model stands what that costs now, by Anthropic's API prices (on a
-  subscription it counts towards your limits instead). After an hour without an answer (five minutes with some API keys)
-  nobody has the chat any more: a switch is free, and beside each model stands what the next answer pays to read it.
-  Another effort has nothing read again. The list also says whether new sessions get that model too. You can ask an
-  agent for it as well: "put the checks on Sonnet".
+- **Another model, effort or permission mode** is picked under the box and holds at once, also in the middle of a turn.
+  A session that does not run is not started for it: your next message goes in with it, also when mag was closed in
+  between. Only the mode has to wait while Claude Code starts or asks you something. Another model reads the whole chat
+  again, while the one that has it pays little for it: beside each model stands what that costs now, by Anthropic's API
+  prices (on a subscription it counts towards your limits instead). After an hour without an answer (five minutes with
+  some API keys) nobody has the chat any more: a switch is free, and beside each model stands what the next answer pays
+  to read it. Another effort has nothing read again. The list also says whether new sessions get that model too. You can
+  ask an agent for it as well: "put the checks on Sonnet".
 - **The ring under the box** says how much of its room the chat has used. The room ends where Claude Code sums the chat
   up by itself, at about 367k tokens for the current models, unless you set another window there (`/autocompact`); when
   that is turned off, it ends where the model's window does. A click shows the numbers, what fills the chat, and Compact.

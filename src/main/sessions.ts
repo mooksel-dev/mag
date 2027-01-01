@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { inWords } from "../shared/pictures.ts";
 import { isCutOffByMag, lastLines, whyEnded, MID_TURN, type CutOff, type Ended, type LeftToPerson } from "../shared/process-end.ts";
-import { EMPTY_INFO, footerInfo, infoFromHook, isMode, modelToKeep, runsWith, stripAnsi } from "../shared/session-info.ts";
+import { EMPTY_INFO, footerInfo, infoFromHook, isMode, isOffered, modelToKeep, runsWith, stripAnsi } from "../shared/session-info.ts";
 import { backgroundAfter, comesBack, failedAfter, GOES_ON, isNobodys, isSentAgents, nextStatus, opensAnother, saidLine, statusAfterSentAgent, unreadAfter } from "../shared/status.ts";
 import { afterSending, draftAfter, emptying, isDrafting, NO_DRAFT, PUT_ASIDE, type Draft } from "../shared/draft.ts";
 import { isWake } from "../shared/ends.ts";
@@ -410,7 +410,7 @@ const isOther = (record: SessionRecord, event: HookEvent): boolean =>
   OPENS.has(event.hook_event_name) && !isSentAgents(event) && Boolean(event.session_id) && event.session_id !== record.resumeId;
 
 const publicView = (record: SessionRecord): Session => {
-  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, nextModel: _nextModel, lost: _lost, magHadItGoOnAt: _magHadItGoOnAt, startsFrom: _startsFrom, ...session } = record;
+  const { resumeId: _resumeId, earlier: _earlier, cwd: _cwd, untitled: _untitled, picked: _picked, nextModel: _nextModel, nextMode: _nextMode, lost: _lost, magHadItGoOnAt: _magHadItGoOnAt, startsFrom: _startsFrom, ...session } = record;
   return session;
 };
 
@@ -611,12 +611,13 @@ export const createSessions = (deps: SessionsDeps) => {
 
   /**
    * What a session had that the harness does not bring back by itself. Resuming, it restores the permission mode and the
-   * model of the last answer, but not the effort, nor a model nothing was answered with yet; and nothing at all in a new
-   * conversation.
+   * model of the last answer, but not the effort, nor a model nothing was answered with yet, nor a mode picked while it
+   * had no process; and nothing at all in a new conversation.
    */
   const asItWas = (record: SessionRecord, how: Launch["kind"]): StartOptions => {
     const had: StartOptions = { ...record.picked, ...runsWith(record.info) };
-    const next = record.nextModel ? { model: record.nextModel } : {};
+    const isPicked = isOffered(had.mode) && had.mode === record.nextMode;
+    const next = { ...(record.nextModel && { model: record.nextModel }), ...(isPicked && { mode: had.mode }) };
     if (how === "new") return { ...had, ...next };
     return { ...(had.effort && { effort: had.effort }), ...next };
   };
@@ -1615,9 +1616,13 @@ export const createSessions = (deps: SessionsDeps) => {
 
     /**
      * Switches the permission mode as Shift+Tab does, pressing it until the footer shows the mode or it went round;
-     * returns the mode it got to. A mode the session does not offer (bypass, unless allowed) is never reached.
+     * returns the mode it got to. A mode the session does not offer (bypass, unless allowed) is never reached. A session
+     * without a process is not started for it: the next message starts it so.
      */
     async mode(id: string, target: PermissionMode): Promise<PermissionMode | ""> {
+      if (isOffered(target) && list.some(r => r.id === id && r.status === "closed")) {
+        update(id, r => ({ ...r, info: { ...(r.info ?? EMPTY_INFO), mode: target }, nextMode: target }));
+      }
       const pty = ptys.get(id);
       const current = () => list.find(r => r.id === id)?.info?.mode ?? "";
       // At a question Shift+Tab is an answer ("allow all edits"), not the mode.
@@ -1669,6 +1674,8 @@ export const createSessions = (deps: SessionsDeps) => {
       // The first message of a run is its recipe; one after its first answer is someone's, unless mag or the harness wrote it.
       const talked = (r: SessionRecord) => r.schedule !== undefined && r.lastMessage !== "" && prompt !== null && !isWake(prompt) && !isNobodys(prompt, listed);
       const failed = failedAfter(known.failed ?? false, event);
+      // What a process that is gone still says is from before the pick.
+      const inMode = known.nextMode && !ptys.has(id) ? known.nextMode : event.permission_mode;
       update(id, r => ({
         ...follow(r, event),
         ...(talked(r) && { talked: true }),
@@ -1678,8 +1685,10 @@ export const createSessions = (deps: SessionsDeps) => {
         deaf: undefined,
         ended: opens || (r.goesOn && failed) ? r.ended : undefined,
         background,
-        info: infoFromHook(r.info ?? EMPTY_INFO, event, switchedFrom.get(id)),
+        info: infoFromHook(r.info ?? EMPTY_INFO, { ...event, permission_mode: inMode }, switchedFrom.get(id)),
         nextModel: modelToKeep(r.nextModel, event),
+        // Given with each start while it is so: after "Ask first" the harness would resume in the mode its settings name.
+        nextMode: isMode(inMode) && inMode !== r.nextMode ? undefined : r.nextMode,
         status: asking ? "needs-you" : nextStatus(r.status, event, opens),
         unread: unreadAfter(r.unread ?? false, event, woken.has(id)),
         failed,

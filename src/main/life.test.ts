@@ -236,6 +236,59 @@ test("another model for a session without a process: it is shown at once, starts
   assert.equal(starts(mag).at(-1)?.args.includes("--model"), false);
 });
 
+/** An event of the session's, with the permission mode it runs in. */
+const saysMode = (mag: Mag, id: string, permission_mode: string) =>
+  mag.sessions.hook(id, { hook_event_name: "PostToolUse", session_id: mag.sessions.where(id).resumeId, permission_mode });
+
+test("another permission mode for a session without a process: it is shown at once, starts nothing, and the next message goes in with it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  assert.equal(await mag.sessions.mode(id, "plan"), "plan");
+  assert.deepEqual([now(mag, id).info?.mode, now(mag, id).status], ["plan", "closed"]);
+  assert.deepEqual([mag.sessions.running(id), starts(mag).length], [false, 1]);
+  // The process that is gone still had a word on its way.
+  saysMode(mag, id, "auto");
+  assert.equal(now(mag, id).info?.mode, "plan");
+  mag.quit();
+
+  const again = await open(mag.root);
+  const goesOnWith = async (text: string): Promise<string> => {
+    again.sessions.send(id, text, "owner");
+    await answered(again, id, text);
+    return givenTo(again, text);
+  };
+  assert.equal(now(again, id).info?.mode, "plan");
+  assert.equal(await goesOnWith("go on"), "- - plan");
+  // Each start has it while the session runs with it: what the harness brings back by itself may be what its settings say.
+  saysMode(again, id, "plan");
+  again.sessions.rest(id);
+  assert.equal(await goesOnWith("and on"), "- - plan");
+  saysMode(again, id, "acceptEdits");
+  assert.equal(now(again, id).info?.mode, "acceptEdits");
+  again.sessions.rest(id);
+  assert.equal(await goesOnWith("and further"), "- - -");
+  again.quit();
+});
+
+test("a permission mode is not picked while the session starts, and \"never ask\" not without a process, nor by a row somebody edited", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { mode: "plan" });
+  assert.equal(await mag.sessions.mode(id, "default"), now(mag, id).info?.mode ?? "");
+  await answered(mag, id, "hello");
+  assert.equal(now(mag, id).info?.mode, "plan");
+  mag.sessions.rest(id);
+  assert.equal(await mag.sessions.mode(id, "bypassPermissions"), "plan");
+  mag.quit();
+  const file = sessionsFile(mag.root);
+  writeFileSync(file, JSON.stringify((JSON.parse(readFileSync(file, "utf8")) as readonly Session[]).map(r => ({ ...r, nextMode: "bypassPermissions", info: { ...r.info, mode: "bypassPermissions" } }))));
+  const again = await open(mag.root);
+  again.sessions.send(id, "go on", "owner");
+  assert.equal(await givenTo(again, "go on"), "- - -");
+  again.quit();
+});
+
 test("another model while it runs: the harness takes it without a question that only its terminal shows", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "hello", { model: "opus" });

@@ -66,7 +66,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     bringBack: write("bringBack"),
     pick: write("pick"),
     async mode(id: string, wanted: PermissionMode) {
-      return id === "off" ? "default" : wanted;
+      return id === "asks" ? "default" : wanted;
     },
     setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
       waits.set(id, next(needsOf(id)));
@@ -378,14 +378,15 @@ test("Fable is the person's to give: named in what they wrote, or pressed by the
 test("another model or effort for a session that is there: mag types it, and the agent hears what it costs", async () => {
   const info = { ...EMPTY_INFO, model: "claude-opus-5-6", effort: "high" };
   const cached = { at: new Date().toISOString(), minutes: 60 };
-  const { log, call } = setUp("default", [session("en", { info }), session("off", { info, status: "closed" })], { tokens: 260_000, cached });
+  const { log, call } = setUp("default", [session("en", { info }), session("off", { info, status: "closed" }), session("asks", { info, status: "needs-you" })], { tokens: 260_000, cached });
   assert.match((await call("list_sessions")).text, /- en · .* · Opus 5\.6 high/);
   const sonnet = { value: "sonnet", model: "claude-sonnet-5-6" };
   assert.match(
     (await call("update_session", { session: "en", model: "sonnet", effort: "low" })).text,
     /^It goes on with Sonnet 5\.6, effort low\. Its next answer reads the whole conversation anew: 260k tokens, about \$1\.04 at the API prices of .*\. Claude Code takes it for new sessions too/,
   );
-  assert.match((await call("update_session", { session: "off", effort: "low", mode: "plan" })).text, /^It goes on with effort low\.\nIts permission mode is "default": it can be switched only while/);
+  assert.equal((await call("update_session", { session: "off", effort: "low", mode: "plan" })).text, "It goes on with effort low.");
+  assert.match((await call("update_session", { session: "asks", mode: "plan" })).text, /^Its permission mode is "default": it cannot be switched while the session starts or asks something/);
   assert.match((await call("update_session", { session: "me", model: "sonnet" })).text, /That is this session itself/);
   // The model it has already is no switch.
   assert.equal((await call("update_session", { session: "en", model: "opus" })).text, "It runs with Opus 5.6 already.");

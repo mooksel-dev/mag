@@ -1,6 +1,6 @@
 import React from "react";
 import { contextUsed } from "../../shared/context-used.ts";
-import { EMPTY_INFO, modeLabel, tokensLabel, whyItRunsSo } from "../../shared/session-info.ts";
+import { EMPTY_INFO, modeLabel, OFFERED_MODES, tokensLabel, whyItRunsSo } from "../../shared/session-info.ts";
 import type { Catalog, Chat, PermissionMode, Picked, Repick, Session } from "../../shared/types.ts";
 import { Default, ModelAndEffort, nameOfModel, SessionModel, type Unpicked } from "./model-chips.tsx";
 import { Pick, Popover } from "./popover.tsx";
@@ -10,8 +10,6 @@ import { Pick, Popover } from "./popover.tsx";
 // what its hooks and its terminal say. One without a process gets it with its next start. For a new session the picks go
 // on its command line. What is not picked for it is shown as it will be: as the session it is started from runs, or as
 // the topic and the topics above it have it; Claude Code's own default is what none of them says.
-
-const MODES: readonly PermissionMode[] = ["default", "acceptEdits", "plan", "auto"];
 
 const MODE_NOTES: Readonly<Record<PermissionMode, string>> = {
   default: "Ask before edits and commands",
@@ -40,11 +38,11 @@ type ModeChipProps = {
 
 const ModeChip: React.FC<ModeChipProps> = ({ mode, unpicked, ...props }) => {
   // A mode outside the list is shown for a session that has it. A new one is not given it from here.
-  const modes = !unpicked && mode && !MODES.includes(mode) ? [...MODES, mode] : MODES;
+  const modes = !unpicked && mode && !OFFERED_MODES.includes(mode) ? [...OFFERED_MODES, mode] : OFFERED_MODES;
   return (
     <Popover
       className={`chip ${mode ? MODE_CLASS[mode] : ""}`}
-      title={props.disabled ? "Permissions: can be switched while the session runs and asks nothing" : "Permissions"}
+      title={props.disabled ? "Permissions: can be switched once the session has started and asks nothing" : "Permissions"}
       caret
       disabled={props.disabled}
       face={mode ? modeLabel(mode) : "Default permissions"}
@@ -112,7 +110,7 @@ export const RunBar: React.FC<RunBarProps> = (props) => {
   return (
     <>
       <SessionModel session={props.session} catalog={props.catalog} chat={chat} model={chat.model} why={whyItRunsSo(props.session)} onPick={props.onPick} />
-      <ModeChip mode={info.mode} disabled={status !== "working" && status !== "your-turn"} onMode={props.onMode} />
+      <ModeChip mode={info.mode} disabled={status === "starting" || status === "needs-you"} onMode={props.onMode} />
       <span className="sp" />
       {chat.tokens > 0
         ? (
