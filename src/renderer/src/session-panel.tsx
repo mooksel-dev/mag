@@ -16,7 +16,7 @@ import { Folded, Link, Rows, Section } from "./page-parts.tsx";
 import type { Doc } from "./viewer.tsx";
 
 // The panel of a session, beside its chat: what it handed out, what still runs and what came of it, each a click away.
-// What is over is a line; what there is none of is said once, at the end.
+// What is over is a line; what there is none of is not named.
 
 const QUIET_SHOWN = 3;
 const OUTCOMES_SHOWN = 3;
@@ -89,7 +89,6 @@ const Found: React.FC<{ readonly found: readonly Said[]; onMessage(id: string): 
 
 const Parts: React.FC<SessionPanelProps> = (props) => {
   const { session, items, agents } = props;
-  const topic = titlesTo(props.tree, session.topic);
   /** A moved session knows the topic it started in, until it starts again. */
   const knows = session.goesBy?.topic ?? session.topic;
   const { open, closed } = sessionsFrom(session, props.sessions);
@@ -99,12 +98,6 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
     .sort((a, b) => Number(b.id === session.schedule) - Number(a.id === session.schedule));
   const out = outcomes(items);
   const mine = myMessages(items);
-  const missing = [
-    ...(open.length + closed.length === 0 ? ["no sessions from here"] : []),
-    ...(agents.calls.length === 0 ? ["no agents"] : []),
-    ...(running.length === 0 ? ["no commands or timers left running"] : []),
-    ...(schedules.length === 0 ? [`no schedules in ${topic.at(-1)?.title ?? ""}`] : []),
-  ].join(", ");
   const roles = rolesOf(session, props.sessions);
   return (
     <>
@@ -198,11 +191,10 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
           {"What it knows: "}
           <Link title="What its topic gives a session at the start, as it is now" onClick={() => props.onDoc({ kind: "gets", topic: knows })}>{titlesTo(props.tree, knows).map(t => t.title).join(" + ")}</Link>
         </p>
-        {missing
+        {schedules.length === 0
           ? (
               <p className="none">
-                {`${missing.charAt(0).toUpperCase()}${missing.slice(1)}. `}
-                {schedules.length === 0 ? <Link title="A session that starts here by the clock" onClick={props.onNewSchedule}>New schedule</Link> : null}
+                <Link title="A session that starts in this topic by the clock" onClick={props.onNewSchedule}>New schedule</Link>
               </p>
             )
           : null}
