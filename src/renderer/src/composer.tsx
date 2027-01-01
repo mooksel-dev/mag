@@ -62,7 +62,6 @@ type Choice = {
 };
 
 type ChoicesProps = {
-  readonly kind: "command" | "file";
   readonly rows: readonly Choice[];
   readonly index: number;
   /** Under the rows: how many more there are, or what to type. */
@@ -72,13 +71,13 @@ type ChoicesProps = {
 };
 
 const Choices: React.FC<ChoicesProps> = props => (
-  <div className="pop" role="listbox" style={{ left: 0, right: 0, bottom: "calc(100% + 6px)", maxWidth: "none" }}>
+  <div className="pop" role="listbox" style={{ left: 0, right: 0, bottom: "calc(100% + 6px)", width: "auto", maxWidth: "none" }}>
     {props.rows.map((row, i) => (
       <button
         key={row.key}
         role="option"
         aria-selected={i === props.index}
-        className={`pi ${props.kind} ${i === props.index ? "on" : ""}`}
+        className={`pi ${i === props.index ? "on" : ""}`}
         title={row.title}
         onMouseEnter={() => props.onOver(i)}
         onMouseDown={(e) => {
@@ -220,7 +219,6 @@ export const Composer: React.FC<ComposerProps> = (props) => {
         {count > 0 || hint
           ? (
               <Choices
-                kind={matches.length > 0 ? "command" : "file"}
                 rows={matches.length > 0 ? commandRows : fileRows}
                 index={index}
                 words={matches.length > 0 ? more(all.length - matches.length) : hint || more(offered.more)}
