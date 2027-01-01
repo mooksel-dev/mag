@@ -322,7 +322,6 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   };
   /** Says it in the place of an earlier message; when that did not work, it is in the box again and says why. */
   const sendInstead = async (text: string, to: Exclude<Aim, { readonly kind: "reply" }>) => {
-    cancelAim(key);
     follow();
     setSent(id, [{ text, known: known(), instead: to.message }]);
     const why = await api().invoke("session:go-back", id, to.message, text, to.files).catch(() => "mag could not go back to that message.");
@@ -335,8 +334,12 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     said(words);
     void api().invoke("session:send", id, words);
   };
+  /** Sends what is written in the box, and it alone goes where the box is aimed: a button that says something leaves both as they are. */
   const send = (text: string) => {
-    if (aim && aim.kind !== "reply") return void sendInstead(text, aim);
+    if (aim && aim.kind !== "reply") {
+      cancelAim(key);
+      return void sendInstead(text, aim);
+    }
     const words = aim ? replyText(aim.quote, text) : text;
     setAim(key, null);
     sendNow(words);
@@ -354,6 +357,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     && pending.length + unsent.length + openNeeds(session).length === 0;
   // When mag had the session go on, what the person said before that is still their last message.
   const lastOwn = items.filter(i => (i.kind === "user" && !isGoOn(i.text)) || i.kind === "command").at(-1);
+  const leaving = aim && aim.kind !== "reply" ? aim.message : undefined;
   const talk: Talk = {
     session: session.id,
     places,
@@ -366,20 +370,20 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     onBack(message) {
       act(() => aimBack(key, message));
     },
-    last: lastOwn && places.get(lastOwn.id) === lastOwn.id ? lastOwn.id : "",
+    // Not one that leaves the chat once the box is sent.
+    last: lastOwn && !leaving && places.get(lastOwn.id) === lastOwn.id ? lastOwn.id : "",
     onRetry(text, message) {
       void sendInstead(text, { kind: "edit", message, files: false });
     },
     limit: session,
     onDont: props.onStop,
     onTerminal: props.onTerminal,
-    onAgain: canGoBack && session.status !== "working" ? () => send(TRY_AGAIN) : undefined,
+    onAgain: canGoBack && session.status !== "working" ? () => sendNow(TRY_AGAIN) : undefined,
     quoted(quote, item) {
       return quotedFrom(items, quote, item);
     },
     onGo: goTo,
   };
-  const leaving = aim && aim.kind !== "reply" ? aim.message : undefined;
   const resend = (message: { readonly id: string; readonly text: string }) => {
     follow();
     setSent(id, [...pending, { text: message.text, known: known() }]);

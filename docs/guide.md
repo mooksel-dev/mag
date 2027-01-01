@@ -216,7 +216,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   deploy, a record in a service) stands under that line in words, as far as the commands tell. Of the turns nobody asked
   for, only the last in a row stands whole, and "nothing needed" is not shown. What nobody said is one small line: a
   command with what it printed, which a click opens, a switch of the model or the effort, a task that ended. When Claude
-  could not answer, the chat says why, and Try again asks it to. A message of yours takes six lines until you open it.
+  could not answer, the chat says why, and Try again asks it to, with a message of its own: what you are writing in the
+  box stays there, also an Edit or a Reply. A message of yours takes six lines until you open it.
   When you come back, a line says what is new since you last looked, and the chat opens there: only when something was
   said or a question was asked since, not for steps alone. A long answer is shown from its beginning. A block of code is
   in the colours of the language it names, with Copy in its corner; one that names none stays plain.
@@ -248,6 +249,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   say it in other words, and Go back to here goes on from an earlier answer. With these two nothing changes before you
   send: what will leave the chat is dimmed, and Esc lets go of it. Retry, on your last message, sends it once more at
   once. Then Claude forgets what came after, and it stays in the chat as one line that opens, "You went back here".
+  A dimmed message has no Retry: it leaves the chat for the one you are writing.
   Files stay as they are, unless you tick Put the files back too; that covers what Claude changed with its own tools,
   not what a command changed. mag does this through Claude Code's own `/rewind`, so what came before a compaction is
   out of its reach. When it does not work, your words are in the box again with the reason.
