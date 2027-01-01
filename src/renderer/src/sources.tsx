@@ -1,7 +1,7 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
 import { hasHandedOut, sourceWords } from "../../shared/source.ts";
-import { markOf } from "../../shared/status.ts";
+import { markOf, saidLine } from "../../shared/status.ts";
 import { clock, dayOf, shortClock } from "../../shared/time.ts";
 import type { OwedWork, Session, Source, SourceRef, Takes } from "../../shared/types.ts";
 import { Clamp } from "./clamp.tsx";
@@ -160,11 +160,11 @@ export const TakeOver: React.FC<TakeOverProps> = (props) => {
               <Section title="Reports it already got" note="they stay where they are">
                 <Rows shown={REPORTS_SHOWN}>
                   {source.reports.map(report => (
-                    <button key={report.id} className="prow" disabled={!report.session} title={report.asked} onClick={() => props.onSession(report.session, report.item || undefined)}>
+                    <button key={report.id} className="prow" disabled={!report.session} title={[report.asked, report.said].filter(Boolean).join("\n\n")} onClick={() => props.onSession(report.session, report.item || undefined)}>
                       <Dot mark="done" title="It was told this" />
                       <span className="x">
                         {report.name}
-                        <span className="said">{report.asked}</span>
+                        <span className="said">{saidLine(report.said, 200)}</span>
                       </span>
                       <span className="m">{shortClock(report.at)}</span>
                     </button>

@@ -301,6 +301,7 @@ export type ToldReport = {
   readonly item: string;
   readonly name: string;
   readonly asked: string;
+  readonly said: string;
   readonly at: string;
 };
 

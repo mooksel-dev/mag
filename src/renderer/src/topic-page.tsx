@@ -330,7 +330,7 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, onOpen, onContinue }) => 
     </button>
     <div className="acts">
       <Link title="A new session that starts from this report" onClick={onContinue}>Continue in a new session</Link>
-      <Link title={`You do not need it: it leaves this page, and “${report.toName}” is not told of it`} onClick={() => void api().invoke("report:dismiss", report.id).then(readAgain)}>Dismiss</Link>
+      <Link title={`You do not need it: it leaves this page, and “${report.toName}” is not told of it. It stays where it was said`} onClick={() => void api().invoke("report:dismiss", report.id).then(readAgain)}>Don't pass it on</Link>
     </div>
   </div>
 );

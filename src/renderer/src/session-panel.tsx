@@ -189,7 +189,7 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
           : null}
         <p className="none">
           {"What it knows: "}
-          <Link title="What its topic gives a session at the start, as it is now" onClick={() => props.onDoc({ kind: "gets", topic: knows })}>{titlesTo(props.tree, knows).map(t => t.title).join(" + ")}</Link>
+          <Link title="What its topic gives a session at the start, as it is now" onClick={() => props.onDoc({ kind: "gets", topic: knows })}>{titlesTo(props.tree, knows).map(t => t.title).join(" + ") || props.tree.title}</Link>
         </p>
         {schedules.length === 0
           ? (

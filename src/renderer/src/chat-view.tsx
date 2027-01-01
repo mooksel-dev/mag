@@ -543,7 +543,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         autoFocus
         aim={<AimLine draftKey={key} hasFiles={leaving !== undefined && changesFiles(items, leaving)} />}
         onEscape={aim ? () => cancelAim(key) : undefined}
-        placeholder={session.status === "working" ? "Queue a follow-up…" : "Message Claude…"}
+        placeholder={session.hidden ? "Message Claude and open the session again…" : session.status === "working" ? "Queue a follow-up…" : "Message Claude…"}
         onSend={send}
         commands={catalog.commands}
         files={{ session: id }}

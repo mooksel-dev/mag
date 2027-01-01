@@ -128,13 +128,14 @@ How mag looks and what each part does. The memory of a topic and how its session
   name, which sessions go on and on which page their reports will wait, how many stand by themselves from then on, and
   what there still waits for your answer. So it does under a session's proposal to close another one, and before Delete,
   where it also says what goes back to the session whose place this one took. What was still going, and when you closed
-  it, stands at the end of its chat until its next turn. Open again brings it back. A closed session has two more, also
-  at the end of its chat: Continue in a new session, which starts from its last answer, and, when it gave work or has
-  open child sessions, Take over coordination, which shows first what the new one takes over ([how a topic
-  coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the closed session named above it; ×
-  there makes it a plain new session. What you write there, and the folder you pick, is for that one only: the topic's
-  own box does not get it, and what you wrote is there again when you open the same one again. Delete takes it out of
-  mag and moves its transcript and mag's copies of it to the Trash; its child sessions stay.
+  it, stands at the end of its chat until its next turn. Open again brings it back, and so does a message you write
+  there. A closed session has two more, also at the end of its chat: Continue in a new session, which starts from its
+  last answer, and, when it gave work or has open child sessions, Take over coordination, which shows first what the new
+  one takes over ([how a topic coordinates](memory.md#how-a-topic-coordinates)). Both open the topic's box with the
+  closed session named above it; × there makes it a plain new session. What you write there, and the folder you pick, is
+  for that one only: the topic's own box does not get it, and what you wrote is there again when you open the same one
+  again. Delete takes it out of mag and moves its transcript and mag's copies of it to the Trash; its child sessions
+  stay.
 - **Moving.** Drag a session onto a topic and it is listed there; drag a topic onto another one, or onto the
   workspace's name at the top, and it goes under it with all that is in it: its subtopics, sessions and schedules. The
   row that would take it is outlined. Drag a topic between two others and it goes there: a line shows where. That is
@@ -171,16 +172,16 @@ How mag looks and what each part does. The memory of a topic and how its session
   you: one thing as it is, more of them behind a line; a click on one puts it in the box. Unread is what you have not
   read yet, with what came of it under the name, and each report for a session of the topic you closed: a click leads to
   where it was said, and that session is told with your next message there. Under it are Continue in a new session,
-  which starts from the report, and Dismiss, for one you do not need: it leaves the page and nobody is told. Going on is
-  what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Stopped, Unread and
-  Going on are about the topics under this one too, with the topic's name before the session's. Each subtopic with any
-  of that is a line that says how many of its sessions need you, stopped, are unread or work, with the reports that wait
-  there among the unread, and how much there only you can do; the others are one line of names, "Nothing unread in
-  Refunds, Search". Then come the topic's other sessions, a line each with what the session said last, and those you
-  closed behind a line; the workspace's page has instead what the work came to in all topics, by the day. Schedules
-  lists every schedule of the topic and of the topics under it, with where it is and when it runs; with none there is
-  one line that makes one. A long part shows its first rows, and a line with an arrow under them, such as "6 more",
-  opens to the rest and folds it again.
+  which starts from the report, and Don't pass it on, for one you do not need: it leaves the page, and nobody is told.
+  Going on is what works now, and after it the sessions that wait, and not for you, with what for. Needs you, Stopped,
+  Unread and Going on are about the topics under this one too, with the topic's name before the session's. Each subtopic
+  with any of that is a line that says how many of its sessions need you, stopped, are unread or work, with the reports
+  that wait there among the unread, and how much there only you can do; the others are one line of names, "Nothing
+  unread in Refunds, Search". Then come the topic's other sessions, a line each with what the session said last, and
+  those you closed behind a line; the workspace's page has instead what the work came to in all topics, by the day.
+  Schedules lists every schedule of the topic and of the topics under it, with where it is and when it runs; with none
+  there is one line that makes one. A long part shows its first rows, and a line with an arrow under them, such as "6
+  more", opens to the rest and folds it again.
 - **What sessions here know** is the last line of the page: the decisions, the state, the files in the topic's folder
   and what holds from the topics above. The sessions read and keep all that; you need it only to look something up, so
   it is closed until you click it, or until a hit in Find anything or a receipt leads you to a decision. A decision

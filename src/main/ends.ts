@@ -417,7 +417,7 @@ export const createEnds = (deps: EndsDeps) => {
         work: [...unfinished, ...waiting, ...more].sort((a, b) => b.at.localeCompare(a.at)),
         reports: last.sort((a, b) => b.at.localeCompare(a.at)).map((e): ToldReport => {
           const from = sessionOf(e.session);
-          return { id: endName(e), session: from?.id ?? "", item: from ? answerAt(e) : "", name: from?.name ?? e.name ?? "", asked: askedOf(e), at: e.at };
+          return { id: endName(e), session: from?.id ?? "", item: from ? answerAt(e) : "", name: from?.name ?? e.name ?? "", asked: askedOf(e), said: e.text, at: e.at };
         }),
       };
     },

@@ -285,7 +285,7 @@ for (const [ticked, ticks] of Object.entries(TICKS)) {
       const shown = refsOf(mag, release.id);
       assert.deepEqual(shown?.children, children.map(s => s.id));
       assert.deepEqual(shown?.work.map(w => [w.name, w.topic, w.asked, w.state]).sort(), [["Stock by size", "warehouse", "Count the bags", "open"], ["Stock by size", "warehouse", "Count the boxes", "open"]]);
-      assert.deepEqual(shown?.reports.map(r => [r.name, r.asked]), [["Prices", "Fix the prices"], ["Prices", "Write the prices"]]);
+      assert.deepEqual(shown?.reports.map(r => [r.name, r.asked, r.said]), [["Prices", "Fix the prices", "Fixed."], ["Prices", "Write the prices", "Written."]]);
       if (order === "after") finish();
       const from = { kind: "coordinator", session: release.id } as const;
       const takes = { children: shown?.children ?? [], work: ticks.map(t => ({ session: stock.id, message: pieces[t] })) };
