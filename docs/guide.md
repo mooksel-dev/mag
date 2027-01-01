@@ -182,7 +182,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   with any of that is a line that says how many of its sessions need you, stopped, are unread or work, with the reports
   that wait there among the unread, and how much there only you can do; the others are one line of names, "Nothing
   unread in Refunds, Search". Then come the topic's other sessions, a line each with what the session said last, and
-  those you closed behind a line; the workspace's page has instead what the work came to in all topics, by the day.
+  those you closed behind a line. The workspace's page has instead what the work came to in all topics, by the day, and
+  has it before the topics, which the tree beside it shows already.
   Schedules lists every schedule of the topic and of the topics under it, with where it is and when it runs; with none
   there is one line that makes one. A long part shows its first rows, and a line with an arrow under them, such as "6
   more", opens to the rest and folds it again.

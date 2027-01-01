@@ -178,8 +178,10 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
               </Section>
             )
           : null}
+        {/* The tree beside the first page has its topics already, so what the work came to goes before them there. */}
+        {topic.path === "" ? <Latest sessions={parts.rest} row={row} /> : null}
         <Topics {...props} />
-        {topic.path === "" ? <Latest sessions={parts.rest} row={row} /> : <Sessions {...props} above={above} row={row} />}
+        {topic.path === "" ? null : <Sessions {...props} above={above} row={row} />}
         {bare ? null : <Schedules {...props} />}
         <Knowledge page={page} topic={topic} newFrom={newFrom} goTo={props.goTo} onTopic={props.onTopic} onSession={props.onSession} />
       </div>
