@@ -189,6 +189,27 @@ test("a session it started is a row of its own, during the turn and after it; a 
   assert.deepEqual(rows(start("x", "Shop", "Pick the model", { failed: true }), start("y", "Shop", "", { done: false })), []);
 });
 
+test("a question nobody answered that is asked again is one row; another question, and one that was answered, stay", () => {
+  const form = (answers: string, ...questions: readonly string[]) => JSON.stringify({ questions: questions.map(question => ({ question, options: [{ label: answers }] })) }, null, 2);
+  const asks = (id: string, minute: number, input: string, more: Partial<ChatTool> = {}) => tool(id, minute, "AskUserQuestion", { input, ...more });
+  const cutOff = { done: false, cutOff: true } as const;
+  const waits = { done: false, asked: true };
+  const talk = (first: ChatTool, ...rest: readonly ChatItem[]) => shapes([user("ask", 0), tool("read", 1), first, user("go on", 5), ...rest], true);
+  const old = asks("old", 2, form("A day", "When does it come?"), cutOff);
+  assert.deepEqual(talk(old, asks("new", 6, form("A day", "When does it come?"), waits)), ["ask", "tools:read", "go on", "tools:new"]);
+  // The same question with other answers to pick from; and once more after mag was closed again.
+  assert.deepEqual(talk(old, asks("new", 6, form("A range", "When does it come?"))), ["ask", "tools:read", "go on", "tools:new"]);
+  assert.deepEqual(talk(old, asks("again", 6, old.input, cutOff), user("go on once more", 8), asks("new", 9, old.input, waits)), ["ask", "tools:read", "go on", "go on once more", "tools:new"]);
+  // Nobody asked it again, or not all of it.
+  const all = ["ask", "tools:read", "tools:old", "go on"];
+  assert.deepEqual(talk(old), all);
+  assert.deepEqual(talk(old, asks("new", 6, form("A day", "Who brings it?"), waits)), [...all, "tools:new"]);
+  assert.deepEqual(talk(asks("old", 2, form("A day", "When does it come?", "Who brings it?"), cutOff), asks("new", 6, form("A day", "When does it come?"), waits)), [...all, "tools:new"]);
+  // It was answered; or it is a command that stopped, and no question.
+  assert.deepEqual(talk(asks("old", 2, old.input), asks("new", 6, old.input, waits)), [...all, "tools:new"]);
+  assert.deepEqual(talk(tool("build", 2, "Bash", { input: "pnpm build", ...cutOff }), tool("new", 6, "Bash", { input: "pnpm build", ...waits })), ["ask", "work(tools:read)", "go on", "tools:new"]);
+});
+
 test("what a step changed outside this computer", () => {
   const bash = (input: string) => outsideOf(tool("b", 0, "Bash", { input }));
   assert.deepEqual(bash("cd site && git push -u origin main"), ["pushed to git"]);

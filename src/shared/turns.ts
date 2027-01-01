@@ -67,6 +67,21 @@ const withoutOldProposals = (items: readonly ChatItem[]): readonly ChatItem[] =>
   return items.filter(i => proposalOf(i) === "" || last.get(proposalOf(i)) === i);
 };
 
+/** What a call asks the person, in its words: every question of a form, all of a plan; "" for a call that asks nothing. */
+const askedIn = (item: ChatItem): string => {
+  if (item.kind !== "tool" || !TALK.has(item.name)) return "";
+  return item.input.match(/^\s*"question": .*$/gm)?.join("\n") ?? item.input;
+};
+
+/**
+ * Without the questions nobody answered that were asked again later in the same words: mag was closed while one waited,
+ * say, and the session asked it once more when it went on. One question is one row.
+ */
+const withoutOldQuestions = (items: readonly ChatItem[]): readonly ChatItem[] => {
+  const last = new Map(items.map(i => [askedIn(i), i]));
+  return items.filter(i => i.kind !== "tool" || !i.cutOff || askedIn(i) === "" || last.get(askedIn(i)) === i);
+};
+
 const isDrawn = (item: ChatTool): boolean => item.drawing !== undefined && item.done && !item.failed;
 
 /** The items as they came: tool calls in a row are one row of steps, a drawing that came out stands by itself. */
@@ -252,7 +267,7 @@ const withSettings = (rows: readonly Row[]): readonly Row[] => {
 };
 
 /** The rows of a conversation. `live`: its last turn still goes on. */
-export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(withoutToldTwice(withoutOldProposals(items)), live));
+export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(withoutToldTwice(withoutOldQuestions(withoutOldProposals(items))), live));
 
 /** This many steps in a row are listed as they are; more fold to one line. */
 const LISTED = 4;

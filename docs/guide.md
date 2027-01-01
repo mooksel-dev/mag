@@ -112,10 +112,11 @@ How mag looks and what each part does. The memory of a topic and how its session
   the ones that need you.
 - **What a session asks you** is answered in the session, where the talk that led to it is. A question Claude Code
   puts in its own form, or what it asks you to allow, comes as a card at the end of the chat, and the session waits for
-  it with a yellow dot; among the steps it has a line once you have answered. A question at the end of an answer is a
-  part of that answer: the session has a blue dot until you have read it, and you answer in the message box. mag keeps
-  no list of questions of its own, and has no tool for a session to make one. What a mag of before 2026-12-28 kept as
-  questions stands as plain text at the end of that chat, until you write there.
+  it with a yellow dot; among the steps it has a line once you have answered. One that waited when mag was closed, and
+  that the session asks again, stands there once. A question at the end of an answer is a part of that answer: the
+  session has a blue dot until you have read it, and you answer in the message box. mag keeps no list of questions of
+  its own, and has no tool for a session to make one. What a mag of before 2026-12-28 kept as questions stands as plain
+  text at the end of that chat, until you write there.
 - **What a session proposes** (a session to start, to close or to open again) stands at the end of its chat with two
   buttons, since only your word does that. It marks the session yellow until you press one. When you write about
   something else instead, the proposal goes, and Claude is told.
