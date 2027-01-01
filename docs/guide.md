@@ -73,7 +73,7 @@ How mag looks and what each part does. The memory of a topic and how its session
   one of the marks below, or none. Every topic is always there, in your order; one with no open session in it or below
   is dimmer. A session stands under the one that started it, a run of a schedule under its topic with a clock. Rows stay
   where they are when a status changes. A folded topic shows the marks of what is inside it, also of an older run of a
-  schedule that stopped or was not read, and how many open sessions are in it.
+  schedule that stopped or was not read, and how many open sessions it hides, as "+2".
   The tree is about a quarter of the window wide, from 264 to 344 points, until you drag its edge; a double-click on
   the edge goes back to that.
   Tab leads into the tree, to the row of what you have open or else to the first one; ↑ and ↓ walk the rows, and Enter

@@ -572,7 +572,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
                 ? (
                     <>
                       <SignalButton hidden={group.hidden} onGo={id => props.onPlace({ kind: "session", id })} />
-                      <span className="meta" title="How many sessions are folded here">{`+${group.hidden.length}`}</span>
+                      <span className="meta">{`+${group.hidden.length}`}</span>
                     </>
                   )
                 : null}
@@ -723,7 +723,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
                   })}
                   {marks.working > 0 ? <Dot mark="working" /> : null}
                 </span>
-                <span className="meta">{node.live.length}</span>
+                <span className="meta">{`+${node.live.length}`}</span>
               </>
             )
           : null}
