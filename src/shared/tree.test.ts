@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findTargets } from "./search.ts";
-import { buildTree, canDrop, countMarks, flatten, isHeldStill, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, openUnder, parentOf, signalOf, spotOn, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
+import { buildTree, canDrop, countMarks, flatten, isHeldStill, mayMove, movedKeys, movedBy, movedPath, nested, olderRunWith, openUnder, parentOf, signalOf, spotOn, tabRow, type Filter, type SessionRow, type TopicNode, type TreeInput } from "./tree.ts";
 import type { Schedule, Session, Topic } from "./types.ts";
 
 const topic = (path: string, ...children: readonly Topic[]): Topic => ({
@@ -71,6 +71,16 @@ test("All adds the closed sessions; the other two list one only while it is on s
 test("a folded branch lists nothing and still reports what is in it", () => {
   const tree = buildTree(input({ sessions: SESSIONS, folded: { mag: true } }));
   assert.deepEqual([tree.nodes[0].open, tree.nodes[0].kids.length, countMarks(tree.nodes[0].live).needs], [false, 0, 1]);
+});
+
+test("Tab goes to one row of the tree: the selected one while it is shown, else the first", () => {
+  const rowFor = (patch: Partial<TreeInput>, selected: string) => tabRow(buildTree(input({ sessions: SESSIONS, ...patch })), selected);
+  assert.deepEqual([rowFor({}, "topic:"), rowFor({}, "topic:mag/ui"), rowFor({}, "session:b")], ["topic:mag", "topic:mag/ui", "session:b"]);
+  // Folded away, left out by the filter, or gone.
+  assert.deepEqual([rowFor({ folded: { mag: true } }, "topic:mag/ui"), rowFor({}, "session:old"), rowFor({}, "session:gone")], ["topic:mag", "topic:mag", "topic:mag"]);
+  // The workspace's own sessions stand above its topics.
+  assert.equal(rowFor({ sessions: [session("lost", "was/here"), ...SESSIONS] }, "topic:"), "session:lost");
+  assert.equal(tabRow(buildTree(input({ root: topic("") })), "topic:"), undefined);
 });
 
 test("a session that answered while its agent works counts as not read and as at work", () => {

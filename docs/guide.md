@@ -76,6 +76,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   schedule that stopped or was not read, and how many open sessions are in it.
   The tree is about a quarter of the window wide, from 264 to 344 points, until you drag its edge; a double-click on
   the edge goes back to that.
+  Tab leads into the tree, to the row of what you have open or else to the first one; ↑ and ↓ walk the rows, and Enter
+  opens one.
 - **Which sessions are listed** is the switch above the tree; it hides no topic. Day lists those that were active in the
   last 24 hours. Last 15 lists the open sessions you wrote in last, fifteen at most, by your own last message and not by
   Claude's. (The two are there to be compared; one of them will go.) Both add every session that works, needs you, has

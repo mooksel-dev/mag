@@ -18,6 +18,7 @@ import {
   pathsTo,
   signalOf,
   spotOn,
+  tabRow,
   titlesTo,
   type Dragged,
   type Filter,
@@ -228,6 +229,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     root,
     selected,
     sessionId,
+    tabRow: tabRow(tree, sessionId === null ? `topic:${selected ?? ""}` : `session:${sessionId}`),
     here,
     filter,
     ...drag,
@@ -353,6 +355,8 @@ type RowProps = SidebarProps & DragProps & {
   readonly root: Topic;
   readonly selected: string | null;
   readonly sessionId: string | null;
+  /** The one row that Tab goes to, as `menuKey` names it. */
+  readonly tabRow: string | undefined;
   readonly here: string;
   readonly filter: Filter;
   onFold(path: string, closed: boolean): void;
@@ -510,7 +514,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
       role="treeitem"
       aria-selected={selected}
       aria-expanded={group?.open}
-      tabIndex={selected ? 0 : -1}
+      tabIndex={props.tabRow === `session:${session.id}` ? 0 : -1}
       data-session={session.id}
       title={[aboutSession(props.root, session), isWay ? "Listed only for the sessions under it" : ""].filter(Boolean).join("\n")}
       {...(props.naming === session.id ? {} : props.dragOf({ kind: "session", id: session.id, topic: session.topic }, session.name))}
@@ -659,7 +663,7 @@ const Node: React.FC<RowProps & { readonly node: TopicNode }> = (props) => {
         role="treeitem"
         aria-selected={selected}
         aria-expanded={node.foldable ? node.open : undefined}
-        tabIndex={selected ? 0 : -1}
+        tabIndex={props.tabRow === `topic:${path}` ? 0 : -1}
         data-topic={path}
         title={[wayTo(props.root, path), node.topic.summary].filter(Boolean).join("\n")}
         {...props.dragOf({ kind: "topic", path, head }, node.topic.title)}
