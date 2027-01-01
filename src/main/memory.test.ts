@@ -71,6 +71,9 @@ const setUp = (list: readonly Session[], earlier: Readonly<Record<string, readon
         holds(line) {
           return lines.includes(line);
         },
+        cameBack() {
+          return undefined;
+        },
       };
     },
     compactsAt() {

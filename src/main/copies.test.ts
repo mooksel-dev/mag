@@ -13,6 +13,9 @@ const shown = (...ids: readonly string[]) => ({
   holds(id: string) {
     return ids.includes(id);
   },
+  cameBack() {
+    return undefined;
+  },
 });
 const GONE = shown();
 

@@ -210,8 +210,8 @@ export const createMemory = (deps: MemoryDeps) => {
   type OnDisk = { readonly own: string; readonly shown: Transcript; readonly copy: Copy };
 
   /** One conversation as it is read: its transcript with what that lost put in from mag's copy, or the copy alone. */
-  const readTalk = ({ own, shown: { holds, ...shown }, copy }: OnDisk): Talk => {
-    const items = withLost(shown.items, copy.items, holds);
+  const readTalk = ({ own, shown: { holds, cameBack, ...shown }, copy }: OnDisk): Talk => {
+    const items = withLost(shown.items, copy.items, { holds, cameBack });
     return {
       own,
       chat: { ...shown, stamp: [shown.stamp, items === shown.items ? "" : copy.stamp, copy.trouble].join("~"), items },
@@ -499,10 +499,10 @@ export const createMemory = (deps: MemoryDeps) => {
   const whatToCopy = (session: Session): "all" | "said" | "nothing" => (deps.keepsAll?.() ?? true ? "all" : session.schedule ? "said" : "nothing");
 
   /** Brings mag's copy of a conversation of the session up to its transcript. */
-  const copy = (id: string, own: string, { items, holds }: Shown) => {
+  const copy = (id: string, own: string, shown: Shown) => {
     const session = sessionOf(id);
     const what = session ? whatToCopy(session) : "nothing";
-    if (what !== "nothing") copies.keep(id, own, { items: what === "all" ? items : items.filter(i => i.kind === "user" || i.kind === "assistant"), holds });
+    if (what !== "nothing") copies.keep(id, own, what === "all" ? shown : { ...shown, items: shown.items.filter(i => i.kind === "user" || i.kind === "assistant") });
   };
 
   /** The same for the one the session is on now. */

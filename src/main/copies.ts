@@ -126,7 +126,7 @@ export const createCopies = (root: string, failed: (error: unknown) => void = ()
             const items = text === "" ? before.items : parseCopy(text);
             if (!items) throw new Error("another program has just written something else there");
             isNew = text === "";
-            const next = nextCopy(shown.items, items, shown.holds);
+            const next = nextCopy(shown.items, items, shown);
             return next.length === 0 || isDeletedNow(root, session) ? null : JSON.stringify(next);
           },
           { isPrivate: true },

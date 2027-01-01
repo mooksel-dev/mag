@@ -80,6 +80,9 @@ const setUp = (list: readonly Session[], root = mkdtempSync(join(tmpdir(), "mag-
         holds(line) {
           return lines.includes(line);
         },
+        cameBack() {
+          return undefined;
+        },
       };
     },
     standing(s) {

@@ -1,6 +1,6 @@
 import { outcomes, PR_COMMAND } from "./session-index.ts";
 import { TALK } from "./turns.ts";
-import type { ChatItem, ChatTool } from "./transcript.ts";
+import type { CameBack, ChatItem, ChatTool } from "./transcript.ts";
 
 // What mag keeps of a conversation, for when the harness has deleted its transcript: the items of the chat, made small.
 // Everything said is there; of what was done only that it was done, so nothing a tool was given or gave back is in a
@@ -80,8 +80,13 @@ const keptItem = (item: ChatItem): readonly ChatItem[] => {
 
 export const keptItems = (items: readonly ChatItem[]): readonly ChatItem[] => items.flatMap(keptItem);
 
-/** Whether a transcript has the line or the call with this id. */
-type Holds = (id: string) => boolean;
+/** What a transcript holds beside what it shows. */
+type Held = {
+  /** Whether it has the line or the call with this id. */
+  holds(id: string): boolean;
+  /** What came back from a call it does not have. */
+  cameBack(call: string): CameBack | undefined;
+};
 
 /** An answer is a block of its line: "line:0". */
 const lineOf = (id: string): string => id.replace(/:\d+$/, "");
@@ -95,7 +100,7 @@ const inside = (items: readonly ChatItem[]): readonly ChatItem[] => items.flatMa
  * the end of the transcript is lost: that the conversation went back from an item, which is for good, and what came
  * back from a step.
  */
-export const withLost = (now: readonly ChatItem[], copy: readonly ChatItem[], holds: Holds): readonly ChatItem[] => {
+export const withLost = (now: readonly ChatItem[], copy: readonly ChatItem[], { holds, cameBack }: Held): readonly ChatItem[] => {
   const left = new Set(inside(copy.filter(item => item.kind === "left")).map(item => item.id));
   const done = new Map(inside(copy).flatMap(item => (item.kind === "tool" && item.done ? [[item.id, item] as const] : [])));
   const finished = (item: ChatItem): ChatItem => {
@@ -115,13 +120,18 @@ export const withLost = (now: readonly ChatItem[], copy: readonly ChatItem[], ho
   const placeOf = new Map(stays.flatMap(top => (top.kind === "left" ? [top, ...top.items] : [top]).map(item => [item.id, top.id] as const)));
   const isLost = (item: ChatItem): boolean =>
     item.kind === "left" ? item.items.every(isLost) : !placeOf.has(item.id) && (shown.has(item.id) || (!holds(item.id) && !holds(lineOf(item.id))));
+  /** A question that stood when the transcript was deleted has its answer in the one that came after. */
+  const answered = (item: ChatItem): ChatItem => {
+    const back = item.kind === "tool" && !item.done ? cameBack(item.id) : undefined;
+    return item.kind === "tool" && back ? keptTool({ ...item, ...back }) : item;
+  };
   const behind = new Map<string, readonly ChatItem[]>();
   const START = "";
   let last = START;
   const put = (item: ChatItem) => behind.set(last, [...(behind.get(last) ?? []), item]);
   for (const item of copy) {
     if (item.kind !== "left") {
-      if (isLost(item)) put(item);
+      if (isLost(item)) put(answered(item));
       else if (placeOf.has(item.id)) last = item.id;
       continue;
     }
@@ -146,7 +156,7 @@ export const withLost = (now: readonly ChatItem[], copy: readonly ChatItem[], ho
 };
 
 /** The copy as it is to be now. */
-export const nextCopy = (now: readonly ChatItem[], copy: readonly ChatItem[], holds: Holds): readonly ChatItem[] => withLost(keptItems(now), copy, holds);
+export const nextCopy = (now: readonly ChatItem[], copy: readonly ChatItem[], held: Held): readonly ChatItem[] => withLost(keptItems(now), copy, held);
 
 type Fields = Readonly<Record<string, unknown>>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);

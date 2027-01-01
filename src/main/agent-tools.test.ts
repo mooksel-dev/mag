@@ -133,6 +133,9 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
         holds() {
           return false;
         },
+        cameBack() {
+          return undefined;
+        },
       };
     },
     standing() {

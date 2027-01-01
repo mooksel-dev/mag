@@ -472,11 +472,19 @@ export const takenBackAt = (items: readonly ChatItem[], at: number): Extract<Cha
   return last?.kind === "user" ? last : null;
 };
 
+/** What came back from a call. */
+export type CameBack = Pick<ChatTool, "result" | "failed" | "done">;
+
 type Read = {
   readonly items: readonly ChatItem[];
   readonly usage: Usage;
   /** Whether the transcript has the line or the call with this id, also one that is not shown: the conversation went back from it. */
   holds(id: string): boolean;
+  /**
+   * What came back from a call the transcript does not have; nothing for any other. The harness deletes one that was
+   * silent for a month, also while a question of it stands, and begins the next one with the answer.
+   */
+  cameBack(call: string): CameBack | undefined;
 };
 
 /** The chat and the context it last used. */
@@ -517,6 +525,8 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
   const wholeAt = new Map<string, number>();
   /** Every line and every call there is, whatever became of it. */
   const held = new Set<string>();
+  /** What came back from calls that are not there. */
+  const lone = new Map<string, CameBack>();
   /**
    * How many items there were after each line. The harness only adds to the file: when the conversation goes back, the
    * next message follows an earlier line than the last. Gone back to its very start, a line after that message says so.
@@ -672,10 +682,14 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
       for (const block of content) {
         if (block.type !== "tool_result") continue;
         const call = block.tool_use_id ?? "";
-        const index = tools.get(call);
-        if (index === undefined) continue;
         const result = resultText(block.content);
-        if (block.is_error === true && CUT_OFF.test(result)) {
+        const isCutOff = block.is_error === true && CUT_OFF.test(result);
+        const index = tools.get(call);
+        if (index === undefined) {
+          if (!held.has(call) && !isCutOff) lone.set(call, { result: cut(result, RESULT_LIMIT), failed: block.is_error === true, done: true });
+          continue;
+        }
+        if (isCutOff) {
           set(index, { result: cut(result, RESULT_LIMIT), cutOff: true });
           continue;
         }
@@ -791,6 +805,9 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
         usage,
         holds(id) {
           return held.has(id);
+        },
+        cameBack(call) {
+          return lone.get(call);
         },
       };
     },

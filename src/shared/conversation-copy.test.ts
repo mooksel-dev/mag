@@ -4,7 +4,7 @@ import { keptItems, nextCopy, parseCopy, withLost } from "./conversation-copy.ts
 import { cardOf } from "./journal.ts";
 import { myMessages, outcomes } from "./session-index.ts";
 import { spokenIn } from "./tail.ts";
-import { parseTranscript, type ChatItem } from "./transcript.ts";
+import { parseTranscript, readTranscript, type ChatItem } from "./transcript.ts";
 
 const SECRET = "till-code-4711";
 const line = (value: object): string => JSON.stringify({ timestamp: "2030-01-01T10:00:00.000Z", ...value });
@@ -122,7 +122,15 @@ const said = (id: string): ChatItem => ({ kind: "user", id, text: id, images: 0,
 const back = (...ids: readonly string[]): ChatItem => ({ kind: "left", id: `left:${ids[0]}`, at: "t", items: ids.map(said) });
 type Shown = string | readonly Shown[];
 const shown = (items: readonly ChatItem[]): readonly Shown[] => items.map(i => (i.kind === "left" ? shown(i.items) : i.id));
-const lines = (...ids: readonly string[]) => (id: string): boolean => ids.includes(id);
+/** A transcript with these lines and calls. */
+const lines = (...ids: readonly string[]) => ({
+  holds(id: string) {
+    return ids.includes(id);
+  },
+  cameBack() {
+    return undefined;
+  },
+});
 
 test("what the transcript lost stays where it stood, and a second look changes nothing", () => {
   const all = ["a", "b", "c", "d"].map(said);
@@ -163,6 +171,25 @@ test("a step takes its result from the transcript, and keeps it when the transcr
   assert.deepEqual(isDone(nextCopy(half, [], holds)), [false, false]);
   assert.deepEqual(isDone(nextCopy(whole, nextCopy(half, [], holds), holds)), [false, true]);
   assert.deepEqual(isDone(nextCopy(half, nextCopy(whole, [], holds), holds)), [false, true]);
+});
+
+test("a question that stood when its transcript was deleted takes its answer from the transcript after that one", () => {
+  const said = "Your questions have been answered: \"Which paper?\"=\"Recycled\". You can now continue.";
+  const asks = step("q", "AskUserQuestion", { questions: [{ question: "Which paper?" }] }, said);
+  const runs = step("t1", "Bash", { command: SECRET, description: "Count the paper" }, SECRET);
+  const copy = keptItems(parseTranscript([user("u1", "Order paper"), runs[0], asks[0]].join("\n")));
+  const after = readTranscript([runs[1], asks[1], user("u2", "Order ink")].join("\n"));
+  for (const items of [withLost(after.items, copy, after), nextCopy(after.items, copy, after)]) {
+    assert.deepEqual(items.map(i => i.id), ["u1", "t1", "q", "u2"]);
+    assert.deepEqual(items.map(i => i.kind === "tool" && [i.done, cardOf(i)?.text]), [false, [true, undefined], [true, "Recycled"], false]);
+    // Of a step nothing but that it is done, as in every copy.
+    assert.ok(!JSON.stringify(items).includes(SECRET));
+    assert.deepEqual(nextCopy(after.items, items, after), nextCopy(after.items, copy, after));
+  }
+  // It was cut off, and nobody answered it.
+  const cut = line({ type: "user", uuid: "r", timestamp: "t", message: { content: [{ type: "tool_result", tool_use_id: "q", is_error: true, content: "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown.]" }] } });
+  const lost = readTranscript([cut, user("u2", "Order ink")].join("\n"));
+  assert.deepEqual(withLost(lost.items, copy, lost).map(i => i.kind === "tool" && i.done), [false, false, false, false]);
 });
 
 test("a text that is no copy is told from one, also from the one an earlier mag wrote", () => {

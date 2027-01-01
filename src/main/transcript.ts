@@ -2,7 +2,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, s
 import { open, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { transcriptReader, type ChatItem } from "../shared/transcript.ts";
+import { transcriptReader, type CameBack, type ChatItem } from "../shared/transcript.ts";
 import type { Chat } from "../shared/types.ts";
 
 // Where the harness keeps a session's conversation, and the chat read from it. A transcript only grows, so of one that
@@ -152,7 +152,7 @@ export const readOn = async (file: string, known: Reading | undefined, take: (re
 };
 
 /** What a transcript shows, and what it holds beside that. */
-export type Shown = { readonly items: readonly ChatItem[]; holds(id: string): boolean };
+export type Shown = { readonly items: readonly ChatItem[]; holds(id: string): boolean; cameBack(call: string): CameBack | undefined };
 
 /** All of a transcript as it is at the moment this is done, read in pieces and kept nowhere. */
 export const readWhole = async (file: string): Promise<Shown> => {
@@ -175,6 +175,9 @@ const EMPTY: Transcript = {
   model: "",
   holds() {
     return false;
+  },
+  cameBack() {
+    return undefined;
   },
 };
 

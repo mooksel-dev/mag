@@ -66,7 +66,7 @@ export const createFind = (deps: FindDeps) => {
     if (known && known.reading === reading && known.copy === copy) return known.said;
     const kept = copy.filter(i => i.kind === "user" || i.kind === "assistant" || i.kind === "left");
     const shown = reading?.reader.read();
-    const said = (shown ? withLost(shown.items, kept, shown.holds) : kept).flatMap(saidOf);
+    const said = (shown ? withLost(shown.items, kept, shown) : kept).flatMap(saidOf);
     talks.set(session, own.set(id, { reading, copy, said }));
     return said;
   };
