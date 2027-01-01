@@ -114,6 +114,12 @@ const refuse = async ({ until, only, steps = [], lateMs = 0, silent }) => {
   await sleep(lateMs);
   write();
 };
+/** An error ends the turn: its words stand in the conversation, and the hook gets them too. */
+const breakOff = (error, text) => {
+  open = null;
+  line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text }] } });
+  return fire("StopFailure", { error, last_assistant_message: text });
+};
 let typed = "";
 /** The message that has no answer yet, and the line it follows. */
 let open = null;
@@ -212,16 +218,10 @@ const turn = async (text) => {
     return offer(order);
   }
   // The API refused: the harness writes its own words in the place of an answer, and the turn is over.
-  if (order.includes("OVERLOAD")) {
-    open = null;
-    line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "API Error: 529 Overloaded. Try again in a moment." }] } });
-    return fire("StopFailure", { error: "overloaded" });
-  }
+  if (order.includes("OVERLOAD")) return breakOff("overloaded", "API Error: 529 Overloaded. Try again in a moment.");
   // The script that gives it a key failed: Claude Code's own words for it, which name no reason.
   if (order.includes("NOKEY")) {
-    open = null;
-    line({ type: "assistant", isApiErrorMessage: true, message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "Your apiKeyHelper script is failing · This usually means you need to re-authenticate with your provider · Run /status to see the script's error output" }] } });
-    return fire("StopFailure", { error: "authentication_failed" });
+    return breakOff("authentication_failed", "Your apiKeyHelper script is failing · This usually means you need to re-authenticate with your provider · Run /status to see the script's error output");
   }
   if (/PERMIT|What you had asked the person was not answered/.test(order)) {
     const answer = await fire("PermissionRequest", { tool_name: "Write", tool_input: { file_path: "order.txt" } });

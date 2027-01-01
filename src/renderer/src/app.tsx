@@ -1,6 +1,7 @@
 import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
+import { withAsks } from "../../shared/asks.ts";
 import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, openUnder, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
 import { closingWords, deletingWords, restartingWords } from "../../shared/closing.ts";
 import { sourceDraft, topicDraft } from "../../shared/kept-drafts.ts";
@@ -91,11 +92,13 @@ const useLooking = (): boolean => {
 export const App: React.FC = () => {
   const [workspace, setWorkspace] = React.useState<Workspace | null>(null);
   const [loaded, setLoaded] = React.useState(false);
-  const [sessions, setSessions] = React.useState<readonly Session[]>([]);
+  /** As main tells of them; `sessions` has what each asks too. */
+  const [known, setSessions] = React.useState<readonly Session[]>([]);
   const [schedules, setSchedules] = React.useState<readonly Schedule[]>([]);
   /** The schedule run last from here, and when. */
   const pressed = React.useRef({ id: "", at: 0 });
   const [asks, setAsks] = React.useState<readonly Ask[]>([]);
+  const sessions = React.useMemo(() => withAsks(known, asks), [known, asks]);
   const [place, setPlace] = React.useState<Place>(savedPlace);
   const [view, setView] = React.useState<View>(savedView);
   const [doc, setDoc] = React.useState<Doc | null>(null);
@@ -788,7 +791,7 @@ export const App: React.FC = () => {
                   }}
                   onDoc={setDoc}
                   onNewSchedule={topic => go({ kind: "new-schedule", topic })}
-                  asks={asks.filter(a => a.session === session.id)}
+                  asks={session.asks ?? []}
                   first={started?.id === session.id ? started.text : null}
                   onStop={() => void stop(session.id)}
                   onStartAgain={() => void startAgain(session)}

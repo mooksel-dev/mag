@@ -396,7 +396,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `decisions.ts`, `fit.ts` | reading and changing a file of decisions; fitting texts into a hook's limit |
 | `journal.ts` | the journal's lines, and reading them |
 | `needs.ts` | what a session proposed and only the person's word does |
-| `ask-always.ts`, `screen-ask.ts` | "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
+| `asks.ts`, `ask-always.ts`, `screen-ask.ts` | what a session asks, in words, for its card and its row; "don't ask again"; a question read off the terminal, and whether something stands in the place of the prompt |
 | `closing.ts` | what closing a session stops, and what goes on without it, in words |
 | `ends.ts`, `process-end.ts`, `nothing-needed.ts`, `news.ts` | words for work that ended, a process that ended and the message that has its session go on, an answer the person does not need, decisions that changed |
 | `usage-limit.ts` | a turn the usage limit broke off: its refusal in the transcript, until when the limit stands, and when the session goes on by itself or why not |
@@ -405,7 +405,7 @@ Logic without side effects: no file system, no Electron, no DOM. Both sides and 
 | `server-draft.ts` | a server of the person's own, read from its guide |
 | `tree.ts`, `search.ts`, `find.ts` | the sidebar's tree, ⌘K by name, finding words in a text |
 | `whose.ts`, `roles.ts`, `source.ts` | whose a session and given work are now; what a session is to the others; what a new one goes on from |
-| `results.ts`, `session-index.ts` | what the work came to, for the page; what a session holds, for its panel |
+| `results.ts`, `session-index.ts` | what the work came to, for the page, and how a session stands, in words: what it wants of the person, why it stopped, what it waits for; what a session holds, for its panel |
 | `folder.ts` | how the window names a working folder and says what it gives a session |
 | `session-info.ts`, `start-picks.ts` | model, effort, mode and context of a session; what a topic's next session starts with |
 | `switch-cost.ts`, `context-used.ts` | what another model costs a chat now; how much of its room a chat has used |

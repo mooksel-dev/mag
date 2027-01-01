@@ -1,8 +1,8 @@
 import React from "react";
 import { useHeld, useStored } from "./sidebar-state.ts";
 import { runTitle } from "../../shared/schedule.ts";
-import { waitsIn, waitsWith, whyStopped } from "../../shared/results.ts";
-import { markOf, waitsLine, type Mark } from "../../shared/status.ts";
+import { standingLines } from "../../shared/results.ts";
+import { markOf, type Mark } from "../../shared/status.ts";
 import { ago, clock, shortClock } from "../../shared/time.ts";
 import {
   buildTree,
@@ -461,21 +461,9 @@ type SessionLineProps = RowProps & {
   readonly depth: number;
 };
 
-/** What a session's row says under the pointer: where it is, what it waits for or why it stopped, what it said last. */
-const aboutSession = (root: Topic, session: Session): string => {
-  const waitsFor = waitsWith(session);
-  const stopped = whyStopped(session, topic => findTopic(root, topic)?.title ?? topic);
-  return [
-    wayTo(root, session.topic),
-    session.name,
-    waitsFor && `Waits for you: ${waitsFor}`,
-    stopped && `Stopped: ${stopped}`,
-    waitsLine(waitsIn(session)),
-    session.lastMessage,
-  ]
-    .filter(Boolean)
-    .join("\n");
-};
+/** What a session's row says under the pointer: where it is, and how it stands. */
+const aboutSession = (root: Topic, session: Session): string =>
+  [wayTo(root, session.topic), session.name, ...standingLines(session, topic => findTopic(root, topic)?.title ?? topic)].filter(Boolean).join("\n");
 
 /** What of the sessions a fold hides the person must not miss: the most important of it, with how many have it. It leads to the first. */
 const SignalButton: React.FC<{ readonly hidden: readonly Session[]; onGo(session: string): void }> = (props) => {

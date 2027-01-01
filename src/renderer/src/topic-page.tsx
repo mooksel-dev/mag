@@ -1,8 +1,8 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { branchOf, resultsOf, saidAt, sessionsByPart, sessionsOf, waitsIn, waitsWith, whyStopped, type Branch } from "../../shared/results.ts";
+import { branchOf, resultsOf, saidAt, sessionsByPart, sessionsOf, standingLines, waitsIn, waitsWith, whyStopped, type Branch } from "../../shared/results.ts";
 import { nextLabel, runsOf, runTitle } from "../../shared/schedule.ts";
-import { briefWait, markOf, saidLine, waitsLine } from "../../shared/status.ts";
+import { briefWait, markOf, saidLine } from "../../shared/status.ts";
 import { clock, shortClock, timeOf } from "../../shared/time.ts";
 import { plainText } from "../../shared/topic-files.ts";
 import { countMarks, isLive, isWithin } from "../../shared/tree.ts";
@@ -105,17 +105,20 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   const above = new Set([...parts.needYou, ...parts.stopped, ...parts.unread, ...parts.goingOn]);
   const bare = isBare(page, topic, sessions, schedules);
   const placeOf = (s: Session): string => (s.topic === topic.path ? "" : titleOf(props.workspace.tree, s.topic));
-  const row = (s: Session, when = shortClock(saidAt(s))) => (
+  const row = (s: Session, when = shortClock(saidAt(s)), isUnderItsMark = false) => (
     <SessionRow
       key={s.id}
       session={s}
       schedule={schedules.find(of => of.id === s.schedule)}
       place={placeOf(s)}
       when={when}
+      isUnderItsMark={isUnderItsMark}
       titleOf={path => titleOf(props.workspace.tree, path)}
       onOpen={() => props.onSession(s.id)}
     />
   );
+  /** Under "Needs you" and "Stopped": what it said last came before that, so its time is when it was active last. */
+  const markedRow = (s: Session) => row(s, shortClock(s.lastActiveAt), true);
 
   return (
     <>
@@ -147,7 +150,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
                 <Rows shown={NEWS_SHOWN}>
                   {[
                     ...page.questions.map(q => <AskedRow key={q.id} question={q} sessions={sessions} placeOf={placeOf} onOpen={props.onSession} />),
-                    ...needYou.map(s => row(s)),
+                    ...needYou.map(markedRow),
                   ]}
                 </Rows>
               </Section>
@@ -156,7 +159,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
         {parts.stopped.length > 0
           ? (
               <Section title="Stopped">
-                <Rows shown={NEWS_SHOWN}>{parts.stopped.map(s => row(s))}</Rows>
+                <Rows shown={NEWS_SHOWN}>{parts.stopped.map(markedRow)}</Rows>
               </Section>
             )
           : null}
@@ -298,7 +301,7 @@ const AskedRow: React.FC<AskedRowProps> = (props) => {
         {name}
         <span className="came">{`Which holds? ${question.why}`}</span>
       </span>
-      <span className="m">waits for you</span>
+      <span className="m when">{shortClock(question.at)}</span>
     </button>
   );
 };
@@ -337,42 +340,43 @@ type SessionRowProps = {
   readonly schedule?: Schedule;
   /** The topic it is in, when it is not this one. */
   readonly place: string;
-  /** When it said what it said last. */
+  /** When it said what it said last, or came to how it stands. */
   readonly when: string;
+  /** The heading above it says that it waits for the person, or stopped: the row need not. */
+  readonly isUnderItsMark?: boolean;
   titleOf(topic: string): string;
   onOpen(): void;
 };
 
 /**
- * A session: its name, and what it said last, or why it waits for the person, or stopped; what it asks is in its chat.
+ * A session: its name, and what it said last, what it wants of the person, or why it stopped; they answer in its chat.
  * That stands beside the name, and under it where it is news to them: there it has the room to be read.
  */
 export const SessionRow: React.FC<SessionRowProps> = (props) => {
   const { session } = props;
   const mark = markOf(session);
   const name = [props.place, props.schedule ? runTitle(props.schedule, session) : session.name].filter(Boolean).join(" › ");
-  const waits = waitsWith(session);
-  const stopped = whyStopped(session, props.titleOf);
-  const going = waitsIn(session);
+  const why = mark === "needs" ? waitsWith(session) : whyStopped(session, props.titleOf);
   // What it said before the turn it is in is no news of that turn; with its own turn over it has answered, also while an agent of it works.
   const isInTurn = session.status === "working" || session.status === "starting";
   const answer = isInTurn ? "" : saidLine(session.lastMessage, 200);
-  const waitsFor = going.map(briefWait).join(" · ");
-  const isNews = mark === "needs" || mark === "unread" || stopped !== "";
+  const waitsFor = waitsIn(session).map(briefWait).join(" · ");
+  const isNews = why !== "" || mark === "unread";
   const said = isNews ? "" : [waitsFor, answer].filter(Boolean).join(" · ");
+  const word = props.isUnderItsMark ? "" : mark === "needs" ? "waits for you" : mark === "failed" ? "stopped" : isInTurn ? "working" : "";
   return (
     <button
       className={`prow ${mark} ${session.hidden ? "old" : ""}`}
-      title={[name, waits && `Waits for you: ${waits}`, stopped && `Stopped: ${stopped}`, waitsLine(going), session.lastMessage].filter(Boolean).join("\n\n")}
+      title={[name, ...standingLines(session, props.titleOf)].join("\n\n")}
       onClick={props.onOpen}
     >
       <SessionDot session={session} />
       <span className="x">
         {name}
         {said ? <span className="said">{said}</span> : null}
-        {isNews ? [mark === "needs" ? waits : stopped || answer, waitsFor].filter(Boolean).map(line => <span key={line} className="came">{line}</span>) : null}
+        {isNews ? [why || answer, waitsFor].filter(Boolean).map(line => <span key={line} className="came">{line}</span>) : null}
       </span>
-      <span className="m">{mark === "needs" ? "waits for you" : mark === "failed" ? "stopped" : isInTurn ? "working" : props.when}</span>
+      {word ? <span className="m">{word}</span> : <span className="m when">{props.when}</span>}
     </button>
   );
 };

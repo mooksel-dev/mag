@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchOf, waitsIn, waitsWith, whyStopped, resultsOf, sessionsOf, sessionsByPart, sessionsFrom, type Results } from "./results.ts";
+import { branchOf, standingLines, waitsIn, waitsWith, whyStopped, resultsOf, sessionsOf, sessionsByPart, sessionsFrom, type Results } from "./results.ts";
 import { buildTree } from "./tree.ts";
-import type { Need, Report, Schedule, Session, Topic } from "./types.ts";
+import type { Ask, Need, Report, Schedule, Session, Topic } from "./types.ts";
 
 const NOW = new Date("2026-12-26T18:00:00");
 const at = (day: number, hour: number): string => new Date(2026, 11, day, hour).toISOString();
@@ -96,6 +96,18 @@ test("A topic's own sessions are those the person works with, then those they cl
   assert.deepEqual([own.open.map(s => s.id), own.closed.map(s => s.id)], [["mail", "page"], ["old"]]);
 });
 
+test("What a session asks in its chat stands in a line; asked where only its terminal shows it, that it does", () => {
+  const asked = (tool: string, input: Ask["input"]): Ask => ({ id: tool, session: "pay", tool, input, suggestions: [], at: at(26, 9) });
+  const wants = (patch: Partial<Session>) => waitsWith(session("pay", "shop", at(26, 9), { status: "needs-you", ...patch }));
+  const bank = asked("AskUserQuestion", { questions: [{ question: "Which bank takes the refunds?" }, { question: "How many days?" }] });
+  assert.equal(wants({ asks: [bank] }), "Which bank takes the refunds? · 1 more question");
+  // An agent it sent may ask at the same time.
+  assert.equal(wants({ asks: [asked("ExitPlanMode", {}), asked("Bash", { command: "pnpm test" })] }), "Claude has a plan. Go ahead? · Allow Bash? pnpm test");
+  assert.equal(wants({}), "Claude Code asks something in its terminal");
+  assert.equal(wants({ dialog: true }), "Claude Code asks something in its terminal");
+  assert.equal(wants({ status: "working" }), "");
+});
+
 test("What a session proposed stands in a line, and a question of before is none of it", () => {
   const start: Need = { id: "p1", kind: "start", text: "Refunds", at: at(26, 9) };
   assert.equal(waitsWith(session("pay", "shop", at(26, 9), { needs: [ask("Which bank?", 9), start] })), "Start a session “Refunds”?");
@@ -105,19 +117,42 @@ test("What a session proposed stands in a line, and a question of before is none
   assert.equal(waitsWith(session("mail", "shop", at(26, 9), { missed: "unclear" })), "A message may not have reached Claude");
 });
 
-test("Why a session stopped stands in a line, also that it started again in the middle of its work, and in which topic", () => {
+test("Why a session stopped stands in a line: the error, how its process ended, or that it started again in the middle of its work, and in which topic", () => {
   const titles: Readonly<Record<string, string>> = { refunds: "Refunds", returns: "Returns" };
-  const why = (patch: Partial<Session>) => whyStopped(session("pay", "refunds", at(26, 9), patch), path => titles[path] ?? path);
-  const stopped = { status: "working", background: [], at: at(26, 10), how: "started-again" } as const;
+  const titleOf = (path: string): string => titles[path] ?? path;
+  const broke = (patch: Partial<Session>) => session("pay", "refunds", at(26, 9), patch);
+  const why = (patch: Partial<Session>) => whyStopped(broke(patch), titleOf);
+  const failed = { failed: true, began: at(26, 10), saidAt: at(26, 11), lastMessage: "API Error: 529 Overloaded." } as const;
+  assert.equal(why(failed), "API Error: 529 Overloaded.");
+  // The harness gave no words with the error: what it said last is the answer before.
+  assert.equal(why({ ...failed, saidAt: at(26, 9) }), "Its turn broke off on an error");
+  // In its first turn.
+  assert.equal(why({ ...failed, began: undefined }), "API Error: 529 Overloaded.");
+  assert.equal(why({ failed: true, lastMessage: "" }), "Its turn broke off on an error");
   const ended = { said: "", at: at(26, 10) };
+  assert.equal(why({ ...failed, ended: { ...ended, why: "mag" } }), "mag was closed in the middle of its work");
+  assert.equal(why({ ended: { ...ended, why: "work" } }), "It was cut off in the middle of its work");
+  assert.equal(why({ ended: { ...ended, why: "start", said: "error: unknown option\nSee --help" } }), "Claude Code did not start: error: unknown option");
+  const stopped = { status: "working", background: [], at: at(26, 10), how: "started-again" } as const;
   assert.equal(why({ stopped }), "It was cut off when it started again in Refunds");
   // Moved on since, it still goes by the topic it started again in; that one may be deleted by now.
   assert.equal(why({ stopped, goesBy: { topic: "returns", isIdle: true } }), "It was cut off when it started again in Returns");
   assert.equal(why({ stopped, goesBy: { topic: null, isIdle: true } }), "It was cut off when it started again");
   assert.equal(why({ stopped, ended: { ...ended, why: "mag" } }), "mag was closed in the middle of its work");
-  assert.equal(why({ ended: { ...ended, why: "work" } }), "It was cut off in the middle of its work");
   // Nothing stopped, or it is at work again.
   assert.deepEqual([why({}), why({ stopped, status: "working" }), why({ stopped, began: at(26, 11) }), why({ stopped: { ...stopped, how: "closed" }, hidden: true })], ["", "", "", ""]);
+  // The same in every list, and the error is not said twice.
+  assert.deepEqual(standingLines(broke(failed), titleOf), ["Stopped: API Error: 529 Overloaded."]);
+  assert.deepEqual(standingLines(broke({ stopped }), titleOf), ["Stopped: It was cut off when it started again in Refunds", "pay is done"]);
+});
+
+test("A session's row says what it wants, what it waits for and what it said last", () => {
+  const needs: readonly Need[] = [{ id: "p1", kind: "close", text: "Refunds", at: at(26, 9) }];
+  assert.deepEqual(standingLines(session("pay", "shop", at(26, 9), { needs, waits: [{ id: "mail", name: "The mail" }] }), path => path), [
+    "Waits for you: Close “Refunds”?",
+    "Waits for a session it gave work to: “The mail”. When that is done, it goes on by itself.",
+    "pay is done",
+  ]);
 });
 
 test("What a session left going is told once its turn is over, and the sessions it waits for until it works again or is closed", () => {

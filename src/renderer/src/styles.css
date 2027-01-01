@@ -444,7 +444,7 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .tpage .mag-md { line-height: 21px } .tpage .mag-md p { white-space: normal; margin: 0 0 6px } .tpage .mag-md :is(ul, ol) { margin: 2px 0 6px; padding-left: 18px } .tpage .mag-md li { margin: 2px 0 }
 .prow.two { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: flex-start } .prow.two > :is(.dot, .ic) { margin-top: 3px } .prow.two > .marks { height: 21px }
 .prow + .fold { margin-top: 5px } .prow .x > .said { margin-left: 10px; font-weight: 400; font-size: 13px; color: var(--faint) } .prow:is(.unread, .working) .x > .said { color: var(--muted) }
-.prow.needs .m { color: var(--sun-text) }
+.prow.needs .m:not(.when) { color: var(--sun-text) }
 .tpage .none.aside { margin: 0 0 20px; font-size: 13px }
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
 .fold { display: flex; align-items: center; gap: 4px; text-align: left; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }

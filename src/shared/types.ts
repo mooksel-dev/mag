@@ -376,6 +376,8 @@ export type Session = StartedFrom & {
   readonly dialog?: true;
   /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear): it stands there with Send and Drop. */
   readonly missed?: "lost" | "unclear";
+  /** What it asks in its chat now. Only the window puts it here: main tells of asks apart from the sessions. */
+  readonly asks?: readonly Ask[];
   /** It asked which of two statements holds, and the person has not picked. */
   readonly asksWhich?: true;
   /** The schedule it is a run of. */
