@@ -96,9 +96,10 @@ body.resizing { cursor: col-resize; user-select: none }
 .row:hover .rowbtn, .row.menu-on .rowbtn { display: grid }
 .row:hover .meta, .row.menu-on .meta { display: none }
 /* What stands in a topic, sessions and subtopics, has its marks on one line and its names on another. */
-.row.session { position: relative; padding-left: calc(4px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)) }
-/* The arrow of a session with others under it stands on the line of its topic, which it covers: so it is clear of the mark, and the marks keep to one line. */
-.row.session .tw { position: absolute; top: 5px; left: max(-7px, calc(-12px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in))); height: 17px; background: var(--desk) }
+.row.session { --at: calc(4px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)); position: relative; padding-left: var(--at) }
+/* The arrow of a session with others under it stands where its mark would, close to the name. When it has a mark the arrow is left of that, on the line of its topic, which it covers: so the marks keep to one line. */
+.row.session .tw { position: absolute; top: 5px; left: var(--at); height: 17px; background: var(--desk) }
+.row.session:not(.done, .quiet) .tw { left: max(-7px, calc(var(--at) - var(--in))) }
 .row.session:is(:hover, .menu-on) .tw { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
 .row.session.sel .tw { background: var(--sel) }
 .row.session .tw.open .ic { transform: rotate(90deg) }
