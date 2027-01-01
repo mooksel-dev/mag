@@ -21,6 +21,7 @@ const lineOf = (at: string, session: string, event: HookEvent, outcome: Outcome)
     ...(event.source && { source: event.source }),
     ...(event.trigger && { trigger: event.trigger }),
     ...(event.reason && { reason: event.reason }),
+    ...(event.error && { error: event.error }),
     ...(event.background_tasks && { runs: event.background_tasks.map(t => t.type ?? "task") }),
     ...(event.session_crons && { timers: event.session_crons.length }),
     ...outcome,

@@ -1,11 +1,12 @@
 import { movedPath } from "../../shared/tree.ts";
-import type { Session } from "../../shared/types.ts";
+import type { Session, SourceRef } from "../../shared/types.ts";
 
 /** What the main sheet shows. */
 export type Place =
-  /** A topic's page. */
-  | { readonly kind: "topic"; readonly path: string }
-  | { readonly kind: "new-topic"; readonly parent: string }
+  /** A topic's page; with a source, the session written there goes on from that. */
+  | { readonly kind: "topic"; readonly path: string; readonly source?: SourceRef }
+  /** `of`: the session the topic is made of. */
+  | { readonly kind: "new-topic"; readonly parent: string; readonly of?: string }
   | { readonly kind: "session"; readonly id: string }
   /** A child session not started yet. */
   | { readonly kind: "child"; readonly parent: string; readonly fork: boolean }
@@ -13,6 +14,12 @@ export type Place =
   /** A schedule not saved yet. */
   | { readonly kind: "new-schedule"; readonly topic: string }
   | { readonly kind: "connectors" };
+
+/** The place to come back to when mag is opened again: what was only looked at is not kept. */
+export const keptPlace = (place: Place): Place | null => {
+  if (place.kind === "topic") return { kind: "topic", path: place.path };
+  return place.kind === "session" ? place : null;
+};
 
 /** The topic the place is in; "" (the workspace) for a session that is gone. */
 export const topicOf = (place: Place, sessions: readonly Session[]): string => {

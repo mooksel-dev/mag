@@ -1,36 +1,36 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { titlesTo } from "../../shared/tree.ts";
+import { findTopic, titlesTo } from "../../shared/tree.ts";
 import { runsWith, tokensLabel } from "../../shared/session-info.ts";
 import { took } from "../../shared/time.ts";
-import { comesBack, waitsOf } from "../../shared/status.ts";
-import type { ChatItem } from "../../shared/transcript.ts";
-import { endedWords, isGoOn } from "../../shared/process-end.ts";
+import { waitsAtEnd } from "../../shared/results.ts";
+import { waitPieces } from "../../shared/status.ts";
+import { asksToCompact, isCompacted, type ChatItem } from "../../shared/transcript.ts";
+import { endedWords, isGoOn, isToldByMessage, unsentWords } from "../../shared/process-end.ts";
 import { sameWords } from "../../shared/journal.ts";
 import { contextUsed } from "../../shared/context-used.ts";
 import { openNeeds } from "../../shared/needs.ts";
 import { changesFiles, placesIn } from "../../shared/go-back.ts";
 import { quotedFrom, quoteOf, replyText } from "../../shared/reply.ts";
-import { rowsOf, callThatAsked } from "../../shared/turns.ts";
-import type { Ask, AskAnswer, Chat, Picked, Session, StartOptions, Topic } from "../../shared/types.ts";
+import { rowsOf, callThatAsked, stepsAtEnd } from "../../shared/turns.ts";
+import type { Ask, AskAnswer, Chat, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { AimLine, TalkContext, type Talk } from "./acts.tsx";
 import { AgentsContext, AgentsLine, type SessionAgents } from "./agents.tsx";
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
-import { useAway } from "./around.ts";
+import { Around, useAway } from "./around.ts";
 import { useCatalog } from "./catalog.ts";
 import { Conversation, PAGE, useChat, type Marks } from "./conversation.tsx";
-import { DeafNote, EndedCard } from "./ended.tsx";
-import { ElsewhereLine, useElsewhere } from "./folder-line.tsx";
+import { ClosedCard, DeafNote, EndedCard, StoppedNote } from "./ended.tsx";
+import { UnderChat, useElsewhere } from "./folder-line.tsx";
 import { Dot } from "./icons.tsx";
 import { WhichCard } from "./which-card.tsx";
 import { AskedBefore, NeedsCard } from "./needs-card.tsx";
 import { Sent } from "./pictures.tsx";
-import { aimBack, aimEdit, aimReply, cancelAim, focusComposer, setAim, setSent, useAim, useSent, type Aim, type Pending } from "./drafts.ts";
+import { aimBack, aimEdit, aimReply, cancelAim, focusComposer, setAim, setSent, useAim, usePicked, useSent, type Aim, type Pending } from "./drafts.ts";
 import { readAgain } from "./read-again.ts";
 import { RunBar, StartBar } from "./run-bar.tsx";
 import { ScreenCard, useScreenAsk } from "./screen-card.tsx";
-import { LATEST as LATEST_STEPS } from "./steps.tsx";
 import type { Terminals } from "./terminals.ts";
 import type { FileHow } from "./file-acts.ts";
 
@@ -161,10 +161,18 @@ type ChatViewProps = {
   onFile(path: string, how?: FileHow): void;
   onSession(id: string): void;
   onStop(): void;
+  onStartAgain(): void;
+  /** What can be done with a closed session. */
+  onOpenAgain(): void;
+  onContinue(kind: "session" | "coordinator"): void;
 };
 
+/** Before the message that begins it: what the chat then says above that message (LOST in memory.ts). */
+const BEGINS_AGAIN = "Claude Code no longer has this conversation. Your next message begins the chat again from the files of the topic, and Claude can look up what stands above.";
 /** What "Try again" says after an error: the conversation is whole, so Claude goes on from where it broke off. */
 const TRY_AGAIN = "Try again.";
+/** The same after its process was ended in the middle of something. */
+const GO_ON = "Go on from where you were stopped.";
 /** A turn shorter than this needs no clock. */
 const WORTH_SAYING_MS = 10_000;
 
@@ -202,43 +210,32 @@ const WorkingFor: React.FC<{ readonly since: string; readonly compacting?: boole
  */
 const GoesOn: React.FC<{ readonly session: Session; readonly agents: ReadonlySet<string>; readonly atWork: boolean; onSession(id: string): void }> = (props) => {
   const background = (props.session.background ?? []).filter(t => !props.agents.has(t.id) && !(props.atWork && t.type === "subagent"));
-  const waits = waitsOf(background, props.session.waits);
+  const waits = waitsAtEnd({ ...props.session, background });
   if (waits.length === 0) return null;
   return (
     <div className="note goes-on">
-      <Dot mark={comesBack(background) ? "working" : "waits"} />
+      <Dot mark={waits.some(wait => wait.kind === "work") ? "working" : "waits"} />
       <span>
-        {waits.map((wait, at) => (
-          <React.Fragment key={at}>
-            {`${wait.lead} `}
-            {wait.names.map((name, i) => (
-              <React.Fragment key={i}>
-                {i > 0 ? ", " : ""}
-                {name.session
-                  ? (
-                      <button className="link" onClick={() => props.onSession(name.session ?? "")}>
-                        {name.text}
-                      </button>
-                    )
-                  : `“${name.text}”`}
-              </React.Fragment>
-            ))}
-            {`. ${wait.then} `}
-          </React.Fragment>
-        ))}
+        {waitPieces(waits).map(({ text, session }, at) =>
+          session ? <button key={at} className="link" onClick={() => props.onSession(session)}>{text}</button> : text)}
       </span>
     </div>
   );
 };
 
-/** Whether the transcript has the message; once the turn is over, any later word of the person's stands for it. */
+/**
+ * Whether the transcript has the message; once the turn is over, any later word of the person's stands for it. Of a
+ * /compact that worked the chat has only the line across.
+ */
 const hasArrived = (sent: Pending, items: readonly ChatItem[], turnOver: boolean): boolean => {
-  const later = items.flatMap(i => ((i.kind === "user" || i.kind === "command") && !sent.known.has(i.id) ? [i] : []));
-  return later.some(i => sameWords(i.text) === sameWords(sent.text)) || (turnOver && later.length > 0);
+  const later = items.filter(i => !sent.known.has(i.id));
+  const words = later.flatMap(i => (i.kind === "user" || i.kind === "command" ? [sameWords(i.text)] : []));
+  return words.includes(sameWords(sent.text)) || (turnOver && words.length > 0) || (asksToCompact(sent.text) && later.some(isCompacted));
 };
 
 export const ChatView: React.FC<ChatViewProps> = (props) => {
   const { session, chat, asks } = props;
+  const { sessions } = React.useContext(Around);
   const id = session.id;
   const key = `session:${id}`;
   const catalog = useCatalog("session", id);
@@ -257,6 +254,8 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   // What the harness never took is in the journal: `chat.unsent` has it.
   const unsent = chat.unsent ?? [];
   const pending = closed ? [] : sent.filter(p => !hasArrived(p, items, session.status === "your-turn") && !unsent.some(m => sameWords(m.text) === sameWords(p.text)));
+  /** Not the /compact that is being done. */
+  const isInQueue = (p: Pending): boolean => session.status === "working" && !(session.compacting && asksToCompact(p.text));
   /** The harness asks something, and what is sent waits for that. */
   const isAsked = session.status === "needs-you" || session.dialog === true;
   const unsaid = props.first !== null && !items.some(i => i.kind === "user" && i.at >= session.createdAt) ? props.first : null;
@@ -277,8 +276,9 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   const away = useAway(session);
   const live = session.status === "working" || session.status === "needs-you";
   const { agents } = props;
-  // Those the session waits for stand at the end of the chat already, as its last steps: unless there are more than fit there.
-  const agentsLine = agents.atWork.some(call => call.agent.background) || agents.atWork.length > LATEST_STEPS ? agents.atWork : [];
+  const atEnd = React.useMemo(() => (agents.atWork.length > 0 ? stepsAtEnd(items, live).map(step => step.id) : []), [agents.atWork, items, live]);
+  // Those that all stand at the end of the chat, as its last steps, are not told of again under them.
+  const agentsLine = agents.atWork.every(call => atEnd.includes(call.id)) ? [] : agents.atWork;
   const at = { opened: `${id}|${away.until}`, over: session.status === "your-turn", last: lastSaid(items) };
   const { scroller, stick, onScroll, below, toEnd, follow } = useStick(at, items, chat.notes, unsent.length, pending.length, first, asks.length, session.status, session.ended?.why, screen.ask?.title, openNeeds(session).map(n => n.id).join());
 
@@ -316,7 +316,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     return () => cancelAnimationFrame(frame);
   }, [props.target]);
 
-  const known = (): ReadonlySet<string> => new Set(items.flatMap(i => (i.kind === "user" || i.kind === "command" ? [i.id] : [])));
+  const known = (): ReadonlySet<string> => new Set(items.map(i => i.id));
   /** Shows a message before the transcript has it; what comes back takes it away. */
   const said = (text: string) => {
     follow();
@@ -325,7 +325,6 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
   };
   /** Says it in the place of an earlier message; when that did not work, it is in the box again and says why. */
   const sendInstead = async (text: string, to: Exclude<Aim, { readonly kind: "reply" }>) => {
-    cancelAim(key);
     follow();
     setSent(id, [{ text, known: known(), instead: to.message }]);
     const why = await api().invoke("session:go-back", id, to.message, text, to.files).catch(() => "mag could not go back to that message.");
@@ -334,12 +333,19 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     setSent(id, []);
     aimEdit(key, to.message, text, { kind: to.kind, files: to.files, why });
   };
-  const send = (text: string) => {
-    if (aim && aim.kind !== "reply") return void sendInstead(text, aim);
-    const words = aim ? replyText(aim.quote, text) : text;
-    setAim(key, null);
+  const sendNow = (words: string) => {
     said(words);
     void api().invoke("session:send", id, words);
+  };
+  /** Sends what is written in the box, and it alone goes where the box is aimed: a button that says something leaves both as they are. */
+  const send = (text: string) => {
+    if (aim && aim.kind !== "reply") {
+      cancelAim(key);
+      return void sendInstead(text, aim);
+    }
+    const words = aim ? replyText(aim.quote, text) : text;
+    setAim(key, null);
+    sendNow(words);
   };
   // While the session asks something, its terminal takes keys for the answer.
   const canGoBack = asks.length === 0 && !screen.ask && !isAsked && session.status !== "starting" && pending.length === 0;
@@ -348,8 +354,13 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     aimAt();
     focusComposer();
   };
+  // Not where something else has it go on (the message that waits, the end of the usage limit, the card of its end), nor
+  // where it waits for an answer.
+  const canGoOn = (session.status === "your-turn" || closed) && !session.hidden && !isAsked && !session.goesOn && !session.ended
+    && pending.length + unsent.length + openNeeds(session).length === 0;
   // When mag had the session go on, what the person said before that is still their last message.
   const lastOwn = items.filter(i => (i.kind === "user" && !isGoOn(i.text)) || i.kind === "command").at(-1);
+  const leaving = aim && aim.kind !== "reply" ? aim.message : undefined;
   const talk: Talk = {
     session: session.id,
     places,
@@ -362,21 +373,24 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     onBack(message) {
       act(() => aimBack(key, message));
     },
-    last: lastOwn && places.get(lastOwn.id) === lastOwn.id ? lastOwn.id : "",
+    // Not one that leaves the chat once the box is sent.
+    last: lastOwn && !leaving && places.get(lastOwn.id) === lastOwn.id ? lastOwn.id : "",
     onRetry(text, message) {
       void sendInstead(text, { kind: "edit", message, files: false });
     },
-    onAgain: canGoBack && session.status !== "working" ? () => send(TRY_AGAIN) : undefined,
+    limit: session,
+    onDont: props.onStop,
+    onTerminal: props.onTerminal,
+    onAgain: canGoBack && session.status !== "working" ? () => sendNow(TRY_AGAIN) : undefined,
     quoted(quote, item) {
       return quotedFrom(items, quote, item);
     },
     onGo: goTo,
   };
-  const leaving = aim && aim.kind !== "reply" ? aim.message : undefined;
   const resend = (message: { readonly id: string; readonly text: string }) => {
     follow();
     setSent(id, [...pending, { text: message.text, known: known() }]);
-    void api().invoke("message:resend", message.id);
+    void api().invoke("message:resend", id, message.id);
   };
   const command = (text: string) => {
     follow();
@@ -392,16 +406,20 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     if (value.kind === "terminal") props.onTerminal();
   };
 
-  const from = props.parent ?? props.by;
+  const titleOf = (topic: string): string => findTopic(props.tree, topic)?.title ?? topic;
+  // Whose agent started it, which is not always the one it stands under; one the person started has only that.
+  const from = props.by ?? props.parent ?? sessions.find(s => s.id === session.continues);
+  const lead = props.by
+    ? session.fork ? "Forked by the agent of " : "Started by the agent of "
+    : props.parent ? (session.fork ? "Forked from " : "Child of ") : session.tookOver ? "Took over coordination from " : "Continued from ";
   const origin = from
     ? (
         <span>
-          {!props.parent ? "Started by the agent of " : session.fork ? "Forked from " : "Child of "}
+          {lead}
           <SessionLink session={from} onSession={props.onSession} />
-          {props.parent && props.by ? ", started by its agent" : ""}
         </span>
       )
-    : null;
+    : session.continues ? <span>{`${lead}a session that was deleted`}</span> : null;
 
   return (
     <div className="chat">
@@ -436,7 +454,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
             <div key={m.id} className="msg-user unsent">
               <Sent text={m.text} />
               <small>
-                Did not reach Claude
+                {unsentWords(m, session.ended)}
                 {closed
                   ? null
                   : (
@@ -445,15 +463,15 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
                       </button>
                     )}
                 <button className="link" onClick={() => resend(m)}>
-                  Send
+                  {m.unclear ? "Send again" : "Send"}
                 </button>
-                <button className="link" onClick={() => void api().invoke("message:drop", m.id).then(readAgain)}>
+                <button className="link" onClick={() => void api().invoke("message:drop", id, m.id).then(readAgain)}>
                   Drop
                 </button>
               </small>
             </div>
           ))}
-          {session.ended && session.status === "closed"
+          {session.ended && !session.goesOn && closed && !isToldByMessage(session.ended, unsent)
             ? (
                 <EndedCard
                   ended={session.ended}
@@ -471,7 +489,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           {pending.map((p, i) => (
             <div key={i} className="msg-user pending">
               <Sent text={p.text} />
-              {isAsked ? <small>Goes in once you answer</small> : session.status === "working" ? <small>In the queue: Claude takes it after the step it is on</small> : null}
+              {isAsked ? <small>Goes in once you answer</small> : isInQueue(p) ? <small>In the queue: Claude takes it after the step it is on</small> : null}
             </div>
           ))}
           {working
@@ -485,7 +503,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           <AgentsContext.Provider value={agents.around}>
             <AgentsLine session={id} calls={agentsLine} />
           </AgentsContext.Provider>
-          {session.status === "your-turn" && !working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
+          {!working && pending.length === 0 ? <GoesOn session={session} agents={agents.known} atWork={agents.atWork.length > 0} onSession={props.onSession} /> : null}
           {Object.values(chat.questions ?? {})
             .filter(q => q.state === "open" && !callThatAsked(items, q.id))
             .map(q => (
@@ -494,10 +512,13 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               </div>
             ))}
           <AskedBefore session={session} />
-          <NeedsCard session={session} />
+          <NeedsCard session={session} titleOf={titleOf} />
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />
           ))}
+          {chat.noTranscript && !working && pending.length === 0 ? <div className="note">{BEGINS_AGAIN}</div> : null}
+          <StoppedNote session={session} titleOf={titleOf} onGoOn={canGoOn ? () => sendNow(GO_ON) : undefined} />
+          {session.hidden ? <ClosedCard session={session} onOpenAgain={props.onOpenAgain} onContinue={props.onContinue} /> : null}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
         </div>
       </div>
@@ -530,12 +551,12 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
         autoFocus
         aim={<AimLine draftKey={key} hasFiles={leaving !== undefined && changesFiles(items, leaving)} />}
         onEscape={aim ? () => cancelAim(key) : undefined}
-        placeholder={session.status === "working" ? "Queue a follow-up…" : "Message Claude…"}
+        placeholder={session.hidden ? "Message Claude and open the session again…" : session.status === "working" ? "Queue a follow-up…" : "Message Claude…"}
         onSend={send}
         commands={catalog.commands}
         files={{ session: id }}
         onInterrupt={session.status === "working" ? props.onStop : undefined}
-        foot={elsewhere ? <ElsewhereLine folder={elsewhere} /> : undefined}
+        foot={<UnderChat session={session} tree={props.tree} elsewhere={elsewhere} onStartAgain={props.onStartAgain} />}
       >
         <RunBar
           session={session}
@@ -564,16 +585,17 @@ const AS_PARENT = "As its parent runs";
 
 /** A child session not started yet: clean, or a fork of its parent's conversation. It starts as its parent runs. */
 export const ChildView: React.FC<ChildViewProps> = (props) => {
-  const { parent, fork } = props;
+  const { parent } = props;
   const chat = useChat(parent.id, parent.status !== "closed", parent.status);
+  const fork = props.fork && !chat.noTranscript;
   const catalog = useCatalog("session", parent.id);
   const [limit, setLimit] = React.useState(PAGE);
-  const [picked, setPicked] = React.useState<{ readonly parent: string; readonly own: Picked }>({ parent: parent.id, own: {} });
-  const own = picked.parent === parent.id ? picked.own : {};
+  const draftKey = `child:${parent.id}`;
+  const [{ options = {} }, pick] = usePicked(draftKey);
   // What is not picked for it, it takes from its parent as it starts (sessions.start). "Never ask" it takes only from
-  // one that runs, whose hooks say so.
+  // one that runs, whose hooks say so: not of one that only starts.
   const { mode, ...runs } = runsWith(parent.info);
-  const passed = mode === "bypassPermissions" && parent.status === "closed" ? undefined : mode;
+  const passed = mode === "bypassPermissions" && (parent.status === "closed" || parent.status === "starting") ? undefined : mode;
   const base = { picks: { ...runs, ...(passed && { mode: passed }) }, whose: { model: AS_PARENT, effort: AS_PARENT, mode: AS_PARENT } };
   const { scroller, onScroll } = useStick({ opened: `${parent.id}:${fork}`, over: false, last: "" }, chat.items);
   const used = chat.tokens > 0 ? contextUsed({ tokens: chat.tokens, compactsAt: chat.compactsAt, contextSize: parent.info?.contextSize ?? 0 }) : null;
@@ -603,11 +625,11 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
         </div>
       </div>
       <Composer
-        draftKey={`child:${parent.id}`}
+        draftKey={draftKey}
         autoFocus
         rows={2}
         placeholder={fork ? "Try something else from here…" : "What should the child session do?"}
-        onSend={text => props.onStart(text, own)}
+        onSend={text => props.onStart(text, options)}
         commands={catalog.commands}
         files={{ session: parent.id }}
         top={(
@@ -623,7 +645,8 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
               </button>
               <button
                 className={fork ? "on" : ""}
-                title="Starts with a copy of the whole conversation"
+                title={chat.noTranscript ? "Claude Code has deleted this session's transcript, so there is no conversation to copy" : "Starts with a copy of the whole conversation"}
+                disabled={chat.noTranscript}
                 onClick={() => props.onFork(true)}
               >
                 Fork
@@ -643,7 +666,7 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
           </div>
         )}
       >
-        <StartBar catalog={catalog} options={own} base={base} onChange={next => setPicked({ parent: parent.id, own: next })} note="For this session only." />
+        <StartBar catalog={catalog} options={options} base={base} onChange={options => pick({ options })} note="For this session only." />
       </Composer>
     </div>
   );

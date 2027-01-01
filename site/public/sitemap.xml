@@ -3,5 +3,13 @@
   <url>
     <loc>https://mag.mooksel.dev/</loc>
     <image:image><image:loc>https://mag.mooksel.dev/img/mag-claude-code-workspace-light.webp</image:loc></image:image>
+    <image:image><image:loc>https://mag.mooksel.dev/img/mag-session-question-light.webp</image:loc></image:image>
+    <image:image><image:loc>https://mag.mooksel.dev/img/mag-decision-recorded-light.webp</image:loc></image:image>
+    <image:image><image:loc>https://mag.mooksel.dev/img/mag-decisions-list-light.webp</image:loc></image:image>
+    <image:image><image:loc>https://mag.mooksel.dev/img/mag-schedule-runs-light.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://mag.mooksel.dev/sessions.html</loc>
+    <image:image><image:loc>https://mag.mooksel.dev/img/mag-topics-tree-light.webp</image:loc></image:image>
   </url>
 </urlset>

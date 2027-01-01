@@ -1,5 +1,6 @@
 import React from "react";
 import type { ChatItem } from "../../shared/transcript.ts";
+import type { Session } from "../../shared/types.ts";
 import { cancelAim, setAim, useAim, type Aim } from "./drafts.ts";
 import { BackIcon, CheckIcon, CloseIcon, CopyIcon, EditIcon, ReplyIcon, RetryIcon } from "./icons.tsx";
 
@@ -19,6 +20,11 @@ export type Talk = {
   /** The person's last message, when it can be said once more in its own place; "" for none. */
   readonly last: string;
   onRetry(text: string, message: string): void;
+  /** Of a last turn the usage limit broke off: when it goes on by itself, or why it does not, and until when the limit stands. */
+  readonly limit: Pick<Session, "goesOn" | "leftAtLimit" | "failed" | "refusedUntil" | "info">;
+  /** It is not to go on by itself. */
+  onDont(): void;
+  onTerminal(): void;
   /** Asks Claude to try again after an error that ended its turn; not there while it would not be heard. */
   onAgain?(): void;
   /** The message the quoted words in this one are from; "" for none. */

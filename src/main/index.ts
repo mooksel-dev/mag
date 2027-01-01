@@ -1,13 +1,13 @@
 import { appendFileSync, existsSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, join } from "node:path";
-import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, protocol, shell } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, protocol } from "electron";
 import electronUpdater from "electron-updater";
 import { rankFiles } from "../shared/at-files.ts";
 import { DRAWING_SCHEME, drawingFile, drawingFileName, isSvg } from "../shared/drawing.ts";
 import { isPage, PAGE_SCHEME } from "../shared/page.ts";
 import { needWords, startsWith } from "../shared/needs.ts";
-import { badgeOf, cutOffByQuit } from "../shared/quit.ts";
-import { isGoing, runName, runsOf } from "../shared/schedule.ts";
+import { badgeOf, cutOffByQuit, onlyWaitsForLimit } from "../shared/quit.ts";
+import { isBeforeNext, isGoing, runName, runsOf, wasBrokenOff } from "../shared/schedule.ts";
 import { isBetweenTurns, isSentAgents, markOf } from "../shared/status.ts";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import { compactionsIn } from "../shared/transcript.ts";
@@ -19,11 +19,11 @@ import { createCatalogs } from "./catalog.ts";
 import { lookAt } from "./chosen.ts";
 import { joinWorkspace } from "./join.ts";
 import { createConnectors, type ConnectorsHub } from "./connectors.ts";
-import { relationNote, runNote, startedByNote } from "./context.ts";
+import { lastRunNote, lostNote, relationNote, runNote, startedByNote } from "./context.ts";
 import { lookAtDrawing, pictureOf, serveDrawings } from "./drawings.ts";
 import { aboutFile, filePlace, readFileView } from "./files.ts";
 import { findClaude } from "./find-claude.ts";
-import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder } from "./leaves.ts";
+import { copyPath, openInItsApp, openLink, opensIn, putAway, showInFinder, trash } from "./leaves.ts";
 import { createGoOn, type GoOn } from "./go-on.ts";
 import { createHeard } from "./heard.ts";
 import { hookSettings, PERMISSION_WAIT_MS, startHookServer, toolsConfig, type HookServer } from "./hook-server.ts";
@@ -33,18 +33,22 @@ import { loginEnv } from "./login-env.ts";
 import { othersOf, placeOf } from "./login-shell.ts";
 import { answerMcp } from "./mcp.ts";
 import { createFind, type Find } from "./find.ts";
+import { cameTo } from "./last-run.ts";
 import { createMemory, type MemoryHub } from "./memory.ts";
-import { openedBy } from "./one-mag.ts";
+import { isOpenElsewhere, openedBy } from "./one-mag.ts";
+import { createRemovals, type Removals } from "./removals.ts";
 import { answerPage, PAGE_LIMIT, showPage } from "./pages.ts";
 import { keepPicture, readPicture } from "./pictures.ts";
 import { setMenu } from "./menu.ts";
 import { createSchedules, type Schedules } from "./schedules.ts";
+import { createSources, type Sources } from "./sources.ts";
 import { chooseClaude, claudeBin, createSessions, fixSpawnHelper, sessionEnv, type Sessions } from "./sessions.ts";
 import { readSettings, saveSettings, takeOver, type Settings } from "./settings.ts";
 import { createAgents } from "./agents.ts";
 import { folderFacts } from "./folder.ts";
 import { createChatWatch } from "./chat-watch.ts";
-import { agentsFolder, conversationAt, conversationFiles, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
+import { agentsFolder, conversationAt, createTranscripts, findTranscript, harnessTitle } from "./transcript.ts";
+import { createTopicOfSession, type TopicOfSession } from "./topic-of-session.ts";
 import { createUpdates, updateWords } from "./updates.ts";
 import {
   createTopic,
@@ -117,7 +121,10 @@ type State = {
   readonly root: string;
   readonly sessions: Sessions;
   readonly memory: MemoryHub;
+  readonly sources: Sources;
   readonly find: Find;
+  readonly removals: Removals;
+  readonly topicOfSession: TopicOfSession;
   readonly connectors: ConnectorsHub;
   readonly schedules: Schedules;
   readonly clock: NodeJS.Timeout;
@@ -130,6 +137,8 @@ type State = {
 let window: BrowserWindow | null = null;
 /** mag is on its way out: the window closes for real. */
 let quitting = false;
+/** The open workspace is being closed: what its sessions come to by that is for the next one that opens it, not for the window. */
+let isClosing = false;
 let hooks: HookServer | null = null;
 let current: State | null = null;
 
@@ -192,16 +201,21 @@ const startRun = (sessions: Sessions, schedule: Schedule, hand = false): Session
 };
 
 const closeWorkspace = () => {
-  if (current) clearInterval(current.clock);
-  current?.goOn.dispose();
-  current?.memory.dispose();
-  current?.left();
-  current?.sessions.dispose();
-  current?.connectors.dispose();
-  for (const watcher of current?.watchers ?? []) watcher.close();
-  CHAT_WATCH.close();
-  AGENT_WATCH.close();
-  current = null;
+  isClosing = true;
+  try {
+    if (current) clearInterval(current.clock);
+    current?.goOn.dispose();
+    current?.memory.dispose();
+    current?.left();
+    current?.sessions.dispose();
+    current?.connectors.dispose();
+    for (const watcher of current?.watchers ?? []) watcher.close();
+    CHAT_WATCH.close();
+    AGENT_WATCH.close();
+    current = null;
+  } finally {
+    isClosing = false;
+  }
 };
 
 const openWorkspace = (root: string): Workspace => {
@@ -237,17 +251,37 @@ const openWorkspace = (root: string): Workspace => {
       connectors.gone(id);
       memory.closed(id);
     },
-    onDied(id, status) {
-      return memory.died(id, status);
+    onDied(id, status, went) {
+      return memory.died(id, status, went);
     },
-    onPutAway(id, status) {
-      return memory.stopped(id, "The person closed it before it was done.", status);
+    onPutAway(id, status, went) {
+      return memory.stopped(id, "The person closed it before it was done.", status, went);
     },
-    onStoppedWaiting(id) {
-      return memory.stopped(id, "It was interrupted.", "working");
+    onStopped(id, status, went) {
+      return memory.stopped(id, "It was interrupted.", status, went);
     },
-    onRemove(id, status) {
-      return memory.removed(id, status);
+    onGoesOnNoMore(id, { after }) {
+      return memory.goesOnNoMore(id, after);
+    },
+    onRefusedNoMore(id) {
+      return memory.ends.look(id);
+    },
+    onOpenAgain(id) {
+      return memory.ends.look(id);
+    },
+    onRemove(id, status, went) {
+      return memory.removed(id, status, went);
+    },
+    onDeleted(id) {
+      memory.deleted(id);
+      find.forget(id);
+    },
+    goesByAnother(id) {
+      return memory.goesBy(id) !== sessions.list().find(s => s.id === id)?.topic;
+    },
+    tookFirst(id) {
+      // The list is shown once before there is a memory.
+      return current?.memory.tookFirst(id) ?? false;
     },
     takenBack(id, at) {
       return memory.takenBack(id, at);
@@ -257,7 +291,10 @@ const openWorkspace = (root: string): Workspace => {
     },
     onSay(session, text, by, from) {
       const heard = session.status === "starting" && !sessions.running(session.id) ? "" : memory.lastSaid(session.id);
-      memory.journal.said(session.id, { topic: session.topic, by, text, answers: heard, ...(from && { from }) });
+      return memory.journal.said(session.id, { topic: session.topic, by, text, answers: heard, ...(from && { from }) });
+    },
+    onPut(id, message, k, after) {
+      return memory.journal.put(id, message, k, after);
     },
   });
   const memory = createMemory({
@@ -269,7 +306,7 @@ const openWorkspace = (root: string): Workspace => {
       return info ? compactsAt(info, sessions.where(id).cwd, sessionEnv(process.env, {})) : 0;
     },
     standing(session) {
-      return standing(session, ASKS.list());
+      return standing({ ...session, missed: memory.missed(session.id) || undefined }, ASKS.list());
     },
     tell(id, text) {
       return sessions.send(id, text, "mag");
@@ -280,8 +317,24 @@ const openWorkspace = (root: string): Workspace => {
     onHandled(id) {
       return sessions.seen(id);
     },
+    askedToDescribe: sessions.askedToDescribe,
+    lastRun(id) {
+      return current ? lastRunOf(current, id) : "";
+    },
+    onTookOver() {
+      return showList(sessions.shown());
+    },
     needs: sessions.setNeeds,
+    failed: unexpected,
+    atLimit: sessions.atLimit,
     ...(process.env.MAG_GATHER_MS && { gatherMs: Number(process.env.MAG_GATHER_MS) }),
+  });
+  const sources = createSources({
+    sessions,
+    memory,
+    cwdOf(topic) {
+      return resolveCwd(root, topic);
+    },
   });
   const find = createFind({
     root,
@@ -290,7 +343,25 @@ const openWorkspace = (root: string): Workspace => {
       const { earlier, resumeId, cwd } = sessions.where(id);
       return { ids: [...earlier, resumeId], cwd };
     },
+    copyOf: memory.copies.read,
     decisionsOf: memory.decisions.own,
+  });
+  const removals = createRemovals({
+    root,
+    sessions,
+    memory,
+    discard(path) {
+      return trash(path);
+    },
+    failed: unexpected,
+  });
+  const topicOfSession = createTopicOfSession({
+    root,
+    sessions,
+    onMade() {
+      return send("tree:changed", workspaceOf(root));
+    },
+    deleteTopic,
   });
   const connectors = createConnectors({
     bin: claudeBin,
@@ -315,7 +386,10 @@ const openWorkspace = (root: string): Workspace => {
       startRun(sessions, schedule);
     },
     isGoing(id) {
-      return sessions.list().some(s => s.schedule === id && isGoing(s));
+      return sessions.list().some(s => s.schedule === id && isBeforeNext(s));
+    },
+    wasBrokenOff(id, at) {
+      return sessions.list().some(s => s.schedule === id && isBeforeNext(s) && wasBrokenOff(s, at));
     },
     onChange(list) {
       return send("schedules:changed", list);
@@ -341,34 +415,53 @@ const openWorkspace = (root: string): Workspace => {
   const clock = setInterval(() => {
     opened.stillOpen();
     schedules.tick();
+    goOn.tick();
   }, SCHEDULES_TICK_MS);
-  const goOn = createGoOn({ sessions, memory, failed: unexpected });
-  current = { root, sessions, memory, find, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
+  const goOn = createGoOn({
+    sessions,
+    memory,
+    failed: unexpected,
+    isAlone() {
+      return !isOpenElsewhere(root);
+    },
+  });
+  current = { root, sessions, memory, sources, find, removals, topicOfSession, connectors, schedules, clock, goOn, watchers: [watcher, list], left: opened.gone };
   memory.catchUp(opened.alone);
+  memory.copyAll().catch(unexpected);
+  removals.finish().catch(unexpected);
   void environment.then(() => current?.goOn === goOn && goOn.start());
   savePrefs({ root });
-  app.dock?.setBadge(badgeOf(withJournal(sessions.shown())));
+  app.dock?.setBadge(badgeOf(withMemory(sessions.shown())));
   return workspaceOf(root);
 };
 
 const statusOf = (id: string): Session["status"] | undefined => current?.sessions.list().find(s => s.id === id)?.status;
 
-/** With what only the journal knows: what each waits for of the work it gave to others, whether it missed a message, and whether it asked which of two statements holds. */
-const withJournal = (list: readonly Session[]): readonly Session[] => {
-  const memory = current?.memory;
-  if (!memory) return list;
+/** With what only the memory knows: whom each gave work to and what of that it waits for, whether it missed a message, whether it asked which of two statements holds, when the person last wrote there, and which topic it goes by when that is another one. */
+const withMemory = (list: readonly Session[]): readonly Session[] => {
+  if (!current) return list;
+  const { memory, sessions } = current;
   const waits = memory.waits();
+  const gaveTo = memory.gaveTo();
   const asksWhich = memory.asksWhich();
-  return list.map(s => ({
-    ...s,
-    ...(waits.has(s.id) && { waits: waits.get(s.id) }),
-    ...(s.status !== "closed" && memory.missed(s.id) && { missed: true as const }),
-    ...(asksWhich.has(s.id) && { asksWhich: true as const }),
-  }));
+  return list.map((s) => {
+    const missed = memory.missed(s.id);
+    const goesBy = memory.goesBy(s.id);
+    return {
+      ...s,
+      ...(waits.has(s.id) && { waits: waits.get(s.id) }),
+      ...(gaveTo.has(s.id) && { gaveTo: gaveTo.get(s.id) }),
+      ...(missed && { missed }),
+      ...(asksWhich.has(s.id) && { asksWhich: true as const }),
+      wrote: memory.lastWrote(s.id),
+      ...(goesBy !== s.topic && { goesBy: { topic: goesBy, isIdle: sessions.isIdle(s.id) } }),
+    };
+  });
 };
 
 const showList = (list: readonly Session[]) => {
-  const all = withJournal(list);
+  if (isClosing) return;
+  const all = withMemory(list);
   send("sessions:changed", all);
   app.dock?.setBadge(badgeOf(all));
 };
@@ -378,22 +471,27 @@ const need = (): State => {
   return current;
 };
 
-const LOST_NOTE
-  = "This chat was held before in another conversation, which Claude Code has deleted since: you have only the topic's files. When the person refers to something said there and it is not in the files, say that you do not have it.";
-
 /** What a session is to the ones around it: the one it was started from, the schedule it is a run of. */
 const relationOf = (state: State, id: string, event: HookEvent): string => {
   const session = state.sessions.list().find(s => s.id === id);
   if (!session) return "";
-  const parent = state.sessions.parentOf(id);
+  // The chat goes on where another one was: it must not act as if it knew that one.
+  const isLost = state.sessions.where(id).lost === event.session_id;
+  return [isLost ? lostNote(id) : "", startOf(state, session, event, isLost)].filter(Boolean).join("\n");
+};
+
+/** What it was started from: a schedule, another session, or neither. */
+const startOf = (state: State, session: Session, event: HookEvent, isLost: boolean): string => {
+  const parent = state.sessions.parentOf(session.id);
   const schedule = session.schedule ? state.schedules.list().find(s => s.id === session.schedule) : undefined;
   if (schedule) return runNote(schedule, runsBefore(state, schedule, session));
-  // The chat goes on where another one was: it must not act as if it knew that one.
-  if (state.sessions.where(id).lost === event.session_id && !parent) return LOST_NOTE;
   const by = session.by ? state.sessions.list().find(s => s.id === session.by) : undefined;
   const started = session.by ? startedByNote(by?.name ?? "another session") : "";
-  if (!parent) return started;
+  // A fork that lost its conversation has nothing of the original's any more.
+  if (!parent || (isLost && session.fork)) return started;
   const at = state.sessions.where(parent.id);
+  const conversations = [...at.earlier, at.resumeId];
+  const transcripts = conversations.flatMap(own => findTranscript(own, at.cwd) ?? []);
   const busy = event.source === "fork" && (parent.status === "working" || parent.status === "needs-you");
   const relation = relationNote({
     parent: parent.name,
@@ -401,7 +499,9 @@ const relationOf = (state: State, id: string, event: HookEvent): string => {
     here: event.source === "fork",
     since: `${session.createdAt.slice(0, 16).replace("T", " ")} UTC`,
     busy,
-    transcripts: [...at.earlier, at.resumeId].flatMap(own => findTranscript(own, at.cwd) ?? []),
+    session: parent.id,
+    transcripts,
+    hasLost: transcripts.length < conversations.length,
   });
   return [relation, started].filter(Boolean).join(" ");
 };
@@ -413,17 +513,18 @@ const runsBefore = (state: State, schedule: Schedule, run: Session) =>
     .slice(0, RUNS_TOLD)
     .map((s) => {
       const at = state.sessions.where(s.id);
-      return { at: s.createdAt, said: s.lastMessage, transcript: findTranscript(at.resumeId, at.cwd) };
+      return { at: s.createdAt, said: s.lastMessage, session: s.id, transcript: findTranscript(at.resumeId, at.cwd) };
     });
 
-const deleteSession = (id: string): Promise<void> =>
-  need().sessions.remove(id, async (resumeId, cwd) => {
-    const kept = need().memory.keptFile(resumeId);
-    for (const file of [...conversationFiles(resumeId, cwd), ...(kept ? [kept] : [])]) await shell.trashItem(file);
-  }).then(async () => {
-    const file = need().memory.journal.fileOf(id);
-    if (existsSync(file)) await shell.trashItem(file);
-  });
+const lastRunOf = (state: State, id: string): string => {
+  const run = state.sessions.list().find(s => s.id === id);
+  const schedule = run?.schedule ? state.schedules.list().find(s => s.id === run.schedule) : undefined;
+  const last = run && schedule ? runsBefore(state, schedule, run)[0] : undefined;
+  const session = state.sessions.list().find(s => s.id === last?.session);
+  return last && session ? lastRunNote(last, cameTo(session, chatOf(session.id).items)) : "";
+};
+
+const deleteSession = (id: string): Promise<void> => need().removals.remove(id);
 
 const runSchedule = (id: string): Session => {
   const { sessions, schedules } = need();
@@ -434,13 +535,13 @@ const runSchedule = (id: string): Session => {
 
 const deleteSchedule = async (id: string) => {
   const { schedules } = need();
-  await shell.trashItem(schedules.find(id).file);
+  await trash(schedules.find(id).file);
   schedules.forget(id);
 };
 
 /**
  * Puts a topic in another one or beside one, with all that is in it. Its sessions go on where they run; those with a
- * process hear where the topic's files are now, for the context they started with names the old folder. Another place
+ * process that go by it hear where its files are now, for the context they started with names the old folder. Another place
  * among the same neighbours changes no path, and is nothing to tell.
  */
 const moveTopicTo = (topic: string, spot: Spot): string => {
@@ -454,8 +555,10 @@ const moveTopicTo = (topic: string, spot: Spot): string => {
   memory.moved(topic, to);
   const moved = `The person moved the topic "${memory.decisions.titleOf(to)}" under "${memory.decisions.titleOf(parentAt(spot))}".`;
   for (const s of sessions.list()) {
-    if (isWithin(to, s.topic) && sessions.running(s.id)) memory.tellAlong(s.id, `${moved} The folder of your topic is ${topicDir(root, s.topic)} now: its files are there, not where you were told at the start.`);
+    const goesBy = memory.goesBy(s.id);
+    if (goesBy !== null && isWithin(to, goesBy) && sessions.running(s.id)) memory.tellAlong(s.id, `${moved} The folder of your topic is ${topicDir(root, goesBy)} now: its files are there, not where you were told at the start.`);
   }
+  showList(sessions.shown());
   return to;
 };
 
@@ -466,14 +569,16 @@ const moveTopicTo = (topic: string, spot: Spot): string => {
 const deleteTopic = async (topic: string) => {
   const { root, sessions, memory, schedules } = need();
   if (topic === "") throw new Error("The workspace's own topic cannot be deleted");
-  for (const s of sessions.list().filter(s => isWithin(topic, s.topic))) await deleteSession(s.id);
+  // All at once: each is marked as deleted before the first file goes, so that a break in the middle leaves none behind.
+  await Promise.all(sessions.list().filter(s => isWithin(topic, s.topic)).map(s => deleteSession(s.id)));
   const dir = topicDir(root, topic);
-  if (existsSync(dir)) await shell.trashItem(dir);
+  if (existsSync(dir)) await trash(dir);
   schedules.forgetIn(topic);
   memory.gone(topic);
   // A session somebody proposed to start there has nowhere to start.
   for (const s of sessions.list()) sessions.setNeeds(s.id, needs => needs.filter(n => !n.start || !isWithin(topic, n.start.topic)));
   send("tree:changed", workspaceOf(root));
+  showList(sessions.shown());
 };
 
 /** Has the open sessions that do nothing now load what changed in the connectors; returns how many. */
@@ -491,15 +596,6 @@ const chatOf = (id: string): Chat => {
   const chat = need().memory.chat(id);
   if (!chat) throw new Error(`No session ${id}`);
   return chat;
-};
-
-const resend = (id: string) => {
-  const { memory, sessions } = need();
-  const message = memory.journal.find(id);
-  if (!message) return;
-  memory.journal.drop(id);
-  memory.wroteOn(message.session, message.text);
-  sessions.send(message.session, message.text, "owner");
 };
 
 /**
@@ -654,6 +750,8 @@ const registerIpc = () => {
     if (before !== after) memory.tellTopic(topic, [`The person renamed this topic: "${before}" is "${after}" now.`, memory.renamed(topic, before)].filter(Boolean).join(" "));
   });
   handle("topic:move", moveTopicTo);
+  handle("topic:of-session", (session, name, along, folder) => need().topicOfSession.make(session, name, along, folder));
+  handle("topic:undo-of-session", topic => need().topicOfSession.undo(topic));
   handle("topic:delete", deleteTopic);
   handle("topic:page", (topic, stamp) => current?.memory.page(topic, stamp) ?? null);
   handle("topic:use-file", (topic, key, path) => keepFileAt(need().root, topic, key, path));
@@ -666,17 +764,17 @@ const registerIpc = () => {
   handle("elsewhere:put-back", (topic, entry) => need().memory.putBack(topic, entry));
   handle("elsewhere:seen", topic => need().memory.accept(topic));
   handle("decision:edit", (change, words, topic) => need().memory.decisions.edit(change, words, topic));
-  handle("message:resend", async (id) => {
+  handle("message:resend", async (session, id) => {
     await environment;
-    resend(id);
+    need().goOn.sendAgain(session, id);
   });
-  handle("message:drop", (id) => {
+  handle("message:drop", (session, id) => {
     const { memory, sessions } = need();
-    memory.journal.drop(id);
+    memory.journal.drop(session, id);
     // Nothing is missed there any more.
     showList(sessions.shown());
   });
-  handle("message:settle", id => need().memory.journal.sort([id]));
+  handle("message:settle", (session, id) => need().memory.journal.sort([{ session, id }]));
   handle("topic:catalog", async (topic) => {
     await environment;
     return CATALOGS.of(resolveCwd(need().root, topic));
@@ -739,12 +837,19 @@ const registerIpc = () => {
     savePrefs({ theme: choice });
   });
   handle("path:open", openInItsApp);
-  handle("session:list", () => withJournal(need().sessions.shown()));
+  handle("session:list", () => withMemory(need().sessions.shown()));
   handle("need:answer", answerNeeds);
   handle("session:start", async (topic, prompt, options) => {
     await environment;
     return need().sessions.start(topic, prompt, options);
   });
+  handle("source:read", from => need().sources.read(from));
+  handle("source:gets", (from, takes) => need().sources.gets(from, takes));
+  handle("session:continue", async (from, prompt, options, takes) => {
+    await environment;
+    return need().sources.start(from, prompt, options, takes);
+  });
+  handle("report:dismiss", id => need().sources.dismiss(id));
   handle("session:folder", (id) => {
     const { root, sessions } = need();
     const topic = sessions.list().find(s => s.id === id)?.topic ?? "";
@@ -759,6 +864,10 @@ const registerIpc = () => {
   handle("session:bring-back", id => need().sessions.bringBack(id));
   handle("session:rename", (id, name) => need().sessions.rename(id, name));
   handle("session:move", (id, topic) => need().sessions.move(id, topic));
+  handle("session:start-again", async (id) => {
+    await environment;
+    await need().sessions.startAgain(id);
+  });
   handle("session:seen", id => need().sessions.seen(id));
   // Also as the window lets go of a workspace that is closed already.
   handle("session:left", id => current?.sessions.left(id));
@@ -955,7 +1064,8 @@ const UPDATES = createUpdates(
 /** Goes on with the version that was downloaded; what would stop with mag is asked first, as before quitting. */
 const askToRestart = async () => {
   if (UPDATES.state().kind !== "ready") return;
-  const cutOff = current ? cutOffByQuit(current.sessions.shown(), [], "mag is back") : "";
+  // mag is back in a moment: the end of the usage limit is not missed by that.
+  const cutOff = current ? cutOffByQuit(current.sessions.shown().filter(s => !onlyWaitsForLimit(s)), [], "mag is back") : "";
   if (cutOff) {
     const question = { type: "question" as const, message: "Restart mag to update it?", detail: `${cutOff} The update also goes in by itself when you quit mag.`, buttons: ["Later", "Restart"], defaultId: 0, cancelId: 0 };
     const { response } = await (window ? dialog.showMessageBox(window, question) : dialog.showMessageBox(question));
@@ -1014,7 +1124,11 @@ const start = async () => {
       if (!state.sessions.list().some(s => s.id === magId)) return "";
       // The parts come side by side, and each is about the conversation that starts with them.
       state.sessions.follow(magId, event);
-      return state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === "compact");
+      if (part === "source" || part === "took-over") return state.sources.part(magId, part, event);
+      const before = state.memory.goesBy(magId);
+      const text = state.memory.context(magId, part, () => relationOf(state, magId, event), event.session_id, event.source === "compact");
+      if (state.memory.goesBy(magId) !== before) showList(state.sessions.shown());
+      return text;
     },
     event(magId, event) {
       const state = current;
@@ -1051,7 +1165,10 @@ const start = async () => {
     failed: unexpected,
   });
   // Awake again: what was missed is due now, not at the next tick.
-  powerMonitor.on("resume", () => current?.schedules.tick());
+  powerMonitor.on("resume", () => {
+    current?.schedules.tick();
+    current?.goOn.tick();
+  });
   registerIpc();
   serveDrawings(drawingOf);
   protocol.handle(PAGE_SCHEME, request => answerPage(request.url));

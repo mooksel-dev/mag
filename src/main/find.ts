@@ -1,13 +1,13 @@
-import { open, readFile, stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
+import { withLost } from "../shared/conversation-copy.ts";
 import { pastLead, type Entry } from "../shared/decisions.ts";
 import { holds, latest, passage, snippet, stems } from "../shared/find.ts";
 import { saidOf, type Said } from "../shared/session-index.ts";
-import { transcriptReader } from "../shared/transcript.ts";
+import { transcriptReader, type ChatItem } from "../shared/transcript.ts";
 import { flatten } from "../shared/tree.ts";
 import type { Found, Session } from "../shared/types.ts";
 import { parseContext } from "./frontmatter.ts";
-import { createLeft } from "./left.ts";
-import { findTranscript } from "./transcript.ts";
+import { findTranscript, readOn } from "./transcript.ts";
 import { filesOf, read, scanTopic, topicPaths } from "./workspace.ts";
 
 // Finds words in what the workspace has written down, and in what was said in its sessions. A transcript is mostly
@@ -17,54 +17,26 @@ const DECISIONS_MAX = 6;
 const NOTES_MAX = 6;
 const SAID_MAX = 12;
 const FILE_LIMIT = 500_000;
-const CHUNK = 1 << 20;
-const NEWLINE = 10;
-
-type Talk = {
-  readonly file: string;
-  readonly inode: number;
-  readonly stamp: string;
-  readonly read: number;
-  /** The start of a line whose end is not written yet. */
-  readonly rest: Buffer;
-  readonly reader: ReturnType<typeof transcriptReader>;
-  readonly said: readonly Said[];
-};
 
 /** A line that may have something said in it. A quote inside a text is written \" there, so none of these is one. */
 const isTalk = (line: Buffer): boolean =>
   line.includes("\"type\":\"assistant\"") ? line.includes("\"type\":\"text\"") : (line.includes("\"type\":\"user\"") || line.includes("\"queued_command\"")) && !line.includes("\"tool_result\"");
 
-/** Reads on in a transcript, a piece at a time: mag goes on with its other work in between. */
-const readOn = async (file: string, known: Talk | undefined): Promise<Talk> => {
-  const info = await stat(file);
-  const stamp = `${info.size}:${info.mtimeMs}`;
-  if (known?.file === file && known.stamp === stamp) return known;
-  const on = known?.file === file && known.inode === info.ino && info.size >= known.read ? known : undefined;
-  const reader = on?.reader ?? transcriptReader();
-  const from = on?.read ?? 0;
-  const handle = await open(file, "r");
-  let at = from;
-  let begun: readonly Buffer[] = on ? [on.rest] : [];
-  try {
-    while (at < info.size) {
-      const bytes = Buffer.allocUnsafe(Math.min(CHUNK, info.size - at));
-      const { bytesRead } = await handle.read(bytes, 0, bytes.length, at);
-      if (bytesRead === 0) break;
-      at += bytesRead;
-      let start = 0;
-      for (let end = bytes.indexOf(NEWLINE); end >= 0 && end < bytesRead; end = bytes.indexOf(NEWLINE, start)) {
-        const line = Buffer.concat([...begun, bytes.subarray(start, end)]);
-        begun = [];
-        if (isTalk(line)) reader.line(line.toString("utf8"));
-        start = end + 1;
-      }
-      if (start < bytesRead) begun = [...begun, bytes.subarray(start, bytesRead)];
-    }
-  } finally {
-    await handle.close();
-  }
-  return { file, inode: info.ino, stamp, read: at, rest: Buffer.concat(begun), reader, said: reader.read().items.flatMap(saidOf) };
+/** What a conversation goes back to is the end of a turn, and the harness's lines there are short; a long one is what a tool printed. */
+const PLACE_MAX = 1 << 13;
+
+const takeTalk = (reader: ReturnType<typeof transcriptReader>, line: Buffer): void => {
+  if (isTalk(line)) return reader.line(line.toString("utf8"));
+  if (line.length > PLACE_MAX) return;
+  if (line.includes("\"type\":\"last-prompt\"")) reader.line(line.toString("utf8"));
+  else if (line.includes("\"uuid\"")) reader.place(line.toString("utf8"));
+};
+
+/** What was said in one conversation, good for as long as its transcript and mag's copy are as they were. */
+type Talk = {
+  readonly reading: Awaited<ReturnType<typeof readOn>> | null;
+  readonly copy: readonly ChatItem[];
+  readonly said: readonly Said[];
 };
 
 type FindDeps = {
@@ -72,6 +44,8 @@ type FindDeps = {
   sessions(): readonly Session[];
   /** The conversations a session had, the one it is on last. */
   conversations(session: string): { readonly ids: readonly string[]; readonly cwd: string };
+  /** mag's own copy of a conversation. */
+  copyOf(session: string, conversation: string): { readonly items: readonly ChatItem[] };
   decisionsOf(topic: string): readonly Entry[];
 };
 
@@ -79,28 +53,36 @@ export type Find = ReturnType<typeof createFind>;
 
 export const createFind = (deps: FindDeps) => {
   const { root } = deps;
-  const left = createLeft(root);
-  const talks = new Map<string, Talk>();
+  /** Of each session, by its conversations. */
+  const talks = new Map<string, Map<string, Talk>>();
 
-  /** What was said in one conversation; of one the harness deleted, what mag kept. */
-  const saidIn = async (id: string, cwd: string): Promise<readonly Said[]> => {
-    const known = talks.get(id);
-    const file = known?.file ?? findTranscript(id, cwd);
-    const talk = file ? await readOn(file, known).catch(() => null) : null;
-    if (talk) talks.set(id, talk);
-    else talks.delete(id);
-    return talk && talk.said.length > 0 ? talk.said : left.read(id).flatMap(saidOf);
+  /** What was said in one conversation; what the harness deleted of it, as mag kept it. */
+  const saidIn = async (session: string, id: string, cwd: string): Promise<readonly Said[]> => {
+    const own = talks.get(session) ?? new Map<string, Talk>();
+    const known = own.get(id);
+    const file = known?.reading?.file ?? findTranscript(id, cwd);
+    const reading = file ? await readOn(file, known?.reading ?? undefined, takeTalk).catch(() => null) : null;
+    const copy = deps.copyOf(session, id).items;
+    if (known && known.reading === reading && known.copy === copy) return known.said;
+    const kept = copy.filter(i => i.kind === "user" || i.kind === "assistant" || i.kind === "left");
+    const shown = reading?.reader.read();
+    const said = (shown ? withLost(shown.items, kept, shown) : kept).flatMap(saidOf);
+    talks.set(session, own.set(id, { reading, copy, said }));
+    return said;
   };
 
   type Heard = { readonly session: Session; readonly said: readonly Said[] };
   const readAll = async (): Promise<readonly Heard[]> => {
+    // One may be deleted while the others are read: it is not found any more.
+    const isThere = (id: string): boolean => deps.sessions().some(s => s.id === id);
     const all: Heard[] = [];
     // One after another: a disk read by many at once is no faster, and mag has other things to do.
     for (const session of deps.sessions()) {
-      const { ids, cwd } = deps.conversations(session.id);
-      for (const id of ids) all.push({ session, said: await saidIn(id, cwd) });
+      const { ids, cwd } = isThere(session.id) ? deps.conversations(session.id) : { ids: [], cwd: "" };
+      for (const id of ids) all.push({ session, said: await saidIn(session.id, id, cwd) });
     }
-    return all;
+    for (const id of [...talks.keys()]) if (!isThere(id)) talks.delete(id);
+    return all.filter(heard => isThere(heard.session.id));
   };
   /** A read that goes on: what is typed meanwhile waits for it, and does not begin another. */
   let going: Promise<readonly Heard[]> | null = null;
@@ -143,6 +125,11 @@ export const createFind = (deps: FindDeps) => {
   };
 
   return {
+    /** The session is deleted: nothing of it is held in memory. */
+    forget(session: string) {
+      talks.delete(session);
+    },
+
     async written(query: string): Promise<readonly Found[]> {
       const words = stems(query);
       return words.length === 0 ? [] : [...decisions(words), ...(await notes(words))];

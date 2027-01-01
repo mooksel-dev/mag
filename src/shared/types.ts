@@ -2,7 +2,9 @@ import type { Connectors, PluginOption } from "./connectors.ts";
 import type { CatalogFound, CatalogQuery } from "./plugin-catalog.ts";
 import type { ServerDraft } from "./server-draft.ts";
 import type { Entry } from "./decisions.ts";
-import type { Ended } from "./process-end.ts";
+import type { Stopped } from "./closing.ts";
+import type { CutOff, Ended } from "./process-end.ts";
+import type { GoesOn, LeftAtLimit, RefusedUntil } from "./usage-limit.ts";
 import type { Author, Choice } from "./journal.ts";
 import type { AgentChat, AgentsNow } from "./agents.ts";
 import type { Spot } from "./tree.ts";
@@ -138,7 +140,7 @@ export type Above = {
   readonly decisionsFile: string;
 };
 
-/** A message of the person that no session has sorted yet. */
+/** A message of the person that no session has sorted to its end yet. */
 export type Waiting = {
   readonly id: string;
   readonly session: string;
@@ -159,6 +161,23 @@ export type FileKey = "decisions" | "state";
 export type TopicFile = { readonly topic: string; readonly path: string; /** From the topic's folder. */ readonly name: string; readonly at: string };
 
 export type OnlyYou = { readonly topic: string; readonly text: string };
+
+/** What work given to a session came to, waiting for the one that gave it, which the person closed. */
+export type Report = {
+  readonly id: string;
+  /** The session that did the work, and the answer the report is; "" for one that was deleted. */
+  readonly session: string;
+  readonly item: string;
+  readonly name: string;
+  /** The closed session that gave the work, and the topic it is in: the report stands on that one's page. */
+  readonly to: string;
+  readonly toName: string;
+  readonly topic: string;
+  /** The first words of the work. */
+  readonly asked: string;
+  readonly said: string;
+  readonly at: string;
+};
 
 export type TopicPage = {
   readonly stamp: string;
@@ -184,7 +203,11 @@ export type TopicPage = {
   readonly offers: readonly { readonly key: FileKey; readonly path: string }[];
   /** Open questions about statements that do not agree, one of them from here. */
   readonly questions: readonly Disagreement[];
+  /** What waits for sessions that the person closed, here and in the topics under this one. */
+  readonly reports: readonly Report[];
   readonly elsewhere: Elsewhere | null;
+  /** The files it keeps its decisions, its state and its backlog in that cannot be read now. */
+  readonly unreadable: readonly string[];
   /** What else stands in its folder, the latest first. */
   readonly files: readonly TopicFile[];
   readonly cwd: string;
@@ -236,10 +259,79 @@ export type Need = {
 /** What the person said to one of them: the word of its button; "" leaves it. `picked`: the session starts with these instead. */
 export type NeedAnswer = { readonly need: string; readonly words: string; readonly picked?: Picked };
 
+/** A piece of given work: the session that does it, and the message that gave it. */
+export type WorkRef = { readonly session: string; readonly message: string };
+
+/** Such a piece as a new session took it over; `report`: the one of its ends the session was started from, by its id. */
+export type TakenWork = WorkRef & { readonly report?: string };
+
+/** What a new session starts from, written with its row and never changed after that. */
+export type StartedFrom = {
+  /** The session whose words it goes on from: one the person had closed, or the one that wrote the report. */
+  readonly continues?: string;
+  /** The open child sessions of that one the person had it take over; there, if empty too, when it took its place. */
+  readonly tookOver?: readonly string[];
+  /** The unfinished given work it took over: its end is told here. */
+  readonly tookWork?: readonly TakenWork[];
+};
+
+/** What the person has a new session go on from: a session they closed, a report that waits for one, or the place of a coordinator they closed. */
+export type SourceRef =
+  | { readonly kind: "session" | "coordinator"; readonly session: string }
+  | { readonly kind: "report"; readonly report: string };
+
+/**
+ * Given work of a closed session that is owed to it. open: it is unfinished. waits: its report came, and nobody was told.
+ * more: it was told while something still ran, and mag promised to tell what comes of that.
+ */
+export type OwedWork = WorkRef & {
+  /** The session that does it, by its name, and the topic it is in. */
+  readonly name: string;
+  readonly topic: string;
+  readonly asked: string;
+  /** When it was given; when its report came, if its session was deleted since. */
+  readonly at: string;
+  readonly state: "open" | "waits" | "more";
+};
+
+/** A report a session was told: where it stands. `session` is "" for one that was deleted. */
+export type ToldReport = {
+  readonly id: string;
+  readonly session: string;
+  readonly item: string;
+  readonly name: string;
+  readonly asked: string;
+  readonly said: string;
+  readonly at: string;
+};
+
+/** What a new session would go on from, for the person to see before anything is sent. */
+export type Source = {
+  readonly kind: SourceRef["kind"];
+  /** The session whose words it goes on from; the id of one that was deleted stays with its report. */
+  readonly session: string;
+  readonly name: string;
+  /** What it said last, or the report; "" when it said nothing. With when that was, and the answer in its chat. */
+  readonly said: string;
+  readonly at: string;
+  readonly item: string;
+  /** Where the new session is started, and the folder it runs in when that is not the topic's. */
+  readonly topic: string;
+  readonly cwd: string;
+  /** Of a coordinator: its open child sessions in this topic, what is owed to it, and the reports it already got, the newest first. */
+  readonly children: readonly string[];
+  readonly work: readonly OwedWork[];
+  readonly reports: readonly ToldReport[];
+};
+
+/** What of a coordinator the person has the new session take over, as they saw it. */
+export type Takes = { readonly children: readonly string[]; readonly work: readonly WorkRef[] };
+
 /** The model (by its full name, where that is known) and effort an agent gave a session it started, and why, in its words. */
 export type AgentPick = { readonly model: string; readonly effort: string; readonly why: string };
 
-export type Session = {
+/** `tookOver` and `tookWork` are there once its first message was taken: they count from then on. */
+export type Session = StartedFrom & {
   /** The harness's own session id: mag passes it with --session-id and resumes with --resume. */
   readonly id: string;
   readonly topic: string;
@@ -253,7 +345,9 @@ export type Session = {
   readonly lastMessage: string;
   /** When it said that; a session that is closed or opened again was active since, and said nothing. */
   readonly saidAt?: string;
-  /** Not active: the person closed it, or it was imported and has not run here yet. Listed only under All; its conversation is kept. */
+  /** When the person last wrote there, as the journal has it. */
+  readonly wrote?: string;
+  /** Not open: the person closed it, or it was imported and has not run here yet. Listed only under All; its conversation is kept. */
   readonly hidden?: boolean;
   /** The session this one was started from. */
   readonly parent?: string;
@@ -265,14 +359,26 @@ export type Session = {
   readonly looked?: string;
   /** Its last turn broke off on an error. */
   readonly failed?: boolean;
+  /** That error was the usage limit, and mag has it go on by itself once that is over, unless something else decides first. */
+  readonly goesOn?: GoesOn;
+  /** It was the usage limit, and it does not go on by itself: why. */
+  readonly leftAtLimit?: LeftAtLimit;
+  /** The limit still stands until then, whether it goes on by itself or not. Gone with the next turn. */
+  readonly refusedUntil?: RefusedUntil;
   /** Its process ended by itself before it was done: why, until the session goes on. */
   readonly ended?: Ended;
+  /** What was going when it was closed, or started again in another topic, until it begins a turn. One that was at work when it started again has stopped. */
+  readonly stopped?: Stopped;
   /** Its process runs, but nothing of what it does reaches mag: its hooks are off, or do not get through. */
   readonly deaf?: true;
+  /** Its process starts, and nothing was said to it: it is only opened, and has no turn. */
+  readonly onlyOpens?: true;
   /** Its harness shows something of its own in the place of its prompt, which no hook says: what is sent waits until it is gone. */
   readonly dialog?: true;
-  /** A message of the person's was typed there and the harness did not take it. */
-  readonly missed?: true;
+  /** A message of the person or of another session was sent there, and Claude does not have it (lost), or may have begun on it before its process was gone (unclear): it stands there until the person sends or drops it. */
+  readonly missed?: "lost" | "unclear";
+  /** What it asks in its chat now. Only the window puts it here: main tells of asks apart from the sessions. */
+  readonly asks?: readonly Ask[];
   /** It asked which of two statements holds, and the person has not picked. */
   readonly asksWhich?: true;
   /** The schedule it is a run of. */
@@ -286,16 +392,32 @@ export type Session = {
   /** The proposal of that agent the person created it from. */
   readonly proposal?: string;
   readonly agentPick?: AgentPick;
+  /** The message of the person whose words that agent quoted for it, in the session they wrote it in. */
+  readonly asked?: AskedIn;
   readonly background?: readonly BackgroundTask[];
   /** What it waits for the person with. */
   readonly needs?: readonly Need[];
   /** The sessions it gave work to that are not done: the end of one brings it back by itself. */
-  readonly waits?: readonly { readonly id: string; readonly name: string }[];
+  readonly waits?: readonly Awaited[];
+  /** All the sessions it gave work to, by their ids, whatever came of it. */
+  readonly gaveTo?: readonly string[];
+  /** A run of a schedule: when its process ended in the middle of a turn. What that turn said last is no answer. */
+  readonly turnsCutAt?: readonly string[];
+  /** The topic it stands in was made of it, and it was not asked yet to write what that is. */
+  readonly describes?: true;
+  /** It was moved, and its process still goes by the topic it started in: null when that one is deleted. `isIdle`: the next message starts it again. */
+  readonly goesBy?: { readonly topic: string | null; readonly isIdle: boolean };
   /** What the session runs with, as its hooks and its terminal last showed it. */
   readonly info?: SessionInfo;
   /** Since when it compacts its conversation because the person asked; it says nothing else for up to a minute then. */
   readonly compacting?: string;
 };
+
+/** A session that is at work for another one. `backTo`: it took that work over, and the reports go back to this one when it is deleted. */
+export type Awaited = { readonly id: string; readonly name: string; readonly backTo?: string };
+
+/** A message of the person; its id is one in its session only. */
+export type AskedIn = { readonly session: string; readonly message: string };
 
 /** What --effort takes, the least first. */
 export const EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
@@ -362,8 +484,8 @@ export type Receipt = {
   readonly against: readonly { readonly title: string; readonly lead: string }[];
   /** The person has not said yet whether it holds only there or takes the rule's place. */
   readonly choice: boolean;
-  /** there: as mag wrote it. amended: a later decision changed a part of it. edited: a hand did. replaced: a later decision took its place. gone: a hand took it out. */
-  readonly state: "there" | "amended" | "edited" | "replaced" | "gone" | "undone";
+  /** there: as mag wrote it. amended: a later decision changed a part of it. edited: a hand did. replaced: a later decision took its place. gone: a hand took it out. unreadable: its file cannot be read now. */
+  readonly state: "there" | "amended" | "edited" | "replaced" | "gone" | "undone" | "unreadable";
 };
 
 /** A place in the workspace that has the words looked for; `text` is cut to them. */
@@ -405,12 +527,15 @@ export type MessageNote = {
   readonly message: string;
   readonly by: Author;
   readonly receipts: readonly Receipt[];
-  /** What the topic says of itself, rewritten in the turn of this message. */
+  /** What the topic says of itself and of where its work stands, rewritten in the turn of this message. */
   readonly briefs: readonly BriefNote[];
+  /** The sessions an agent started on the words of this message. It says nothing of whether all of the message was given out. */
+  readonly started: readonly string[];
 };
 
 export type BriefNote = {
   readonly change: string;
+  readonly what: "description" | "state";
   readonly topic: string;
   readonly title: string;
   readonly file: string;
@@ -420,11 +545,22 @@ export type BriefNote = {
   readonly state: "there" | "changed" | "undone";
 };
 
+/** A message that was sent and is not in the conversation. */
+export type Unsent = {
+  readonly id: string;
+  readonly text: string;
+  readonly at: string;
+  /** It was handed to Claude, whose process was gone before it said that it has it: it may have begun on it. */
+  readonly unclear?: true;
+};
+
 /** The conversation as the chat shows it, and how full its context is. */
 export type Chat = {
   /** Changes with the transcript: a reader that has this one needs nothing new. */
   readonly stamp: string;
   readonly items: readonly ChatItem[];
+  /** Claude Code has deleted the transcript of the conversation the session is on. */
+  readonly noTranscript?: true;
   /** Tokens the last request sent: the context in use. */
   readonly tokens: number;
   readonly model: string;
@@ -433,8 +569,8 @@ export type Chat = {
   readonly compactsAt?: number;
   /** What there is to say of a message, by its item. */
   readonly notes?: Readonly<Record<string, MessageNote>>;
-  /** Messages the person sent that the harness never got. */
-  readonly unsent?: readonly { readonly id: string; readonly text: string; readonly at: string }[];
+  /** Messages of the person, or of another session, that Claude does not have, or may not have. */
+  readonly unsent?: readonly Unsent[];
   /** What the session asked about statements that do not agree, by id. */
   readonly questions?: Readonly<Record<string, Disagreement>>;
 };
@@ -479,10 +615,14 @@ export type StoredSession = Session & {
   readonly picked?: Picked;
   /** The model it was switched to and has not answered with, as --model takes it: the harness resumes with that of the last answer. */
   readonly nextModel?: string;
+  /** The permission mode picked for it while it had no process, for as long as it runs with it. */
+  readonly nextMode?: PermissionMode;
   /** The conversation it had to begin anew with, because the harness no longer had the one before. */
   readonly lost?: string;
   /** When it was last had go on after it was cut off, by mag or by the person's button. */
   readonly magHadItGoOnAt?: string;
+  /** What it was at before its process began to start with no message: until it runs, that is all there is to lose. */
+  readonly startsFrom?: CutOff;
 };
 
 /** What can be picked for a session on its command line. */
@@ -500,6 +640,8 @@ export type HookEvent = {
   readonly source?: string;
   /** Who began a compaction: "manual" is /compact, "auto" the harness, mostly in the background of a turn. */
   readonly trigger?: string;
+  /** The kind of error a turn broke off on. */
+  readonly error?: string;
   /** Why a session ended: "clear" and "resume" go on in another conversation. */
   readonly reason?: string;
   /** The prompt that was sent. */
@@ -516,6 +658,8 @@ export type HookEvent = {
   readonly permission_mode?: string;
   readonly context_window?: { readonly context_window_size?: number };
   readonly tool_name?: string;
+  /** The call's id, as the transcript has it. */
+  readonly tool_use_id?: string;
   readonly tool_input?: Record<string, unknown>;
   readonly permission_suggestions?: readonly unknown[];
   /** The timers set in the session (its cron jobs), told at the end of a turn. */
@@ -702,6 +846,13 @@ export type ApiChannels = {
    */
   "topic:move"(topic: string, to: Spot): string;
   /**
+   * Makes a subtopic of a session, in the topic it stands in, and moves the session there with these others; returns its
+   * path. The session is asked to write what the topic is once it starts there. With a folder new sessions run in that.
+   */
+  "topic:of-session"(session: string, name: string, along: readonly string[], folder?: string): string;
+  /** Takes that back: the sessions return, and the topic goes to the Trash. False when it stays, for something is in it by now. */
+  "topic:undo-of-session"(topic: string): boolean;
+  /**
    * The topic's folder goes to the Trash, with the topics and schedules in it; every session in them is deleted. Not
    * the workspace's own topic.
    */
@@ -725,11 +876,11 @@ export type ApiChannels = {
   /** Puts an entry back that changed in the file without mag; without one: all of it was seen, and stands. */
   "elsewhere:put-back"(topic: string, entry: string): void;
   "elsewhere:seen"(topic: string): void;
-  /** Sends a message again that the harness never got. */
-  "message:resend"(id: string): void;
-  "message:drop"(id: string): void;
-  /** There is no decision in the message. */
-  "message:settle"(id: string): void;
+  /** Sends a message again that Claude does not have, or may not have. */
+  "message:resend"(session: string, id: string): void;
+  "message:drop"(session: string, id: string): void;
+  /** There is no decision in the message that is not recorded. */
+  "message:settle"(session: string, id: string): void;
   /** The text a new session of the topic gets when it starts. */
   "topic:gets"(topic: string): string;
   "topic:catalog"(topic: string): Catalog;
@@ -766,6 +917,14 @@ export type ApiChannels = {
   "theme:set"(choice: ThemeChoice): void;
   "session:list"(): readonly Session[];
   "session:start"(topic: string, prompt: string, options?: StartOptions): Session;
+  /** What a new session would go on from; null when that is gone: deleted, open again, or told already. Changes nothing. */
+  "source:read"(from: SourceRef): Source | null;
+  /** What a session that goes on from it is told of it at its start, word for word; "" when it is gone. */
+  "source:gets"(from: SourceRef, takes: Takes): string;
+  /** Starts a session that goes on from it, by this first message; the same one when it was asked for twice. */
+  "session:continue"(from: SourceRef, prompt: string, options?: StartOptions, takes?: Takes): Session;
+  /** The person does not need this report: it counts as told. */
+  "report:dismiss"(id: string): void;
   /** Where the session runs, and where one started in its topic now would. */
   "session:folder"(id: string): SessionFolder;
   "session:open"(id: string): Session;
@@ -777,6 +936,8 @@ export type ApiChannels = {
   "session:delete"(id: string): void;
   "session:rename"(id: string, name: string): void;
   "session:move"(id: string, topic: string): void;
+  /** Ends its process, with what goes on in it, and has a new one go on with the conversation: it then goes by the topic it stands in. */
+  "session:start-again"(id: string): void;
   /** The person is looking at the session: it is not unread any more. */
   "session:seen"(id: string): void;
   /** The person went away from it: to another session, or from the window. */
@@ -810,7 +971,7 @@ export type ApiChannels = {
   "drawing:save"(title: string, code: string): void;
   /** The models and commands the session's harness offers. */
   "session:catalog"(id: string): Catalog;
-  /** Switches the session's permission mode, as Shift+Tab does; returns the mode it got to. */
+  /** Another permission mode for the session: as Shift+Tab switches it, or for its next start. Returns the mode it got to. */
   "session:mode"(id: string, mode: PermissionMode): PermissionMode | "";
   /** Another model or effort for the session: shown at once, without starting it for that. */
   "session:pick"(id: string, pick: Repick): void;

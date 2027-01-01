@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { endedWords } from "../shared/process-end.ts";
+import { whyStopped } from "../shared/results.ts";
 import { markOf } from "../shared/status.ts";
 import { openNeeds } from "../shared/needs.ts";
 import type { Need, Session } from "../shared/types.ts";
-import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
+import { now, settled, starts, until, useStandIn, wrote } from "./stand-in/set-up.ts";
 
 // The life of a session with a harness that fails: a stand-in for claude (stand-in/claude.mjs) in a real terminal, with
 // mag's real hooks. Whatever happens at whatever moment, four things have to hold: there are words that say what
@@ -19,8 +20,8 @@ const { hookSettings, startHookServer, toolsConfig } = await import("./hook-serv
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
 const { promptsFrom } = await import("../shared/go-back.ts");
 const { takenBackAt } = await import("../shared/transcript.ts");
-const { conversationAt, createTranscripts } = await import("./transcript.ts");
-const { ensureWorkspace } = await import("./workspace.ts");
+const { conversationAt, createTranscripts, findTranscript } = await import("./transcript.ts");
+const { ensureWorkspace, sessionsFile } = await import("./workspace.ts");
 fixSpawnHelper();
 
 const chatOf = (sessions: ReturnType<typeof createSessions>, id: string) => {
@@ -82,6 +83,7 @@ const open = async (root: string, alone = true) => {
     onSay(_, text, by) {
       said.push(text);
       saidBy.push(`${by}: ${text}`);
+      return "";
     },
     takenBack(id, at) {
       return takenBackAt(chatOf(sessions, id), at)?.text ?? "";
@@ -114,13 +116,18 @@ after(() => {
 });
 
 const behave = (mag: Mag, mode: string) => writeFileSync(join(mag.root, "mode"), mode);
-const answered = (mag: Mag, id: string, text: string) => until(`an answer to ${text}`, () => now(mag, id).lastMessage === `Answer to: ${text}`);
+const answered = async (mag: Mag, id: string, text: string) => {
+  await until(`an answer to ${text}`, () => now(mag, id).lastMessage === `Answer to: ${text}`);
+  await wrote(mag, id, `Answer to: ${text}`);
+};
 
 test("there is no claude: it is said, and the message goes in once there is one", async () => {
   const mag = await fresh();
   renameSync(join(BIN, STAND), join(BIN, "away"));
-  const { id } = mag.sessions.start("", "hello", { effort: "max", mode: "auto" });
+  const asked = { session: "giver", message: "m1a2b3" };
+  const { id } = mag.sessions.start("", "hello", { effort: "max", mode: "auto" }, { by: "giver", asked });
   await settled(mag, id, "closed");
+  assert.deepEqual((JSON.parse(readFileSync(sessionsFile(mag.root), "utf8")) as readonly Session[]).map(s => s.asked), [asked]);
   renameSync(join(BIN, "away"), join(BIN, STAND));
   const { ended } = now(mag, id);
   assert.equal(ended?.why, "missing");
@@ -151,7 +158,7 @@ test("claude falls over as it starts: its own words are there, and there is one 
   await answered(mag, id, "hello again");
 });
 
-test("what it proposed in an earlier turn can be answered while it works; what it proposes in this one, after it", async () => {
+test("what it proposed in an earlier turn can be answered while it works; what it proposes in this one, after it, also while its process starts for nobody", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "hello");
   await answered(mag, id, "hello");
@@ -171,6 +178,10 @@ test("what it proposed in an earlier turn can be answered while it works; what i
   void mag.sessions.interrupt(id);
   await settled(mag, id);
   assert.deepEqual(open(), ["Names", "Colours"]);
+  mag.sessions.rest(id);
+  mag.sessions.open(id);
+  assert.equal(now(mag, id).status, "starting");
+  assert.deepEqual(open(), ["Names", "Colours"]);
 });
 
 test("killed or fallen over in the middle of its work: it is not done, and goes on with its conversation", async () => {
@@ -188,7 +199,7 @@ test("the API refuses a turn: the session broke off with the harness's words, an
   const mag = await fresh();
   const { id } = mag.sessions.start("", "OVERLOAD");
   await settled(mag, id);
-  assert.equal(markOf(now(mag, id)), "failed");
+  assert.deepEqual([markOf(now(mag, id)), whyStopped(now(mag, id), topic => topic)], ["failed", "API Error: 529 Overloaded. Try again in a moment."]);
   const last = chatOf(mag.sessions, id).at(-1);
   assert.ok(last?.kind === "note" && last.failed && last.text.startsWith("API Error"));
   mag.sessions.send(id, "Try again.", "owner");
@@ -227,6 +238,59 @@ test("another model for a session without a process: it is shown at once, starts
   mag.sessions.send(id, "and on", "owner");
   await answered(mag, id, "and on");
   assert.equal(starts(mag).at(-1)?.args.includes("--model"), false);
+});
+
+/** An event of the session's, with the permission mode it runs in. */
+const saysMode = (mag: Mag, id: string, permission_mode: string) =>
+  mag.sessions.hook(id, { hook_event_name: "PostToolUse", session_id: mag.sessions.where(id).resumeId, permission_mode });
+
+test("another permission mode for a session without a process: it is shown at once, starts nothing, and the next message goes in with it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  assert.equal(await mag.sessions.mode(id, "plan"), "plan");
+  assert.deepEqual([now(mag, id).info?.mode, now(mag, id).status], ["plan", "closed"]);
+  assert.deepEqual([mag.sessions.running(id), starts(mag).length], [false, 1]);
+  // The process that is gone still had a word on its way.
+  saysMode(mag, id, "auto");
+  assert.equal(now(mag, id).info?.mode, "plan");
+  mag.quit();
+
+  const again = await open(mag.root);
+  const goesOnWith = async (text: string): Promise<string> => {
+    again.sessions.send(id, text, "owner");
+    await answered(again, id, text);
+    return givenTo(again, text);
+  };
+  assert.equal(now(again, id).info?.mode, "plan");
+  assert.equal(await goesOnWith("go on"), "- - plan");
+  // Each start has it while the session runs with it: what the harness brings back by itself may be what its settings say.
+  saysMode(again, id, "plan");
+  again.sessions.rest(id);
+  assert.equal(await goesOnWith("and on"), "- - plan");
+  saysMode(again, id, "acceptEdits");
+  assert.equal(now(again, id).info?.mode, "acceptEdits");
+  again.sessions.rest(id);
+  assert.equal(await goesOnWith("and further"), "- - -");
+  again.quit();
+});
+
+test("a permission mode is not picked while the session starts, and \"never ask\" not without a process, nor by a row somebody edited", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", { mode: "plan" });
+  assert.equal(await mag.sessions.mode(id, "default"), now(mag, id).info?.mode ?? "");
+  await answered(mag, id, "hello");
+  assert.equal(now(mag, id).info?.mode, "plan");
+  mag.sessions.rest(id);
+  assert.equal(await mag.sessions.mode(id, "bypassPermissions"), "plan");
+  mag.quit();
+  const file = sessionsFile(mag.root);
+  writeFileSync(file, JSON.stringify((JSON.parse(readFileSync(file, "utf8")) as readonly Session[]).map(r => ({ ...r, nextMode: "bypassPermissions", info: { ...r.info, mode: "bypassPermissions" } }))));
+  const again = await open(mag.root);
+  again.sessions.send(id, "go on", "owner");
+  assert.equal(await givenTo(again, "go on"), "- - -");
+  again.quit();
 });
 
 test("another model while it runs: the harness takes it without a question that only its terminal shows", async () => {
@@ -413,6 +477,18 @@ test("a session can start in another folder than its topic's: its child runs the
   const lost = mag.sessions.start("", "nowhere", { cwd: join(mag.root, "gone") });
   await answered(mag, lost.id, "nowhere");
   assert.equal(mag.sessions.where(lost.id).cwd, join(mag.root, "now"));
+});
+
+test("a fork of a session whose transcript is gone starts as a clean child", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  const at = mag.sessions.where(id);
+  rmSync(findTranscript(at.resumeId, at.cwd) ?? "");
+  const child = mag.sessions.start("", "take stock", { parent: id, fork: true });
+  assert.equal((await givenTo(mag, "take stock")).endsWith(" fork"), false);
+  assert.deepEqual([child.parent, child.fork], [id, false]);
 });
 
 test("nobody is asked any more whether to close a session that was closed by hand", async () => {
@@ -616,4 +692,11 @@ test("what mag does not know for a dialog takes a message: it is known that it w
   assert.equal(mag.sessions.quietSince(id), "");
   await until("the list is told that it was silent for too long", () => mag.silent.has(id));
   assert.equal(now(mag, id).lastMessage, "Answer to: MUTE");
+});
+
+test("a session that is deleted while it starts is gone with its process, and its message is not held for it", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "A LONG one");
+  await mag.sessions.remove(id, async () => undefined);
+  assert.deepEqual([mag.sessions.running(id), mag.sessions.list().some(s => s.id === id), mag.sessions.deleted()], [false, false, [id]]);
 });

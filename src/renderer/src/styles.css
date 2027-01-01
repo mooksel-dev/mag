@@ -31,6 +31,7 @@ a.link { text-decoration: none }
 .seg button span { color: var(--muted); font-variant-numeric: tabular-nums }
 .seg button.on { background: var(--seg-on); color: var(--text); box-shadow: 0 0 0 .5px var(--line-2) }
 .seg.big button { padding: 2px 11px }
+.seg button:disabled { opacity: .45; cursor: default }
 
 /* a shape for each state, one 14px slot */
 .dot.waits { color: var(--muted) } .dot.done { color: var(--faint) }
@@ -51,8 +52,8 @@ a.link { text-decoration: none }
 @keyframes spin { to { transform: rotate(360deg) } }
 
 /* the window: the sidebar on the desk, the sheet beside it behind a hairline, and the viewer's sheet beside that */
-.app { display: grid; grid-template-columns: max(210px, min(var(--rail-w, 264px), 40%)) 0 minmax(0, 1fr); height: 100% }
-.app.viewing { grid-template-columns: max(210px, min(var(--rail-w, 264px), 40%)) 0 minmax(0, 1fr) minmax(0, 1.05fr) }
+.app { display: grid; grid-template-columns: max(210px, min(var(--rail-w, clamp(264px, 24%, 344px)), 40%)) 0 minmax(0, 1fr); height: 100% }
+.app.viewing { grid-template-columns: max(210px, min(var(--rail-w, clamp(264px, 24%, 344px)), 40%)) 0 minmax(0, 1fr) minmax(0, 1.05fr) }
 .sheet { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--sheet); border-left: 1px solid var(--line); overflow: hidden; position: relative }
 .head { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--line); -webkit-app-region: drag }
 .head :is(button, a) { -webkit-app-region: no-drag }
@@ -74,7 +75,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .needline { margin: 2px 8px 6px; height: 32px; flex: none; padding: 0 6px 0 8px; display: flex; align-items: center; gap: 7px; border-radius: var(--r-ctl); font-weight: 500 }
 .needline:hover { background: var(--hover) }
 .side-bar { display: flex; align-items: center; gap: 2px; padding: 6px 8px; flex: none }
-.treewrap { flex: 1; min-height: 0; position: relative; display: flex; isolation: isolate }
+.treewrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; isolation: isolate }
 .tree { --in: 16px; flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 8px 20px }
 .tree-root > .node + .node { padding-top: 4px }
 .update-line { flex: none; margin: 4px 10px 0; width: auto }
@@ -90,14 +91,22 @@ body.resizing { cursor: col-resize; user-select: none }
 .row.sel { background: var(--sel); box-shadow: inset 0 0 0 1px var(--line) }
 .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .row .meta { color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; flex: none }
+.row .closed { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px } .row .closed, .row .closed .meta { color: var(--muted) }
 .rowbtn { display: none; width: 22px; height: 20px; border-radius: 5px; color: var(--muted); flex: none; margin-right: -4px; place-items: center; font-size: 15px; line-height: 1 }
 .rowbtn:hover { background: var(--press); color: var(--text) }
 .row:hover .rowbtn, .row.menu-on .rowbtn { display: grid }
 .row:hover .meta, .row.menu-on .meta { display: none }
 /* What stands in a topic, sessions and subtopics, has its marks on one line and its names on another. */
-.row.session { padding-left: calc(4px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)) }
+.row.session { --at: calc(4px + (var(--d) + 1 + min(var(--c, 0), 4)) * var(--in)); position: relative; padding-left: var(--at) }
+/* The arrow of a session with others under it stands where its mark would, close to the name. When it has a mark the arrow is left of that, on the line of its topic, which it covers: so the marks keep to one line. */
+.row.session .tw { position: absolute; top: 5px; left: var(--at); height: 17px; background: var(--desk) }
+.row.session:not(.done, .quiet) .tw { left: max(-7px, calc(var(--at) - var(--in))) }
+.row.session:is(:hover, .menu-on) .tw { background: linear-gradient(var(--hover), var(--hover)), var(--desk) }
+.row.session.sel .tw { background: var(--sel) }
+.row.session .tw.open .ic { transform: rotate(90deg) }
+.row.session .tw.can:hover { background: linear-gradient(var(--press), var(--press)), var(--desk); color: var(--text) }
 .row.session:is(.quiet, .done, .waits) .name { color: var(--muted) }
-.row.session.old .name { color: var(--faint) }
+.row.session:is(.old, .way) .name { color: var(--faint) }
 .row.session:is(.unread, .needs, .failed) .name { font-weight: 500 }
 .row.session.sel .name { color: var(--text) }
 .row.session.new .name { color: var(--muted); font-style: italic }
@@ -131,6 +140,11 @@ body.resizing { cursor: col-resize; user-select: none }
 .tw.can { border-radius: 4px } .row.topic .tw.can:hover { background: var(--press); color: var(--text) }
 .marks { display: inline-flex; align-items: center; gap: 4px; flex: none }
 .marks b { font: 600 11.5px/14px var(--f-body); color: var(--sun-text); margin-left: -1px }
+.signal { display: inline-flex; align-items: center; gap: 2px; flex: none; height: 20px; padding: 0 5px 0 3px; border-radius: 5px; background: var(--hover) }
+.signal:hover { background: var(--press) }
+/* Last in the row: + and ⋯ come in beside them under the pointer, and must not push away what it is on. */
+.row :is(.marks, .signal) { order: 1 }
+.signal b { font: 600 11.5px/14px var(--f-body); color: var(--muted); font-variant-numeric: tabular-nums } .signal.needs b { color: var(--sun-text) }
 .kids { position: relative }
 .kids::before { content: ''; position: absolute; left: calc(10.5px + var(--d) * var(--in)); top: 0; bottom: 3px; width: 1px; background: var(--line); pointer-events: none }
 .row.more { height: 24px; padding-left: calc(24px + (var(--d) + 1) * var(--in)); color: var(--faint); font-size: 12px; width: 100% }
@@ -140,8 +154,9 @@ body.resizing { cursor: col-resize; user-select: none }
 .hidden-line span { overflow: hidden; text-overflow: ellipsis }
 .hidden-line:hover { background: var(--hover); color: var(--text) }
 .hidden-line b { font-weight: 500; margin-left: auto; color: var(--muted) }
-.edge { position: absolute; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 6px; border-radius: var(--r-ctl); white-space: nowrap; z-index: 12; background: var(--pop); color: var(--sun-text); font: 500 12px/1 var(--f-body); box-shadow: var(--e-pop) }
-.edge.up { top: 30px } .edge.down { bottom: 8px }
+/* In the flow: over the tree it would hide the names under it. */
+.edges { flex: none; display: flex; gap: 4px; padding: 4px 8px 0 }
+.edges button { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 4px; border-radius: 6px; white-space: nowrap; color: var(--sun-text); font: 500 12px/1 var(--f-body) } .edges button:hover { background: var(--hover) }
 
 /* the sheet's header */
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden }
@@ -164,7 +179,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .msg-user.pending { opacity: .6 } .msg-user .quoted { display: block; margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 19px } .msg-user .quoted:first-child { margin-top: 0 }
 .msg-user small { display: block; color: var(--faint); font-size: 12px }
 .msg-user { position: relative } .msg-user.other { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted) }
-.msg-user.unsent { background: none; box-shadow: inset 0 0 0 1px var(--line-2) } .msg-user.unsent .link { margin-left: 10px; font-size: 12px }
+.msg-user.unsent { background: none; box-shadow: inset 0 0 0 1px var(--line-2) } .msg-user.unsent > small { display: flex; flex-wrap: wrap; column-gap: 10px } .msg-user.unsent .link { font-size: 12px }
 .msg-user button.quoted { text-align: left; white-space: pre-wrap } .msg-user button.quoted:hover { color: var(--text) }
 .msg-ai { position: relative }
 .msg-acts { position: absolute; z-index: 2; display: flex; opacity: 0; pointer-events: none; color: var(--faint) }
@@ -213,7 +228,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .found { animation: found 1.6s ease-out }
 @keyframes found { 0%, 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--sky) 22%, transparent); background-color: color-mix(in srgb, var(--sky) 22%, transparent); border-radius: 8px } }
 .note .num { font-variant-numeric: tabular-nums }
-.note.failed .link { margin-left: 10px; font-size: inherit }
+.note.failed .link { margin-left: 10px; font-size: inherit } .note.failed .after-limit { display: block; color: var(--muted) } .note.failed .after-limit .link { margin-left: 0 }
 .note.ends { flex-wrap: wrap; gap: 2px 14px } .note.ends .link { color: var(--muted); font-size: inherit; text-align: left } .note.ends .link:disabled { cursor: default; text-decoration: none } .note.ends .bad { color: var(--coral) }
 .note { color: var(--faint); font-size: 12.5px; line-height: 20px; margin: 10px 0; display: flex; align-items: flex-start; gap: 6px }
 .note + .note { margin-top: -8px } .note > .chev { height: 20px } .note > .dot { margin-top: 3px }
@@ -261,7 +276,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .step.started .chip { height: 22px; padding: 0 6px }
 .steps.agents-now { margin: 4px 0 }
 .note.agents-now { cursor: default; color: var(--muted) } .note.agents-now > .chev { margin-left: 2px }
-.step .dur { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; padding-left: 8px } .step .dur.asks { color: var(--sun-text) }
+.step .dur { margin-left: auto; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; padding-left: 8px }
 .detail { margin: 2px 0 8px 20px; background: var(--inset); border-radius: var(--r-ctl); padding: 10px 12px; font: 12px/1.6 var(--f-mono); max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
 .detail .del { color: var(--coral) } .detail .add { color: var(--mint) } .detail.res { color: var(--muted) }
 
@@ -291,7 +306,14 @@ body.resizing { cursor: col-resize; user-select: none }
 .composer { max-width: 736px; margin: 0 auto; background: var(--field); box-shadow: var(--e-raised); border-radius: 10px; padding: 13px 10px 9px 16px; position: relative }
 .composer:focus-within { box-shadow: 0 0 0 1.5px rgb(var(--ink) / .26), var(--e-raised) }
 .composer textarea { display: block; width: 100%; resize: none; background: none; border: 0; outline: 0; padding: 0; color: var(--text); font: 15px/22px var(--f-body); field-sizing: content; max-height: 220px }
-.cfoot { display: flex; align-items: center; gap: 4px; margin: 6px 0 0 -8px }
+/* its list of commands or files is for whoever types: with the focus elsewhere, Esc would stop the session and not close the list */
+.composer > .pop:not(:has(~ textarea:focus)) { display: none }
+/* a right click on a row would mark a word there, and the caret would be out of the text */
+.composer > .pop { user-select: none }
+.cfoot { display: flex; align-items: flex-end; gap: 4px; margin: 6px 0 0 -8px }
+/* in a narrow column they go on in the next line, and one that is wider than the column is cut: Stop and Send keep their place */
+.chips { flex: 1; min-width: 0; min-height: 30px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px } .chips > span:has(> .ring) { margin-left: auto }
+.chips > span, .chips .chip { max-width: 100% } .chip > span { overflow: hidden; text-overflow: ellipsis }
 .pictures { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 8px }
 .picture { position: relative; display: block }
 .picture > button:first-child { display: block; border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-2) }
@@ -321,7 +343,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .kin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 } .kin b { color: var(--text); font-weight: 600 }
 .kin :is(.seg, .btns) { flex: none; margin-left: auto }
 .gline { max-width: 736px; margin: 8px auto 0; padding: 0 6px; display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: 12px; white-space: nowrap }
-.gline > * { overflow: hidden; text-overflow: ellipsis }
+.gline > * { overflow: hidden; text-overflow: ellipsis } .gline.wraps { flex-wrap: wrap; row-gap: 2px } .gline.wraps > * { max-width: 100% }
 .gline button:hover { color: var(--text); text-decoration: underline }
 /* where sessions run: the line opens what that folder gives them */
 .gline > span:has(> .runs) { overflow: visible; min-width: 0 } .gline .runs { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit } .gline .runs b { font-weight: 500 }
@@ -332,6 +354,7 @@ body.resizing { cursor: col-resize; user-select: none }
 .folder-here dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 9px 10px } .folder-here dt { color: var(--faint) } .folder-here dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
 .folder-here .acts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 9px 2px } .folder-here .link { font-size: 12.5px }
 .btns.new-topic { margin: 16px 0 12px }
+.first-pick.go-along { margin: 14px 0 0 }
 .waiting { max-width: 736px; margin: 0 auto 8px; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; background: var(--block); box-shadow: inset 2px 0 0 var(--sun-edge); border-radius: var(--r-ctl) }
 .waiting > span:not(.dot) { flex: 1 }
 .col .needs-card { --btn: var(--block-2); margin: 18px 0; padding: 7px 8px 7px 16px; background: var(--block); box-shadow: inset 2px 0 0 var(--sun-edge); border-radius: var(--r-ctl) }
@@ -362,8 +385,8 @@ body.resizing { cursor: col-resize; user-select: none }
 .pi:disabled { opacity: .55; cursor: default }
 .pi .ck { width: 12px; flex: none } .pi small { display: block; color: var(--muted); font-size: 12px }
 :is(.pi, .mi) .k { margin-left: auto; padding-left: 14px; color: var(--faint); flex: none; font-size: 12px }
-/* a file: its name gives way last */
-.pi.file code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .pi.file span { flex-shrink: 100 }
+/* a command, a file: what stands after its name gives way before it does */
+.pi code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .pi code + span { flex: 1 1 0 }
 .mi .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .menu .mi.danger { color: var(--coral) }
 .menu { position: fixed; padding: 6px; min-width: 230px; z-index: 30 }
@@ -402,6 +425,13 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .prow .x { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis } .prow .m { color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums } .prow .ic { color: var(--muted) }
 .prow { padding-left: calc(10px + min(var(--c, 0), 4) * 18px) } .prow:is(.quiet, .done, .waits, .dim) .x { color: var(--muted) } .prow.old .x { color: var(--faint) } .prow:is(.unread, .needs, .failed) .x { font-weight: 600 }
 .prow .marks { gap: 7px }
+.report .acts { display: flex; gap: 14px; margin: -2px 0 6px 23px } .report .acts .link { font-size: 12.5px; line-height: 18px }
+.prow.work { cursor: pointer } .prow.work input { margin: 4px 0 0; flex: none }
+.prow.role .k { flex: none; width: 98px; color: var(--faint) } .prow:disabled { cursor: default } .prow:disabled:hover { background: none }
+.take-over .said-last { overflow-wrap: anywhere; max-width: 80ch } .take-over .said-last > .link { font-size: 12.5px; margin-bottom: 4px } /* Reversed, it holds on to its end, also when a diagram in it is drawn later. */
+.take-over .said-last .end { display: flex; flex-direction: column-reverse; max-height: 208px; overflow: hidden; margin-left: -12px; padding-left: 12px } .take-over .said-last .end > * { flex: none } .take-over .said-last .end.cut { mask-image: linear-gradient(transparent, #000 40px) }
+.kin.source .iconbtn { flex: none; margin-left: auto } .kin.source span { white-space: normal } .on-topic .kin { max-width: 924px; padding: 0 6px }
+.stopped.closed .btns { margin-top: 6px }
 .on-topic .scroll { scrollbar-gutter: stable both-edges } .on-topic .composer-wrap { padding: 8px 28px 14px } .on-topic :is(.composer, .gline) { max-width: 924px }
 
 /* a topic's page: what needs you, what is new, what goes on; what it remembers for its sessions is one line at the end */
@@ -411,9 +441,9 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .panel { flex: none; width: 320px; border-left: 1px solid var(--line); overflow-y: auto; padding: 12px 18px 20px }
 .panel input { width: 100%; background: var(--hover); border: 0; border-radius: var(--r-ctl); outline: 0; font: inherit; color: var(--text); padding: 6px 10px; margin-bottom: 16px }
 .panel section { margin-bottom: 20px } .panel h3 { font: 600 13px/20px var(--f-head); color: var(--muted); margin: 0 0 4px; display: flex; gap: 9px }
-/* an agent that is over: its name in two lines, and how it ended when that was not well */
-.panel .step.agent:not([data-state=working]) { height: auto; align-items: flex-start; white-space: normal; padding-block: 4px } .panel .step.agent:not([data-state=working]) > .dot { margin-top: 3px } .panel .step.agent:not([data-state=working]) .what { flex: 1; max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal }
-.panel .step.agent[data-state=finished] .said, .panel .step.agent:not([data-state=working], [data-state=finished]) .dur { display: none } .panel .step.agent:not([data-state=working]) .said { flex: none; max-width: 50% }
+/* an agent: its name in two lines, and its time, or how it ended when that was not well; what it does now stands in the chat */
+.panel .step.agent { height: auto; align-items: flex-start; white-space: normal; padding-block: 4px } .panel .step.agent > .dot { margin-top: 3px } .panel .step.agent .what { flex: 1; max-width: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal }
+.panel .step.agent .said { flex: none; max-width: 50% } .panel .step.agent:is([data-state=working], [data-state=finished]) .said, .panel .step.agent:not([data-state=working], [data-state=finished]) .dur { display: none }
 .panel .prow { height: 28px; font-size: 13px } .panel .prow.still:hover { background: none } .panel .none { margin: 3px 0; color: var(--faint); font-size: 12.5px; line-height: 19px }
 .parts { margin-top: 24px }
 .parts h3 .link { opacity: 0 } .parts section:hover > h3 .link, .parts h3 .link:focus-visible { opacity: 1 }
@@ -426,11 +456,12 @@ button.brief { width: 100%; max-width: none; text-align: left; white-space: nowr
 .tpage .mag-md { line-height: 21px } .tpage .mag-md p { white-space: normal; margin: 0 0 6px } .tpage .mag-md :is(ul, ol) { margin: 2px 0 6px; padding-left: 18px } .tpage .mag-md li { margin: 2px 0 }
 .prow.two { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: flex-start } .prow.two > :is(.dot, .ic) { margin-top: 3px } .prow.two > .marks { height: 21px }
 .prow + .fold { margin-top: 5px } .prow .x > .said { margin-left: 10px; font-weight: 400; font-size: 13px; color: var(--faint) } .prow:is(.unread, .working) .x > .said { color: var(--muted) }
-.prow.needs .m { color: var(--sun-text) }
+.prow.needs .m:not(.when) { color: var(--sun-text) }
 .tpage .none.aside { margin: 0 0 20px; font-size: 13px }
 .prow small { display: block; font-weight: 400; font-size: 12.5px; line-height: 18px; color: var(--faint); overflow: hidden; text-overflow: ellipsis }
 .fold { display: flex; align-items: center; gap: 4px; text-align: left; color: var(--faint); font-size: 12.5px; line-height: 19px; padding: 3px 0 } .fold:hover, .fold.open { color: var(--text) }
-.inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) }
+.tpage .names { margin: 3px 0 0; max-width: 90ch; color: var(--faint); overflow-wrap: anywhere } .names button { color: var(--muted) } .names button:hover { color: var(--text); text-decoration: underline }
+.inside { margin: 0 0 6px; padding-left: 10px; border-left: 1px solid var(--line-2) } .inside > .inside { margin: 0; padding: 0; border: 0 }
 .grp { font-size: 12.5px; color: var(--faint); margin: 6px 0 1px }
 .dec > button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; text-align: left; overflow: hidden; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 6px; overflow-wrap: anywhere }
 .dec > button em { font: 600 11.5px/1 var(--f-body); color: var(--sky); margin-right: 6px } .dec > button:hover { background: var(--hover) } .dec > button i { font-style: normal; color: var(--faint) } .dec.open > button { -webkit-line-clamp: none; font-weight: 550 }

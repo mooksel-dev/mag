@@ -19,11 +19,30 @@ type SessionList<T extends Row> = {
 
 const isDeleted = (row: Row): row is Deleted => "deleted" in row;
 
+/** Files and folders are named by it, and the list may come with a workspace somebody else made: nothing that leads elsewhere. */
+export const isId = (value: unknown): value is string => typeof value === "string" && /^[\w-]+$/.test(value);
+
+/** A topic is a path in the folder of topics. One that leads out of it is no topic: what stands there stands under the workspace. */
+const topicIn = (topic: unknown): string =>
+  typeof topic === "string" && topic.split("/").every(name => !["", ".", ".."].includes(name)) ? topic : "";
+
+type Need = { readonly start?: { readonly topic?: unknown } } | null;
+
+/** The row with the topics it names: its own, and where a session it proposed would start. */
+const inTopics = <T extends Row>(row: T): T => {
+  const { topic, needs } = row as { readonly topic?: unknown; readonly needs?: unknown };
+  return {
+    ...row,
+    ...(topic !== undefined && { topic: topicIn(topic) }),
+    ...(Array.isArray(needs) && { needs: (needs as readonly Need[]).map(need => (need?.start ? { ...need, start: { ...need.start, topic: topicIn(need.start.topic) } } : need)) }),
+  };
+};
+
 const parse = <T extends Row>(text: string): readonly (T | Deleted)[] | null => {
   try {
     const value: unknown = JSON.parse(text);
-    // A row that is no session (a null, a number) is left out, not a reason to lose the rest.
-    return Array.isArray(value) ? value.filter(row => typeof row === "object" && row !== null && typeof (row as Row).id === "string") : null;
+    // A row that is no session (a null, a number, an id that is a path) is left out, not a reason to lose the rest.
+    return Array.isArray(value) ? value.filter(row => typeof row === "object" && row !== null && isId((row as Row).id)).map(inTopics) : null;
   } catch {
     return null;
   }
@@ -43,6 +62,12 @@ export const readList = <T extends Row>(root: string): SessionList<T> => {
   };
 };
 
+/** Whether the session is deleted as the file says at this moment: another mag may have done it, and this one not read it yet. */
+export const isDeletedNow = (root: string, id: string): boolean => {
+  const file = sessionsFile(root);
+  return existsSync(file) && (parse<Row>(readFileSync(file, "utf8")) ?? []).some(row => row.id === id && isDeleted(row));
+};
+
 export const writeList = (root: string, list: SessionList<Row>) => {
   const file = sessionsFile(root);
   mkdirSync(dirname(file), { recursive: true });
@@ -51,6 +76,14 @@ export const writeList = (root: string, list: SessionList<Row>) => {
   const deleted: readonly Deleted[] = [...list.deleted].map(id => ({ id, deleted: true }));
   writeFileSync(draft, JSON.stringify([...list.rows, ...deleted], null, 2));
   renameSync(draft, file);
+};
+
+/** Marks a session as deleted, in the file alone. Throws when the file does not say so afterwards. */
+export const markDeleted = (root: string, id: string) => {
+  const { rows, deleted, broken } = readList<Row>(root);
+  if (broken) throw new Error(`the list of sessions cannot be read: ${broken}`);
+  writeList(root, { rows: rows.filter(row => row.id !== id), deleted: new Set([...deleted, id]) });
+  if (!isDeletedNow(root, id)) throw new Error("another program wrote the list of sessions at the same moment");
 };
 
 /** The list to write: this mag's rows where it changed them, the file's everywhere else. */

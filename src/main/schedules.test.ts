@@ -19,7 +19,7 @@ const setUp = () => {
   };
   put("context.md", "---\ntitle: Work\n---\n");
   put("pay/context.md", "---\ntitle: Payments\n---\n");
-  const world = { now: at(22, 8), going: false, fails: false, runs: [] as string[] };
+  const world = { now: at(22, 8), going: false, brokenOff: false, fails: false, runs: [] as string[] };
   const open = () =>
     createSchedules({
       root,
@@ -33,6 +33,9 @@ const setUp = () => {
       },
       isGoing() {
         return world.going;
+      },
+      wasBrokenOff() {
+        return world.brokenOff;
       },
       onChange() {
         return undefined;
@@ -90,6 +93,24 @@ test("missed while mag was closed in the middle of a run: it comes after that ru
   again.tick();
   again.tick();
   assert.deepEqual(world.runs, ["Morning digest 23 15"]);
+});
+
+test("times that come while the usage limit holds a run up are made up once, after that run is over", () => {
+  const { world, open } = setUp();
+  const schedules = open();
+  schedules.save("pay", DIGEST, undefined, true);
+  schedules.turn(ID, true);
+  Object.assign(world, { going: true, brokenOff: true });
+  for (const day of [22, 23, 24]) {
+    world.now = at(day, 9);
+    schedules.tick();
+  }
+  assert.deepEqual([world.runs, schedules.find(ID).note], [[], ""]);
+  world.now = at(24, 15);
+  world.going = false;
+  schedules.tick();
+  schedules.tick();
+  assert.deepEqual(world.runs, ["Morning digest 24 15"]);
 });
 
 test("a run still going skips the next time, and says so; one that could not start does not come twice", () => {

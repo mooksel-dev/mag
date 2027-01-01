@@ -20,6 +20,12 @@ export const runsOf = (schedule: Schedule, sessions: readonly Session[]): readon
 /** It still works, or cannot go on without an answer: the next run would meet it. */
 export const isGoing = (run: Session): boolean => !run.hidden && (run.status === "needs-you" || isWorking(run));
 
+/** Whether the next run has to come after it: it is going, or goes on by itself once the usage limit that broke it off is over. */
+export const isBeforeNext = (run: Session): boolean => isGoing(run) || (!run.hidden && run.goesOn !== undefined);
+
+/** Whether the run was broken off at that time: it waits for the usage limit still, or began the turn it is on only later. */
+export const wasBrokenOff = (run: Session, at: Date): boolean => run.goesOn !== undefined || Date.parse(run.began ?? "") > at.getTime();
+
 /** How a schedule stands, in a word or two for its row. */
 export const nextLabel = (schedule: Schedule, now = new Date()): string => {
   if (schedule.problem) return "broken";
@@ -28,6 +34,12 @@ export const nextLabel = (schedule: Schedule, now = new Date()): string => {
   if (!schedule.on) return "off";
   // One moment, and it has passed.
   return schedule.next ? clock(schedule.next, now) : "done";
+};
+
+/** "Tomorrow 08:30, then 3 Jan 08:30": its next times, as its settings show them. */
+export const timesLabel = (times: readonly Date[], isOn: boolean, now = new Date()): string => {
+  const said = times.map(t => clock(t.toISOString(), now)).join(", then ");
+  return isOn ? said : `Once it is turned on: ${said.replaceAll("Tomorrow", "tomorrow")}`;
 };
 
 /** "2026-12-21T07:00:00Z skipped: …" with its moment in words. */

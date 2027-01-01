@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { HookEvent } from "../shared/types.ts";
-import { CONTEXT_PARTS, WHAT_TO_KEEP, type ContextName } from "./context.ts";
+import { CONTEXT_PARTS, SOURCE_PARTS, WHAT_TO_KEEP, type ContextName, type SourcePart } from "./context.ts";
 
 // The harness's hooks call mag here, on 127.0.0.1 only. SessionStart comes through a command hook (curl), since the
 // harness runs only command hooks on it, and gets the topic's context back, a part from each hook (context.ts says why);
@@ -20,9 +20,11 @@ const TOOLS_SERVER = "mag";
 export const KEY_HEADER = "x-mag-key";
 export const KEY_ENV = "MAG_KEY";
 
+const START_PARTS = [...CONTEXT_PARTS, ...SOURCE_PARTS] as const;
+
 type HookHandlers = {
   /** A part of the context for a session that starts, resumes, clears or compacts; "" for nothing. */
-  context(magId: string, event: HookEvent, part: ContextName): string;
+  context(magId: string, event: HookEvent, part: ContextName | SourcePart): string;
   /** Returns what to tell the session with this event; "" for nothing. */
   event(magId: string, event: HookEvent): string;
   /**
@@ -110,9 +112,9 @@ export const startHookServer = (handlers: HookHandlers): Promise<HookServer> =>
         if (req.url?.startsWith("/switch")) {
           return reply(res, 200, handlers.switching(magId, event) ? { hookSpecificOutput: { hookEventName: event.hook_event_name, permissionDecision: "allow" } } : null);
         }
-        const part = CONTEXT_PARTS.find(name => req.url === `/context/${name}`);
+        const part = START_PARTS.find(name => req.url === `/context/${name}`);
         // Every part's hook brings the same event: it is told once.
-        const told = part === undefined || part === CONTEXT_PARTS[0] ? handlers.event(magId, event) : "";
+        const told = part === undefined || part === START_PARTS[0] ? handlers.event(magId, event) : "";
         const text = part === undefined ? told : handlers.context(magId, event, part);
         // An empty 2xx body: the hook decides nothing and says nothing.
         return reply(res, 200, text === "" ? null : { hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: text } });
@@ -171,7 +173,7 @@ export const toolsConfig = (port: number): string =>
  */
 export const hookSettings = (port: number, free: readonly string[] = []): string => {
   const base = `http://127.0.0.1:${port}`;
-  const curl = (part: ContextName): string => [
+  const curl = (part: ContextName | SourcePart): string => [
     // A proxy of the person's would take the request elsewhere, and the session would start without its topic.
     `curl -sS --noproxy '*' --max-time ${CONTEXT_WAIT_S} -X POST`,
     "-H 'content-type: application/json'",
@@ -189,7 +191,7 @@ export const hookSettings = (port: number, free: readonly string[] = []): string
   return JSON.stringify({
     ...(free.length > 0 && { permissions: { allow: free.map(name => `mcp__${TOOLS_SERVER}__${name}`) } }),
     hooks: {
-      SessionStart: [{ hooks: CONTEXT_PARTS.map(part => ({ type: "command", command: curl(part), timeout: CONTEXT_WAIT_S + 5 })) }],
+      SessionStart: [{ hooks: START_PARTS.map(part => ({ type: "command", command: curl(part), timeout: CONTEXT_WAIT_S + 5 })) }],
       ...Object.fromEntries(STATUS_EVENTS.map(name => [name, [{ hooks: [http] }]])),
       PreCompact: [{ hooks: [http, { type: "command", command: `echo '${WHAT_TO_KEEP}'`, timeout: 5 }] }],
       PreModelSwitch: [{ hooks: [{ ...http, url: `${base}/switch` }] }],

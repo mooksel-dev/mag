@@ -1,8 +1,8 @@
-// Makes the workspace the pictures are taken in. Everything in it is made up: the company, its app, its shop, its
-// people. Nothing here is anyone's real project.
+// Makes the workspace the pictures are taken in. Everything in it is made up: the shop, the maps, the customers.
+// Nothing here is anyone's real project.
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MODEL } from "./script.mjs";
 
@@ -20,7 +20,6 @@ const clockAgo = (days, hours, minutes) => {
 };
 
 export const seed = (home) => {
-  rmSync(home, { recursive: true, force: true });
   const root = join(home, "work");
   const config = join(home, "claude");
   const data = join(home, "data");
@@ -39,41 +38,36 @@ export const seed = (home) => {
   };
   const decided = (ago, text, reason, id) => `- ${day(ago * DAY)} **${text}** ${reason} ^${id}`;
 
-  for (const repo of ["trail-app", "map-shop", "website"]) {
+  for (const repo of ["map-shop", "catalog"]) {
     mkdirSync(join(root, repo, "docs"), { recursive: true });
-    execFileSync("git", ["init", "-q", join(root, repo)]);
+    execFileSync("git", ["init", "-q", join(root, repo)], { env: { HOME: home, PATH: "/usr/bin:/bin" } });
   }
 
-  topic("", "Work", "A trail map app, its shop, and everything around them");
-  topic("trail-app", "Trail app", "Trail maps for iOS and Android", {
-    cwd: "trail-app",
-    brief: "Trail maps for people who hike where there is no signal. iOS and Android, one codebase.",
+  topic("", "Work", "Printed maps for hikers");
+  topic("map-shop", "Map shop", "The online store for our printed maps", {
+    cwd: "map-shop",
     decisions: [
-      decided(40, "We support iOS 16 and Android 12, and nothing older.", "Older phones are 2% of our hikers.", "k3v9"),
-      decided(31, "The map works without an account.", "", "p7d2"),
+      decided(40, "We ship only folded maps.", "Rolled maps go by courier.", "k3v9"),
+      decided(31, "All prices include tax.", "", "p7d2"),
     ],
   });
-  topic("trail-app/offline-maps", "Offline maps", "Download an area and use it with no signal", {
-    brief: "People download an area at home and hike it with no signal. The first version ships in 2.4.",
-    state: "**Next:** agree on the smallest version worth shipping.\n",
-    list: "trail-app/docs/offline-maps.md",
-    decisions: [decided(3, "Ask me before anything that changes what a download costs people.", "", "b9x4")],
-    files: [["battery-test.md", "# Battery test\n\nA 200 MB area costs 3% on the oldest phone we support.\n", 14 * HOUR]],
+  topic("map-shop/pickup", "Pickup", "Reserve a map online and collect it at the shop.", {
+    state: "**Next** — agree on the first version.\n",
+    list: "map-shop/docs/pickup.md",
+    decisions: [decided(3, "Ask before changing how long we hold a reservation.", "", "b9x4")],
+    files: [["hours.md", "# Shop hours\n\nMonday to Saturday from 9 to 6. Closed Sundays.\n", 14 * HOUR]],
   });
-  // What the project itself decided about them stands in its repository.
-  const offline = [
-    decided(9, "An area shows its size before the download starts.", "Some phones have a gigabyte left.", "h2m8"),
-    decided(7, "We keep zoom levels 10 to 15 and leave out 16.", "Level 16 triples the size and shows nothing a hiker needs.", "w5c1"),
+  const pickup = [
+    decided(9, "Show opening hours before someone reserves a map.", "", "h2m8"),
+    decided(7, "Hold the last copy for one customer at a time.", "", "w5c1"),
   ];
-  write(join(root, "trail-app", "docs", "offline-maps.md"), `# Decisions\n\n${offline.join("\n")}\n`);
-  topic("trail-app/route-import", "Route import", "Open a GPX file as a route");
-  topic("trail-app/release-2-4", "Release 2.4", "What ships, when, and what is left", { brief: "Release 2.4." });
-  topic("map-shop", "Map shop", "Printed maps, sold online", { cwd: "map-shop" });
+  write(join(root, "map-shop", "docs", "pickup.md"), `# Decisions\n\n${pickup.join("\n")}\n`);
   topic("map-shop/checkout", "Checkout", "From the basket to a paid order");
-  topic("support", "Support", "Email from hikers and shop customers", {
-    brief: "Email from people who use the app and from customers of the shop.",
-  });
-  topic("talk", "Meetup talk", "Twenty minutes on maps without a network");
+  topic("map-shop/delivery", "Delivery", "Shipping rates and delivery times");
+  topic("catalog", "Catalog", "The maps on our shelves", { cwd: "catalog" });
+  topic("catalog/trails", "Trail maps", "New editions and stock");
+  topic("support", "Support", "Email from customers");
+  topic("workshops", "Workshops", "Teach hikers to read a map");
 
   const digest = "support/schedules/morning-inbox.md";
   write(
@@ -127,49 +121,43 @@ export const seed = (home) => {
   const read = file => ["Read", { file_path: file }];
   const run = (command, description) => ["Bash", { command, description }];
 
-  session("trail-app/offline-maps", "First version", "trail-app", [
+  session("map-shop/pickup", "First version", "map-shop", [
     [
       16 * HOUR,
-      "I want offline maps in 2.4. What is the smallest version worth shipping?",
-      [read("docs/roadmap.md"), read("src/map/TileCache.ts"), run("pnpm size tiles", "Measure a typical area")],
-      `Three things make it useful on a mountain. The rest can wait for 2.5.
-
-1. **Pick an area and download it**, with its size shown before it starts.
-2. **It opens with no signal**, at the zoom levels people hike with.
-3. **A list of what you have**, where you can delete an area.
-
-A typical area is about 200 MB. I'd leave out background updates and sharing for now: each is as much work as these three together.`,
+      "What would we need to offer pickup at the shop?",
+      [read("docs/pickup.md"), read("src/stock.ts"), run("pnpm test checkout", "Check the checkout flow")],
+      "We need a stock check and a pickup form. I'd let customers reserve a map without an account. Should we take payment online?",
       4 * MIN,
     ],
   ]);
-  session("trail-app/offline-maps", "Battery test", "trail-app", [
-    [14 * HOUR, "Measure what a download costs in battery on the oldest phone we support.", [run("pnpm bench battery", "Measure the battery")], "A 200 MB area costs 3% of charge on the oldest phone we support. The numbers are in battery-test.md.", 22 * MIN],
+  session("map-shop/pickup", "Shop hours", "map-shop", [
+    [14 * HOUR, "Check the hours on the shop page.", [read("src/hours.ts")], "Open Monday to Saturday, 9 to 6. Closed Sundays.", 2 * MIN],
   ]);
-  session("trail-app/route-import", "Files from old watches", "trail-app", [
-    [35 * MIN, "Two hikers sent GPX files we can't open. Find out why.", [read("src/import/gpx.ts")], "Both files come from watches that write the time without a zone. We read them now, and both are in the tests.", 8 * MIN],
+  session("catalog/trails", "Spring edition", "catalog", [
+    [35 * MIN, "Which maps need new covers?", [read("covers.md")], "The three new covers are ready for review.", 8 * MIN],
   ], { unread: true });
-  session("trail-app/release-2-4", "Store pictures", "trail-app", [
-    [20 * HOUR, "Make the store pictures for 2.4 in all five languages.", [run("pnpm shots", "Take the pictures")], "All forty pictures are ready, eight for each language.", 12 * MIN],
+  session("map-shop/delivery", "Postage rates", "map-shop", [
+    [20 * HOUR, "Check the postage for a folded map.", [read("src/rates.ts")], "One folded map still fits in a standard envelope.", 12 * MIN],
   ]);
-  session("map-shop/checkout", "Shorter checkout", "map-shop", [
-    [3 * HOUR, "Get the checkout down to one page.", [read("src/checkout/Steps.tsx")], "The checkout is one page now. In the test shop an order takes 40 seconds instead of 95.", 31 * MIN],
+  session("map-shop/checkout", "Guest checkout", "map-shop", [
+    [3 * HOUR, "Get the checkout down to one page.", [read("src/checkout/Steps.tsx")], "The checkout is one page now. An order takes 40 seconds in the test shop.", 31 * MIN],
   ], { unread: true });
-  session("talk", "Outline", "", [
-    [26 * HOUR, "Help me outline a twenty minute talk about maps without a network.", [], "The outline has five parts and ends with the hike where the battery died.", 2 * MIN],
+  session("workshops", "Reading a map", "", [
+    [26 * HOUR, "Help me plan a class on reading a map.", [], "The first exercise is finding the shop on a map.", 2 * MIN],
   ]);
 
   const MORNINGS = [
-    [0, "Nine emails. Four ask for offline maps, two can't open a GPX file, three are about orders. All nine replies are drafted.", true],
-    [1, "Six emails. Three ask for offline maps. One order arrived with the wrong map, so I drafted an apology.", false],
+    [0, "Nine drafts. Four customers asked about pickup.", true],
+    [1, "Six emails. One customer received the wrong map.", false],
     [2, "Four emails, all about delivery times. The replies are drafted.", false],
-    [3, "Eleven emails. Five people can't open files from old watches. That's new, and worth a look.", false],
-    [4, "Five emails, nothing unusual. The replies are drafted.", false],
-    [5, "Seven emails. Two people say thanks for the winter routes.", false],
+    [3, "Eleven emails. Five asked about the new trail maps.", false],
+    [4, "Five emails. Two people asked about the next workshop.", false],
+    [5, "Seven emails. Two people said thanks for the winter routes.", false],
   ];
+  const latest = clockAgo(0, 8, 34) < 0 ? 1 : 0;
   for (const [days, said, unread] of [...MORNINGS].reverse()) {
-    const ago = clockAgo(days, 8, 34);
-    if (ago < 0) continue;
-    const at = new Date(now - clockAgo(days, 8, 30));
+    const ago = clockAgo(days + latest, 8, 34);
+    const at = new Date(now - clockAgo(days + latest, 8, 30));
     const name = `Morning inbox, ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} 08:30`;
     session("support", name, "", [
       [ago, "Read the support email since the last run. Group it by what people want, say how many wrote about each, and draft the replies. Send nothing.", [run("mail list --since yesterday", "List the new email")], said, 4 * MIN],

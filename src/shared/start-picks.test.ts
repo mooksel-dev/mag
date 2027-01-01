@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { picksAbove, picksIn, withPicks, type StartPicks } from "./start-picks.ts";
+import { picksAbove, picksFrom, picksIn, withPicks, type StartPicks } from "./start-picks.ts";
+import type { PermissionMode, Session } from "./types.ts";
 
 test("a topic keeps what was last picked in it: the model, the effort and the mode", () => {
   const picks = withPicks(withPicks({}, "game", { mode: "plan" }), "game", { model: "opus", effort: "high", mode: "auto" });
@@ -38,4 +39,14 @@ test("never asking is not kept, nor taken from a list that has it", () => {
   assert.deepEqual(picksAbove({ game: { mode: "bypassPermissions", model: "opus" } }, "game/map").picks, { model: "opus" });
   assert.deepEqual(picksIn({ game: "nonsense" } as unknown as StartPicks, "game"), {});
   assert.deepEqual(picksIn({ game: { model: 5, effort: "" } } as unknown as StartPicks, "game"), {});
+});
+
+test("a session that goes on from another one starts as that one ran, but never without asking, whether that one is open or closed", () => {
+  const source = (mode: PermissionMode | "", more: Partial<Session> = {}): Session =>
+    ({ id: "a", topic: "shop", name: "a", createdAt: "", lastActiveAt: "", status: "your-turn", lastMessage: "", info: { model: "opus", effort: "high", mode, contextSize: 0 }, ...more });
+  assert.deepEqual(picksFrom(source("plan"), { mode: "auto" }), { model: "opus", effort: "high", mode: "plan" });
+  for (const more of [{}, { status: "closed", hidden: true }] as const) {
+    assert.deepEqual(picksFrom(source("bypassPermissions", more), { mode: "auto", model: "sonnet" }), { model: "opus", effort: "high", mode: "auto" });
+    assert.deepEqual(picksFrom(source("bypassPermissions", more), {}), { model: "opus", effort: "high" });
+  }
 });

@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { isWithin, parentAt, type Spot } from "../shared/tree.ts";
 import type { FileKey, Topic, TopicFile, TopicFiles } from "../shared/types.ts";
-import { buildContext, type Context, type ContextInput, type ContextTopic, type Neighbour } from "./context.ts";
+import type { ContextInput, ContextTopic, Neighbour } from "./context.ts";
 import { contextTemplate, firstProse, parseContext, withKey, withoutKey, withTitle } from "./frontmatter.ts";
 import { changeFile } from "./safe-write.ts";
 
@@ -12,8 +12,8 @@ import { changeFile } from "./safe-write.ts";
 // there. A topic is a folder under .mag/topics with a context.md; its subtopics are its
 // subfolders with one. .mag/topics itself is the workspace's own topic. Hidden folders are never topics.
 
-const CONTEXT_FILE = "context.md";
-const STATE_FILE = "state.md";
+export const CONTEXT_FILE = "context.md";
+export const STATE_FILE = "state.md";
 const DECISIONS_FILE = "decisions.md";
 const BACKLOG_FILE = "backlog.md";
 /** A topic's schedules, a file each: they have pages of their own. */
@@ -29,6 +29,16 @@ const JOURNAL_FOLDER = "journal";
 export const magDir = (root: string): string => join(root, MAG_FOLDER);
 export const topicsDir = (root: string): string => join(root, MAG_FOLDER, TOPICS_FOLDER);
 export const journalDir = (root: string): string => join(root, MAG_FOLDER, JOURNAL_FOLDER);
+
+/** Whether a path in the journal leads out of it, through a link: a workspace somebody else made may have one there. */
+export const leadsOutOfJournal = (root: string, path: string): boolean => {
+  const journal = journalDir(root);
+  if (path === journal || !path.startsWith(`${journal}${sep}`)) return false;
+  // What is not there yet comes to stand where its folder is.
+  if (!existsSync(path)) return leadsOutOfJournal(root, dirname(path));
+  return !realpathSync(path).startsWith(`${realpathSync(journal)}${sep}`);
+};
+
 export const sessionsFile = (root: string): string => join(root, MAG_FOLDER, SESSIONS_FILE);
 
 /** Whether the folder is a workspace already: it has the workspace's own topic. */
@@ -41,8 +51,14 @@ export const ensureWorkspace = (root: string) => {
   if (!existsSync(join(dir, CONTEXT_FILE))) writeFileSync(join(dir, CONTEXT_FILE), contextTemplate(basename(root)));
 };
 
-/** What a file says; "" for none. */
-export const read = (file: string): string => (existsSync(file) ? readFileSync(file, "utf8") : "");
+/** What a file says; "" for none, and for one that does not open: cannotBeRead tells the two apart. */
+export const read = (file: string): string => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+};
 
 export const writtenAt = (file: string): string => (existsSync(file) ? statSync(file).mtime.toISOString() : "");
 
@@ -190,6 +206,8 @@ type TopicPaths = {
   /** What was replaced, beside the decisions. */
   readonly history: string;
   readonly backlog: string;
+  /** Those of these files that its context.md names: they are meant to be there. */
+  readonly named: readonly string[];
 };
 
 /** What was replaced in a list stands beside it. */
@@ -211,25 +229,61 @@ const mayKeepAt = (root: string, cwd: string, file: string): boolean =>
 export const topicPaths = (root: string, topic: string): TopicPaths => {
   const dir = dirOf(root, topic);
   const { meta } = parseContext(read(join(dir, CONTEXT_FILE)));
-  const at = (key: string, own: string): string => {
+  const namedAt = (key: string): string | null => {
     const named = expandHome(meta[key] ?? "");
-    if (named === "") return join(dir, own);
+    if (named === "") return null;
     const file = isAbsolute(named) ? resolve(named) : resolve(root, named);
-    return mayKeepAt(root, resolveCwd(root, topic), file) ? file : join(dir, own);
+    return mayKeepAt(root, resolveCwd(root, topic), file) ? file : null;
   };
-  const decisions = at("decisions", DECISIONS_FILE);
+  const [namedDecisions, namedState, namedBacklog] = ["decisions", "state", "backlog"].map(namedAt);
+  const decisions = namedDecisions ?? join(dir, DECISIONS_FILE);
   const ownDecisions = join(dir, DECISIONS_FILE);
   return {
     dir,
     context: join(dir, CONTEXT_FILE),
-    state: at("state", STATE_FILE),
+    state: namedState ?? join(dir, STATE_FILE),
     decisions,
     ownDecisions,
     lists: [...new Set([decisions, ownDecisions])],
     history: historyOf(decisions),
-    backlog: at("backlog", BACKLOG_FILE),
+    backlog: namedBacklog ?? join(dir, BACKLOG_FILE),
+    named: [namedDecisions, namedState, namedBacklog].filter(file => typeof file === "string"),
   };
 };
+
+/**
+ * Whether a file of the topic says something nobody can read now: it is there and does not open, or a folder stands in
+ * its place, or its context.md names it and it is not there, as on another branch of its repository. A file of the
+ * topic's own that is not there is not written yet.
+ */
+export const cannotBeRead = ({ named }: Pick<TopicPaths, "named">, file: string): boolean => {
+  const info = statSync(file, { throwIfNoEntry: false });
+  if (!info) return named.includes(file);
+  if (!info.isFile()) return true;
+  try {
+    accessSync(file, constants.R_OK);
+    return false;
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * Throws when a file of the topic must not be written now: it is there and cannot be read, or its context.md names it in
+ * a folder that is not there. That one may only be away, and one made in its place would hide what it holds.
+ */
+export const mustBeWritable = (paths: Pick<TopicPaths, "named">, file: string) => {
+  const isAway = paths.named.includes(file) && !existsSync(dirname(file));
+  if (!isAway && !cannotBeRead({ named: [] }, file)) return;
+  throw new Error(
+    isAway
+      ? `Nothing was written: ${file} cannot be read now, for its folder is not there. It may only be away, so mag does not make it anew. Tell the person; when the topic is to keep the file there from now on, make the folder first`
+      : `Nothing was written: ${file} cannot be read now, so what it says would be lost. Tell the person`,
+  );
+};
+
+/** What a file of the topic says, "" for one that is not written yet; null for one that cannot be read now. */
+const readOf = (paths: TopicPaths, file: string): string | null => (cannotBeRead(paths, file) ? null : read(file));
 
 export const readTopicFiles = (root: string, topic: string): TopicFiles => {
   const paths = topicPaths(root, topic);
@@ -269,8 +323,8 @@ export const nameProjectList = (root: string, topic: string, file: string) => {
 const OWN_TITLE = "# How the work goes here";
 
 /** The lists of a topic as one text: its project's as it is, then mag's own under a heading that says what they are. */
-const listsText = (lists: readonly string[]): string => {
-  const [first, ...rest] = lists.map(read).filter(text => text.trim() !== "");
+const listsText = (lists: ContextTopic["lists"]): string => {
+  const [first, ...rest] = lists.map(l => l.text).filter(text => text.trim() !== "");
   return [first ?? "", ...rest.map(text => `${OWN_TITLE}\n\n${text.replace(/^\s*# .*\n+/, "")}`)].join("\n\n");
 };
 
@@ -283,38 +337,42 @@ const asNeighbour = (root: string, topic: Topic): Neighbour => ({
   dir: dirOf(root, topic.path),
 });
 
-type Situation = Pick<ContextInput, "relation" | "work" | "unsorted">;
-
-/** What a session of the topic starts with. */
-export const topicContext = (root: string, topic: string, situation: Situation = {}): Context => {
+/** What the files say of the topic and of those around it, for the context of its sessions. */
+export const readContextInput = (root: string, topic: string): Omit<ContextInput, "relation" | "work" | "unsorted" | "stateWritten"> => {
   const tree = scanTopic(root);
   const chain: readonly ContextTopic[] = chainOf(topic).map((t) => {
     const paths = topicPaths(root, t);
     const doc = parseContext(read(paths.context));
+    const all = paths.lists.map(file => ({ file, text: readOf(paths, file) }));
+    const lists = all.flatMap(({ file, text }) => (text === null ? [] : [{ file, text }]));
     return {
       title: doc.meta.title || nameOf(root, t),
       dir: paths.dir,
       body: doc.body,
       contextFile: paths.context,
-      decisions: listsText(paths.lists),
-      decisionsFile: paths.lists.filter(file => read(file).trim() !== "").join(" and ") || paths.decisions,
+      decisions: listsText(lists),
+      decisionsFile: lists.filter(l => l.text.trim() !== "").map(l => l.file).join(" and ") || paths.decisions,
+      lists,
+      unreadable: all.filter(l => l.text === null).map(l => l.file),
     };
   });
   const self = findTopic(tree, topic);
   const parentPath = parentOf(topic);
   const parent = parentPath === null ? null : findTopic(tree, parentPath);
   const paths = topicPaths(root, topic);
-  return buildContext({
+  const state = readOf(paths, paths.state);
+  const backlog = readOf(paths, paths.backlog);
+  return {
     chain,
     project: projectList(root, topic)?.file ?? "",
-    state: read(paths.state),
+    state: state ?? "",
     stateFile: paths.state,
-    backlog: read(paths.backlog),
+    backlog: backlog ?? "",
     backlogFile: paths.backlog,
+    unreadable: [...(state === null ? [paths.state] : []), ...(backlog === null ? [paths.backlog] : [])],
     children: (self?.children ?? []).map(c => asNeighbour(root, c)),
     siblings: (parent?.children ?? []).filter(c => c.path !== topic).map(c => asNeighbour(root, c)),
-    ...situation,
-  });
+  };
 };
 
 /** A folder name from what the person typed: lower case, words joined by "-". */
@@ -339,6 +397,13 @@ export const createTopic = (root: string, parent: string, title: string, folder?
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, CONTEXT_FILE), contextTemplate(title.trim(), folder?.trim() ? cwdText(root, folder) : ""));
   return parent === "" ? free : `${parent}/${free}`;
+};
+
+/** Whether nobody put anything into the topic's folder since it was made with this context.md. Finder's own note of a folder counts for nothing. */
+export const isAsMade = (root: string, topic: string, context: string): boolean => {
+  const dir = dirOf(root, topic);
+  const files = existsSync(dir) ? readdirSync(dir).filter(name => name !== ".DS_Store") : [];
+  return files.length === 1 && files[0] === CONTEXT_FILE && read(join(dir, CONTEXT_FILE)) === context;
 };
 
 /** Gives the topic another title in its context.md. The folder keeps its name: sessions and links point at it. */

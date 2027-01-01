@@ -10,6 +10,11 @@ const MODES: ReadonlySet<string> = new Set(PERMISSION_MODES);
 
 export const isMode = (value: unknown): value is PermissionMode => typeof value === "string" && MODES.has(value);
 
+/** The modes the person picks from. "Never ask" is none of them, so no session gets it without being given it by hand. */
+export const OFFERED_MODES: readonly PermissionMode[] = ["default", "acceptEdits", "plan", "auto"];
+
+export const isOffered = (value: unknown): value is PermissionMode => OFFERED_MODES.some(mode => mode === value);
+
 /** What a session runs with, as far as it said so: what its next start, and a session started from it, can be given. */
 export const runsWith = ({ model, effort, mode }: SessionInfo = EMPTY_INFO): Picked => ({
   ...(model && { model }),

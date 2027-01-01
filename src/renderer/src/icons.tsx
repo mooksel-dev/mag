@@ -31,7 +31,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import React from "react";
-import { isWorking, markOf, type Mark } from "../../shared/status.ts";
+import { waitsIn } from "../../shared/results.ts";
+import { isWorking, markOf, waitsLine, type Mark } from "../../shared/status.ts";
 import type { Session } from "../../shared/types.ts";
 
 // Every icon is Lucide's, and each action has one. Four sizes and no others: 12 beside small text, 14 in a row, 16 in a
@@ -90,7 +91,7 @@ export const ChevronIcon = icon(ChevronRight, 12);
 export const SendIcon: React.FC = () => <ArrowUp className="ic" size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden />;
 export const StopIcon: React.FC = () => <Square className="ic" size={12} fill="currentColor" aria-hidden />;
 
-const MARK_TITLES: Readonly<Record<Mark, string>> = {
+export const MARK_TITLES: Readonly<Record<Mark, string>> = {
   needs: "Needs you",
   working: "Working",
   failed: "Stopped before it was done",
@@ -107,9 +108,10 @@ export const Dot: React.FC<{ readonly mark: Mark; readonly title?: string; reado
   </span>
 );
 
-/** The mark of a session in a list. An answer that was not read stands inside the ring of work while an agent of the session is still at it. */
-export const SessionDot: React.FC<{ readonly session: Session; readonly viewed?: boolean; readonly title?: string }> = (props) => {
+/** The mark of a session in a list; one that waits says for what. An answer that was not read stands inside the ring of work while an agent of the session is still at it. */
+export const SessionDot: React.FC<{ readonly session: Session; readonly viewed?: boolean }> = (props) => {
   const mark = markOf(props.session, props.viewed);
   const ringed = mark === "unread" && isWorking(props.session);
-  return <Dot mark={mark} ringed={ringed} title={ringed ? "Not read yet, and an agent it sent still works" : props.title} />;
+  const waits = mark === "waits" ? waitsLine(waitsIn(props.session)) : undefined;
+  return <Dot mark={mark} ringed={ringed} title={ringed ? "Not read yet, and an agent it sent still works" : waits} />;
 };

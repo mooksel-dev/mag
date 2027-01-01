@@ -17,6 +17,10 @@ test("while a session works, what it proposed before can still be answered; what
   assert.deepEqual(ids({ ...session, status: "needs-you" }), ["before"]);
   assert.deepEqual(ids({ ...session, status: "your-turn" }), ["before", "now"]);
   assert.deepEqual(ids({ ...session, began: undefined }), []);
+  // Not in a turn: its process starts, asks something before it has started, or does a /compact.
+  assert.deepEqual(ids({ ...session, status: "starting" }), ["before", "now"]);
+  assert.deepEqual(ids({ ...session, status: "needs-you", onlyOpens: true }), ["before", "now"]);
+  assert.deepEqual(ids({ ...session, compacting: "2026-01-01T10:10:00.000Z" }), ["before", "now"]);
 });
 
 test("a proposed session starts with what the agent picked, or with what the person picked instead, and then without the agent's reason", () => {

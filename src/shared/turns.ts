@@ -1,7 +1,7 @@
 import { ENDS_MARK, endsIn, isWake, type EndNote } from "./ends.ts";
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
-import { isGoOn, lostIn } from "./process-end.ts";
+import { goOnLine, isGoOn, lostIn } from "./process-end.ts";
 import { modelLabel } from "./session-info.ts";
 import { isLostNote, type ChatCommand, type ChatItem, type ChatTool } from "./transcript.ts";
 
@@ -26,8 +26,10 @@ export type Row =
 /** What these did shows under the message it is about; the call itself says nothing more. */
 const SILENT: ReadonlySet<string> = new Set(["mcp__mag__record_decision", "mcp__mag__no_decision"]);
 
+const WHICH_TOOL = "mcp__mag__ask_which_holds";
+
 /** The person answered these, so they are a part of the talk. */
-const TALK: ReadonlySet<string> = new Set(["AskUserQuestion", "ExitPlanMode"]);
+export const TALK: ReadonlySet<string> = new Set(["AskUserQuestion", "ExitPlanMode", WHICH_TOOL]);
 
 /** Keeping of notes: what was said before such a call is still the answer. */
 const KEEPING: ReadonlySet<string> = new Set([
@@ -35,7 +37,7 @@ const KEEPING: ReadonlySet<string> = new Set([
   "mcp__mag__write_state",
   "mcp__mag__write_context",
   "mcp__mag__needs_person",
-  "mcp__mag__ask_which_holds",
+  WHICH_TOOL,
   "TodoWrite",
   "TaskCreate",
   "TaskUpdate",
@@ -44,7 +46,6 @@ const KEEPING: ReadonlySet<string> = new Set([
 /** What was said on the way and is longer than this was said to the person, not to oneself. */
 const LONG_SAID = 500;
 
-const WHICH_TOOL = "mcp__mag__ask_which_holds";
 /** The question a call of that tool put to the person; "" when they were asked already. */
 const questionOf = (tool: ChatTool): string => /\bas (q[0-9a-f]{6})\b/.exec(tool.result)?.[1] ?? "";
 
@@ -66,6 +67,21 @@ const withoutOldProposals = (items: readonly ChatItem[]): readonly ChatItem[] =>
   return items.filter(i => proposalOf(i) === "" || last.get(proposalOf(i)) === i);
 };
 
+/** What a call asks the person, in its words: every question of a form, all of a plan; "" for a call that asks nothing. */
+const askedIn = (item: ChatItem): string => {
+  if (item.kind !== "tool" || !TALK.has(item.name)) return "";
+  return item.input.match(/^\s*"question": .*$/gm)?.join("\n") ?? item.input;
+};
+
+/**
+ * Without the questions nobody answered that were asked again later in the same words: mag was closed while one waited,
+ * say, and the session asked it once more when it went on. One question is one row.
+ */
+const withoutOldQuestions = (items: readonly ChatItem[]): readonly ChatItem[] => {
+  const last = new Map(items.map(i => [askedIn(i), i]));
+  return items.filter(i => i.kind !== "tool" || !i.cutOff || askedIn(i) === "" || last.get(askedIn(i)) === i);
+};
+
 const isDrawn = (item: ChatTool): boolean => item.drawing !== undefined && item.done && !item.failed;
 
 /** The items as they came: tool calls in a row are one row of steps, a drawing that came out stands by itself. */
@@ -78,13 +94,14 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
       continue;
     }
     if (SILENT.has(item.name)) continue;
-    if (item.name === WHICH_TOOL && item.done && !item.failed) {
+    // A copy of an earlier mag has the call without what came back.
+    if (isDone(item, WHICH_TOOL) && item.result !== "") {
       const question = questionOf(item);
       if (question) rows.push({ kind: "which", id: item.id, question, at: item.startedAt });
-    } else if (isStart(item)) {
+    } else if (isStart(item) && (startedIn(item) || proposalOf(item))) {
       const session = startedIn(item);
       const proposal = proposalOf(item);
-      if (session || proposal) rows.push({ kind: "started", id: item.id, name: item.summary, session, proposal, at: item.startedAt });
+      rows.push({ kind: "started", id: item.id, name: item.summary, session, proposal, at: item.startedAt });
     } else if (isDrawn(item)) rows.push({ kind: "drawing", id: item.id, tool: item });
     else if (last?.kind === "tools") rows[rows.length - 1] = { ...last, tools: [...last.tools, item] };
     else rows.push({ kind: "tools", id: item.id, tools: [item] });
@@ -92,9 +109,26 @@ const plainRows = (items: readonly ChatItem[]): readonly Row[] => {
   return rows;
 };
 
-/** Whether an item begins a turn: the person wrote, mag did, or something in the background ended. */
+/**
+ * Whether an item begins a turn as the chat draws it: the person wrote, mag did, or something in the background ended. A
+ * command of the harness's own (/model) and a place the conversation went back to stand by themselves there, so they count.
+ */
 export const begins = (item: ChatItem): boolean =>
   (item.kind === "user" && !item.midTurn) || item.kind === "command" || item.kind === "left" || (item.kind === "note" && item.task === true && !item.midTurn);
+
+/** Marks the calls that nothing works on any more: all without a result but those of the turn that goes on, if one does. */
+export const markCutOff = (items: readonly ChatItem[], isInTurn: boolean): readonly ChatItem[] => {
+  const turn = isInTurn ? items.reduce((last, item, at) => (begins(item) ? at : last), 0) : items.length;
+  const isCutOff = (item: ChatItem, at: number): boolean => item.kind === "tool" && !item.done && at < turn;
+  return items.some(isCutOff) ? items.map((item, at) => (item.kind === "tool" && isCutOff(item, at) ? { ...item, cutOff: true } : item)) : items;
+};
+
+/**
+ * Whether an item begins a turn of Claude's, for whose a turn is and how it ended. A command the harness runs by itself is
+ * none, nor is a place the conversation went back to: Claude answers neither.
+ */
+export const opens = (item: ChatItem): boolean =>
+  (item.kind === "user" && !item.midTurn) || (item.kind === "command" && item.prompt === true) || (item.kind === "note" && item.task === true && !item.midTurn);
 
 /**
  * Without the harness's notes of what was lost, beside a message of mag that has the session go on and names what stopped:
@@ -109,11 +143,12 @@ const withoutToldTwice = (items: readonly ChatItem[]): readonly ChatItem[] =>
     return ![before, next].some(other => other?.kind === "user" && isGoOn(other.text) && lostIn(other.text) !== "");
   });
 
-const turnsIn = (items: readonly ChatItem[]): readonly (readonly ChatItem[])[] => {
-  const turns: ChatItem[][] = [];
+/** A conversation cut where its turns begin, by `starts`; what stands before the first of these is a piece of its own. */
+export const turnsIn = (items: readonly ChatItem[], starts = begins): readonly (readonly [ChatItem, ...ChatItem[]])[] => {
+  const turns: [ChatItem, ...ChatItem[]][] = [];
   for (const item of items) {
     const now = turns.at(-1);
-    if (!now || begins(item)) turns.push([item]);
+    if (!now || starts(item)) turns.push([item]);
     else now.push(item);
   }
   return turns;
@@ -132,14 +167,22 @@ const endOf = (item: ChatItem): number => {
 };
 
 /** A call that is itself for the person: something drawn, a question, a session started or proposed. */
-const isForPerson = (tool: ChatTool): boolean => isDrawn(tool) || isStart(tool) || TALK.has(tool.name) || tool.name === WHICH_TOOL;
+const isForPerson = (tool: ChatTool): boolean => isDrawn(tool) || isStart(tool) || TALK.has(tool.name);
 
 /** What of a finished turn is said to the person; the rest of it is work. */
 const isShown = (item: ChatItem, i: number, answer: number): boolean => {
   if (item.kind === "user" || item.kind === "command" || item.kind === "left") return true;
-  if (item.kind === "note") return item.stopped === true || item.failed === true;
+  if (item.kind === "note") return item.stopped === true || item.failed === true || item.source !== undefined;
   if (item.kind === "assistant") return i > answer || item.text.length >= LONG_SAID;
   return isForPerson(item);
+};
+
+/** The answer a turn ended with: all that was said after its last step. "" for one that was broken off, or ended in a step. */
+export const answerIn = (turn: readonly ChatItem[]): string => {
+  const isBroken = turn.some(i => i.kind === "note" && (i.stopped === true || i.failed === true));
+  if (isBroken || turn.filter(i => i.kind === "assistant" || i.kind === "tool").at(-1)?.kind !== "assistant") return "";
+  const step = turn.reduce((last, item, i) => (item.kind === "tool" && !KEEPING.has(item.name) ? i : last), -1);
+  return turn.slice(step + 1).flatMap(i => (i.kind === "assistant" ? [i.text.trim()] : [])).join("\n\n");
 };
 
 /** Whether mag, or something that ended, asked if the person has to know: "nothing needed" is then not shown. */
@@ -223,8 +266,32 @@ const withSettings = (rows: readonly Row[]): readonly Row[] => {
   return out;
 };
 
+/** What a row says of a session that was cut off and went on; "" for any other row. */
+const goOnIn = (row: Row | undefined): string => (row?.kind === "item" && row.item.kind === "user" && isGoOn(row.item.text) ? goOnLine(row.item.text) : "");
+
+/** The same said of it several times in a row is said once: mag was closed again and again while a question waited, say. */
+const withoutSameGoOn = (rows: readonly Row[]): readonly Row[] => rows.filter((row, i) => goOnIn(row) === "" || goOnIn(row) !== goOnIn(rows[i + 1]));
+
 /** The rows of a conversation. `live`: its last turn still goes on. */
-export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] => withSettings(turnRows(withoutToldTwice(withoutOldProposals(items)), live));
+export const rowsOf = (items: readonly ChatItem[], live = false): readonly Row[] =>
+  withoutSameGoOn(withSettings(turnRows(withoutToldTwice(withoutOldQuestions(withoutOldProposals(items))), live)));
+
+/** This many steps in a row are listed as they are; more fold to one line. */
+const LISTED = 4;
+/** Of a long run that still goes on, the latest are listed. */
+const LATEST = 3;
+
+/** Those of the steps in a row that are seen without a click. */
+export const listedSteps = (tools: readonly ChatTool[]): readonly ChatTool[] => {
+  if (tools.length <= LISTED) return tools;
+  return tools.some(t => !t.done && !t.cutOff) ? tools.slice(-LATEST) : [];
+};
+
+/** The steps a conversation ends with, as far as they are seen without a click; none when it ends with anything else. */
+export const stepsAtEnd = (items: readonly ChatItem[], live: boolean): readonly ChatTool[] => {
+  const last = rowsOf(items, live).at(-1);
+  return last?.kind === "tools" ? listedSteps(last.tools) : [];
+};
 
 const turnRows = (items: readonly ChatItem[], live: boolean): readonly Row[] => {
   const turns = turnsIn(items);

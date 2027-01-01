@@ -1,9 +1,10 @@
 import { findMessages, myMessages, outcomes } from "./session-index.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { Author } from "./journal.ts";
 import { NEWS_MARK } from "./news.ts";
 import { goOnText } from "./process-end.ts";
-import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, transcriptReader, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
+import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, transcriptReader, type ChatItem, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
 
 const line = (value: unknown): string => JSON.stringify(value);
 
@@ -132,6 +133,14 @@ test("what another session or a program wrote is found, but is no message of the
   assert.deepEqual(findMessages(items, "paper").map(m => [m.text, m.mine]), [["Count the paper", false], ["The paper is here", false], ["Order more paper", true]]);
 });
 
+test("the recipe of a schedule and the work another session gave are found, but are no messages of the person", () => {
+  const note = (by: Author) => ({ message: "", by, receipts: [], briefs: [], started: [] });
+  const items = parseTranscript(["Count the paper", "Count the envelopes", "Count the stamps", "Count the pens"].map((content, i) => line({ type: "user", uuid: `u${i}`, message: { content } })).join("\n"));
+  const notes = { u0: note("schedule"), u1: note("agent"), u2: note("owner") };
+  assert.deepEqual(myMessages(items, notes).map(m => m.id), ["u3", "u2"]);
+  assert.deepEqual(findMessages(items, "count", notes).map(m => [m.id, m.mine]), [["u3", true], ["u2", true], ["u1", false], ["u0", false]]);
+});
+
 test("the message with which mag has a session go on is no message of the person, and is not found", () => {
   const items = parseTranscript(
     [
@@ -171,10 +180,59 @@ test("a call the person is asked about waits; one beside it runs", () => {
   const marked = markAsked(items, [{ tool: "Bash", input: { command: "rm x" } }]);
   assert.deepEqual(marked.map(i => i.kind === "tool" && i.asked), [undefined, true]);
   assert.equal(markAsked(items, []), items);
+  // Asked again after a restart, in the same words: only the last one waits.
+  const twice = parseTranscript(JSON.stringify({ type: "assistant", uuid: "1", timestamp: "t", message: { content: [call("a", "rm x"), call("b", "rm x")] } }));
+  assert.deepEqual(markAsked(twice, [{ tool: "Bash", input: { command: "rm x" } }]).map(i => i.kind === "tool" && i.asked), [undefined, true]);
 
   const long = "x".repeat(9000);
   const cut = parseTranscript(JSON.stringify({ type: "assistant", uuid: "1", timestamp: "t", message: { content: [call("a", long)] } }));
   assert.deepEqual(markAsked(cut, [{ tool: "Bash", input: { command: long } }]).map(i => i.kind === "tool" && i.asked), [true]);
+});
+
+test("a question waits also when the harness gives its hook the fields in another order than they were written in", () => {
+  // As Claude Code 2.1.358 has them in its transcript, and in its hook.
+  const written = (question: string, label: string) => ({ questions: [{ question, header: "Door", multiSelect: false, options: [{ label, description: "As the sign" }] }] });
+  const inHook = (question: string, label: string) => ({ questions: [{ question, header: "Door", options: [{ label, description: "As the sign" }], multiSelect: false }] });
+  for (const label of ["Green", "Green ".repeat(2000)]) {
+    const calls = [["a", "Which door?"], ["b", "Which colour?"]].map(([id, question = ""]) => ({ type: "tool_use", id, name: "AskUserQuestion", input: written(question, label) }));
+    const items = parseTranscript(line({ type: "assistant", uuid: "1", timestamp: "t", message: { content: calls } }));
+    assert.deepEqual(markAsked(items, [{ tool: "AskUserQuestion", input: inHook("Which door?", label) }]).map(i => i.kind === "tool" && i.asked), [true, undefined]);
+  }
+});
+
+test("what an agent of the session asks marks no step of the session's own that only reads the same", () => {
+  const calls = [
+    { type: "tool_use", id: "a", name: "Bash", input: { command: "pnpm test", description: "Run the tests" } },
+    { type: "tool_use", id: "b", name: "mcp__shop__count", input: { shelf: 1 } },
+  ];
+  const items = parseTranscript(line({ type: "assistant", uuid: "1", timestamp: "t", message: { content: calls } }));
+  const asks = [
+    { tool: "Bash", input: { command: "pnpm test --watch", description: "Run the tests" } },
+    { tool: "mcp__shop__count", input: { shelf: 2 } },
+  ];
+  assert.deepEqual(markAsked(items, asks), items);
+});
+
+test("a call that was stopped with its session was cut off, and did not fail", () => {
+  const answered = (id: string, name: string, input: object, content: string) => [
+    line({ type: "assistant", uuid: `c-${id}`, timestamp: "t", message: { content: [{ type: "tool_use", id, name, input }] } }),
+    line({ type: "user", uuid: `r-${id}`, timestamp: "t", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content }] } }),
+  ];
+  // What Claude Code 2.1.358 writes: as it is closed, or when the conversation goes on.
+  const killed = "This command was cut off: it was killed while Claude Code was shutting down, so any exit code comes from the kill, not from the command. It will not be rerun automatically and may be half done.";
+  const items = parseTranscript([
+    ...answered("question", "AskUserQuestion", { questions: [{ question: "Green or blue?" }] }, "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]"),
+    ...answered("command", "Bash", { command: "sweep" }, `Exit code 137\nhalf of the floor\n\n${killed}`),
+    ...answered("agent", "Agent", { description: "Count the lamps" }, "[Agent call interrupted: the process running this conversation stopped before this agent finished, so it returned no result. Nobody asked it to stop.]"),
+    ...answered("memory", "Bash", { command: "count" }, "Exit code 137\nKilled: 9"),
+    ...answered("quoted", "Bash", { command: "cat notes.md" }, `cat: lamps.md: No such file\n> ${killed}`),
+  ].join("\n"));
+  const how = (i: ChatItem) => i.kind === "tool" && (i.cutOff ? "cut off" : i.failed ? "failed" : i.done);
+  assert.deepEqual(items.map(how), ["cut off", "cut off", "cut off", "failed", "failed"]);
+  assert.deepEqual(items.map(i => i.kind === "tool" && [i.done, i.failed]), [[false, false], [false, false], [false, false], [true, true], [true, true]]);
+  // How far the command came is there to read; of the agent no line says how it ended.
+  assert.match(items[1]?.kind === "tool" ? items[1].result : "", /half of the floor/);
+  assert.equal(items[2]?.kind === "tool" && items[2].agent?.end, undefined);
 });
 
 test("a call is timed from when its answer was whole, not while the next calls were being written", () => {
@@ -356,7 +414,7 @@ test("an agent in the background: its call says its id once it starts, and how i
   // The model is told a moment later, in the same words: the first one stands.
   const told = [...done, line({ type: "user", uuid: "n1", timestamp: "2026-12-29T10:12:09Z", origin: { kind: "task-notification" }, message: { content: notice("a1", "c1", "completed", "Agent \"Count the shelves\" finished", USAGE) } })];
   assert.equal(agentOf(told.join("\n"), "c1").end?.at, "2026-12-29T10:12:02Z");
-  assert.deepEqual(parseTranscript(told.join("\n")).at(-1), { kind: "note", id: "n1", text: "The agent “Count the shelves” finished", at: "2026-12-29T10:12:09Z", task: true });
+  assert.deepEqual(parseTranscript(told.join("\n")).at(-1), { kind: "note", id: "n1", text: "The agent “Count the shelves” finished", at: "2026-12-29T10:12:09Z", task: true, call: "c1" });
 });
 
 test("an agent that failed or was stopped says so, and why", () => {
@@ -365,6 +423,11 @@ test("an agent that failed or was stopped says so, and why", () => {
   assert.deepEqual(agentOf(failed.join("\n"), "c1").end, { at: "2026-12-29T10:05:00Z", how: "failed", why: "Agent terminated early due to an API error: the limit is hit" });
   const killed = [...start, queued(notice("a1", "c1", "killed", "Agent \"Check the \"till\"\" was stopped"), "2026-12-29T10:05:00Z")];
   assert.deepEqual(agentOf(killed.join("\n"), "c1").end, { at: "2026-12-29T10:05:00Z", how: "stopped", why: "" });
+  // Of all that were at work when the session was closed Claude Code 2.1.358 tells in one notice, when the session goes on.
+  const names = "\"Check the till\" (a1), \"Count the coins\" (a2)";
+  const lost = `<task-notification>\n<task-id>a1</task-id>\n<task-id>a2</task-id>\n<status>stopped</status>\n<summary>2 background agents didn't finish before the previous session ended: ${names}.</summary>\n<note>No completion record was found for them in the previous session.</note>\n</task-notification>`;
+  const two = [...start, sends("c2", "Count the coins", "2026-12-29T10:00:03Z"), launched("c2", "a2", "2026-12-29T10:00:04Z"), queued(lost, "2026-12-29T10:05:00Z")].join("\n");
+  assert.deepEqual(["c1", "c2"].map(call => agentOf(two, call).end), ["c1", "c2"].map(() => ({ at: "2026-12-29T10:05:00Z", how: "stopped", why: "" })));
   // Something else that ended in the background is no agent's end.
   const shell = [...start, queued("<task-notification>\n<task-id>b7</task-id>\n<status>completed</status>\n<summary>Background command \"pnpm dev\" completed</summary>\n</task-notification>", "2026-12-29T10:05:00Z")];
   assert.equal(agentOf(shell.join("\n"), "c1").end, undefined);
@@ -418,4 +481,33 @@ test("an agent's own file is its conversation: its task was said to it, its repo
   assert.deepEqual(items.at(-1), { kind: "assistant", id: "a3:0", text: "Three shelves, one of them empty.", at: "2026-12-29T10:05:00Z" });
   // The session's own file takes none of it.
   assert.deepEqual(parseTranscript(file), []);
+});
+
+test("a refusal of the usage limit says until when, from either place, and any other error says nothing of it", () => {
+  const until = 1_900_000_000;
+  const said = (more: object) => {
+    const [item] = parseTranscript(line({ type: "assistant", uuid: "e1", isApiErrorMessage: true, error: "rate_limit", apiErrorStatus: 429, message: { model: "<synthetic>", content: [{ type: "text", text: "You've hit your limit" }] }, ...more }));
+    return item?.kind === "note" ? item.limit?.until : undefined;
+  };
+  const at = new Date(until * 1000).toISOString();
+  const params = { rate_limit_info: { resetsAt: until, rateLimitType: "seven_day" } };
+  assert.equal(said({ quotaLimits: { resetsAt: until }, apiErrorParams: params }), at);
+  assert.equal(said({ quotaLimits: { resetsAt: until } }), at);
+  assert.equal(said({ quotaLimits: null, apiErrorParams: params }), at);
+  for (const none of [{}, { quotaLimits: {} }, { quotaLimits: { resetsAt: "soon" } }, { quotaLimits: { resetsAt: 0 } }, { quotaLimits: { resetsAt: 1e300 } }]) assert.equal(said(none), "");
+  assert.equal(said({ error: "overloaded", quotaLimits: { resetsAt: until } }), undefined);
+  assert.equal(said({ apiErrorStatus: 529, quotaLimits: { resetsAt: until } }), undefined);
+});
+
+test("a long refusal of mag's own tool, which comes as no error, is no step that worked", () => {
+  const failed = (name: string, content: string) => {
+    const { items } = readTranscript([
+      line({ type: "assistant", uuid: "a1", timestamp: "2026-12-29T10:03:00Z", message: { content: [{ type: "tool_use", id: "c1", name, input: {} }] } }),
+      line({ type: "user", uuid: "r1", timestamp: "2026-12-29T10:03:01Z", message: { content: [{ type: "tool_result", tool_use_id: "c1", content }] } }),
+    ].join("\n"));
+    return items.flatMap(i => (i.kind === "tool" ? [i.failed] : []));
+  };
+  assert.deepEqual(failed("mcp__mag__write_state", "Not written: it changed since this session last saw it."), [true]);
+  assert.deepEqual(failed("mcp__mag__write_state", "Written: state.md."), [false]);
+  assert.deepEqual(failed("Bash", "Not written: a word of a program"), [false]);
 });

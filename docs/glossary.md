@@ -22,6 +22,9 @@ to the one in bold.
 - **moved topic:** A topic put under another one, with its subtopics, sessions and schedules. Its path changes, and
   everything that names it by its path is written anew. In the code: `moveTopic`, `movedPath`, `topic:move`;
   `memory.moved`.
+- **topic made of a session:** A subtopic made for a talk that has grown into a direction of its own, with the session and
+  those under it that you ticked. In the code: `createTopicOfSession` in `src/main/topic-of-session.ts`,
+  `topic:of-session`; `Session.describes` until the session was asked for the description.
 - **order:** Which topic stands before which among those in one topic, as you put them; its `context.md` keeps it. A
   place in it, or in a topic, is a `Spot` in the code; `putInOrder`, `subfolders` in `src/main/workspace.ts`.
 - **`context.md`:** The topic's file that says what it is: what it is for, for whom, and what it must not be or look
@@ -33,9 +36,21 @@ to the one in bold.
   keeps the one it started in. In the code: `resolveCwd`, `cwdTopic`, `setTopicFolder`; `StoredSession.cwd`,
   `folderOf`; what it gives is a `Folder`, read by `folderFacts` in `src/main/folder.ts`.
 - **context:** What a session is given at its start, and again after `/clear` and a compaction: the description, the
-  decisions, the state, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in `src/main/context.ts`.
+  decisions, the state, what is open, in parts. In the code: `Context`, `CONTEXT_PARTS`, `buildContext` in
+  `src/main/context.ts`.
+- **goes by:** Said of a session and the topic it reads and records by: the one it last started in. It stands in the topic
+  it is listed under, which is another one after a move, until it starts again. The window says "Still has the context of
+  Refunds, until it starts again". In the code: `memory.goesBy`,
+  `Session.goesBy` while the two differ; `startAgain` in `src/main/sessions.ts`.
+- **seen, told:** What mag knows a session to have. Seen: a state or a description, as the session got it whole or wrote
+  it; it writes over a file only while that says the same. Told: of each decision in its topic and above, whether it got
+  all its words, only the first ones, or nothing, at its start, as news or with a message close to it. Both begin anew
+  with each start. In the code: `src/main/seen.ts`; `Given` in `src/shared/fit.ts`, `src/main/news.ts`.
 - **state:** `state.md`: where the topic's work stands, in a few lines, rewritten and not added to. Not the status of a
-  session. In the code: `TopicFiles.state`; the tool is `write_state`.
+  session. In the code: `TopicFiles.state`; the tool is `write_state`; one that was written is a `StateWrite`.
+- **cannot be read now:** Said of a file that a `context.md` names and that is not there, or that does not open: nobody
+  knows what it says, which is not the same as nothing. In the code: `cannotBeRead` in `src/main/workspace.ts`,
+  `unreadable`.
 - **decision:** Something you settled that holds after today, written into the topic's `decisions.md` or the list its
   repository keeps. In the code: `record_decision`; `src/main/decisions.ts`.
 - **entry:** One decision as it stands in a file: a list item, a table row or a dated line, with an id such as `^k3v9`.
@@ -46,15 +61,20 @@ to the one in bold.
   again. In the code: `EntryKind` `"dropped"`; `rejected` for the tool.
 - **history:** `decisions-history.md`: what a later decision replaced or changed, and by what. In the code: `historyOf`,
   `Replaced`, `Amended`.
-- **receipt:** The line under your message that says what was recorded from it, with Change and Undo. In the code:
-  `Receipt`, `MessageNote`.
+- **receipt:** The line under your message that says what was recorded from it, with Change and Undo; also that a
+  description or a state was rewritten, with Undo. In the code: `Receipt`, `BriefNote`, `MessageNote`.
 - **backlog:** `backlog.md`: what is still to be done in the topic, as a checklist the sessions read and keep. The window
   has no tasks: only what stands there under "Waiting on you" is on the page, as what only you can do. In the code:
   `TopicFiles.backlog`; `onlyYouIn`, `TopicPage.onlyYou`.
 - **journal:** Your messages and what was recorded from them, in `.mag/journal`, one file per session, only added to. It
   stays on this computer. In the code: `src/shared/journal.ts` reads it, `src/main/journal.ts` writes it.
-- **not sorted:** A message of yours that no session has looked at yet for a decision. In the code: `Waiting`,
-  `Unsorted`; settled by `no_decision` or `message:settle`.
+- **held, handed:** Where mag has a message Claude has not confirmed. Held: it waits in mag, and Claude does not have it.
+  Handed: it went to Claude Code, and until the transcript has it nobody knows whether Claude began on it; the same is
+  so of one from an older mag, which did not write down where it had it. In the code:
+  `PutLine`, `Message.put`; `Unsent.unclear` for one whose process is gone.
+- **not sorted:** A message of yours that no session has looked through yet for decisions; also one a session recorded
+  something from without saying that this was all. In the code: `Waiting`, `Unsorted`; sorted by `record_decision` with
+  `last`, by `no_decision` or by `message:settle`.
 
 ## Sessions
 
@@ -73,15 +93,43 @@ to the one in bold.
   conversation. Started by the person, or a fork, it runs with the model, effort and permission mode its parent has
   then; one an agent starts, with the model and effort that agent picked (`Session.agentPick`). In the code:
   `Session.parent`, `Session.fork`, `Launch`; `passesOn` in `src/main/sessions.ts`.
-- **panel of a session:** What a session has, on the right of its chat: sessions, agents, what still runs, what came
-  out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's conversation.
+- **given work:** A message of another session's agent that has a session do something. It is unfinished from when
+  Claude Code took it until a turn for it ends with nothing left that brings the session back by itself. What a session
+  writes to the one that began it is no given work. In the code: `createGivenWork` in `src/main/given-work.ts`;
+  `Journal.open` for what is unfinished.
+- **report:** What a turn for given work ended with, on its way to the session that gave it. In the code: an `End` with
+  `wake` and the `message` it answers, written as the journal's line `ended` and told once `given` names it;
+  `waitingIn` in `src/shared/ends.ts`, `src/main/ends.ts`; `Report` for one that waits for a session you closed.
+- **continue:** To have a new session go on from a closed one, or from a report that waits for one. It starts with that
+  one's last answer, or the report, and is no child of it. Not the same as open again, which goes on with the same
+  conversation, nor as going on by itself. In the code: `StartedFrom.continues`; `Source`, `SourceRef`;
+  `src/main/sources.ts`, `src/renderer/src/sources.tsx`.
+- **take over:** To put a new session in the place of a closed one that gave work out: its open child sessions in that
+  topic stand under the new one, and the given work you leave ticked reports to it. It counts once the new session's first
+  message was taken. In the code: `StartedFrom.tookOver`, `StartedFrom.tookWork`; the kind `coordinator` of a source.
+- **whose it is:** A session is the one's that took it over last, else the one's it was started from; given work is the
+  one's that took it over last, else the one's that gave it. In the code: `src/shared/whose.ts`, which every reader asks.
+- **panel of a session:** What a session has, on the right of its chat: where it comes from, sessions, agents, what
+  still runs, what came out. In the code: `SessionPanel`; the place on the right is shared with a file and an agent's
+  conversation.
 - **transcript:** The file Claude Code writes for a conversation. The chat is read from it; mag never writes to it. In
   the code: `findTranscript`, `transcriptReader`.
+- **copy of a conversation:** What mag keeps of a transcript, in `.mag/journal/copies`: all that was said, and a line
+  for each step, with the addresses of the pull requests it made. It is read when Claude Code has deleted the
+  transcript, and no session goes on from it. In the code: `createCopies` in `src/main/copies.ts`, `keptItems`,
+  `withLost` in `src/shared/conversation-copy.ts`.
 - **turn:** From a message to the end of the answer to it. In the code: `nextStatus`; `rowsOf` in `src/shared/turns.ts`.
 - **status:** Where a session stands, as its hooks say: `starting`, `working`, `needs-you`, `your-turn`, `closed`. In
   the code: `SessionStatus`, `nextStatus`.
-- **mark:** The one sign a session has in every list: needs you, works, broke off, unread, waits, done. In the code:
-  `Mark`, `markOf` in `src/shared/status.ts`.
+- **mark:** The one sign a session has in every list: needs you, works, stopped, unread, waits, done. The tree draws none
+  for done, which most are. Stopped is one whose last turn broke off on an error, and one that was cut off. In the code:
+  `Mark` (there it is `failed`), `markOf` in `src/shared/status.ts`.
+- **signal:** A mark you must not miss: needs you, stopped, unread or at work, in this order. Sessions with one are
+  always listed, but for older runs of a schedule that stopped or were not read: they are a number on the latest run. A
+  folded session shows the first of these its hidden ones have. In the code: `SIGNALS`, `signalOf` in
+  `src/shared/tree.ts`.
+- **folded session:** One whose sessions under it you put away into its row in the tree. A folded topic is apart from it.
+  In the code: `TreeInput.foldedSessions`, `SessionRow.group`; kept in the window's `mag.folded-sessions`.
 - **going back:** Taking a conversation to before a message of yours, to say it in other words or to go on from an
   earlier answer. Claude Code does it, in its `/rewind`. In the code: `goBack`, `session:go-back`, `placesIn` in
   `src/shared/go-back.ts`; what the conversation went back from is a `ChatItem` of the kind `left`.
@@ -111,19 +159,26 @@ to the one in bold.
 
 Words that are easy to mix up. "Closed" means two things in the code; the docs use it only for the first.
 
-- **closed:** You chose Close, or said so in a session. Its process ends and it leaves Active; it is listed only under
-  All. Its conversation, its journal and its row are kept. Open again, or a message to it, brings it back. In the code:
-  put away (`putAway`, `session:put-away`); it sets `hidden: true` and the status `closed`.
-- **hidden:** Not in Active: a session you closed, or one that has not run here yet. It has no mark. In the code:
+- **closed:** You chose Close, or said so in a session. Its process ends, and it is listed only under
+  All. Its conversation, its journal and its row are kept, and what was going then, until it begins a turn. Open again,
+  or a message to it, brings it back. In the code: put away (`putAway`, `session:put-away`); it sets `hidden: true` and
+  the status `closed`; what stopped is `Session.stopped`, its words are in `src/shared/closing.ts`.
+- **hidden:** Not open: a session you closed, or one that has not run here yet. It has no mark. In the code:
   `Session.hidden`, `startsHidden`; the mark `quiet`.
 - **without a process:** The status `closed`: nothing runs, and the next message resumes the conversation
-  (`claude --resume`). Every session is so after mag quits, also one that is still in Active. In the code:
+  (`claude --resume`). Every session is so after mag quits, also one that is still open. In the code:
   `SessionStatus` `"closed"`; `rest` ends a process and changes nothing else.
-- **cut off:** Its process ended while it was going: mag was closed, or the process broke off. In the code:
-  `Session.ended`, `CutOff`; `src/shared/process-end.ts`.
-- **going on by itself:** mag has a session it cut off go on after it was closed, without you. In the code:
-  `haveItGoOn`, `toGoOn`, `createGoOn` in `src/main/go-on.ts`; `goOnText`, `isGoOn` for what the session is told.
-- **deleted:** Out of mag for good. Its transcripts and its journal go to the Trash, and its id stays in
+- **cut off:** Its process ended while it was going: mag was closed, the process broke off, or you had the session start
+  again in another topic in the middle of its work. In the code: `Session.ended`, `CutOff`; `src/shared/process-end.ts`;
+  of one that started again `Session.stopped`, `isCutByStartingAgain` in `src/shared/status.ts`.
+- **going on by itself:** mag has a session go on without you, once: one it cut off, after it was closed, and one whose
+  turn the usage limit broke off, when that is over. In the code: `haveItGoOn`, `toGoOn`, `createGoOn` in
+  `src/main/go-on.ts`; `goOnText`, `limitOverText`, `isGoOn` for what the session is told.
+- **usage limit:** How much Claude answers you in some hours or a week, by your plan; Claude Code refuses a turn over it,
+  and mostly says until when. In the code: `USAGE_LIMIT`, `limit` on the refusal in the chat; `Session.goesOn` while a
+  session waits for its end, `Session.leftAtLimit` for why one does not, `Session.refusedUntil` while
+  mag begins no turn there.
+- **deleted:** Out of mag for good. Its transcripts, its copies and its journal go to the Trash, and its id stays in
   `sessions.json`, marked, so that no older copy of the list brings it back. Its child sessions stay. A transcript
   another session goes on with is kept. In the code: `remove`, `session:delete`, `delete_session`; a row with
   `"deleted": true`.
@@ -136,6 +191,7 @@ A deleted topic is its folder in the Trash, with every session in it deleted. In
   computer, not in the file. In the code: `Schedule`, `ScheduleDraft`; `src/main/schedules.ts`.
 - **recipe:** The text of a schedule: the first message of every run. In the code: `ScheduleDraft.recipe`.
 - **run:** A session a schedule started, by the clock or by hand. It is a session like any other. In the code:
-  `Session.schedule`, `Session.hand`; `runsOf`, `startRun`.
+  `Session.schedule`, `Session.hand`; `runsOf`, `startRun`. What the last one came to is told to the next: `cameTo` in
+  `src/main/last-run.ts`, the part `last-run` of the context.
 - **connector:** An MCP server or a plugin of your Claude Code. mag keeps no list of its own. In the code: `Connectors`,
   `Connection`; `src/main/connectors.ts`.

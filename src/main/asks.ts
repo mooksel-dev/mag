@@ -102,15 +102,15 @@ export const createAsks = (deps: {
 
     /**
      * What an event says about the asks open for its session: answered in the terminal, or gone with the turn of whoever
-     * asked. The session's own turn can end while an agent of its still waits for an answer.
+     * asked. The session and the agents it sent each have their own: one can go on, or end its turn, while another still
+     * waits for an answer, also to the very same question.
      */
     passed(session: string, event: HookEvent) {
+      const isTheirs = (ask: Ask): boolean => (ask.agent ?? "") === (event.agent_id ?? "");
+      const isTheStep = (ask: Ask): boolean => ask.tool === event.tool_name && JSON.stringify(ask.input) === JSON.stringify(event.tool_input ?? {});
       const over = (ask: Ask): boolean =>
         event.hook_event_name === "SessionEnd"
-        || (TURN_OVER.has(event.hook_event_name) && (ask.agent ?? "") === (event.agent_id ?? ""))
-        || (event.hook_event_name === "PostToolUse"
-          && ask.tool === event.tool_name
-          && JSON.stringify(ask.input) === JSON.stringify(event.tool_input ?? {}));
+        || (isTheirs(ask) && (TURN_OVER.has(event.hook_event_name) || (event.hook_event_name === "PostToolUse" && isTheStep(ask))));
       for (const ask of list()) if (ask.session === session && over(ask)) settle(ask.id, null);
     },
 

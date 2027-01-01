@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readJournal } from "../shared/journal.ts";
@@ -9,7 +9,7 @@ import { parseContext } from "./frontmatter.ts";
 import { joinProblem, joinWorkspace } from "./join.ts";
 import { knownPlace } from "./outside.ts";
 import { readList } from "./session-file.ts";
-import { createTopic, ensureWorkspace, isWorkspace, projectList, resolveCwd, scanTopic, topicPaths } from "./workspace.ts";
+import { createTopic, ensureWorkspace, isWorkspace, projectList, resolveCwd, scanTopic, topicPaths, writtenAt } from "./workspace.ts";
 
 type Row = { readonly id: string; readonly topic: string; readonly status: string; readonly schedule?: string; readonly cwd: string; readonly needs?: readonly { readonly start?: { readonly topic: string } }[] };
 
@@ -49,6 +49,10 @@ const shop = () => {
   put(join(web, ".mag/journal/.began"), "2026-12-01T08:00:00.000Z");
   put(join(web, ".mag/journal/pictures/p1.png"), "a picture");
   put(join(web, ".mag/journal/left/c9.json"), "[]");
+  const copy = join(web, ".mag/journal/copies/s-cart/s-cart.json");
+  put(copy, "[]");
+  chmodSync(copy, 0o600);
+  for (const folder of [join(copy, ".."), join(copy, "../..")]) chmodSync(folder, 0o700);
   put(knownPlace(web, join(topics, "decisions.md")), JSON.stringify({ file: join(topics, "decisions.md"), at: "2026-12-02T00:00:00.000Z", text: "as it was" }));
   ensureWorkspace(work);
   put(join(work, ".mag/sessions.json"), JSON.stringify([{ id: "s-here", resumeId: "s-here", topic: "", name: "Here", status: "closed", cwd: work }]));
@@ -117,6 +121,9 @@ test("its journal names the topics and their files as they are called now", asyn
   assert.ok(readFileSync(join(work, ".mag/journal/s-cart.jsonl"), "utf8").includes(JSON.stringify(join(work, ".mag/topics/shop-web/cart/decisions.md"))));
   assert.equal(readFileSync(join(work, ".mag/journal/pictures/p1.png"), "utf8"), "a picture");
   assert.ok(existsSync(join(work, ".mag/journal/left/c9.json")));
+  // The copies of conversations are still for the person's own account only.
+  const modes = ["copies", "copies/s-cart", "copies/s-cart/s-cart.json"].map(name => (statSync(join(work, ".mag/journal", name)).mode & 0o777).toString(8));
+  assert.deepEqual(modes, ["700", "700", "600"]);
   // The journal that began first says since when the person's words are kept.
   assert.equal(readFileSync(join(work, ".mag/journal/.began"), "utf8"), "2026-12-01T08:00:00.000Z");
   const known = JSON.parse(readFileSync(knownPlace(work, join(work, ".mag/topics/shop-web/decisions.md")), "utf8")) as { readonly file: string; readonly text: string };
@@ -159,4 +166,16 @@ test("what cannot be joined is refused before anything is written", async () => 
 test("a repository that is a workspace of its own is found as one", () => {
   const { home, work } = shop();
   assert.deepEqual(lookAt(work, home).repositories.map(r => [r.name, r.workspace]), [["shop-web", true]]);
+});
+
+test("what was written a month ago is still a month old, also where the join mends a name in it", async () => {
+  const { work, web, deps } = shop();
+  const old = new Date("2026-11-30T10:11:12.345Z");
+  const files = ["topics/state.md", "topics/decisions.md", "topics/context.md", "topics/cart/context.md", "topics/cart/checkout/context.md", "journal/s-cart.jsonl"];
+  for (const file of files) utimesSync(join(web, ".mag", file), old, old);
+  const before = files.map(file => readFileSync(join(web, ".mag", file), "utf8"));
+  await joinWorkspace(work, web, deps);
+  const now = files.map(file => join(work, ".mag", file.replace("topics/", "topics/shop-web/")));
+  assert.deepEqual(now.map(writtenAt), files.map(() => old.toISOString()));
+  assert.deepEqual(now.map((file, i) => readFileSync(file, "utf8") === before[i]), [true, true, false, false, true, false]);
 });

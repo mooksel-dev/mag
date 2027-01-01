@@ -4,219 +4,242 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mag: a workspace over Claude Code for Mac</title>
-<meta name="description" content="mag is a free, open-source Mac app over Claude Code. Each project is a topic, your Claude Code sessions stand under it, and what you decide is kept in your own words.">
+<title>mag — A Claude Code workspace for Mac</title>
+<meta name="description" content="Organize Claude Code sessions by project, keep decisions in Markdown and schedule recurring work. Download mag, a free, open-source app for macOS.">
 <link rel="canonical" href="https://mag.mooksel.dev/">
+<meta name="robots" content="max-image-preview:large">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ededf0" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121116" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="mag">
 <meta property="og:url" content="https://mag.mooksel.dev/">
-<meta property="og:title" content="mag: a workspace over Claude Code for Mac">
-<meta property="og:description" content="Each project is a topic, your Claude Code sessions stand under it, and what you decide is kept in your own words. Free and open source.">
+<meta property="og:title" content="mag — A Claude Code workspace for Mac">
+<meta property="og:description" content="Keep Claude Code sessions together by project. See which ones need you and start the next one with the decisions you’ve made. Free and open source.">
 <meta property="og:image" content="https://mag.mooksel.dev/img/mag-claude-code-workspace-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="mag, a workspace over Claude Code: topics and their sessions on the left, and the page of one topic with its work and decisions">
+<meta property="og:image:alt" content="mag, a Claude Code workspace for Mac, showing the sessions working on in-store pickup.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/style.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "mag",
-  "alternateName": "mag, a workspace over Claude Code",
-  "description": "A free, open-source Mac app over Claude Code. Each project is a topic, Claude Code sessions stand under it, and what you decide is kept in your own words.",
-  "url": "https://mag.mooksel.dev/",
-  "image": "https://mag.mooksel.dev/img/mag-claude-code-workspace-card.png",
-  "applicationCategory": "DeveloperApplication",
-  "operatingSystem": "macOS 13 or later",
-  "softwareRequirements": "Claude Code",
-  "downloadUrl": "https://github.com/mooksel-dev/mag/releases/latest",
-  "sameAs": "https://github.com/mooksel-dev/mag",
-  "license": "https://opensource.org/license/mit",
-  "isAccessibleForFree": true,
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://mag.mooksel.dev/#website",
+      "url": "https://mag.mooksel.dev/",
+      "name": "mag",
+      "inLanguage": "en",
+      "sameAs": "https://github.com/mooksel-dev/mag"
+    },
+    {
+      "@type": "WebPage",
+      "url": "https://mag.mooksel.dev/",
+      "name": "mag — A Claude Code workspace for Mac",
+      "description": "Organize Claude Code sessions by project, keep decisions in Markdown and schedule recurring work. Download mag, a free, open-source app for macOS.",
+      "inLanguage": "en",
+      "isPartOf": { "@id": "https://mag.mooksel.dev/#website" },
+      "primaryImageOfPage": {
+        "@type": "ImageObject",
+        "url": "https://mag.mooksel.dev/img/mag-claude-code-workspace-light.webp"
+      },
+      "relatedLink": "https://mag.mooksel.dev/sessions.html"
+    }
+  ]
 }
 </script>
 </head>
 <body>
-
 <header class="top">
-  <a class="brand" href="/"><img src="/icon.svg" width="36" height="36" alt="">mag</a>
+  <a class="brand" href="/"><img src="/icon.svg" width="42" height="42" alt="">mag</a>
   <nav aria-label="Project">
+    <a href="/sessions.html">Guide</a>
     <a href="https://github.com/mooksel-dev/mag">GitHub</a>
-    <a href="https://github.com/mooksel-dev/mag/issues">Issues</a>
     <a class="get" href="#download">Download</a>
   </nav>
 </header>
 
 <main>
   <section class="hero">
-    <h1>mag is a workspace over Claude&nbsp;Code</h1>
-    <p class="lead">A Mac app that keeps each project in its own topic, your Claude Code sessions under it, and what you decided in a list every new session starts with.</p>
+    <h1>A Claude&nbsp;Code workspace for&nbsp;Mac</h1>
+    <p class="lead">mag keeps your sessions together by project. See which ones need you and start the next one
+      with the decisions you’ve already made.</p>
     <div class="buttons">
-      <a class="button main" href="https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-arm64.dmg">Download for Apple Silicon <small>M1 and newer</small></a>
-      <a class="button" href="https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg">Download for Intel <small>older Macs</small></a>
+      <a class="button main" href="https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-arm64.dmg">
+        <span><span class="long">Download for </span>Apple Silicon</span>
+      </a>
+      <a class="button" href="https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg">
+        <span><span class="long">Download for </span>Intel</span>
+      </a>
     </div>
-    <p class="note">Free and open source. Needs macOS 13 or later and Claude Code. mag is an independent project, not a product of Anthropic.</p>
-    <p class="note away">mag runs on a Mac: open mag.mooksel.dev there to download it.</p>
+    <p class="note"><a href="https://github.com/mooksel-dev/mag/releases/latest">Latest release</a>
+      · Free and open source · Requires macOS 13 or later and <a href="#your-claude-code">Claude Code</a></p>
   </section>
 
-  <figure class="shot window">
-    <picture>
-      <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/mag-topic-page-dark.webp" width="574" height="862">
-      <source media="(max-width: 640px)" srcset="/img/mag-topic-page-light.webp" width="574" height="862">
+  <figure class="window">
+    <picture class="shot">
+      <source media="(max-width: 640px) and (prefers-color-scheme: dark)"
+        srcset="/img/mag-topic-page-dark.webp" width="744" height="718">
+      <source media="(max-width: 640px)" srcset="/img/mag-topic-page-light.webp" width="744" height="718">
       <source media="(prefers-color-scheme: dark)" srcset="/img/mag-claude-code-workspace-dark.webp">
-      <img src="/img/mag-claude-code-workspace-light.webp" width="1280" height="832" fetchpriority="high"
-        alt="The mag window. On the left, topics with their Claude Code sessions. Beside them, the page of the topic Offline maps: the session that waits for you, the others with how each stands, and the decisions, with a box under it that starts a session.">
+      <img src="/img/mag-claude-code-workspace-light.webp" width="1160" height="720" fetchpriority="high"
+        alt="The Pickup topic in mag shows which Claude Code sessions need an answer, have news or are still working.">
     </picture>
-    <figcaption>The page of one topic: what needs you, how its sessions stand, and the decisions. The company in these pictures is made up.</figcaption>
+    <figcaption>The pictures show mag built from <code>main</code>.
+      <a href="/sessions.html">See what’s changed since 0.4.0</a>.</figcaption>
   </figure>
-
-  <section class="part" id="topics">
-    <div class="words">
-      <h2>A topic is a folder</h2>
-      <p>There is one workspace for all your work: the folder that holds your repositories. Each repository becomes a topic. mag adds one folder of its own, <code>.mag</code>, and every topic is a folder in there, nested as deep as you like.</p>
-      <p>Inside are plain Markdown files: what the topic is, where the work stands, what you decided. Edit them in any editor, keep them in git. mag shows what the files say.</p>
-    </div>
-    <div class="pair">
-      <figure class="shot">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="/img/mag-topics-tree-dark.webp">
-          <img src="/img/mag-topics-tree-light.webp" width="257" height="437" loading="lazy" alt="Topics in mag's sidebar: Map shop, Support, Meetup talk and Trail app, with the sessions of each under it.">
-        </picture>
-      </figure>
-      <pre class="files" aria-label="The same topics on disk"><b>work/</b>
-  trail-app/
-  map-shop/
-  <b>.mag/topics/</b>
-    support/
-    trail-app/
-      context.md
-      <b>offline-maps/</b>
-        context.md   <i>what it is</i>
-        state.md     <i>where it stands</i>
-        decisions.md <i>what you decided</i></pre>
-    </div>
-  </section>
-
-  <section class="part" id="decisions">
-    <div class="words">
-      <h2>It remembers what you decide, in your words</h2>
-      <p>Say it once, in any of a topic's sessions. The decision goes into the topic's list, with the sentence of yours it rests on. New sessions start with that list, and open ones are told when it changes.</p>
-      <p>Nothing asks you to confirm: Change and Undo stand under your message. When you change your mind, the old decision moves to the history.</p>
-      <p class="aside">Claude judges what counts as a decision, so it can miss one or word it wrongly. The list is a file you can fix by hand.</p>
-    </div>
-    <div class="stack">
-      <figure class="shot">
-        <picture>
-          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/mag-decision-recorded-narrow-dark.webp" width="573" height="271">
-          <source media="(max-width: 640px)" srcset="/img/mag-decision-recorded-narrow-light.webp" width="573" height="271">
-          <source media="(prefers-color-scheme: dark)" srcset="/img/mag-decision-recorded-dark.webp">
-          <img src="/img/mag-decision-recorded-light.webp" width="693" height="230" loading="lazy" alt="A message in the chat: we never delete a downloaded area on our own, even when the phone is full. Under it: Recorded, the app never deletes a downloaded area on its own, with Change and Undo.">
-        </picture>
-      </figure>
-      <figure class="shot small">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="/img/mag-decisions-list-dark.webp">
-          <img src="/img/mag-decisions-list-light.webp" width="432" height="200" loading="lazy" alt="The topic's list of decisions. One is open and shows its reason, the words it rests on and a link to the message.">
-        </picture>
-      </figure>
-    </div>
-  </section>
 
   <section class="part" id="claude-code-sessions">
     <div class="words">
-      <h2>Sessions stay under their topic</h2>
-      <p>Start one yourself, or ask a session to start a few. Each has one mark that says how it stands:</p>
-      <ul class="marks">
-        <li><i class="needs"></i> needs you</li>
-        <li><i class="works"></i> works</li>
-        <li><i class="unread"></i> has an answer you haven't read</li>
-        <li><i class="done"></i> done</li>
-      </ul>
-      <p><kbd>⌘J</kbd> takes you to the next one that needs you. When work ends, the session that gave it out is told and goes on from there.</p>
+      <h2>Which session needs you?</h2>
+      <p>A project or a feature gets a topic of its own. Say you’re adding in-store pickup to a map shop.
+        In the Pickup topic, ask one session to build the form and another to check stock.</p>
+      <p>A yellow dot tells you the form needs your answer. Press <kbd>⌘J</kbd> to reach the question.
+        Answer in the chat or switch to Claude Code’s terminal. The stock check can keep going.</p>
+      <p><a href="/sessions.html">Follow the pickup sessions in mag</a></p>
     </div>
     <figure class="shot">
       <picture>
-        <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/mag-session-question-narrow-dark.webp" width="574" height="658">
-        <source media="(max-width: 640px)" srcset="/img/mag-session-question-narrow-light.webp" width="574" height="658">
+        <source media="(max-width: 640px) and (prefers-color-scheme: dark)"
+          srcset="/img/mag-session-question-narrow-dark.webp" width="574" height="638">
+        <source media="(max-width: 640px)" srcset="/img/mag-session-question-narrow-light.webp" width="574" height="638">
         <source media="(prefers-color-scheme: dark)" srcset="/img/mag-session-question-dark.webp">
-        <img src="/img/mag-session-question-light.webp" width="694" height="638" loading="lazy" alt="A session called Download screen. It built the screen and asks one question in Claude Code's own form, Wait for Wi-Fi by default, with two answers to pick from.">
+        <img src="/img/mag-session-question-light.webp" width="694" height="638" loading="lazy"
+          alt="The Pickup form session asks how long the shop should hold an order. You can answer in the chat.">
       </picture>
     </figure>
   </section>
 
+  <section class="part" id="decisions">
+    <div class="words">
+      <h2>Keep decisions across sessions</h2>
+      <p>You decide when to charge for pickup. Claude records the decision in the topic, with a link back to
+        your words. New sessions get the topic’s decisions. Open sessions hear when one changes.</p>
+      <p>Claude can miss a decision or get the wording wrong. Use <strong>Change</strong> or <strong>Undo</strong>
+        under your message, or edit the Markdown file yourself.</p>
+      <p><kbd>⌘K</kbd> searches decisions, files and what you or Claude said across sessions.</p>
+    </div>
+    <div class="stack">
+      <figure class="shot">
+        <picture>
+          <source media="(max-width: 640px) and (prefers-color-scheme: dark)"
+            srcset="/img/mag-decision-recorded-narrow-dark.webp" width="573" height="277">
+          <source media="(max-width: 640px)" srcset="/img/mag-decision-recorded-narrow-light.webp" width="573" height="277">
+          <source media="(prefers-color-scheme: dark)" srcset="/img/mag-decision-recorded-dark.webp">
+          <img src="/img/mag-decision-recorded-light.webp" width="693" height="233" loading="lazy"
+            alt="Under the message about paying at pickup, mag shows what it recorded, with Change and Undo.">
+        </picture>
+      </figure>
+      <figure class="shot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/img/mag-decisions-list-dark.webp">
+          <img src="/img/mag-decisions-list-light.webp" width="432" height="152" loading="lazy"
+            alt="The decision opens to show why the shop waits to charge and which message it came from.">
+        </picture>
+      </figure>
+    </div>
+  </section>
+
   <section class="part" id="schedules">
     <div class="words">
-      <h2>Schedules start sessions for you</h2>
-      <p>A schedule is a time and a first message: go through the support email every morning, sum up what was merged every Monday. Each run is an ordinary session you can open and answer, and it knows what the last ones said.</p>
-      <p>Schedules run while mag is open, even with its window closed. A run missed while mag was closed or the Mac slept is made up once.</p>
+      <h2>Start a session on a schedule</h2>
+      <p>Give it a time and a first message. With your inbox connected to Claude Code, you can have it
+        read new support mail and draft replies at 8:30 each morning. Each run is a session you can open
+        and answer. It knows what the last runs found.</p>
+      <p>Closing the window leaves schedules running. If you quit mag, they wait until you open it again.</p>
+      <p><a href="https://github.com/mooksel-dev/mag/blob/main/docs/guide.md#schedules">How schedules work</a></p>
     </div>
     <figure class="shot">
       <picture>
-        <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/img/mag-schedule-runs-narrow-dark.webp" width="574" height="690">
+        <source media="(max-width: 640px) and (prefers-color-scheme: dark)"
+          srcset="/img/mag-schedule-runs-narrow-dark.webp" width="574" height="690">
         <source media="(max-width: 640px)" srcset="/img/mag-schedule-runs-narrow-light.webp" width="574" height="690">
         <source media="(prefers-color-scheme: dark)" srcset="/img/mag-schedule-runs-dark.webp">
-        <img src="/img/mag-schedule-runs-light.webp" width="830" height="680" loading="lazy" alt="The page of a schedule called Morning inbox: every day at 08:30, with one line from each run by day.">
+        <img src="/img/mag-schedule-runs-light.webp" width="830" height="680" loading="lazy"
+          alt="Morning inbox runs at 8:30 every day. The schedule lists what each run found, by day.">
       </picture>
     </figure>
   </section>
 
   <section class="part" id="your-claude-code">
     <div class="words">
-      <h2>Your Claude&nbsp;Code stays yours</h2>
-      <p>Every session is your own interactive <code>claude</code>, with your settings, skills, plugins, MCP servers and permission modes. One click shows its terminal instead of the chat.</p>
-      <p>A <code>claude</code> you start yourself, outside mag, is left alone.</p>
+      <h2>Your own Claude&nbsp;Code</h2>
+      <p>Each session runs your interactive <code>claude</code> with your settings, skills, plugins, MCP servers
+        and permission modes. mag adds the topic’s context through hooks and gives the session tools to work
+        with other sessions.</p>
+      <p><a href="https://github.com/mooksel-dev/mag/blob/main/docs/how-it-works.md">How mag
+        works with Claude Code</a></p>
     </div>
-    <div class="lists">
-      <div>
-        <h3>What mag adds to its sessions</h3>
-        <ul>
-          <li>The topic's context, through Claude Code's own hooks</li>
-          <li>Hooks that tell mag how the session stands</li>
-          <li>One MCP server with mag's own actions, such as starting a session or recording a decision</li>
-        </ul>
-      </div>
-      <div>
-        <h3>What it leaves out</h3>
-        <ul>
-          <li>No permission layer: Claude Code's own rules decide</li>
-          <li>No account, and no server of mag's to send your work to</li>
-          <li>No second list of connectors: what you add in mag works in any terminal</li>
-        </ul>
-      </div>
+    <div class="questions">
+      <details>
+        <summary>Do I need another account?</summary>
+        <p>No. mag is free. Claude Code uses your existing plan or API key. Sign in to Claude Code in your
+          terminal before you open mag.</p>
+      </details>
+      <details id="topics">
+        <summary>Where does mag keep my work?</summary>
+        <p>Each topic is a folder under <code>.mag/topics</code> in your workspace. Its description, state and
+          decisions are Markdown files. A topic can also use the list of decisions in your repository.</p>
+        <p>You can
+          <a href="https://github.com/mooksel-dev/mag/blob/main/docs/workspace-format.md#what-to-keep-in-git">keep
+          the topics in git</a>.
+          Leave the session list and the journal of your messages on this Mac.</p>
+      </details>
+      <details>
+        <summary>What goes over the network?</summary>
+        <p>mag checks GitHub for updates. Claude Code sends requests to the model and uses the services
+          you connect. mag has no server of its own to collect your work.</p>
+      </details>
+      <details>
+        <summary>Can I bring in a session I started in Terminal?</summary>
+        <p>mag manages sessions started inside mag. If you start <code>claude</code> separately in Terminal,
+          that session stays there.</p>
+      </details>
     </div>
   </section>
 
   <section class="download" id="download">
-    <h2>Get mag</h2>
-    <ol>
-      <li><b>Check Claude Code.</b> Type <code>claude</code> in your terminal. If it answers, mag will find it. If not, <a href="https://code.claude.com/docs/en/setup">install it</a> and log in first.</li>
-      <li><b>Pick your Mac.</b> Open the Apple menu, then About This Mac. A line that says <em>Chip</em> means Apple Silicon. One that says <em>Processor</em> means Intel.</li>
-      <li><b>Open mag and choose the folder with your repositories.</b> It is your workspace, one for all your work, and each repository becomes a topic. After that mag keeps itself up to date.</li>
-    </ol>
+    <h2>Download mag for Mac</h2>
+    <p>These links get the <a href="https://github.com/mooksel-dev/mag/releases/latest">latest stable release</a>.
+      To try <a href="/sessions.html">what’s on main</a> before it’s released,
+      <a href="https://github.com/mooksel-dev/mag#build-it">build mag from source</a>.</p>
     <div class="buttons">
-      <a class="button main" href="https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-arm64.dmg">Download for Apple Silicon <small>M1 and newer</small></a>
-      <a class="button" href="https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg">Download for Intel <small>older Macs</small></a>
+      <a class="button main" href="https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-arm64.dmg">
+        <span><span class="long">Download for </span>Apple Silicon</span>
+      </a>
+      <a class="button" href="https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg">
+        <span><span class="long">Download for </span>Intel</span>
+      </a>
     </div>
-    <p class="note">macOS 13 or later. There is no version for Windows or Linux, and none for other coding agents.</p>
-    <p class="note"><a href="https://github.com/mooksel-dev/mag/releases">All releases</a></p>
-  </section>
-
-  <section class="open">
-    <p>mag is young, and it is built in the open. If something breaks or is missing, <a href="https://github.com/mooksel-dev/mag/issues">open an issue</a>. The code is <a href="https://github.com/mooksel-dev/mag">on GitHub</a> under the MIT license, and pull requests are welcome.</p>
+    <ol>
+      <li><h3>Check your Mac</h3>
+        Open the Apple menu and choose <strong>About This Mac</strong>. Look for an Apple chip or an Intel
+        processor. You need macOS 13 or later.</li>
+      <li><h3>Check Claude Code</h3>
+        Run <code>claude</code> in your terminal. If you haven’t used it yet,
+        <a href="https://code.claude.com/docs/en/setup">install Claude Code</a> and sign in first.</li>
+      <li><h3>Start a session</h3>
+        Open the disk image, drag mag to Applications and open it. Pick a workspace folder.
+        In 0.4.0, use <kbd>+</kbd> to make a topic. Write in it to start a session.</li>
+    </ol>
   </section>
 </main>
 
 <footer>
-  <p>mag is an independent open-source project. It is not made, endorsed or supported by Anthropic. Claude and Claude Code are trademarks of Anthropic, PBC.</p>
-  <p>This page sets no cookies and tracks nobody.</p>
+  <nav aria-label="Resources">
+    <a href="/sessions.html">Session guide</a>
+    <a href="https://github.com/mooksel-dev/mag">Source code</a>
+    <a href="https://github.com/mooksel-dev/mag/releases">All releases</a>
+    <a href="https://github.com/mooksel-dev/mag/issues">Report an issue</a>
+    <a href="https://github.com/mooksel-dev/mag/blob/main/LICENSE">MIT license</a>
+  </nav>
+  <p>mag is an independent open-source project. It is not made, endorsed or supported by Anthropic.
+    Claude and Claude Code are trademarks of Anthropic, PBC.</p>
+  <p>This site uses no cookies or tracking.</p>
 </footer>
-
 </body>
 </html>

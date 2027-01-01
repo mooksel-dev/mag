@@ -1,9 +1,10 @@
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { isGoing, noteLabel, runName, runsOf } from "../../shared/schedule.ts";
-import { needWords, openNeeds } from "../../shared/needs.ts";
-import { markOf } from "../../shared/status.ts";
+import { isGoing, noteLabel, runName, runsOf, timesLabel } from "../../shared/schedule.ts";
+import { standingLines, waitsIn, waitsWith, whyStopped } from "../../shared/results.ts";
+import { briefWait, markOf } from "../../shared/status.ts";
 import { clock, dayLabel, timeOf } from "../../shared/time.ts";
+import { findTopic } from "../../shared/tree.ts";
 import type { Schedule, ScheduleDraft, Session, StartOptions, Topic } from "../../shared/types.ts";
 import { DAY_NAMES, draftOf, HOUR_STEPS, nextTimes, parseWhen, textOf, WEEK, whenLabel, whenProblem, type WhenDraft } from "../../shared/when.ts";
 import { useCatalog } from "./catalog.ts";
@@ -96,7 +97,7 @@ const startOf = (kind: Kind, before: WhenDraft): WhenDraft => {
   }
 };
 
-const WhenField: React.FC<{ readonly when: WhenDraft; onChange(when: WhenDraft): void }> = (props) => {
+const WhenField: React.FC<{ readonly when: WhenDraft; readonly isOn: boolean; onChange(when: WhenDraft): void }> = (props) => {
   const { when, onChange } = props;
   const text = textOf(when);
   const problem = whenProblem(text);
@@ -198,7 +199,7 @@ const WhenField: React.FC<{ readonly when: WhenDraft; onChange(when: WhenDraft):
                 <p className="bad">That time has passed.</p>
               )
             : (
-                <p className="none">{next.map(t => clock(t.toISOString())).join(", then ")}</p>
+                <p className="none">{timesLabel(next, props.isOn)}</p>
               )}
     </section>
   );
@@ -215,17 +216,17 @@ const standing = (s: Schedule): string => {
   return s.next ? `${whenLabel(s.when)}. Next run: ${clock(s.next)}, if mag is open then; a run missed while it was closed is made up once.` : `${whenLabel(s.when)}.`;
 };
 
-/** What a run came to, in a line; one the person gave a name of its own says that too. */
-const outcomeOf = (schedule: Schedule, run: Session): string => {
+/** What a run came to, or why it stopped, in a line; one the person gave a name of its own says that too. */
+const outcomeOf = (schedule: Schedule, run: Session, titleOf: (topic: string) => string): string => {
   const own = run.name === runName(schedule.title, new Date(run.createdAt)) ? "" : run.name;
-  const asked = markOf(run) === "needs" ? openNeeds(run)[0] : undefined;
-  const said = asked ? needWords(asked) : run.lastMessage;
-  return [own, said].filter(Boolean).join(" · ") || (isGoing(run) ? "At work" : "It said nothing");
+  const said = (markOf(run) === "needs" && waitsWith(run)) || whyStopped(run, titleOf) || run.lastMessage;
+  return [own, ...waitsIn(run).map(briefWait), said].filter(Boolean).join(" · ") || (isGoing(run) ? "At work" : "It said nothing");
 };
 
 /** Every run there was, the newest first. */
-const Runs: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly Session[]; onSession(id: string): void }> = (props) => {
+const Runs: React.FC<{ readonly schedule: Schedule; readonly tree: Topic; readonly sessions: readonly Session[]; onSession(id: string): void }> = (props) => {
   const [all, setAll] = React.useState(false);
+  const titleOf = (path: string): string => findTopic(props.tree, path)?.title ?? path;
   const runs = runsOf(props.schedule, props.sessions);
   const shown = all ? runs : runs.slice(0, RUNS_SHOWN);
   const days = [...new Set(shown.map(r => dayLabel(r.createdAt)))];
@@ -241,9 +242,9 @@ const Runs: React.FC<{ readonly schedule: Schedule; readonly sessions: readonly 
             .map((run) => {
               const own = { ...run, hidden: false };
               return (
-                <button key={run.id} type="button" className={`prow ${markOf(own)}`} title={run.lastMessage || run.name} onClick={() => props.onSession(run.id)}>
+                <button key={run.id} type="button" className={`prow ${markOf(own)}`} title={standingLines(run, titleOf).join("\n\n") || run.name} onClick={() => props.onSession(run.id)}>
                   <SessionDot session={own} />
-                  <span className="x">{outcomeOf(props.schedule, run)}</span>
+                  <span className="x">{outcomeOf(props.schedule, run, titleOf)}</span>
                   <span className="m">
                     {run.hand ? "by hand · " : ""}
                     {timeOf(run.createdAt)}
@@ -404,7 +405,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
                       onChange={e => change({ ...form, recipe: e.target.value })}
                     />
                   </section>
-                  <WhenField when={form.when} onChange={when => change({ ...form, when })} />
+                  <WhenField when={form.when} isOn={schedule?.on ?? true} onChange={when => change({ ...form, when })} />
                   <section>
                     <h3>With</h3>
                     <div className="line with">
@@ -449,7 +450,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = (props) => {
                 </div>
               )
             : null}
-          {schedule ? <Runs schedule={schedule} sessions={props.sessions} onSession={props.onSession} /> : null}
+          {schedule ? <Runs schedule={schedule} tree={props.tree} sessions={props.sessions} onSession={props.onSession} /> : null}
         </form>
       </div>
     </div>

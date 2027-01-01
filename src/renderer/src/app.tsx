@@ -1,27 +1,33 @@
 import { PaneHandle, usePaneWidth } from "./ui/pane-handle.tsx";
 import React from "react";
 import { api } from "../../preload/api.ts";
-import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
-import { markOf, waitsOf, waitWords } from "../../shared/status.ts";
-import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, StartOptions, Workspace } from "../../shared/types.ts";
+import { withAsks } from "../../shared/asks.ts";
+import { canDrop, findTopic, flatten, isWithin, mayMove, movedBy, openUnder, parentAt, parentOf, type Dragged, type Spot } from "../../shared/tree.ts";
+import { closingWords, deletingWords, restartingWords } from "../../shared/closing.ts";
+import { sourceDraft, topicDraft } from "../../shared/kept-drafts.ts";
+import { markOf } from "../../shared/status.ts";
+import type { Ask, ChosenFolder, FilePlace, JoinedWorkspace, Schedule, Session, SourceRef, Workspace } from "../../shared/types.ts";
 import { Around } from "./around.ts";
 import { ChildView, type Target as Message } from "./chat-view.tsx";
 import { ConnectorsPage } from "./connectors-page.tsx";
 import { ContextMenu, type MenuItem, type MenuState } from "./context-menu.tsx";
 import { FileActsContext, fileItems, type FileActs } from "./file-acts.ts";
 import { Crumbs } from "./crumbs.tsx";
-import { focusComposer, giveBack } from "./drafts.ts";
+import { dropPicked, dropSent, focusComposer, giveBack } from "./drafts.ts";
+import { isCovered } from "./layers.ts";
 import { carryOver } from "./moved.ts";
 import { readAgain } from "./read-again.ts";
 import { isKeptApart, keepApart } from "./apart.ts";
+import { CopiesTold } from "./copies-told.tsx";
 import { ChosenScreen, FirstScreen, OneOfMany } from "./first-screen.tsx";
-import { addFresh } from "./fresh.ts";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
-import { movedPlace, topicOf, type Place } from "./place.ts";
+import { usePanelShown } from "./panel-shown.ts";
+import { keptPlace, movedPlace, topicOf, type Place } from "./place.ts";
 import { SchedulePage } from "./schedule-page.tsx";
 import { SessionView, type View } from "./session-view.tsx";
 import { Sidebar, type RowKind } from "./sidebar.tsx";
+import { canTakeOver } from "./sources.tsx";
 import { createTerminals } from "./terminals.ts";
 import { NewTopicPage, TopicView } from "./topic-view.tsx";
 import { Viewer, type Doc } from "./viewer.tsx";
@@ -88,11 +94,13 @@ const useLooking = (): boolean => {
 export const App: React.FC = () => {
   const [workspace, setWorkspace] = React.useState<Workspace | null>(null);
   const [loaded, setLoaded] = React.useState(false);
-  const [sessions, setSessions] = React.useState<readonly Session[]>([]);
+  /** As main tells of them; `sessions` has what each asks too. */
+  const [known, setSessions] = React.useState<readonly Session[]>([]);
   const [schedules, setSchedules] = React.useState<readonly Schedule[]>([]);
   /** The schedule run last from here, and when. */
   const pressed = React.useRef({ id: "", at: 0 });
   const [asks, setAsks] = React.useState<readonly Ask[]>([]);
+  const sessions = React.useMemo(() => withAsks(known, asks), [known, asks]);
   const [place, setPlace] = React.useState<Place>(savedPlace);
   const [view, setView] = React.useState<View>(savedView);
   const [doc, setDoc] = React.useState<Doc | null>(null);
@@ -151,6 +159,7 @@ export const App: React.FC = () => {
   const [found, setFound] = React.useState<Message | null>(null);
   const looking = useLooking();
   const rail = usePaneWidth("rail");
+  const panel = usePanelShown();
 
   React.useEffect(() => {
     void (async () => {
@@ -198,6 +207,11 @@ export const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const keep = (to: Place) => {
+    const kept = keptPlace(to);
+    if (kept) localStorage.setItem(PLACE_KEY, JSON.stringify(kept));
+  };
+
   const go = (to: Place, message?: string) => {
     setDoc(null);
     setAgents([]);
@@ -206,7 +220,7 @@ export const App: React.FC = () => {
     // What is gone to is in the chat: the terminal would not show it.
     if (message && to.kind === "session") setView("chat");
     setPlace(to);
-    if (to.kind === "topic" || to.kind === "session") localStorage.setItem(PLACE_KEY, JSON.stringify(to));
+    keep(to);
   };
 
   const session = place.kind === "session" ? sessions.find(s => s.id === place.id) ?? null : null;
@@ -249,14 +263,18 @@ export const App: React.FC = () => {
     const message = await api().invoke("session:interrupt", id);
     if (!message) return;
     setStarted(now => (now?.id === id ? null : now));
-    giveBack(id, message);
+    dropSent(id, message);
+    giveBack(`session:${id}`, message);
     readAgain();
     focusComposer();
   };
 
   const keys = React.useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e) => {
-    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+    const isJump = e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k";
+    // The window's keys wait while anything is open over it; ⌘K alone closes what it opened.
+    if (isCovered() && !(isJump && jump)) return;
+    if (isJump) {
       e.preventDefault();
       setJump(jump ? null : { kind: "go" });
       return;
@@ -266,7 +284,8 @@ export const App: React.FC = () => {
       nextNeeds();
       return;
     }
-    if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).closest(".terminal-host")) return;
+    // Held down, Esc repeats: the press that closed something is not to stop the turn under it too.
+    if (e.key !== "Escape" || e.repeat || e.defaultPrevented || (e.target as HTMLElement).closest(".terminal-host")) return;
     if (doc) setDoc(null);
     else if (agents.length > 0) setAgents([]);
     else if (view === "chat" && session?.status === "working") void stop(session.id);
@@ -277,15 +296,16 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  /** Opens a folder that was looked at; the topics made for it on the way stay in sight until they have sessions. */
+  /** Opens a folder that was looked at. */
   const open = async (root: string, folders: readonly string[]) => {
     // A workspace that is opened as it is although it would be a topic of another one: that is not said again.
     if (chosen?.isWorkspace && chosen.root === root) keepApart(root);
     const opened = await api().invoke("workspace:open", root, folders);
     if (!opened) return;
-    for (const topic of opened.made) addFresh(root, topic);
     setChosen(null);
     setWorkspace(opened.workspace);
+    // A move in the workspace before is not one in this.
+    setMoved(null);
     setSessions(await api().invoke("session:list"));
     setSchedules(await api().invoke("schedule:list"));
     if (opened.joined.length > 0) setToast({ text: joinedWords(opened.joined) });
@@ -344,29 +364,41 @@ export const App: React.FC = () => {
     setView(next);
   };
 
-  const start = async (topic: string, text: string, options: StartOptions) => {
-    const next = await api().invoke("session:start", topic, text, options);
-    setStarted({ id: next.id, text });
-    chooseView("chat");
-    go({ kind: "session", id: next.id });
+  /** Goes to a session that is being started. One that is refused gives its first message back to the box it was written in. */
+  const begin = async (draft: string, text: string, starting: Promise<Session>) => {
+    try {
+      const next = await starting;
+      dropPicked(draft);
+      setStarted({ id: next.id, text });
+      chooseView("chat");
+      go({ kind: "session", id: next.id });
+    } catch (error) {
+      giveBack(draft, text);
+      setToast({ text: reasonOf(error) });
+    }
   };
 
-  /** Where a session of the topic is started: its page, ready to be written in. */
-  const startIn = (topic: string) => {
-    go({ kind: "topic", path: topic });
+  /** Where a session of the topic is started: its page, ready to be written in; with what it goes on from, when that is another one. */
+  const startIn = (topic: string, source?: SourceRef) => {
+    go({ kind: "topic", path: topic, ...(source && { source }) });
     focusComposer();
   };
 
-  /** What ending the session would stop, in a sentence; "" when nothing goes on in it. */
-  const goesOn = (target: Session): string => {
-    const behind = target.status === "working" ? [] : waitsOf(target.background ?? []);
-    if (behind.length > 0) return behind.map(wait => `${waitWords(wait, false)}.`).join(" ");
-    return target.status === "working" || target.status === "needs-you" ? "It is working." : "";
+  const titleOf = (path: string): string => findTopic(workspace.tree, path)?.title ?? path;
+
+  /** Whether ending the session would stop anything of its own. */
+  const goesOn = (target: Session): boolean => target.status === "working" || target.status === "needs-you" || target.goesOn !== undefined || (target.background ?? []).length > 0;
+
+  /** Gives a moved session the context of the topic it stands in at once, and not only from its next start on. The end of the usage limit it waits for has it go on all the same. */
+  const startAgain = async (target: Session) => {
+    const what = restartingWords(target);
+    if (what.length > 0 && !window.confirm(`Switch to ${titleOf(target.topic)} now?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
+    await api().invoke("session:start-again", target.id);
   };
 
   const putAway = async (target: Session) => {
-    const what = goesOn(target);
-    if (what && !window.confirm(`Close “${target.name}”?\n\n${what} That stops. The conversation is kept.`)) return;
+    const what = closingWords(target, sessions, titleOf);
+    if (what.length > 0 && !window.confirm(`Close “${target.name}”?\n\n${what.join("\n")}\n\nThe conversation is kept.`)) return;
     TERMINALS.dispose(target.id);
     await api().invoke("session:put-away", target.id);
     if (place.kind === "session" && place.id === target.id) go({ kind: "topic", path: target.topic });
@@ -382,8 +414,8 @@ export const App: React.FC = () => {
   };
 
   const remove = async (target: Session) => {
-    const what = goesOn(target);
-    const stops = what ? `${what} That stops.\n\n` : "";
+    const what = deletingWords(target, sessions, titleOf);
+    const stops = what.length > 0 ? `${what.join("\n")}\n\n` : "";
     const ok = window.confirm(`Delete “${target.name}”?\n\n${stops}Its conversation goes to the Trash, and Claude Code cannot resume it either.`);
     if (!ok) return;
     TERMINALS.dispose(target.id);
@@ -393,11 +425,12 @@ export const App: React.FC = () => {
       await api().invoke("session:delete", target.id);
       setToast({ text: `“${target.name}” is deleted` });
     } catch {
-      setToast({ text: `“${target.name}” is not deleted: its conversation could not go to the Trash` });
+      const isThere = (await api().invoke("session:list")).some(s => s.id === target.id);
+      setToast({ text: isThere ? `“${target.name}” is not deleted: mag could not write that down` : `“${target.name}” is deleted, but not all of it could go to the Trash: mag tries again when it opens` });
     }
   };
 
-  const sessionItems = (target: Session): readonly MenuItem[] => [
+  const sessionItems = (target: Session, coordinates: boolean): readonly MenuItem[] => [
     ...(target.schedule && schedules.some(s => s.id === target.schedule)
       ? ([{
           label: "Go to its schedule",
@@ -431,6 +464,12 @@ export const App: React.FC = () => {
         return setJump({ kind: "move", session: target.id });
       },
     },
+    {
+      label: "Make a topic of this…",
+      onPick() {
+        return go({ kind: "new-topic", parent: target.topic, of: target.id });
+      },
+    },
     "line",
     {
       label: "Show transcript in Finder",
@@ -446,19 +485,35 @@ export const App: React.FC = () => {
       },
     },
     "line",
-    target.hidden
-      ? {
-          label: "Open again",
-          onPick() {
-            api().invoke("session:bring-back", target.id);
+    ...(target.hidden
+      ? [
+          {
+            label: "Open again",
+            onPick() {
+              api().invoke("session:bring-back", target.id);
+            },
           },
-        }
-      : {
+          {
+            label: "Continue in a new session",
+            onPick() {
+              startIn(target.topic, { kind: "session", session: target.id });
+            },
+          },
+          ...(coordinates
+            ? [{
+                label: "Take over coordination",
+                onPick() {
+                  startIn(target.topic, { kind: "coordinator", session: target.id });
+                },
+              }]
+            : []),
+        ]
+      : [{
           label: "Close",
           onPick() {
             putAway(target);
           },
-        },
+        }]),
     {
       label: "Delete…",
       danger: true,
@@ -520,8 +575,6 @@ export const App: React.FC = () => {
     },
   ];
 
-  const titleOf = (path: string): string => findTopic(workspace.tree, path)?.title ?? path;
-
   /** Lists a session under another topic; it can go back. */
   const moveSession = async (target: Session, topic: string) => {
     if (!canDrop({ kind: "session", id: target.id, topic: target.topic }, { at: "in", by: topic })) return;
@@ -532,6 +585,25 @@ export const App: React.FC = () => {
         label: "Undo",
         run() {
           api().invoke("session:move", target.id, target.topic);
+        },
+      },
+    });
+  };
+
+  /** The session goes on in a topic of its own, with those of the ones under it that go along; it can be taken back. */
+  const makeTopicOf = async (target: Session, name: string, along: readonly string[], folder?: string) => {
+    const made = await api().invoke("topic:of-session", target.id, name, along, folder);
+    go({ kind: "session", id: target.id });
+    const undo = async () => {
+      const isGone = await api().invoke("topic:undo-of-session", made);
+      if (!isGone) setToast({ text: `The sessions are back. The topic “${name}” stays: something is in it already` });
+    };
+    setToast({
+      text: `“${name}” is a topic now, with ${many(along.length + 1, "session")} in it`,
+      action: {
+        label: "Undo",
+        run() {
+          void undo();
         },
       },
     });
@@ -549,7 +621,7 @@ export const App: React.FC = () => {
       setMoved({ from: path, to });
       const next = movedPlace(place, path, to);
       setPlace(next);
-      if (next.kind === "topic" || next.kind === "session") localStorage.setItem(PLACE_KEY, JSON.stringify(next));
+      keep(next);
       setToast({ text: `“${title}” is in ${titleOf(parentAt(spot))} now` });
     } catch (e) {
       setToast({ text: `“${title}” is not moved: ${reasonOf(e)}` });
@@ -566,7 +638,7 @@ export const App: React.FC = () => {
     const topic = findTopic(workspace.tree, path);
     if (!topic || path === "") return;
     const inside = sessions.filter(s => isWithin(path, s.topic));
-    const working = inside.filter(s => goesOn(s) !== "").length;
+    const working = inside.filter(goesOn).length;
     const subtopics = flatten(topic).length - 1;
     const timed = schedules.filter(s => isWithin(path, s.topic)).length;
     const goes = [subtopics > 0 ? many(subtopics, "subtopic") : "", inside.length > 0 ? many(inside.length, "session") : "", timed > 0 ? many(timed, "schedule") : ""].filter(Boolean);
@@ -653,7 +725,7 @@ export const App: React.FC = () => {
         return schedule ? scheduleItems(schedule, await api().invoke("file:place", schedule.file)) : null;
       }
       const target = sessions.find(s => s.id === id);
-      return target ? sessionItems(target) : null;
+      return target ? sessionItems(target, await canTakeOver(target)) : null;
     };
     const items = await itemsOf();
     if (items) setMenu({ key: `${kind}:${id}`, x, y, items });
@@ -681,12 +753,14 @@ export const App: React.FC = () => {
   const toTopic = (path: string) => go({ kind: "topic", path });
   const toSession = (id: string, message?: string) => go({ kind: "session", id }, message);
   const schedule = place.kind === "schedule" ? schedules.find(s => s.id === place.id) ?? null : null;
+  const topicOfSession = place.kind === "new-topic" ? sessions.find(s => s.id === place.of) : undefined;
   const childOf = place.kind === "child" ? sessions.find(s => s.id === place.parent) ?? null : null;
 
   const all = (
     <Around.Provider value={around}>
       <div className={`app ${doc || agentOf ? "viewing" : ""}`} style={rail.style}>
         <Sidebar
+          key={workspace.root}
           workspace={workspace}
           sessions={sessions}
           schedules={schedules}
@@ -718,6 +792,7 @@ export const App: React.FC = () => {
                   tree={workspace.tree}
                   sessions={sessions}
                   schedules={schedules}
+                  panel={panel}
                   isPlaceTaken={doc !== null || agentOf !== null}
                   onFreePlace={() => {
                     setDoc(null);
@@ -725,9 +800,12 @@ export const App: React.FC = () => {
                   }}
                   onDoc={setDoc}
                   onNewSchedule={topic => go({ kind: "new-schedule", topic })}
-                  asks={asks.filter(a => a.session === session.id)}
+                  asks={session.asks ?? []}
                   first={started?.id === session.id ? started.text : null}
                   onStop={() => void stop(session.id)}
+                  onStartAgain={() => void startAgain(session)}
+                  onOpenAgain={() => void api().invoke("session:bring-back", session.id)}
+                  onContinue={kind => startIn(session.topic, { kind, session: session.id })}
                   goTo={found}
                   view={view}
                   terminals={TERMINALS}
@@ -750,7 +828,7 @@ export const App: React.FC = () => {
                       fork={place.fork}
                       tree={workspace.tree}
                       onFork={fork => setPlace({ ...place, fork })}
-                      onStart={(text, options) => void start(childOf.topic, text, { ...options, parent: childOf.id, fork: place.fork })}
+                      onStart={(text, options) => void begin(`child:${childOf.id}`, text, api().invoke("session:start", childOf.topic, text, { ...options, parent: childOf.id, fork: place.fork }))}
                       onFile={(path, how) => fileActs.ask(path, { session: childOf.id }, how)}
                     />
                   </>
@@ -777,14 +855,15 @@ export const App: React.FC = () => {
                   : place.kind === "new-topic"
                     ? (
                         <NewTopicPage
-                          key={place.parent}
+                          key={`${place.parent}:${place.of ?? ""}`}
                           parent={here}
                           workspace={workspace}
+                          of={topicOfSession && { session: topicOfSession, under: openUnder(topicOfSession, sessions) }}
                           onTopic={toTopic}
-                          onDone={async (name, folder) => {
-                            if (!name) return toTopic(here.path);
+                          onDone={async (name, along, folder) => {
+                            if (!name) return topicOfSession ? toSession(topicOfSession.id) : toTopic(here.path);
+                            if (topicOfSession) return makeTopicOf(topicOfSession, name, along, folder);
                             const made = await api().invoke("topic:create", here.path, name, folder);
-                            addFresh(workspace.root, made);
                             startIn(made);
                           }}
                         />
@@ -797,17 +876,24 @@ export const App: React.FC = () => {
                           sessions={sessions}
                           schedules={schedules}
                           naming={naming?.kind === "topic" && naming.id === here.path}
-                          note={here.path === "" && asFolder && !apart
+                          note={here.path === ""
                             ? (
-                                <OneOfMany
-                                  here={asFolder}
-                                  onJoin={(root, folder) => void open(root, [folder])}
-                                  onLook={folder => void look(folder)}
-                                  onLeave={() => {
-                                    keepApart(workspace.root);
-                                    setApart(true);
-                                  }}
-                                />
+                                <>
+                                  <CopiesTold />
+                                  {asFolder && !apart
+                                    ? (
+                                        <OneOfMany
+                                          here={asFolder}
+                                          onJoin={(root, folder) => void open(root, [folder])}
+                                          onLook={folder => void look(folder)}
+                                          onLeave={() => {
+                                            keepApart(workspace.root);
+                                            setApart(true);
+                                          }}
+                                        />
+                                      )
+                                    : null}
+                                </>
                               )
                             : null}
                           onNamed={(title) => {
@@ -820,7 +906,13 @@ export const App: React.FC = () => {
                           onNewSchedule={() => go({ kind: "new-schedule", topic: here.path })}
                           onMenu={(x, y) => openMenu("topic", here.path, x, y)}
                           onDoc={setDoc}
-                          onStart={(text, options) => void start(here.path, text, options)}
+                          onStart={(text, options) => void begin(topicDraft(workspace.root, here.path), text, api().invoke("session:start", here.path, text, options))}
+                          source={place.kind === "topic" ? place.source ?? null : null}
+                          onSource={(source) => {
+                            setPlace({ kind: "topic", path: here.path, ...(source && { source }) });
+                            focusComposer();
+                          }}
+                          onContinue={(from, text, options, takes) => void begin(sourceDraft(from), text, api().invoke("session:continue", from, text, options, takes))}
                         />
                       )}
         </main>

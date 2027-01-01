@@ -21,6 +21,8 @@ type ComposerProps = {
   readonly draftKey: string;
   readonly placeholder: string;
   onSend(text: string): void;
+  /** Nothing is sent now: what the message would go on from is not known. What is written stays. */
+  readonly isHeld?: boolean;
   /** Shown while the session works: presses Esc in it. */
   onInterrupt?(): void;
   readonly autoFocus?: boolean;
@@ -60,7 +62,6 @@ type Choice = {
 };
 
 type ChoicesProps = {
-  readonly kind: "command" | "file";
   readonly rows: readonly Choice[];
   readonly index: number;
   /** Under the rows: how many more there are, or what to type. */
@@ -70,19 +71,17 @@ type ChoicesProps = {
 };
 
 const Choices: React.FC<ChoicesProps> = props => (
-  <div className="pop" role="listbox" style={{ left: 0, right: 0, bottom: "calc(100% + 6px)", maxWidth: "none" }}>
+  <div className="pop" role="listbox" style={{ left: 0, right: 0, bottom: "calc(100% + 6px)", width: "auto", maxWidth: "none" }}>
     {props.rows.map((row, i) => (
       <button
         key={row.key}
         role="option"
         aria-selected={i === props.index}
-        className={`pi ${props.kind} ${i === props.index ? "on" : ""}`}
+        className={`pi ${i === props.index ? "on" : ""}`}
         title={row.title}
         onMouseEnter={() => props.onOver(i)}
-        onMouseDown={(e) => {
-          e.preventDefault();
-          props.onPick(i);
-        }}
+        onMouseDown={e => e.preventDefault()}
+        onClick={e => !e.ctrlKey && props.onPick(i)}
       >
         <code>{row.name}</code>
         <span style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -173,7 +172,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
   const send = (value = text) => {
     const message = withPut(value.trim(), pictures, files);
     // A picture still on its way would be left behind.
-    if (!message || keeping > 0) return;
+    if (!message || keeping > 0 || props.isHeld) return;
     setText("");
     setPictures(props.draftKey, () => []);
     setFilesPut(props.draftKey, () => []);
@@ -218,7 +217,6 @@ export const Composer: React.FC<ComposerProps> = (props) => {
         {count > 0 || hint
           ? (
               <Choices
-                kind={matches.length > 0 ? "command" : "file"}
                 rows={matches.length > 0 ? commandRows : fileRows}
                 index={index}
                 words={matches.length > 0 ? more(all.length - matches.length) : hint || more(offered.more)}
@@ -275,7 +273,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
           }}
         />
         <div className="cfoot">
-          {props.children}
+          <div className="chips">{props.children}</div>
           {props.onInterrupt
             ? (
                 <button className="send stop" title="Stop  esc" aria-label="Stop" onClick={props.onInterrupt}>
@@ -283,7 +281,7 @@ export const Composer: React.FC<ComposerProps> = (props) => {
                 </button>
               )
             : null}
-          <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length + files.length === 0) || keeping > 0} onClick={() => send()}>
+          <button className="send" title="Send  ⏎" aria-label="Send" disabled={(!text.trim() && pictures.length + files.length === 0) || keeping > 0 || props.isHeld} onClick={() => send()}>
             <SendIcon />
           </button>
         </div>

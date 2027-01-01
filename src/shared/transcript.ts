@@ -16,6 +16,8 @@ export type ChatTool = {
   readonly name: string;
   /** One line: what the call did ("pnpm test", "sessions.ts"). */
   readonly summary: string;
+  /** What the call itself says it is for, where the tool asks for that: it is written to be read, and quotes no argument. */
+  readonly description?: string;
   /** What it was given, shown when opened: the command, the edit, the query. */
   readonly input: string;
   /** The file it read or changed; "" for a call on no file. */
@@ -32,6 +34,8 @@ export type ChatTool = {
   readonly done: boolean;
   /** It has not begun: the person is asked about it. */
   readonly asked?: boolean;
+  /** It never came to a result, and none will come: its turn is over, or its process is gone. */
+  readonly cutOff?: true;
   /** The call sent an agent: what the transcript says of it. */
   readonly agent?: AgentRun;
 };
@@ -70,13 +74,21 @@ export type ChatItem =
     readonly at?: string;
     /** Something that ran in the background ended: that begins a turn, unless it came in the middle of one. */
     readonly task?: true;
+    /** The call that had started it, when the harness names it. */
+    readonly call?: string;
     readonly midTurn?: boolean;
     /** The turn was broken off. */
     readonly stopped?: true;
     /** Claude could not answer: the harness's words for why. */
     readonly failed?: true;
+    /** It was the usage limit: until when, by the harness's estimate; "" when it does not say. */
+    readonly limit?: { readonly until: string };
     /** What was before it is out of the session's sight: a line across the chat. */
     readonly cut?: true;
+    /** Of a compaction: what Claude Code wrote of the talk before it. Nobody said it. */
+    readonly compactionSummary?: string;
+    /** mag's own word on where the conversation is read from: its copy, nowhere any more, or a copy with something wrong. */
+    readonly source?: "copy" | "nothing" | "trouble";
   }
   /** What stood here until the conversation went back to this place: out of the session's sight, and kept to look at. */
   | { readonly kind: "left"; readonly id: string; readonly at: string; readonly items: readonly ChatItem[] }
@@ -137,6 +149,11 @@ type Line = {
   readonly isCompactSummary?: boolean;
   /** An answer that is none: the request failed, and the text says why. */
   readonly isApiErrorMessage?: boolean;
+  /** Of such a line: the kind of error, the status of the answer, and of a usage limit when it is over, in seconds. */
+  readonly error?: unknown;
+  readonly apiErrorStatus?: unknown;
+  readonly quotaLimits?: { readonly resetsAt?: unknown } | null;
+  readonly apiErrorParams?: { readonly rate_limit_info?: { readonly resetsAt?: unknown } | null } | null;
   /** Who put a user line there, when it was not the person. */
   readonly origin?: { readonly kind?: string };
   /** How it came: "typed", "queued", "sdk", "system". */
@@ -156,6 +173,8 @@ type Line = {
   };
 };
 
+/** How the answer begins of a tool of mag that wrote nothing, for the file says something else than the session knows. A long one comes as no error. */
+export const NOT_WRITTEN = "Not written:";
 const RESULT_LIMIT = 4000;
 const INPUT_LIMIT = 4000;
 
@@ -244,6 +263,9 @@ export const toolSummary = (name: string, input: Record<string, unknown>): strin
   }
 };
 
+/** The tools whose calls carry a description of the call; in any other a field of that name is what it was given. */
+const DESCRIBED: ReadonlySet<string> = new Set(["Bash", "Monitor", "Agent", "Task"]);
+
 const toolInput = (name: string, input: Record<string, unknown>): string => {
   if (name === "Bash") return text(input.command);
   if (name === "Write") return text(input.content);
@@ -323,8 +345,13 @@ export const isTaskNotice = (prompt: string): boolean => prompt.trimStart().star
 export const endedTask = (prompt: string): string =>
   isTaskNotice(prompt) && tag(prompt, "status") !== null ? (tag(prompt, "task-id") ?? "").trim() : "";
 
+/** The call that started what a notice is about; "" when it names none, and for any other prompt. */
+export const noticeCall = (prompt: string): string => (isTaskNotice(prompt) ? (tag(prompt, "tool-use-id") ?? "").trim() : "");
+
 /** Whether the harness wrote this prompt itself: a background task ended, or another session wrote. */
 export const isFromHarness = (prompt: string): boolean => harnessNote(prompt, "") !== null;
+
+const startedBy = (notice: string): { readonly call?: string } => (noticeCall(notice) ? { call: noticeCall(notice) } : {});
 
 /** The tools that send an agent: "Task" is the name the harness had for it before. */
 const AGENT_TOOLS: ReadonlySet<string> = new Set(["Agent", "Task"]);
@@ -333,6 +360,8 @@ const NOTICE = "<task-notification>";
 const STOPPED: ReadonlySet<string> = new Set(["killed", "stopped"]);
 /** What a call says when the person, not an error, broke it off. */
 const BROKEN_OFF = /interrupted by user|doesn't want to proceed|was rejected/i;
+/** What the harness writes in the place of a result when the session was closed, or its turn ended, before the call was done. */
+const CUT_OFF = /^\[(?:Tool|Agent) call |\nThis command was cut off: it was killed while Claude Code was shutting down/;
 
 const numberIn = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
 
@@ -377,16 +406,16 @@ const commandRan = (value: string): Ran => {
   return { printed: (tag(value, "local-command-stdout") ?? tag(value, "local-command-stderr") ?? "").replace(ANSI, "").trim() };
 };
 
-/** /compact, or /compact and what to keep. */
-const COMPACT_COMMAND = /^\/compact\b/;
+/** It is /compact, or /compact and what to keep. */
+export const asksToCompact = (text: string): boolean => /^\/compact\b/.test(text.trim());
 const COMPACT_DONE = /^Compacted\b/;
 const COMPACTED = "Compacted";
 
-const isCompacted = (item: ChatItem | undefined): boolean => item?.kind === "note" && item.cut === true && item.text === COMPACTED;
+export const isCompacted = (item: ChatItem | undefined): boolean => item?.kind === "note" && item.cut === true && item.text === COMPACTED;
 
 /** How many compactions a chat has seen come to an end, also one that was cancelled or had nothing to do. */
 export const compactionsIn = (items: readonly ChatItem[]): number =>
-  items.filter(i => (i.kind === "command" && COMPACT_COMMAND.test(i.text)) || isCompacted(i)).length;
+  items.filter(i => (i.kind === "command" && asksToCompact(i.text)) || isCompacted(i)).length;
 
 /** When a request went, and for how many minutes the provider keeps what the model read then. */
 export type Cached = { readonly at: string; readonly minutes: number };
@@ -405,6 +434,20 @@ const INTERRUPTED = /^\[Request interrupted by user/;
 
 /** What the harness puts in Claude's place when nothing was asked of it: nobody said it. */
 const FILLER = "No response requested.";
+
+/** The harness's word for the usage limit, in its hook and in its transcript. */
+export const USAGE_LIMIT = "rate_limit";
+const TOO_MANY = 429;
+/** The last moment a date can name. */
+const LAST_MS = 8.64e15;
+
+/** What a line says of the usage limit; nothing for one that is about anything else. */
+const limitIn = (line: Line): { readonly limit?: { readonly until: string } } => {
+  if (line.error !== USAGE_LIMIT || line.apiErrorStatus !== TOO_MANY) return {};
+  const seconds = numberIn(line.quotaLimits?.resetsAt) ?? numberIn(line.apiErrorParams?.rate_limit_info?.resetsAt);
+  const isTime = seconds !== undefined && seconds > 0 && seconds * 1000 <= LAST_MS;
+  return { limit: { until: isTime ? new Date(seconds * 1000).toISOString() : "" } };
+};
 
 /** The chat in a transcript's text; lines it cannot read are skipped. */
 export const parseTranscript = (source: string): readonly ChatItem[] => readTranscript(source).items;
@@ -429,7 +472,20 @@ export const takenBackAt = (items: readonly ChatItem[], at: number): Extract<Cha
   return last?.kind === "user" ? last : null;
 };
 
-type Read = { readonly items: readonly ChatItem[]; readonly usage: Usage };
+/** What came back from a call. */
+export type CameBack = Pick<ChatTool, "result" | "failed" | "done">;
+
+type Read = {
+  readonly items: readonly ChatItem[];
+  readonly usage: Usage;
+  /** Whether the transcript has the line or the call with this id, also one that is not shown: the conversation went back from it. */
+  holds(id: string): boolean;
+  /**
+   * What came back from a call the transcript does not have; nothing for any other. The harness deletes one that was
+   * silent for a month, also while a question of it stands, and begins the next one with the answer.
+   */
+  cameBack(call: string): CameBack | undefined;
+};
 
 /** The chat and the context it last used. */
 export const readTranscript = (source: string): Read => {
@@ -447,11 +503,18 @@ const lineIn = (raw: string): Line | null => {
   }
 };
 
+type TranscriptReader = {
+  line(raw: string): void;
+  /** Takes of a line only that it is there: a message that follows it may go back to it. */
+  place(raw: string): void;
+  read(): Read;
+};
+
 /**
  * Reads a transcript line by line: it only grows, so a long one is never read twice. `of`: the file is an agent's own,
  * and what is read is that agent's conversation, in which its task is what was said to it and its report is its answer.
  */
-export const transcriptReader = (of?: { readonly agent: string }): { line(raw: string): void; read(): Read } => {
+export const transcriptReader = (of?: { readonly agent: string }): TranscriptReader => {
   let usage: Usage = { tokens: 0, model: "" };
   const items: ChatItem[] = [];
   const tools = new Map<string, number>();
@@ -460,6 +523,10 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
   /** The answer a call belongs to, and when that answer's last call was written: calls start once it is whole. */
   const answerOf = new Map<string, string>();
   const wholeAt = new Map<string, number>();
+  /** Every line and every call there is, whatever became of it. */
+  const held = new Set<string>();
+  /** What came back from calls that are not there. */
+  const lone = new Map<string, CameBack>();
   /**
    * How many items there were after each line. The harness only adds to the file: when the conversation goes back, the
    * next message follows an earlier line than the last. Gone back to its very start, a line after that message says so.
@@ -502,11 +569,15 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
   /** The harness says that something in the background ended: when that is an agent, its call says so from now on. */
   const ended = (said: string, at: string) => {
     if (!said.includes(NOTICE)) return;
-    const by = callOf((tag(said, "tool-use-id") ?? "").trim(), (tag(said, "task-id") ?? "").trim());
-    // It is said twice, as it happens and as the model is told: the first one stands.
-    if (!by || by.tool.agent.end) return;
-    const end = endIn(said, at, by.tool.summary);
-    if (end) set(by.index, { agent: { ...by.tool.agent, ...end } });
+    // Those that were at work when the session was closed are all in one notice.
+    const agents = [...said.matchAll(/<task-id>([^<]*)<\/task-id>/g)].map(m => (m[1] ?? "").trim());
+    for (const agent of agents.length > 0 ? agents : [""]) {
+      const by = callOf((tag(said, "tool-use-id") ?? "").trim(), agent);
+      // It is said twice, as it happens and as the model is told: the first one stands.
+      if (!by || by.tool.agent.end) continue;
+      const end = endIn(said, at, by.tool.summary);
+      if (end) set(by.index, { agent: { ...by.tool.agent, ...end } });
+    }
   };
   /** What a call that sent an agent got back: that it started in the background, or all of its work. */
   const answered = (index: number, call: string, block: Block, result: unknown, at: string) => {
@@ -578,7 +649,8 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
     }
 
     if (line.type === "user" && line.isCompactSummary) {
-      items.push({ kind: "note", id, text: COMPACTED, at, cut: true });
+      const summary = withoutMarks(typeof content === "string" ? content : resultText(content));
+      items.push({ kind: "note", id, text: COMPACTED, at, cut: true, ...(summary && { compactionSummary: summary }) });
       // What it takes now is known only with the next answer.
       usage = { ...usage, tokens: 0 };
       return;
@@ -592,7 +664,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
       const note = harnessNote(said, line.origin?.kind ?? "");
       if (note !== null) {
         ended(said, at);
-        items.push({ kind: "note", id, text: note, at, task: true, ...midTurn });
+        items.push({ kind: "note", id, text: note, at, task: true, ...startedBy(said), ...midTurn });
       } else if (SHELL_TAG.test(said)) {
         ran(id, at, shellRan(said), parent);
       } else if (COMMAND_TAG.test(content.trim())) {
@@ -609,17 +681,28 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
     if (line.type === "user") {
       for (const block of content) {
         if (block.type !== "tool_result") continue;
-        const index = tools.get(block.tool_use_id ?? "");
-        if (index === undefined) continue;
-        const written = Date.parse((items[index] as ChatTool).startedAt);
-        const started = Math.max(written, wholeAt.get(answerOf.get(block.tool_use_id ?? "") ?? "") ?? 0);
+        const call = block.tool_use_id ?? "";
+        const result = resultText(block.content);
+        const isCutOff = block.is_error === true && CUT_OFF.test(result);
+        const index = tools.get(call);
+        if (index === undefined) {
+          if (!held.has(call) && !isCutOff) lone.set(call, { result: cut(result, RESULT_LIMIT), failed: block.is_error === true, done: true });
+          continue;
+        }
+        if (isCutOff) {
+          set(index, { result: cut(result, RESULT_LIMIT), cutOff: true });
+          continue;
+        }
+        const tool = items[index] as ChatTool;
+        const written = Date.parse(tool.startedAt);
+        const started = Math.max(written, wholeAt.get(answerOf.get(call) ?? "") ?? 0);
         set(index, {
-          result: cut(resultText(block.content), RESULT_LIMIT),
-          failed: block.is_error === true,
+          result: cut(result, RESULT_LIMIT),
+          failed: block.is_error === true || (tool.name.startsWith("mcp__mag__write_") && result.startsWith(NOT_WRITTEN)),
           done: true,
           tookMs: Math.max(0, Date.parse(at) - started) || 0,
         });
-        answered(index, block.tool_use_id ?? "", block, line.toolUseResult, at);
+        answered(index, call, block, line.toolUseResult, at);
       }
       const whole = content
         .filter(b => b.type === "text")
@@ -630,7 +713,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
       const images = content.filter(b => b.type === "image").length;
       if (note !== null) {
         ended(typed, at);
-        items.push({ kind: "note", id, text: note, at, task: true, ...midTurn });
+        items.push({ kind: "note", id, text: note, at, task: true, ...startedBy(typed), ...midTurn });
       } else if (INTERRUPTED.test(typed)) items.push({ kind: "note", id, text: "Interrupted", at, stopped: true });
       else if (COMMAND_TAG.test(typed.trim())) {
         ran(id, at, commandRan(typed), parent);
@@ -651,7 +734,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
     }
     content.forEach((block, i) => {
       if (block.type === "text" && text(block.text).trim()) {
-        if (line.isApiErrorMessage) items.push({ kind: "note", id: `${id}:${i}`, text: text(block.text).trim(), at, failed: true });
+        if (line.isApiErrorMessage) items.push({ kind: "note", id: `${id}:${i}`, text: text(block.text).trim(), at, failed: true, ...limitIn(line) });
         else if (line.message?.model !== "<synthetic>" || text(block.text).trim() !== FILLER) items.push({ kind: "assistant", id: `${id}:${i}`, text: text(block.text), at });
       } else if (block.type === "tool_use") {
         const name = block.name ?? "Tool";
@@ -665,6 +748,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
         const again = name === "SendMessage" ? callOf("", text(input.to)) : null;
         if (again?.tool.agent.end) set(again.index, { agent: { id: again.tool.agent.id, background: true } });
         tools.set(block.id ?? `${id}:${i}`, items.length);
+        if (block.id) held.add(block.id);
         const answer = line.message?.id;
         if (answer) {
           answerOf.set(block.id ?? "", answer);
@@ -675,6 +759,7 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
           id: block.id ?? `${id}:${i}`,
           name,
           summary: toolSummary(name, input),
+          ...(DESCRIBED.has(name) && text(input.description) && { description: text(input.description) }),
           input: cut(toolInput(name, input), INPUT_LIMIT),
           path: text(input.file_path) || text(input.notebook_path),
           startedAt: at,
@@ -693,19 +778,38 @@ export const transcriptReader = (of?: { readonly agent: string }): { line(raw: s
     });
   };
 
+  const add = (raw: string, takeIn: (line: Line) => void) => {
+    const line = lineIn(raw);
+    // An agent's lines stand in a file of its own; one that the session's file has is not the session's.
+    if (!line || (of ? line.agentId !== of.agent : line.isSidechain)) return;
+    const last = items.at(-1);
+    if (line.uuid) held.add(line.uuid);
+    takeIn(line);
+    // One that says nothing stands where the line before it does.
+    if (line.uuid) after.set(line.uuid, items.at(-1) === last ? after.get(line.parentUuid ?? "") ?? items.length : items.length);
+  };
+
   // A copy: the reader goes on changing its own.
   return {
     line(raw) {
-      const line = lineIn(raw);
-      // An agent's lines stand in a file of its own; one that the session's file has is not the session's.
-      if (!line || (of ? line.agentId !== of.agent : line.isSidechain)) return;
-      const last = items.at(-1);
-      take(line);
-      // One that says nothing stands where the line before it does.
-      if (line.uuid) after.set(line.uuid, items.at(-1) === last ? after.get(line.parentUuid ?? "") ?? items.length : items.length);
+      add(raw, take);
+    },
+    place(raw) {
+      add(raw, (line) => {
+        if ((line.type === "user" || line.type === "assistant") && !line.isMeta) open = null;
+      });
     },
     read() {
-      return { items: [...items], usage };
+      return {
+        items: [...items],
+        usage,
+        holds(id) {
+          return held.has(id);
+        },
+        cameBack(call) {
+          return lone.get(call);
+        },
+      };
     },
   };
 };
@@ -750,14 +854,21 @@ const VERBS: Readonly<Record<string, readonly [done: string, doing: string]>> = 
   SubagentHandback: ["Reported", "Reporting"],
 };
 
-/** Marks the calls the open asks are about: they wait for the person, they don't run. */
+/** Marks the calls the open asks are about: they wait for the person, they don't run. Of two with the same words the last one asks: the other is of a turn before. */
 export const markAsked = (
   items: readonly ChatItem[],
   asks: readonly { readonly tool: string; readonly input: Record<string, unknown> }[],
 ): readonly ChatItem[] => {
   if (asks.length === 0) return items;
-  const isAsked = (tool: ChatTool) => asks.some(a => a.tool === tool.name && cut(toolInput(a.tool, a.input), INPUT_LIMIT) === tool.input);
-  return items.map(i => (i.kind === "tool" && !i.done && isAsked(i) ? { ...i, asked: true } : i));
+  const calls = items.filter(i => i.kind === "tool").filter(i => !i.done && !i.cutOff);
+  const asked = new Set(asks.map(({ tool, input }) => {
+    const ofTool = calls.filter(call => call.name === tool);
+    const same = ofTool.filter(call => call.input === cut(toolInput(tool, input), INPUT_LIMIT));
+    // The harness gives its hook the fields of a question in an order of its own. What the call's line says is the same then.
+    const alike = tool === "AskUserQuestion" ? ofTool.filter(call => call.summary === toolSummary(tool, input)) : [];
+    return (same.at(-1) ?? alike.at(-1))?.id;
+  }));
+  return items.map(i => (i.kind === "tool" && asked.has(i.id) ? { ...i, asked: true } : i));
 };
 
 /** A tool's name for a sentence: "mag: start session" for a connector's, its own name otherwise. */

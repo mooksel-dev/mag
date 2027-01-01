@@ -19,13 +19,48 @@ export type End = {
   readonly text: string;
   /** What it left going when its turn ended, in the words of its list: it comes back by itself. "" for nothing. */
   readonly still?: string;
+  /** The message that gave the work the turn was for. None on a turn of the person's own, nor from a mag up to 0.4. */
+  readonly message?: string;
+  /** The first words of that work, when its message went with a deleted session. */
+  readonly asked?: string;
   readonly given: boolean;
+  /** When it was told, to whom, and with what, as the line `given` has it. */
+  readonly told?: { readonly at: string; readonly to?: string; readonly with?: string };
   /** What the session was called and where it was, for when it is deleted before anyone was told. */
   readonly name?: string;
   readonly topic?: string;
 };
 
-export type EndLine = { readonly name: string; readonly place: string; readonly end: End };
+/** `asked`: the first words of the work it answers; "" when that is not known. */
+export type EndLine = { readonly name: string; readonly place: string; readonly asked: string; readonly end: End };
+
+/**
+ * Whether an end was told with a later one of its session. What wakes nobody is told in the order it came; a report goes
+ * before all of that, so for want of room it may have been told without a stop from before it.
+ */
+const isToldWith = (end: End, told: End): boolean => end.session === told.session && !end.wake && !(told.wake && end.message);
+
+/**
+ * Of the ends written to one session, in the order they were written, those it still has to be told: the last one of
+ * each piece of work it gave, beside it that the person stopped that work, and the last one of what they did themself in
+ * each session.
+ */
+export const waitingIn = (ends: readonly End[]): readonly End[] => {
+  const last = new Map<string, End>();
+  for (const end of ends) {
+    const [work, stopped] = [`${end.session} work ${end.message ?? ""}`, `${end.session} stopped ${end.message ?? ""}`];
+    const kind = end.wake ? work : end.message ? stopped : `${end.session} own`;
+    // It went on after that, and what came of it is the news.
+    if (end.wake) last.delete(stopped);
+    if (!end.given) {
+      last.set(kind, end);
+      continue;
+    }
+    last.delete(kind);
+    for (const [key, before] of last) if (isToldWith(before, end)) last.delete(key);
+  }
+  return [...last.values()];
+};
 
 export const ENDS_MARK = "mag: work under this session came to an end. Nobody typed this message.";
 const ALONG_MARK = "mag: work under this session that came to an end since it was last told.";
@@ -36,8 +71,10 @@ const ALONG_MAX = 320;
 /** All that one message tells, and what of it fits beside other things in a hook's answer. */
 const WAKE_MAX = 24_000;
 const ENDS_MAX = 8000;
-/** What a line takes besides the words of the session: its name, its id, how it ended. */
-const LINE_OVER = 220;
+/** What a line takes besides the words of the session: its name, its id, what it was asked, how it ended. */
+const LINE_OVER = 300;
+/** The first words of a piece of work, to know it by. */
+export const ASKED_MAX = 80;
 /** Less room than this for one of them says nothing. */
 export const END_ROOM = LINE_OVER + 180;
 /** So many are told at once at most. */
@@ -54,11 +91,21 @@ const indented = (text: string, max: number): string => {
   return cut.split("\n").map(l => `  ${l}`.trimEnd()).join("\n");
 };
 
-const howOf = (end: End): string =>
+export const howOf = (end: End): string =>
   end.failed ? "stopped before it was done" : `finished its turn${end.still ? `, but still has "${end.still}" going` : ""}`;
 
-const lineOf = ({ name, place, end }: EndLine, max: number): string =>
-  `- "${name.replace(/"/g, "'")}" (session ${end.session}${place ? `, in "${place}"` : ""}) ${howOf(end)}:\n${indented(end.text.trim() || "(it said nothing)", max)}`;
+/** What the person did there is no report of given work, and says so. */
+const askedOf = ({ asked, end }: EndLine): string => {
+  if (asked) return `, asked "${asked.replace(/"/g, "'")}"`;
+  return end.wake || end.message ? "" : ", asked by the person";
+};
+
+const lineOf = (line: EndLine, max: number): string => {
+  const { name, place, end } = line;
+  const said = end.text.trim() || "(it said nothing)";
+  const about = `session ${end.session}${place ? `, in "${place}"` : ""}${askedOf(line)}`;
+  return `- "${name.replace(/"/g, "'")}" (${about}) ${howOf(end)}:\n${indented(end.wake ? said : said.replace(/\s+/g, " "), max)}`;
+};
 
 const all = (lines: readonly EndLine[], room: number): string => {
   const max = Math.floor(room / Math.max(1, lines.length)) - LINE_OVER;
@@ -71,15 +118,20 @@ export const wakeText = (lines: readonly EndLine[]): string => `${ENDS_MARK}\n\n
 /** The same for a session that is at work or was just written to: it only comes along. */
 export const alongText = (lines: readonly EndLine[], room = ENDS_MAX): string => `${ALONG_MARK}\n${all(lines, room - ALONG_MARK.length - 1)}`;
 
+/** An end by its name: its id is unique only among those of the session that ended, wherever it is written down. */
+export const endName = (end: Pick<End, "session" | "id">): string => `${end.session}|${end.id}`;
+
 export type EndNote = { readonly name: string; readonly session: string; readonly failed: boolean; readonly still: string };
 
 /** A message with which mag itself begins a turn. The answer to it may be that nothing is needed. */
 export const isWake = (text: string): boolean => text.includes(ENDS_MARK) || isGoOn(text);
 
+const LINES = /^- "(.+?)" \(session ([\w-]+)(?:, in ".*?")?(?:, asked (?:".*?"|by the person))?\) (finished its turn|stopped before it was done)(?:, but still has "(.+)" going)?:$/gm;
+
 /** The sessions such a message is about; null when it is another message. */
 export const endsIn = (text: string): readonly EndNote[] | null =>
   text.includes(ENDS_MARK) || text.includes(ALONG_MARK)
-    ? [...text.matchAll(/^- "(.+?)" \(session ([\w-]+)(?:, in ".*?")?\) (finished its turn|stopped before it was done)(?:, but still has "(.+)" going)?:$/gm)].map(
+    ? [...text.matchAll(LINES)].map(
         ([, name = "", session = "", how = "", still = ""]): EndNote => ({ name, session, failed: how !== "finished its turn", still }),
       )
     : null;

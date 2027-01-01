@@ -28,7 +28,7 @@ import type { Topic } from "../shared/types.ts";
 import type { JournalHub } from "./journal.ts";
 import { changeFile } from "./safe-write.ts";
 import { nameIn } from "./people.ts";
-import { chainOf, historyOf, nameProjectList, projectList, scanTopic, topicPaths } from "./workspace.ts";
+import { cannotBeRead, chainOf, historyOf, mustBeWritable, nameProjectList, projectList, scanTopic, topicPaths } from "./workspace.ts";
 
 // Records the person's decisions in the files of the topics they bind. The model says what was decided and what it
 // takes the place of; this checks that the person really wrote the words it rests on, writes the entry, keeps what was
@@ -64,8 +64,8 @@ type Outcome = {
   readonly already: boolean;
 };
 
-/** What became of a recorded decision, read from the files as they are now. */
-type Standing = "there" | "amended" | "edited" | "replaced" | "gone" | "undone";
+/** What became of a recorded decision, read from the files as they are now; "unreadable" while its file cannot be read. */
+type Standing = "there" | "amended" | "edited" | "replaced" | "gone" | "undone" | "unreadable";
 
 type DecisionsDeps = {
   readonly root: string;
@@ -109,7 +109,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
   const cache = new Map<string, Read>();
 
   const read = (file: string): Read => {
-    if (!existsSync(file)) return { stamp: "", entries: [] };
+    // One that cannot be read says nothing here; whoever tells of the file asks cannotBeRead.
+    if (cannotBeRead({ named: [file] }, file)) return { stamp: "", entries: [] };
     const info = statSync(file);
     const stamp = `${info.size}:${info.mtimeMs}`;
     const known = cache.get(file);
@@ -139,25 +140,28 @@ export const createDecisions = (deps: DecisionsDeps) => {
   const listWith = (topic: string, entry: string): string | undefined =>
     topicPaths(root, topic).lists.find(file => entriesOf(file).some(e => e.id === entry));
 
-  /** The person's message the quote is from: this session's latest one with these words, else the latest anywhere. */
-  const quoted = (session: string, quote: string, named?: string): Message => {
-    deps.refresh?.(session);
+  /**
+   * The person's message the quote is from: the one it is said to be from; else this session's latest one with these
+   * words, else the latest anywhere. A name that is wrong leads to no message of another session than it names.
+   */
+  const sourceOf = (session: string, quote: string, name?: string, earlier?: Recorded): Message | undefined => {
     const all = journal.messages();
-    const byTime = (a: Message, b: Message) => b.at.localeCompare(a.at);
-    const own = all.filter(m => m.session === session).sort(byTime);
-    const rest = all.filter(m => m.session !== session).sort(byTime);
-    const holds = (m: Message) => isQuoted(quote, m.by === "owner" ? ownWords(m.text) : m.text);
-    if (named) {
-      const message = all.find(m => m.id === named);
-      if (!message) throw new Error(`There is no message "${named}". Leave "message" out: the quote finds it`);
-      if (message.by === "owner" && holds(message)) return message;
-    }
-    const found = [...own, ...rest].find(m => m.by === "owner" && holds(m));
-    if (found) return found;
-    if ([...own, ...rest].some(m => m.by !== "owner" && holds(m))) {
+    const said = name ? journal.named(session, name) : all.find(m => m.id === earlier?.message && m.session === earlier.session);
+    const isFrom = (m: Message): boolean => m.by === "owner" && isQuoted(quote, ownWords(m.text));
+    if (said && isFrom(said)) return said;
+    const found = all.filter(m => isFrom(m) && (!name || m.session === said?.session)).sort((a, b) => b.at.localeCompare(a.at));
+    return found.find(m => m.session === session) ?? found[0];
+  };
+
+  const quoted = (session: string, quote: string, name?: string, earlier?: Recorded): Message => {
+    deps.refresh?.(session);
+    if (name && !journal.named(session, name)) throw new Error(`There is no message "${name}" in this session. One of another session has the id mag listed, with what stands after @. Or leave "message" out: the quote finds it`);
+    const source = sourceOf(session, quote, name, earlier);
+    if (source) return source;
+    if (journal.messages().some(m => m.by !== "owner" && isQuoted(quote, m.text))) {
       throw new Error("Not recorded: those words are in a message that an agent or mag wrote, not the person");
     }
-    const said = own.some(m => isQuoted(quote, m.answers));
+    const said = journal.of(session).messages.some(m => isQuoted(quote, m.answers));
     throw new Error(
       said
         ? "Not recorded: those are your own words, not the person's. Quote what they wrote (\"yes\" is enough when they agreed). When they decided nothing, record nothing"
@@ -212,7 +216,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
       return { state: amended ? "amended" : "edited", entry };
     }
     const later = others().some(c => c.replaced.some(r => r.id === change.entry && r.file === change.file));
-    return { state: later ? "replaced" : "gone", entry: null };
+    if (later) return { state: "replaced", entry: null };
+    return { state: cannotBeRead(topicPaths(root, change.topic), change.file) ? "unreadable" : "gone", entry: null };
   };
 
   /** An amended entry still reads as it was amended. */
@@ -263,8 +268,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
     return journal.of(session).messages.filter(m => !m.dropped).at(-1) ?? { id: "", session };
   };
 
+  const earlierOf = (entry: string): Recorded | undefined => journal.changes().find(c => c.entry === entry && !c.undone);
+
   const record = (session: string, given: RecordArgs, into?: string): Outcome => {
-    const earlierOf = (entry: string) => journal.changes().find(c => c.entry === entry && !c.undone);
     const place = placeFor(given, given.entry ? earlierOf(given.entry) : undefined);
     const args = { ...given, topic: place.topic };
     const earlier = args.entry ? earlierOf(args.entry) : undefined;
@@ -277,8 +283,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
     if (isSeveral(decision) && !args.entry) {
       throw new Error("Not recorded: this is several decisions in one, split by a semicolon. One call for each, so that one can change without the others; the first may carry the reason. What only explains it goes into `reason`");
     }
-    const message = args.by === "claude" ? lastIn(session) : quoted(session, args.quote, args.message ?? earlier?.message);
+    const message = args.by === "claude" ? lastIn(session) : quoted(session, args.quote, args.message, earlier);
     const target = into ?? place.file;
+    mustBeWritable(topicPaths(root, args.topic), target);
 
     // Everything is found before anything is written.
     const all = places(args.topic);
@@ -322,7 +329,6 @@ export const createDecisions = (deps: DecisionsDeps) => {
     const bare = (lead: string) => plain(lead).toLowerCase().replace(/[.\s]+$/, "");
     const known = entriesOf(target).find(e => e.kind === args.kind && bare(e.lead) === bare(decision));
     if (known && !earlier && binding.length === 0) {
-      if (args.by !== "claude") journal.sort([message.id]);
       const line: RecordedLine = {
         k: "recorded",
         change: `c${known.id}`,
@@ -413,7 +419,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
       decision,
       reason,
       quote: args.quote,
-      ...(args.by && { by: args.by }),
+      ...(args.by ? { by: args.by } : { sorts: false as const }),
       replaced: noted,
       ...(amended.length > 0 && { amended }),
       ...(against.length > 0 && { against }),
@@ -436,6 +442,15 @@ export const createDecisions = (deps: DecisionsDeps) => {
 
   return {
     record,
+
+    /** The messages a call to record is about, also one that was refused: the one it names, and the one its quote is from. */
+    about(session: string, call: Pick<RecordArgs, "quote" | "message" | "entry">): readonly Message[] {
+      deps.refresh?.(session);
+      const named = call.message ? journal.named(session, call.message) : null;
+      const source = sourceOf(session, call.quote, named ? call.message : undefined, call.entry ? earlierOf(call.entry) : undefined);
+      return [...(named ? [named] : []), ...(source && source !== named ? [source] : [])];
+    },
+
     leadIn,
     wordsIn,
     ruleOf,

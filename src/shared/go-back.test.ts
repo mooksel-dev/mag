@@ -46,3 +46,20 @@ test("a message is found in the list by its first line, and the same words said 
   assert.equal(walk("(current)", "yes", "/theme", "Order ink"), 2);
   assert.equal(walk("(current)", "yes", "/theme", "Order ink", "yes"), 3);
 });
+
+test("one goes back only in a conversation the harness still has, not in what is read from mag's copy", () => {
+  const user = (id: string): ChatItem => ({ kind: "user", id, text: `Order ${id}`, images: 0, at: "" });
+  const [before, after] = [user("before"), user("after")];
+  const copy: ChatItem = { kind: "note", id: "copy-1", text: "From mag's copy", source: "copy" };
+  const compacted: ChatItem = { kind: "note", id: "c", text: "Compacted", cut: true, compactionSummary: "Paper was ordered." };
+  const cleared: ChatItem = { kind: "note", id: "cleared-1", text: "Cleared", cut: true };
+  const cases: readonly (readonly [readonly ChatItem[], boolean])[] = [
+    [[copy, before, after], false],
+    [[copy, before, compacted, after], false],
+    [[before, compacted, after], true],
+    [[copy, before, cleared, after], true],
+    [[copy, before, compacted, cleared, before, compacted, after], true],
+    [[before, cleared, copy, compacted, after], false],
+  ];
+  for (const [items, may] of cases) assert.deepEqual([placesIn(items).has("after"), promptsFrom(items, "after").length > 0], [may, may], items.map(i => i.id).join());
+});

@@ -37,6 +37,7 @@ const inShort = (page: TopicPage): string => {
   const { added = [], gone = [], changed = [] } = page.elsewhere ?? {};
   const elsewhere = added.length + gone.length + changed.length;
   return [
+    page.unreadable.length > 0 ? `cannot be read now: ${page.unreadable.map(file => file.split("/").at(-1)).join(", ")}` : "",
     force > 0 ? `${force} decision${force === 1 ? "" : "s"}` : "",
     elsewhere > 0 ? `${elsewhere} changed in the file` : "",
     page.state ? `state written ${since(page.stateAt)}` : "",
@@ -58,10 +59,17 @@ export const Knowledge: React.FC<KnowledgeProps> = (props) => {
   const dropped = page.decisions.filter(e => e.kind === "dropped");
   const other = page.decisions.filter(e => e.kind === "other");
   const hasDecisions = page.decisions.length + page.waiting.length > 0 || page.elsewhere !== null;
-  if (!hasDecisions && !page.state && page.files.length + page.offers.length + page.above.length === 0) return null;
+  if (!hasDecisions && !page.state && page.files.length + page.offers.length + page.above.length + page.unreadable.length === 0) return null;
   return (
     <FoldedSection title="What sessions here know" note={inShort(page)} openFor={page.decisions.some(e => e.id === goTo?.id) ? goTo : null}>
       <div className="known">
+        {page.unreadable.map(file => (
+          <p key={file} className="offer">
+            Cannot be read now:
+            {" "}
+            <code>{file}</code>
+          </p>
+        ))}
         {hasDecisions
           ? (
               <Section
@@ -182,14 +190,12 @@ const From: React.FC<{ readonly entry: Entry; readonly origin?: Origin; readonly
 /** Decisions, a line each; one opens to all its words. */
 const Entries: React.FC<EntriesProps> = (props) => {
   const [open, setOpen] = React.useState("");
-  const [all, setAll] = React.useState(false);
   const box = React.useRef<HTMLDivElement>(null);
   const list = newestFirst(props.entries);
   const { goTo } = props;
-  // Before it is drawn: the frame that scrolls has to find the whole list there.
+  // Before it is drawn: the frame that scrolls has to find it open.
   React.useLayoutEffect(() => {
     if (!goTo || !list.some(e => e.id === goTo.id)) return;
-    setAll(true);
     setOpen(goTo.id);
     const frame = requestAnimationFrame(() => {
       const entry = box.current?.querySelector(`[data-entry="${CSS.escape(goTo.id)}"]`);
@@ -198,43 +204,35 @@ const Entries: React.FC<EntriesProps> = (props) => {
     });
     return () => cancelAnimationFrame(frame);
   }, [goTo]);
-  const rest = all ? 0 : list.length - props.shown;
   return (
     <div ref={box}>
-      {(rest > 0 ? list.slice(0, props.shown) : list).map(e => (
-        <div key={e.id} data-entry={e.id} className={`dec ${open === e.id ? "open" : ""}`}>
-          <button onClick={() => setOpen(open === e.id ? "" : e.id)} aria-expanded={open === e.id}>
-            {props.newFrom && (props.origins?.[e.id]?.at ?? "") > props.newFrom ? <em>New</em> : null}
-            {e.lead}
-            {e.kind === "leaning" ? <i> leaning</i> : null}
-            {e.by
+      <Rows shown={props.shown} openFor={list.slice(props.shown).some(e => e.id === goTo?.id) ? goTo : null}>
+        {list.map(e => (
+          <div key={e.id} data-entry={e.id} className={`dec ${open === e.id ? "open" : ""}`}>
+            <button onClick={() => setOpen(open === e.id ? "" : e.id)} aria-expanded={open === e.id}>
+              {props.newFrom && (props.origins?.[e.id]?.at ?? "") > props.newFrom ? <em>New</em> : null}
+              {e.lead}
+              {e.kind === "leaning" ? <i> leaning</i> : null}
+              {e.by
+                ? (
+                    <i title={e.by === "Claude" ? "Claude decided this itself; your word goes before it" : `${e.by} decided this`}>
+                      {" "}
+                      {e.by}
+                    </i>
+                  )
+                : null}
+            </button>
+            {open === e.id
               ? (
-                  <i title={e.by === "Claude" ? "Claude decided this itself; your word goes before it" : `${e.by} decided this`}>
-                    {" "}
-                    {e.by}
-                  </i>
+                  <div className="whole">
+                    {pastLead(e) ? <Prose text={pastLead(e)} onFile={props.onFile} /> : null}
+                    <From entry={e} origin={props.origins?.[e.id]} onSession={props.onSession} />
+                  </div>
                 )
               : null}
-          </button>
-          {open === e.id
-            ? (
-                <div className="whole">
-                  {pastLead(e) ? <Prose text={pastLead(e)} onFile={props.onFile} /> : null}
-                  <From entry={e} origin={props.origins?.[e.id]} onSession={props.onSession} />
-                </div>
-              )
-            : null}
-        </div>
-      ))}
-      {rest > 0
-        ? (
-            <button className="fold" onClick={() => setAll(true)}>
-              {rest}
-              {" "}
-              more
-            </button>
-          )
-        : null}
+          </div>
+        ))}
+      </Rows>
     </div>
   );
 };
@@ -301,7 +299,7 @@ const ChangedElsewhere: React.FC<{ readonly topic: string; readonly change: Else
   );
 };
 
-/** Messages no session has looked at for a decision: they come back to one with its next message. */
+/** Messages no session has looked through for decisions: they come back to one with its next message. */
 const Unsorted: React.FC<{ readonly waiting: readonly Waiting[]; onSession(id: string, message?: string): void }> = (props) => {
   const { waiting } = props;
   return (
@@ -310,11 +308,11 @@ const Unsorted: React.FC<{ readonly waiting: readonly Waiting[]; onSession(id: s
       hint="You need not do anything: the next session that starts here goes through them"
     >
       {waiting.map(m => (
-        <div key={m.id} className="todo">
+        <div key={`${m.session}|${m.id}`} className="todo">
           <button className="x" title={inWords(m.text)} onClick={() => props.onSession(m.session, m.item)}>
             {firstLine(inWords(m.text), 120)}
           </button>
-          <Link title="There is no decision in it" onClick={() => void api().invoke("message:settle", m.id).then(readAgain)}>
+          <Link title="There is nothing more to record from it" onClick={() => void api().invoke("message:settle", m.session, m.id).then(readAgain)}>
             Nothing here
           </Link>
         </div>

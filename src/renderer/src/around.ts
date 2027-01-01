@@ -1,4 +1,5 @@
 import React from "react";
+import { seenUntil } from "../../shared/status.ts";
 import type { Session } from "../../shared/types.ts";
 
 // What every part of the window may need to know of the rest: which session the person is looking at, and what the
@@ -36,8 +37,8 @@ export const useAway = (session: Session): Away => {
   const kept = React.useRef<{ readonly id: string; readonly viewed: boolean; readonly away: Away }>({ id: "", viewed: false, away: HERE_ALL_ALONG });
   const last = kept.current;
   if (last.id !== id || last.viewed !== isViewed) {
-    const cameBack = isViewed && session.looked;
-    const away = cameBack ? { from: session.looked ?? "", until: new Date().toISOString() } : last.id === id ? last.away : HERE_ALL_ALONG;
+    const from = isViewed ? seenUntil(session) : "";
+    const away = from ? { from, until: new Date().toISOString() } : last.id === id ? last.away : HERE_ALL_ALONG;
     kept.current = { id, viewed: isViewed, away };
   }
   return kept.current.away;

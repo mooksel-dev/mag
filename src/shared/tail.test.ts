@@ -60,3 +60,9 @@ test("what was said is found by stems, those messages first that hold most of th
   assert.match(foundText(spoken, "ціна гроші підписки", 1), /4 долари[\s\S]*2 more/);
   assert.match(foundText(spoken, "вода", 5), /^Nothing/);
 });
+
+test("a version is looked for as one word, and its place is what is shown of a long message", () => {
+  const spoken = spokenIn([user("The till is on 1.2.4"), said(`v1.2.30 ${"word ".repeat(400)}The till is on v1.2.3 now.`)]);
+  const text = foundText(spoken, "1.2.3", 5);
+  assert.match(text, /^\[The agent · .*\]\n….*on v1\.2\.3 now\.$/);
+});

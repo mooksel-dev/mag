@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildCompacted, contextText, CONTEXT_PARTS, PART_MAX, relationNote } from "./context.ts";
+import { buildCompacted, buildContext, contextText, CONTEXT_PARTS, fitUnsorted, lastRunNote, lostNote, PART_MAX, relationNote, runNote, UNSORTED_SHARE, type Context, type ContextInput } from "./context.ts";
 import { aboutFile, readFileView, runsWhenOpened } from "./files.ts";
 import { firstProse, parseContext, withBody, withTitle } from "./frontmatter.ts";
-import { createTopic, cwdText, cwdTopic, ensureWorkspace, folderName, movedFile, moveTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, setTopicFolder, topicContext, topicPaths } from "./workspace.ts";
+import { createTopic, cwdText, cwdTopic, ensureWorkspace, folderName, movedFile, moveTopic, readContextInput, readTopicFiles, renameTopic, resolveCwd, scanTopic, setTopicFolder, topicPaths } from "./workspace.ts";
 
 const workspace = (): string => {
   const root = mkdtempSync(join(tmpdir(), "mag-"));
@@ -25,6 +25,9 @@ const workspace = (): string => {
   put(".hidden/context.md", "never a topic");
   return root;
 };
+
+/** What a session of the topic starts with. */
+const topicContext = (root: string, topic: string, situation: Partial<ContextInput> = {}): Context => buildContext({ ...readContextInput(root, topic), ...situation });
 
 test("front matter: keys, quotes and body", () => {
   const doc = parseContext("---\nTitle: \"Hello\"\ncwd: ~/x\n# a comment\n---\n\nBody");
@@ -118,6 +121,8 @@ test("a topic's context carries its ancestors, its files and its neighbours", ()
 test("an empty topic is told nothing it does not have", () => {
   const root = workspace();
   const context = topicContext(root, "payments/ledger");
+  // What every session of every topic pays for.
+  assert.ok(context.ways.length < 2500, String(context.ways.length));
   assert.equal(context.decisions, "");
   assert.equal(context.state, "");
   assert.doesNotMatch(contextText(context), /backlog/);
@@ -132,14 +137,34 @@ test("no part goes over the hook's cap, whatever the files hold, and no decision
   writeFileSync(join(topics, "payments/refunds/decisions.md"), decisions("Own"));
   writeFileSync(join(topics, "payments/refunds/state.md"), "Стан справ. ".repeat(3000));
   const work = Array.from({ length: 80 }, (_, i) => `- session ${i} works on something`);
-  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, text: "слово ".repeat(400), answers: "питання ".repeat(400), where: "x" }));
-  const context = topicContext(root, "payments/refunds", { work, unsorted });
+  const unsorted = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, session: "x", name: `m${i}@${"x".repeat(36)}`, text: "слово ".repeat(400), answers: "питання ".repeat(400), recorded: Array.from({ length: 90 }, (_, n) => ({ entry: `a${n}`, lead: "рішення ".repeat(40) })), where: "x", shown: 0 }));
+  const lastRun = lastRunNote({ at: "2030-01-07", session: "r".repeat(36), transcript: `/${"x".repeat(200)}.jsonl` }, { kind: "answer", text: "Повернення спізнилося. ".repeat(900) });
+  const context = topicContext(root, "payments/refunds", { work, unsorted: fitUnsorted(unsorted, UNSORTED_SHARE).lines, lastRun });
   for (const name of CONTEXT_PARTS.filter(n => !n.startsWith("said"))) assert.ok(context[name].length > 0 && context[name].length <= PART_MAX + 200, `${name}: ${context[name].length}`);
   for (let i = 0; i < 90; i++) {
     assert.ok(`${context.above}${context["above-2"]}`.includes(`Above number ${i}.`), `above ${i}`);
     assert.ok(`${context.decisions}${context["decisions-2"]}`.includes(`Own number ${i}.`), `own ${i}`);
   }
   assert.ok(buildCompacted("a", unsorted).length <= PART_MAX);
+});
+
+test("the decisions recorded from a message all keep their ids; what does not fit is counted", () => {
+  const lineOf = (count: number, lead: string) => {
+    const recorded = Array.from({ length: count }, (_, n) => ({ entry: n === 1 ? "" : `d${String(n).padStart(3, "0")}`, lead: `${n} ${lead}` }));
+    const one = { id: "m1", session: "x", name: "m1@x", text: "word ".repeat(400), answers: "ask ".repeat(400), recorded, where: "x", shown: 0 };
+    const [line = ""] = fitUnsorted([one], UNSORTED_SHARE).lines;
+    assert.ok(line.length <= UNSORTED_SHARE);
+    return line.slice(line.indexOf("recorded from it already"));
+  };
+  const nine = lineOf(9, "is kept in the ledger of the shop for a year".repeat(3));
+  assert.deepEqual(nine.match(/\^d\d{3}/g), [0, 2, 3, 4, 5, 6, 7, 8].map(n => `^d00${n}`));
+  assert.match(nine, /"1 is [^"]*" \(the person took it back\)/);
+  assert.doesNotMatch(nine, / more$/);
+  const many = lineOf(60, "is kept in the ledger of the shop for a year");
+  const named = many.match(/\^d\d{3}|took it back/g) ?? [];
+  assert.ok(named.length > 8);
+  assert.match(many, new RegExp(` and ${60 - named.length} more$`));
+  assert.equal(lineOf(3, "short"), "recorded from it already: ^d000 \"0 short\", \"1 short\" (the person took it back), ^d002 \"2 short\"");
 });
 
 test("a topic can name files a project has already", () => {
@@ -238,18 +263,18 @@ test("renaming changes the title only", () => {
 
 test("a child learns about its parent, and a fork of a working one not to repeat it", () => {
   const root = workspace();
-  const relation = relationNote({ parent: "Fix it", fork: false, busy: false, transcripts: ["/t.jsonl"] });
+  const relation = relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: false, busy: false, transcripts: ["/t.jsonl"] });
   assert.match(topicContext(root, "payments", { relation }).topic, /started from the session "Fix it" and starts clean.*\/t\.jsonl/);
-  assert.match(relationNote({ parent: "Fix it", fork: true, busy: true, transcripts: [] }), /Do not run it again/);
-  assert.doesNotMatch(relationNote({ parent: "Fix it", fork: true, busy: false, transcripts: [] }), /Do not run it again/);
+  assert.match(relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: true, busy: true, transcripts: [] }), /Do not run it again/);
+  assert.doesNotMatch(relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: true, busy: false, transcripts: [] }), /Do not run it again/);
 });
 
 test("a fork learns that what stands above its beginning was its parent's, and stays with it", () => {
-  const fresh = relationNote({ parent: "Fix it", fork: true, here: true, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
+  const fresh = relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: true, here: true, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
   assert.match(fresh, /fork of the session "Fix it", and it begins here\. Everything above this point is a copy/);
   assert.match(fresh, /was the original's.*what it asked the person and waits for.*stay with it\. What is this session's own begins with the next message\.$/);
   // Started again later, or compacted: where it began is no longer the end of what it has.
-  const later = relationNote({ parent: "Fix it", fork: true, here: false, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
+  const later = relationNote({ parent: "Fix it", session: "s1", hasLost: false, fork: true, here: false, since: "2026-03-01 10:00 UTC", busy: false, transcripts: [] });
   assert.match(later, /fork of the session "Fix it", made at 2026-03-01 10:00 UTC\. What its conversation holds from before that is a copy/);
   assert.doesNotMatch(later, /begins here|the next message/);
 });
@@ -321,4 +346,18 @@ test("a file put to a message is told by its size, a folder as a folder, and one
   assert.deepEqual(aboutFile(join(dir, "receipts.zip")), { size: 5, folder: false });
   assert.equal(aboutFile(dir)?.folder, true);
   assert.equal(aboutFile(join(dir, "gone.zip")), null);
+});
+
+test("a session is told of a transcript while there is one, and of the session and read_session when there is none", () => {
+  const relation = (transcripts: readonly string[], hasLost: boolean) => relationNote({ parent: "Shop", session: "s1", fork: false, busy: false, transcripts, hasLost });
+  assert.doesNotMatch(relation(["/t.jsonl"], false), /read_session/);
+  assert.match(relation([], true), /you do not have that conversation\. When you need something from it, look it up with read_session \(session "s1", `find`/);
+  assert.match(relation(["/t.jsonl"], true), /search its transcript, which can be long: \/t\.jsonl .* A part of it is in no transcript any more: look that up with read_session \(session "s1"/);
+
+  const schedule = { title: "Digest", when: "0 9 * * *", file: "/digest.md" };
+  const run = { at: "2030-01-01", said: "Nothing new", session: "r1" };
+  const last = { ...run, at: "2030-01-02", session: "r2", transcript: null };
+  assert.match(runNote(schedule, [last, { ...run, transcript: "/r.jsonl" }]), /- 2030-01-01: Nothing new \(transcript: \/r\.jsonl\)$/);
+  assert.match(runNote(schedule, [last, { ...run, transcript: null }]), /- 2030-01-01: Nothing new \(read_session has it, as session "r1"\)$/);
+  assert.match(lostNote("s1"), /you do not have it, only the topic's files\. mag may have kept .* read_session \(session "s1", `find`/);
 });

@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync, type Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { withMoved } from "../shared/journal.ts";
 import type { JoinedWorkspace } from "../shared/types.ts";
@@ -35,7 +35,7 @@ const CONTEXT_FILE = "context.md";
 /** What a context.md names from the workspace folder. */
 const NAMED = ["cwd", "decisions", "state", "backlog"] as const;
 /** Beside the journal: files that are copied as they are, each under a name nothing else has. */
-const KEPT_BESIDE = ["pictures", "left"] as const;
+const KEPT_BESIDE = ["pictures", "left", "copies", "removing"] as const;
 
 const isInside = (folder: string, path: string): boolean => path === folder || path.startsWith(`${folder}${sep}`);
 
@@ -72,8 +72,19 @@ const isBlank = (root: string, topic: string): boolean => {
 
 const copyNew = (from: string, to: string) => {
   if (!existsSync(from)) return;
-  mkdirSync(to, { recursive: true });
-  for (const name of readdirSync(from)) if (!existsSync(join(to, name))) cpSync(join(from, name), join(to, name), { recursive: true });
+  // One that only the person may read stays so.
+  mkdirSync(to, { recursive: true, mode: statSync(from).mode & 0o777 });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const [file, there] = [join(from, entry.name), join(to, entry.name)];
+    if (entry.isDirectory()) copyNew(file, there);
+    else if (!existsSync(there)) cpSync(file, there);
+  }
+};
+
+/** Writes a file whose words are the old ones: when it was last written tells how far what it says, or what is noted in it, goes. */
+const writeAsOf = (file: string, text: string, { atime, mtime }: Stats) => {
+  writeFileSync(file, text);
+  utimesSync(file, atime, mtime);
 };
 
 const readJson = (file: string): unknown => {
@@ -118,7 +129,7 @@ export const joinWorkspace = async (to: string, from: string, deps: JoinDeps): P
   // The topics, in a folder no tree shows until all of it is there.
   const staging = join(topicsDir(target), `.joining-${name}`);
   rmSync(staging, { recursive: true, force: true });
-  cpSync(topicsDir(source), staging, { recursive: true });
+  cpSync(topicsDir(source), staging, { recursive: true, preserveTimestamps: true });
   for (const file of contextsIn(staging)) {
     const before = readFileSync(file, "utf8");
     const { meta } = parseContext(before);
@@ -135,7 +146,7 @@ export const joinWorkspace = async (to: string, from: string, deps: JoinDeps): P
       (text: string) => (own && !meta.cwd ? withCwd(text, cwdText(target, source)) : text),
       (text: string) => (own && !meta.title ? withTitle(text, title) : text),
     ].reduce((text, change) => change(text), named);
-    if (whole !== before) writeFileSync(file, whole);
+    if (whole !== before) writeAsOf(file, whole, statSync(file));
   }
   const topics = contextsIn(staging).length;
 
@@ -145,7 +156,8 @@ export const joinWorkspace = async (to: string, from: string, deps: JoinDeps): P
   if (!existsSync(join(journal, ".gitignore"))) writeFileSync(join(journal, ".gitignore"), "*\n");
   const lines = existsSync(journalBefore) ? readdirSync(journalBefore).filter(file => file.endsWith(".jsonl")) : [];
   for (const file of lines) {
-    if (!existsSync(join(journal, file))) writeFileSync(join(journal, file), withMoved(readFileSync(join(journalBefore, file), "utf8"), { topic: topicNow, file: fileNow }));
+    const from = join(journalBefore, file);
+    if (!existsSync(join(journal, file))) writeAsOf(join(journal, file), withMoved(readFileSync(from, "utf8"), { topic: topicNow, file: fileNow }), statSync(from));
   }
   for (const kept of KEPT_BESIDE) copyNew(join(journalBefore, kept), join(journal, kept));
   // What the person last knew of a file is kept by the file's path.

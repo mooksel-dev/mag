@@ -1,6 +1,7 @@
 import { isNothingNeeded } from "./nothing-needed.ts";
 import { isOpen } from "./needs.ts";
-import { clock } from "./time.ts";
+import type { CutOff } from "./process-end.ts";
+import { clock, untilAbout } from "./time.ts";
 import { endedTask, isTaskNotice } from "./transcript.ts";
 import type { BackgroundTask, HookEvent, Session, SessionStatus } from "./types.ts";
 
@@ -23,7 +24,7 @@ export const GOES_ON: ReadonlySet<string> = new Set(["PostToolUse", "Stop", "Sto
 const NEW_PROCESS: ReadonlySet<string> = new Set(["startup", "resume", "fork"]);
 
 /** /clear and /resume end a conversation, not the session: its process opens another one at once. */
-const goesOn = (event: HookEvent): boolean => event.reason === "clear" || event.reason === "resume";
+export const opensAnother = (event: HookEvent): boolean => event.reason === "clear" || event.reason === "resume";
 
 /**
  * Whether the event is of an agent the session sent, or of one the harness runs for itself (it sums up, it finds a
@@ -65,7 +66,7 @@ export const nextStatus = (current: SessionStatus, event: HookEvent, opens = fal
   }
   if (WORKING_EVENTS.has(name)) return "working";
   if (TURN_ENDS.has(name)) return "your-turn";
-  if (name === "SessionEnd") return goesOn(event) ? current : "closed";
+  if (name === "SessionEnd") return opensAnother(event) ? current : "closed";
   // /compact is no turn and ends without a Stop. One the harness begins by itself changes nothing: in the middle of a
   // turn that turn goes on, and at its prompt (it compacts there too, before its cache expires) none has begun.
   if (name === "PreCompact") return event.trigger === "manual" ? "working" : current;
@@ -86,7 +87,7 @@ export const backgroundAfter = (
     // Resuming, the harness sets the timers that repeat again.
     return event.source === "resume" ? current.filter(t => t.repeats) : [];
   }
-  if (event.hook_event_name === "SessionEnd") return goesOn(event) ? current : [];
+  if (event.hook_event_name === "SessionEnd") return opensAnother(event) ? current : [];
   // The harness says that one of them ended. A turn that is stopped after this lists nothing.
   const ended = event.hook_event_name === "UserPromptSubmit" ? endedTask(event.prompt ?? "") : "";
   if (ended) return current.filter(t => t.id !== ended);
@@ -116,62 +117,75 @@ const OPEN_ENDED: ReadonlySet<string> = new Set(["shell", "monitor", TIMER]);
 /** Whether something of the session's own will bring it back by itself: an agent it started, say. */
 export const comesBack = (background: readonly BackgroundTask[]): boolean => background.some(t => !OPEN_ENDED.has(t.type));
 
+type Name = {
+  readonly text: string;
+  /** The session the name is of. */
+  readonly session?: string;
+};
+
 /** One thing a session waits for once its turn is over, in words. */
 export type Wait = {
-  /** "Waits for 2 sessions it gave work to:": the names come after it. */
+  readonly kind: "limit" | "sessions" | "work" | "commands" | "timer";
+  /** "Waits for 2 sessions it gave work to:": the names come after it, when there are any. */
   readonly lead: string;
   /** The same in a word or two, where a row has room for little more than the names: "Waits for". */
   readonly brief: string;
-  /** What it waits for, by name; `session`: the session the name is of. */
-  readonly names: readonly { readonly text: string; readonly session?: string }[];
-  /** What becomes of the session after that. */
-  readonly then: string;
+  readonly names: readonly Name[];
 };
 
 const some = (count: number, one: string, many: string): string => (count === 1 ? one : `${count} ${many}`);
 
-/** The first of several to end brings the session back, while the others go on. */
-const after = (count: number, ends: string): string => `When ${count === 1 ? "that" : "one"} ${ends}, it goes on by itself.`;
-
 /**
- * What a session waits for once its turn is over, and not from the person: the sessions it gave work to, work of its
- * own that ends, the commands it left running, its timers. The end of each brings it back by itself.
+ * What a session waits for once its turn is over, and not from the person: the end of the usage limit that broke that
+ * turn off, the sessions it gave work to, work of its own that ends, the commands it left running, its timers. The end of
+ * each brings it back by itself.
  */
-export const waitsOf = (background: readonly BackgroundTask[], sessions: Session["waits"] = []): readonly Wait[] => {
+export const waitsOf = (background: readonly BackgroundTask[], sessions: Session["waits"] = [], goesOn?: Session["goesOn"]): readonly Wait[] => {
   const ending = background.filter(t => !OPEN_ENDED.has(t.type));
   const commands = background.filter(t => OPEN_ENDED.has(t.type) && !isTimer(t));
   const named = (tasks: readonly BackgroundTask[]) => tasks.map(t => ({ text: t.label }));
   const all: readonly Wait[] = [
     {
+      kind: "sessions",
       lead: `Waits for ${some(sessions.length, "a session", "sessions")} it gave work to:`,
       brief: "Waits for",
       names: sessions.map(s => ({ text: s.name, session: s.id })),
-      then: after(sessions.length, "is done"),
     },
-    { lead: "Waits for work it started:", brief: "Waits for", names: named(ending), then: after(ending.length, "is done") },
-    {
-      lead: `Still runs ${some(commands.length, "a command", "commands")} it started:`,
-      brief: "Still runs",
-      names: named(commands),
-      then: after(commands.length, "ends"),
-    },
-    ...background.filter(isTimer).map((t) => {
+    { kind: "work", lead: "Waits for work it started:", brief: "Waits for", names: named(ending) },
+    { kind: "commands", lead: `Still runs ${some(commands.length, "a command", "commands")} it started:`, brief: "Still runs", names: named(commands) },
+    ...background.filter(isTimer).map((t): Wait => {
       const when = t.next ? ` for ${clock(t.next)}` : "";
-      return { lead: `Has a timer${when}:`, brief: `Timer${when}:`, names: named([t]), then: "Then it goes on by itself." };
+      return { kind: "timer", lead: `Has a timer${when}:`, brief: `Timer${when}:`, names: named([t]) };
     }),
   ];
-  return all.filter(wait => wait.names.length > 0);
+  const limit = goesOn && `Waits for the usage limit, ${untilAbout(goesOn.at)}`;
+  return [...(limit ? [{ kind: "limit", lead: limit, brief: limit, names: [] } as const] : []), ...all.filter(wait => wait.names.length > 0)];
 };
 
-/** A wait in words: whole, with what becomes of the session after it, or in the few words a row has room for. */
-export const waitWords = (wait: Wait, whole = true): string => {
-  const names = wait.names.map(n => `“${n.text}”`).join(", ");
-  return whole ? `${wait.lead} ${names}. ${wait.then}` : `${wait.brief} ${names}`;
+/** What brings the session back. The first of several to end does, while the others go on; but nothing before the usage limit is over. */
+const whatNext = (waits: readonly Wait[]): string => {
+  const [{ kind, names }] = waits;
+  if (waits.every(wait => wait.kind === "timer")) return "Then";
+  if (kind === "limit") return waits.length === 1 ? "Then" : "When the limit is over,";
+  if (waits.length > 1) return "When one of these is over,";
+  return `When ${names.length === 1 ? "that" : "one"} ${kind === "commands" ? "ends" : "is done"},`;
 };
 
-/** Whether the session's turn came to its end for now: not while it only waits for its own agents, which bring it back. */
-export const isOver = (event: HookEvent, background: readonly BackgroundTask[]): boolean =>
-  (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure") && !comesBack(background);
+/** All that a session waits for as one sentence, and what becomes of it then: in pieces, so that a name can lead to its session. */
+export const waitPieces = (waits: readonly Wait[]): readonly Name[] => {
+  if (waits.length === 0) return [];
+  const said = waits.flatMap(({ lead, names }, at) => [
+    { text: at === 0 ? lead : `; ${lead.charAt(0).toLowerCase()}${lead.slice(1)}` },
+    ...names.flatMap((name, i) => [{ text: i === 0 ? " " : ", " }, name.session ? name : { text: `“${name.text}”` }]),
+  ]);
+  return [...said, { text: `. ${whatNext(waits)} it goes on by itself.` }];
+};
+
+/** The same where nothing can be clicked; "" when it waits for nothing. */
+export const waitsLine = (waits: readonly Wait[]): string => waitPieces(waits).map(({ text, session }) => (session ? `“${text}”` : text)).join("");
+
+/** One of them in the few words a row has room for. */
+export const briefWait = ({ brief, names }: Wait): string => [brief, names.map(n => `“${n.text}”`).join(", ")].filter(Boolean).join(" ");
 
 /**
  * Whether there is something new to read, after an event: what a turn ended with is an answer also while agents the
@@ -182,6 +196,14 @@ export const unreadAfter = (current: boolean, event: HookEvent, woken = false): 
   if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure") return current;
   return current || !(woken && isNothingNeeded(event.last_assistant_message ?? ""));
 };
+
+/**
+ * Until when the person saw what stands in the session, so that what came after is new to them; "" when they never went
+ * away from it. An answer that is not unread they have read, also when nothing told mag that they went: it was closed
+ * with the session before them.
+ */
+export const seenUntil = ({ looked = "", saidAt = "", unread }: Pick<Session, "looked" | "saidAt" | "unread">): string =>
+  looked && !unread && saidAt > looked ? saidAt : looked;
 
 /**
  * An error of the harness's own work between turns: it sums up a long conversation by itself, before its cache expires,
@@ -197,7 +219,17 @@ export const failedAfter = (current: boolean, event: HookEvent): boolean => {
   return WORKING_EVENTS.has(event.hook_event_name) || event.hook_event_name === "Stop" ? false : current;
 };
 
-/** The one mark a session carries in every list. Every active session has one; "quiet" is a closed session. */
+/** Whether a turn of it was on: also one that had only begun, or asked the person something. */
+export const inTurn = ({ status }: Pick<CutOff, "status">): boolean => status === "working" || status === "needs-you" || status === "starting";
+
+/**
+ * Whether it started again in the middle of its work, its own or that of an agent it sent, and began no turn since. A
+ * command it had only left running was no work of its own.
+ */
+export const isCutByStartingAgain = ({ stopped, began = "" }: Session): boolean =>
+  stopped?.how === "started-again" && began <= stopped.at && (inTurn(stopped) || comesBack(stopped.background));
+
+/** The one mark a session carries in every list. Every open session has one; "quiet" is one that is not open. */
 export type Mark = "needs" | "working" | "failed" | "unread" | "waits" | "done" | "quiet";
 
 /** `viewed`: the person is looking at it right now, so nothing in it is unread. */
@@ -205,9 +237,10 @@ export const markOf = (session: Session, viewed = false): Mark => {
   if (session.hidden) return "quiet";
   if (session.status === "needs-you" || session.dialog || session.missed || session.asksWhich) return "needs";
   if (session.status === "working" || session.status === "starting") return "working";
-  if (session.failed || session.ended) return "failed";
+  if ((session.failed || session.ended || isCutByStartingAgain(session)) && !session.goesOn) return "failed";
   // It proposed a session, and the person pressed nothing: also when that was read.
   if (session.needs?.some(isOpen)) return "needs";
+  if (session.goesOn) return "waits";
   if (session.unread && !viewed) return "unread";
   const background = session.background ?? [];
   // An agent it sent works for it and brings it back. A command it left running is not the session at work.

@@ -13,6 +13,8 @@ export type Tool = {
   readonly deletes?: boolean;
   /** It changes something, and runs without asking: the person sees what it did and can take it back. */
   readonly free?: boolean;
+  /** It may answer with all that a file says. */
+  readonly long?: boolean;
 };
 
 export type Args = Readonly<Record<string, unknown>>;
@@ -22,6 +24,8 @@ export type ToolServer = {
   readonly tools: readonly Tool[];
   /** What the tool did or found, as text; throws with why it could not. */
   call(name: string, args: Args): Promise<string>;
+  /** Hears of a call that came to nothing, also for its arguments; what there is to add to the reason, "" for nothing. */
+  refused(name: string, args: Args): string;
 };
 
 const PROTOCOL = "2025-06-18";
@@ -41,7 +45,7 @@ const describe = (tool: Tool): unknown => ({
   inputSchema: { type: "object", properties: tool.input, required: tool.required ?? [], additionalProperties: false },
   annotations: { readOnlyHint: tool.looks === true, destructiveHint: tool.deletes === true, openWorldHint: false },
   // The harness hides most tools behind a search. One the session uses all the time is there from the start.
-  ...(tool.free && { _meta: { "anthropic/alwaysLoad": true } }),
+  ...((tool.free || tool.long) && { _meta: { ...(tool.free && { "anthropic/alwaysLoad": true }), ...(tool.long && { "anthropic/maxResultSizeChars": ANSWER_MAX }) } }),
 });
 
 /** What is wrong with the arguments; "" when they fit. A model reads it and tries again. */
@@ -61,17 +65,27 @@ const misfit = (tool: Tool, args: Args): string => {
   return "";
 };
 
+/** The harness cuts the middle out of an error over 10,000 characters; the rest is for what it puts around it. */
+const ERROR_MAX = 9_000;
+/** An answer goes to the session whole up to so much, when the tool says so; a longer one the harness puts into a file. */
+export const ANSWER_MAX = 100_000;
+
 const say = (text: string, isError = false): unknown => ({ content: [{ type: "text", text }], isError });
 
 const callTool = async (server: ToolServer, name: string, args: Args): Promise<unknown> => {
   const tool = server.tools.find(t => t.name === name);
   if (!tool) return say(`mag has no tool "${name}"`, true);
+  const refuse = (why: string): unknown => {
+    const text = [why, server.refused(name, args)].filter(Boolean).join("\n");
+    // One that is too long for an error goes as a plain answer: its words say that nothing was done.
+    return say(text, text.length <= ERROR_MAX);
+  };
   const wrong = misfit(tool, args);
-  if (wrong) return say(wrong, true);
+  if (wrong) return refuse(wrong);
   try {
     return say(await server.call(name, args));
   } catch (e) {
-    return say((e as Error).message, true);
+    return refuse((e as Error).message);
   }
 };
 

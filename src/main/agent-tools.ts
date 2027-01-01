@@ -1,24 +1,29 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { Connection, Connectors } from "../shared/connectors.ts";
+import { startedAgainWords, stoppedIn, stoppedNote } from "../shared/closing.ts";
 import { endedWords } from "../shared/process-end.ts";
 import { DRAWING_MAX_CHARS, DRAWING_WIDTH } from "../shared/drawing.ts";
 import { isWake } from "../shared/ends.ts";
+import type { Message } from "../shared/journal.ts";
 import { isGoing, mayGive, runsOf } from "../shared/schedule.ts";
 import { fieldsOf, readDrafts } from "../shared/server-draft.ts";
 import { isSameModel, modeLabel, modelLabel, modelNamed, tokensLabel } from "../shared/session-info.ts";
 import { dollarsLabel, isWarm, PRICES_MONTH, readingPrice } from "../shared/switch-cost.ts";
 import { foundText, spokenIn } from "../shared/tail.ts";
-import { flatten, isLive, isUnder, isWithin } from "../shared/tree.ts";
+import { flatten, isLive, isWithin } from "../shared/tree.ts";
+import { isUnder, ownerOf } from "../shared/whose.ts";
 import { isOpen, needWords } from "../shared/needs.ts";
+import { isCutByStartingAgain } from "../shared/status.ts";
 import { EFFORTS, PERMISSION_MODES, type Ask, type Chat, type ModelChoice, type Need, type PermissionMode, type Schedule, type ScheduleDraft, type Session } from "../shared/types.ts";
 import { nextTimes, parseWhen, whenLabel } from "../shared/when.ts";
+import { untilAbout } from "../shared/time.ts";
 import type { ConnectorsHub } from "./connectors.ts";
 import type { Args, Tool, ToolServer } from "./mcp.ts";
 import type { Schedules } from "./schedules.ts";
 import type { Sessions } from "./sessions.ts";
 import type { MemoryHub } from "./memory.ts";
-import { createTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic } from "./workspace.ts";
+import { createTopic, readTopicFiles, renameTopic, resolveCwd, scanTopic, topicPaths } from "./workspace.ts";
 
 // What a session's agent can do in mag: the same as the person in its window, through the same functions. The harness
 // asks the person before a tool that changes something, as before any other tool, by the session's permission mode.
@@ -63,6 +68,9 @@ const PATIENCE_MS = 50_000;
 const READ_MESSAGES = 10;
 const READ_CHARS = 20_000;
 const FOUND_MESSAGES = 8;
+/** What stands before a compaction's summary, and less of it than this says nothing. */
+const SUMMARY_HEAD = "  Claude Code's summary of what was before that, nobody's own words:\n";
+const SUMMARY_MIN = 500;
 
 const text = (description: string) => ({ type: "string", description });
 const flag = (description: string) => ({ type: "boolean", description });
@@ -146,6 +154,7 @@ const TOOLS: readonly Tool[] = [
       },
       section: text("The heading to put it under, when the file has several"),
       message: text("The id of the message, when mag gave you one"),
+      last: flag("true when nothing more of that message is left to record: with its only decision, or with the last one, after the calls for the others came back. Without it mag brings the message up again, for the rest"),
       entry: text("The id of an entry you recorded and got something wrong in: it is written anew"),
     },
     required: ["decision", "reason", "place", "replaces", "amends"],
@@ -154,7 +163,7 @@ const TOOLS: readonly Tool[] = [
     name: "no_decision",
     title: "Nothing to record",
     free: true,
-    description: "Tells mag that these messages of the person settle nothing that lasts, so that it stops bringing them up. All of them in one call.",
+    description: "Tells mag that these messages of the person settle nothing that lasts, or nothing more than was recorded from them already, so that it stops bringing them up. All of them in one call.",
     input: { messages: texts("Message ids, as mag gave them") },
     required: ["messages"],
   },
@@ -162,6 +171,7 @@ const TOOLS: readonly Tool[] = [
     name: "write_state",
     title: "Write where the work stands",
     free: true,
+    long: true,
     description: "Rewrites the topic's state.md: what is done, what is open, what is next, in a few short lines that a new session can start from. The whole text goes in; what it leaves out is gone from it. Decisions do not belong here, nor how other sessions and subtopics stand: mag shows that as it is at the moment. mag refuses it when the file changed since you last saw it, and shows you what it says.",
     input: { state: text("The whole new text, markdown"), topic: text("Left out: this topic") },
     required: ["state"],
@@ -170,6 +180,7 @@ const TOOLS: readonly Tool[] = [
     name: "write_context",
     title: "Write what the topic is",
     free: true,
+    long: true,
     description: "Rewrites the topic's context.md: what it is, and in the first paragraph what it is for, for whom, and what it must not be or look like. Every new session here and in the subtopics reads it first, so all of it has to be true now. The whole text goes in, without the front matter; what it leaves out is gone. Not for decisions, quotes of the person, or where the work stands and what is aimed at just now: those have files of their own. The person sees what changed, with Undo, so it needs no question. mag refuses it when the file says something you have not seen, and shows you what.",
     input: {
       description: text("The whole new text, markdown"),
@@ -232,7 +243,7 @@ const TOOLS: readonly Tool[] = [
     name: "read_session",
     title: "Read a session",
     looks: true,
-    description: "How a session stands and its latest messages; with `find`, the messages of its whole conversation that hold these words, also from before it was compacted or cleared. Works for this session itself too.",
+    description: "How a session stands and its latest messages; with `find`, the messages of its whole conversation that hold these words, also from before it was compacted or cleared. What Claude Code deleted of it comes from the copy mag keeps, which has what was said and only a line of each step. Works for this session itself too.",
     input: { session: SESSION, last: count(`How many messages; ${READ_MESSAGES} when left out`), find: text("A word or a few, in the language of the conversation; a stem finds more than a whole word") },
     required: ["session"],
   },
@@ -366,14 +377,20 @@ const patiently = async (work: Promise<string>, later: string): Promise<string> 
 };
 
 export const standing = (session: Session, asks: readonly Ask[]): string => {
-  if (session.hidden) return "closed by the person";
+  if (session.hidden) {
+    const stopped = stoppedIn(session);
+    return `closed by the person${stopped ? `. ${stoppedNote(stopped)}` : ""}`;
+  }
   if (session.status === "needs-you") {
     const ask = asks.find(a => a.session === session.id);
     return `waits for the person${ask ? ` (${ask.tool})` : ""}`;
   }
   if (session.dialog) return "waits for the person: Claude Code has something open in its terminal";
   if (session.status === "working" || session.status === "starting") return "working";
+  if (session.missed) return `waits for the person: a message sent there ${session.missed === "lost" ? "did not reach Claude" : "may not have reached Claude"}`;
+  if (session.goesOn) return `stopped at the usage limit ${untilAbout(session.goesOn.at)}; then it goes on by itself`;
   if (session.ended) return `stopped: ${endedWords(session.ended).title}`;
+  if (isCutByStartingAgain(session)) return `stopped: ${startedAgainWords()}`;
   if (session.failed) return "stopped on an error";
   const behind = (session.background ?? []).map(t => `${t.type} "${t.label}"`);
   const needs = (session.needs ?? []).filter(isOpen);
@@ -394,11 +411,19 @@ export const chatText = (chat: Chat, last: number): string => {
       case "assistant":
         return `Agent: ${item.text}`;
       case "tool":
-        return `  · ${item.name}: ${item.summary}`;
+        return `  · ${item.name}${item.summary ? `: ${item.summary}` : ""}`;
       default:
         return `  (${item.text})`;
     }
   });
+  // The summary of the last compaction gets the room that what was said leaves.
+  const compaction = items.slice(from).map(i => i.kind === "note" && i.compactionSummary !== undefined).lastIndexOf(true);
+  const compacted = items.slice(from)[compaction];
+  const room = READ_CHARS - lines.join("\n").length - SUMMARY_HEAD.length - "\n…".length;
+  if (compacted?.kind === "note" && compacted.compactionSummary && room > SUMMARY_MIN) {
+    const { compactionSummary: summary } = compacted;
+    lines[compaction] = `${lines[compaction]}\n${SUMMARY_HEAD}${summary.length > room ? `${summary.slice(0, room)}…` : summary}`;
+  }
   const whole = lines.join("\n");
   return whole.length > READ_CHARS ? `…${whole.slice(-READ_CHARS)}` : whole;
 };
@@ -409,10 +434,16 @@ const connectionLine = (c: Connection, state: Connectors): string => {
   return `- ${c.key} · ${c.title} · ${c.origin}${c.on ? "" : " · off"}${servers.length > 0 ? ` · ${servers.join("; ")}` : ""}${wants.length > 0 ? ` · ${wants.join("; ")}` : ""}`;
 };
 
+/** What keeps the topic's memory: in plan mode nothing is written. */
+const KEEPS: ReadonlySet<string> = new Set(["record_decision", "no_decision", "write_state", "write_context"]);
+const WHILE_PLANNING = "Nothing was written or sorted, for this session is in plan mode: the message stays to be sorted, and the same call goes through once the mode is over.";
+
 /** mag's tools for the agent of the session `me`. */
 export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   const { root, sessions, schedules, connectors } = deps;
   const own = (): PermissionMode => sessions.modeOf(me.id);
+
+  const standingOf = (session: Session): string => standing({ ...session, missed: deps.memory.missed(session.id) || undefined }, deps.asks());
 
   const topicAt = (path: string): string => {
     const clean = path.replace(/^\/+|\/+$/g, "");
@@ -420,6 +451,29 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     return clean;
   };
   const topicOr = (args: Args, name: string, other: string): string => (args[name] === undefined ? other : topicAt(str(args, name)));
+  /** The topic a call is about that reads or records: the named one, or the one this session goes by. `instead`: what to do when that one is gone. */
+  const topicFor = (args: Args, instead = "name the one this belongs to in `topic`, by its path from list_topics"): string => {
+    if (args.topic !== undefined) return topicAt(str(args, "topic"));
+    const topic = deps.memory.goesBy(me.id);
+    if (topic === null || !existsSync(topicPaths(root, topic).dir)) throw new Error(`Nothing was written: the topic this session goes by is not there any more, and until the session starts again it has no other. So ${instead}`);
+    return topic;
+  };
+
+  /** Said while this session stands in another topic than the one it goes by: its rules and its files are still those of that one. */
+  const stillGoesBy = (): string => {
+    const { topic } = sessionAt(me.id);
+    const old = deps.memory.goesBy(me.id);
+    if (old === topic) return "";
+    const by = old === null ? "the topic it started in, which is not there any more" : JSON.stringify(old);
+    return `This session stands in ${JSON.stringify(topic)} now. Until it starts again it still reads and records by ${by}`;
+  };
+  /** The topic a whole file is written in: in the wrong one it would take the place of what stands there, so between two it is named. */
+  const topicOfWhole = (args: Args): string => {
+    const topic = topicFor(args);
+    const still = args.topic === undefined && stillGoesBy();
+    if (still) throw new Error(`Nothing was written. ${still}. Send this again with \`topic\`, the one of them it is about.`);
+    return topic;
+  };
 
   const sessionAt = (id: string): Session => {
     const found = sessions.list().find(s => s.id === id);
@@ -431,7 +485,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     return sessionAt(id);
   };
   const notWorking = (session: Session): Session => {
-    if (isGoing(session)) throw new Error(`"${session.name}" is ${standing(session, deps.asks())}: interrupt it first, if the person wants that`);
+    if (isGoing(session)) throw new Error(`"${session.name}" is ${standingOf(session)}: interrupt it first, if the person wants that`);
     return session;
   };
 
@@ -445,10 +499,11 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     );
   };
 
-  const line = (s: Session): string => {
+  const line = (s: Session, all = sessions.list()): string => {
     const runs = [s.info?.model && modelLabel(s.info.model), s.info?.effort].filter(Boolean).join(" ");
-    const notes = [runs, s.id === me.id ? "this session" : "", s.schedule ? `run of ${s.schedule}` : "", s.parent ? `child of ${s.parent}` : ""].filter(Boolean);
-    return `- ${s.id} · ${s.topic || "(workspace)"} · "${s.name}" · ${standing(s, deps.asks())} · ${s.lastActiveAt}${notes.length > 0 ? ` · ${notes.join(", ")}` : ""}${s.lastMessage ? `\n  ${s.lastMessage}` : ""}`;
+    const owner = ownerOf(s, all);
+    const notes = [runs, s.id === me.id ? "this session" : "", s.schedule ? `run of ${s.schedule}` : "", owner ? `child of ${owner}` : ""].filter(Boolean);
+    return `- ${s.id} · ${s.topic || "(workspace)"} · "${s.name}" · ${standingOf(s)} · ${s.lastActiveAt}${notes.length > 0 ? ` · ${notes.join(", ")}` : ""}${s.lastMessage ? `\n  ${s.lastMessage}` : ""}`;
   };
 
   const scheduleText = (s: Schedule): string => {
@@ -461,7 +516,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       ...(s.held ? ["  held: its permissions changed since the person turned it on; it has to be turned on again"] : []),
       ...(times.length > 0 ? [`  next: ${times.join(", ")}`] : []),
       ...(s.note ? [`  last time: ${s.note}`] : []),
-      ...runs.map(r => `  run ${r.id} · ${r.createdAt} · ${standing(r, deps.asks())}${r.lastMessage ? ` · ${r.lastMessage}` : ""}`),
+      ...runs.map(r => `  run ${r.id} · ${r.createdAt} · ${standingOf(r)}${r.lastMessage ? ` · ${r.lastMessage}` : ""}`),
       `  file: ${s.file}`,
     ].join("\n");
   };
@@ -551,11 +606,15 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       if (typeof a.entry !== "string" || typeof a.now !== "string") throw new Error("Nothing was written: each of \"amends\" has \"entry\", an id, and \"now\", the whole entry as it reads from now on");
       return { entry: a.entry, now: a.now };
     });
+  /** The message of the person with the words the call quotes; null when they said no such thing. */
+  const quotedFrom = (args: Args): Message | null => {
+    const quote = maybe(args, "quote");
+    return quote ? deps.memory.personSaid(me.id, quote) : null;
+  };
   /** Why the person's word for it is not there; "" when they said it. */
   const notSaid = (args: Args): string => {
-    const quote = maybe(args, "quote");
-    if (quote && deps.memory.personSaid(me.id, quote)) return "";
-    return quote ? "Those words are in no message of the person that this could rest on. " : " ";
+    if (quotedFrom(args)) return "";
+    return maybe(args, "quote") ? "Those words are in no message of the person that this could rest on. " : " ";
   };
   /** Puts it before the person, for a press of a button; the same again changes the one that waits. */
   const propose = (what: Pick<Need, "kind" | "text" | "about" | "start" | "target">, why: string): string => {
@@ -585,8 +644,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
   const isUnaskedFable = (model: { readonly model: string } | undefined, args: Args): boolean => {
     // "best" stays an alias while Claude Code does not say which models it has.
     if (!model || !/\bfable\b|^best$/.test(model.model)) return false;
-    const quote = maybe(args, "quote");
-    return !quote || !/\bfable\b|фейбл/i.test(deps.memory.personSaid(me.id, quote)?.text ?? "");
+    return !/\bfable\b|фейбл/i.test(quotedFrom(args)?.text ?? "");
   };
 
   /** What a switch to this model makes the session read again; "" when that costs nothing on top. */
@@ -624,21 +682,21 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         quote: args.yours === true ? "" : str(args, "quote"),
         ...(args.yours === true && { by: "claude" as const }),
         ...((args.place === "project" || args.place === "mag") && { place: args.place }),
-        topic: topicOr(args, "topic", me.topic),
+        topic: topicFor(args),
         kind: KINDS[(maybe(args, "kind") ?? "decided") as keyof typeof KINDS],
         replaces: list(args, "replaces"),
         amends: amendsIn(args),
         ...(section && { section }),
         ...(message && { message }),
         ...(entry && { entry }),
-      });
+      }, args.last === true);
     },
     ask_which_holds(args) {
       const other = maybe(args, "other");
       const found = maybe(args, "found");
       const source = maybe(args, "source");
       const date = maybe(args, "date");
-      return deps.memory.askWhich(me.id, me.topic, {
+      return deps.memory.askWhich(me.id, topicFor({}, "put the two before the person in your answer"), {
         entry: str(args, "entry"),
         why: str(args, "why"),
         proposal: str(args, "proposal"),
@@ -649,18 +707,19 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       });
     },
     no_decision(args) {
-      return deps.memory.settle(list(args, "messages"));
+      return deps.memory.settle(me.id, list(args, "messages"));
     },
     write_state(args) {
-      return deps.memory.writeState(me.id, topicOr(args, "topic", me.topic), str(args, "state"));
+      return deps.memory.writeState(me.id, topicOfWhole(args), str(args, "state"));
     },
     write_context(args) {
-      return deps.memory.writeContext(me.id, topicOr(args, "topic", me.topic), str(args, "description"), maybe(args, "summary"));
+      return deps.memory.writeContext(me.id, topicOfWhole(args), str(args, "description"), maybe(args, "summary"));
     },
     list_topics() {
+      const own = deps.memory.goesBy(me.id);
       return [
         `Workspace: ${root}`,
-        ...flatten(scanTopic(root)).map(t => `- ${JSON.stringify(t.path)} · ${t.title}${t.path === me.topic ? " (this topic)" : ""}${t.summary ? ` · ${t.summary}` : ""}`),
+        ...flatten(scanTopic(root)).map(t => `- ${JSON.stringify(t.path)} · ${t.title}${t.path === own ? " (this topic)" : ""}${t.summary ? ` · ${t.summary}` : ""}`),
       ].join("\n");
     },
     read_topic(args) {
@@ -673,7 +732,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const path = createTopic(root, topicOr(args, "parent", ""), str(args, "title"), folder);
       const runs = folder ? resolveCwd(root, path) : "";
       const where = runs ? ` Its sessions run in ${runs}${existsSync(runs) ? "" : ", which is not there yet: until it is, they run in the workspace folder"}.` : "";
-      return `Created "${path}".${where} Say what it is about with write_context.`;
+      return `Created "${path}".${where} Say what it is about with write_context and \`topic: ${JSON.stringify(path)}\`.`;
     },
     rename_topic(args) {
       const topic = topicAt(str(args, "topic"));
@@ -683,8 +742,9 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     },
     list_sessions(args) {
       const topic = topicOr(args, "topic", "");
-      const found = sessions.list().filter(s => isWithin(topic, s.topic) && (args.all === true || isLive(s)));
-      return found.length > 0 ? found.map(line).join("\n") : "None.";
+      const all = sessions.list();
+      const found = all.filter(s => isWithin(topic, s.topic) && (args.all === true || isLive(s)));
+      return found.length > 0 ? found.map(s => line(s, all)).join("\n") : "None.";
     },
     read_session(args) {
       const session = sessionAt(str(args, "session"));
@@ -719,7 +779,13 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       if (sessions.list().filter(s => s.by && isGoing(s)).length >= AGENT_STARTED_MAX) {
         throw new Error(`${AGENT_STARTED_MAX} sessions that agents started are working already: wait for one of them`);
       }
-      const started = sessions.start(topic, message, options, { name, by: me.id, ...(agentPick && { agentPick }) });
+      const words = quotedFrom(args);
+      const started = sessions.start(topic, message, options, {
+        name,
+        by: me.id,
+        ...(agentPick && { agentPick }),
+        ...(words && { asked: { session: words.session, message: words.id } }),
+      });
       // They said it in words instead of pressing the button.
       sessions.setNeeds(me.id, needs => needs.filter(n => n.kind !== "start" || n.text !== name));
       return [`Started ${started.id} in ${topic || "the workspace"}. You are told here when its turn ends.`, deps.memory.behind(topic)].filter(Boolean).join("\n");
@@ -735,7 +801,7 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       }
       sessions.send(target.id, message.startsWith("/") ? message : `[Written by the agent of the session "${me.name}", not by the person]\n\n${message}`, "agent", me.id);
       if (target.status === "needs-you" || target.dialog) return "It goes in once the person has answered what the session asks.";
-      return isUnder(me, target) ? "Sent." : "Sent. You are told here when its turn ends.";
+      return isUnder(me, target.id, sessions.list()) ? "Sent." : "Sent. You are told here when its turn ends.";
     },
     async interrupt_session(args) {
       const isBack = await sessions.interrupt(another(str(args, "session")).id);
@@ -758,15 +824,27 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         else sessions.bringBack(session.id);
       }
       const proposed = unsaid ? propose({ kind: args.active === false ? "close" : "open", text: session.name, target: session.id }, unsaid) : "";
-      const got = mode && (await sessions.mode(session.id, mode));
-      const hasOther = got === mode ? "" : `Its permission mode is "${got || "unknown"}": it can be switched only while the session runs and asks nothing.`;
-      return [proposed, switched, hasOther].filter(Boolean).join("\n") || "Done.";
+      // One the person may leave closed stays in the mode they left it in.
+      const isStillClosed = unsaid !== "" && args.active === true;
+      const got = isStillClosed ? undefined : mode && (await sessions.mode(session.id, mode));
+      const unchanged = isStillClosed
+        ? "Its permission mode is as it was: switch it once they have opened it."
+        : `Its permission mode is "${got || "unknown"}": it cannot be switched while the session starts or asks something, nor to a mode Claude Code does not offer there.`;
+      const hasOther = got === mode ? "" : unchanged;
+      const still = session.id === me.id && topic !== undefined && stillGoesBy();
+      const nowNamed = still ? `${still}: what belongs to ${JSON.stringify(topic)} is written with \`topic: ${JSON.stringify(topic)}\`.` : "";
+      return [proposed, switched, hasOther, nowNamed].filter(Boolean).join("\n") || "Done.";
     },
     async delete_session(args) {
       const session = notWorking(another(str(args, "session")));
       const unsaid = notSaid(args);
       if (unsaid) throw new Error(`${unsaid}Nothing was deleted: ask them, or close it instead`);
-      await deps.deleteSession(session.id);
+      try {
+        await deps.deleteSession(session.id);
+      } catch (error) {
+        if (sessions.list().some(s => s.id === session.id)) throw error;
+        return "Deleted, but not all of it could go to the Trash: mag tries again when it opens.";
+      }
       return "Deleted; its conversation is in the Trash.";
     },
     list_schedules(args) {
@@ -844,7 +922,15 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
     async call(name, args) {
       const tool = run[name];
       if (!tool) throw new Error(`mag has no tool "${name}"`);
+      if (KEEPS.has(name) && deps.memory.plans(me.id)) throw new Error(WHILE_PLANNING);
       return tool(args);
+    },
+    refused(name, args) {
+      // A call that only came too early leaves nothing behind: the same one sorts its message later.
+      if (name !== "record_decision" || args.yours === true || deps.memory.plans(me.id)) return "";
+      const message = maybe(args, "message");
+      const entry = maybe(args, "entry")?.replace(/^\^/, "");
+      return deps.memory.refuse(me.id, { quote: str(args, "quote"), ...(message && { message }), ...(entry && { entry }) });
     },
   };
 };

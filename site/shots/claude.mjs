@@ -11,6 +11,16 @@ const args = process.argv.slice(2);
 const arg = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
+// mag checks that Claude Code is there and ready for work.
+if (args[0] === "--version") {
+  process.stdout.write("2.1.0 (stand-in)\n");
+  process.exit(0);
+}
+if (args[0] === "auth") {
+  process.stdout.write("{\"loggedIn\":true}\n");
+  process.exit(0);
+}
+
 // mag asks for the models and commands of a folder.
 if (args.includes("-p")) {
   process.stdin.once("data", () => {
@@ -35,7 +45,7 @@ const file = join(dir, `${id}.jsonl`);
 const mode = arg("--permission-mode") ?? "auto";
 
 const hooks = JSON.parse(arg("--settings") ?? "{}").hooks ?? {};
-const about = { model: MODEL, effort: { level: "high" }, permission_mode: mode, context_window: { context_window_size: 1_000_000 } };
+const about = { model: MODEL, effort: { level: arg("--effort") ?? "high" }, permission_mode: mode, context_window: { context_window_size: 1_000_000 } };
 const fire = async (name, more = {}) => {
   const event = JSON.stringify({ hook_event_name: name, session_id: id, cwd: process.cwd(), ...about, ...more });
   for (const hook of (hooks[name] ?? []).flatMap(group => group.hooks)) {

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { keptItems } from "./conversation-copy.ts";
 import { wakeText } from "./ends.ts";
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
 import { outsideOf } from "./outside-steps.ts";
 import { goOnLine, goOnText } from "./process-end.ts";
 import { parseTranscript, type ChatItem, type ChatTool } from "./transcript.ts";
-import { callThatAsked, didOf, hasNews, holds, knownDids, outsideIn, rowsOf, workTime, type Row } from "./turns.ts";
+import { callThatAsked, didOf, hasNews, holds, knownDids, markCutOff, outsideIn, rowsOf, stepsAtEnd, workTime, type Row } from "./turns.ts";
 import type { BackgroundTask, SessionStatus } from "./types.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
@@ -29,7 +30,7 @@ const tool = (id: string, minute: number, name = "Read", more: Partial<ChatTool>
   ...more,
 });
 const woke = (id: string, minute: number): ChatItem =>
-  user(id, minute, wakeText([{ name: "Tales", place: "", end: { id: "e", at: at(minute), session: "s1", book: "s1", to: "c", wake: true, failed: false, text: "Done", given: false } }]));
+  user(id, minute, wakeText([{ name: "Tales", place: "", asked: "", end: { id: "e", at: at(minute), session: "s1", book: "s1", to: "c", wake: true, failed: false, text: "Done", given: false } }]));
 
 const COMMAND: BackgroundTask = { id: "b1", type: "shell", label: "Check the shop every hour" };
 /** mag's message to a session that had this running when mag was closed. */
@@ -60,6 +61,17 @@ test("a turn that is over is one line and its answer; the one that goes on is sh
   assert.deepEqual(rowsOf(turn).map(r => holds(r, "now the tests")), [false, true, false]);
   // A step by itself is as short as the line would be.
   assert.deepEqual(shapes([user("ask", 0), tool("a", 1), said("answer", 2)]), ["ask", "tools:a", "answer"]);
+});
+
+test("the steps a chat ends with are those that are seen there without a click", () => {
+  const seen = (ids: readonly string[], last: readonly ChatItem[] = [], live = true): readonly string[] =>
+    stepsAtEnd([user("ask", 0), ...ids.map((id, i) => tool(id, i + 1, "Read", { done: id !== "now" })), ...last], live).map(step => step.id);
+  assert.deepEqual(seen(["a", "b", "c", "now"]), ["a", "b", "c", "now"]);
+  // Of a longer run the last ones are listed while it goes on; then it is one line.
+  assert.deepEqual(seen(["a", "b", "c", "d", "now"]), ["c", "d", "now"]);
+  assert.deepEqual(seen(["a", "b", "c", "d", "e"]), []);
+  assert.deepEqual(seen(["a", "b"], [said("words", 3)]), []);
+  assert.deepEqual(seen(["a", "b"], [said("answer", 3)], false), []);
 });
 
 test("what was said to the person stays: before the notes are kept, at length, in between, and what they answered", () => {
@@ -177,6 +189,60 @@ test("a session it started is a row of its own, during the turn and after it; a 
   assert.deepEqual(rows(start("x", "Shop", "Pick the model", { failed: true }), start("y", "Shop", "", { done: false })), []);
 });
 
+test("a question nobody answered that is asked again is one row; another question, and one that was answered, stay", () => {
+  const form = (answers: string, ...questions: readonly string[]) => JSON.stringify({ questions: questions.map(question => ({ question, options: [{ label: answers }] })) }, null, 2);
+  const asks = (id: string, minute: number, input: string, more: Partial<ChatTool> = {}) => tool(id, minute, "AskUserQuestion", { input, ...more });
+  const cutOff = { done: false, cutOff: true } as const;
+  const waits = { done: false, asked: true };
+  const talk = (first: ChatTool, ...rest: readonly ChatItem[]) => shapes([user("ask", 0), tool("read", 1), first, user("go on", 5), ...rest], true);
+  const old = asks("old", 2, form("A day", "When does it come?"), cutOff);
+  assert.deepEqual(talk(old, asks("new", 6, form("A day", "When does it come?"), waits)), ["ask", "tools:read", "go on", "tools:new"]);
+  // The same question with other answers to pick from; and once more after mag was closed again.
+  assert.deepEqual(talk(old, asks("new", 6, form("A range", "When does it come?"))), ["ask", "tools:read", "go on", "tools:new"]);
+  assert.deepEqual(talk(old, asks("again", 6, old.input, cutOff), user("go on once more", 8), asks("new", 9, old.input, waits)), ["ask", "tools:read", "go on", "go on once more", "tools:new"]);
+  // Nobody asked it again, or not all of it.
+  const all = ["ask", "tools:read", "tools:old", "go on"];
+  assert.deepEqual(talk(old), all);
+  assert.deepEqual(talk(old, asks("new", 6, form("A day", "Who brings it?"), waits)), [...all, "tools:new"]);
+  assert.deepEqual(talk(asks("old", 2, form("A day", "When does it come?", "Who brings it?"), cutOff), asks("new", 6, form("A day", "When does it come?"), waits)), [...all, "tools:new"]);
+  // It was answered; or it is a command that stopped, and no question.
+  assert.deepEqual(talk(asks("old", 2, old.input), asks("new", 6, old.input, waits)), [...all, "tools:new"]);
+  assert.deepEqual(talk(tool("build", 2, "Bash", { input: "pnpm build", ...cutOff }), tool("new", 6, "Bash", { input: "pnpm build", ...waits })), ["ask", "work(tools:read)", "go on", "tools:new"]);
+});
+
+test("a question that was cut off with its session is one row with the one asked in its place, as Claude Code writes them", () => {
+  const line = (value: object): string => JSON.stringify(value);
+  const asks = (id: string, minute: number) =>
+    line({ type: "assistant", uuid: `a-${id}`, timestamp: at(minute), message: { content: [{ type: "tool_use", id, name: "AskUserQuestion", input: { questions: [{ question: "Green or blue?", options: [{ label: "Green" }, { label: "Blue" }] }] } }] } });
+  const back = (id: string, minute: number, content: string, isError: boolean) => line({ type: "user", uuid: `r-${id}`, timestamp: at(minute), message: { content: [{ type: "tool_result", tool_use_id: id, content, ...(isError && { is_error: true }) }] } });
+  const goOn = goesOn(5, "needs-you", []);
+  const talk = [
+    line({ type: "user", uuid: "ask", timestamp: at(0), message: { content: "Paint the door" } }),
+    asks("old", 1),
+    // Claude Code 2.1.358 puts both lines behind the call as it takes the conversation up again.
+    back("old", 5, "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]", true),
+    line({ type: "assistant", uuid: "filler", timestamp: at(5), message: { model: "<synthetic>", content: [{ type: "text", text: "No response requested." }] } }),
+    line({ type: "user", uuid: "on", timestamp: at(5), message: { content: goOn.text } }),
+  ];
+  // Nobody asked it again yet.
+  assert.deepEqual(shapes(parseTranscript(talk.join("\n")), true), ["ask", "tools:old", "on"]);
+  const again = [...talk, asks("new", 6)];
+  assert.deepEqual(shapes(parseTranscript(again.join("\n")), true), ["ask", "on", "tools:new"]);
+  const answered = [...again, back("new", 9, "Your questions have been answered: \"Green or blue?\"=\"Green\". You can now continue with these answers in mind.", false)];
+  assert.deepEqual(shapes(parseTranscript(answered.join("\n")), true), ["ask", "on", "tools:new"]);
+});
+
+test("mag closed again and again while a question waits is one line and the question", () => {
+  const on = (id: string, minute: number, background: readonly BackgroundTask[] = []): ChatItem => ({ ...goesOn(minute, "needs-you", [...background]), id });
+  const ask = (id: string, minute: number, more: Partial<ChatTool>) => tool(id, minute, "AskUserQuestion", { input: "When does it come?", done: false, ...more });
+  const talk = [user("ask", 0), tool("read", 1), ask("q1", 2, { cutOff: true }), on("on1", 5), ask("q2", 6, { cutOff: true }), on("on2", 8)];
+  assert.deepEqual(shapes([...talk, ask("q3", 9, { asked: true })], true), ["ask", "tools:read", "on2", "tools:q3"]);
+  assert.deepEqual(shapes([...talk, ask("q3", 9, { done: true }), said("Thursday", 10)]), ["ask", "tools:read", "on2", "tools:q3", "Thursday"]);
+  // Something came in between, or more stopped the first time.
+  assert.deepEqual(shapes([user("ask", 0), on("on1", 5), said("still looking", 6), on("on2", 8)], true), ["ask", "on1", "still looking", "on2"]);
+  assert.deepEqual(shapes([user("ask", 0), on("on1", 5, [COMMAND]), on("on2", 8)], true), ["ask", "on1", "on2"]);
+});
+
 test("what a step changed outside this computer", () => {
   const bash = (input: string) => outsideOf(tool("b", 0, "Bash", { input }));
   assert.deepEqual(bash("cd site && git push -u origin main"), ["pushed to git"]);
@@ -235,4 +301,30 @@ test("a question is found at the call that asked it, and at none when a subagent
   const asked = tool("t1", 0, "mcp__mag__ask_which_holds", { result: "The person sees both, as q0a1b2c. Their pick changes the files." });
   assert.equal(callThatAsked([user("hi", 0), asked], "q0a1b2c"), "t1");
   assert.equal(callThatAsked([user("hi", 0), asked], "q999999"), "");
+});
+
+test("where a conversation is read from is said in the open, also between steps; a session started there is a step when the copy does not name it", () => {
+  const from: ChatItem = { kind: "note", id: "copy", text: "From mag's copy", source: "copy" };
+  assert.deepEqual(shapes([user("ask", 0), tool("a", 1), tool("b", 2), from, tool("c", 3), tool("d", 4), said("done", 5)]), ["ask", "work(tools:a)", "copy", "work(tools:c)", "done"]);
+  assert.deepEqual(shapes([user("ask", 0), tool("start", 1, "mcp__mag__start_session"), said("done", 2)]), ["ask", "tools:start", "done"]);
+});
+
+test("two decisions put before the person stand as their question, and as a step in a copy that has no result of it", () => {
+  const which = (result: string, more: Partial<ChatTool> = {}) => tool("w", 1, "mcp__mag__ask_which_holds", { result, ...more });
+  const asked = which("The person sees both, as q0a1b2c. Their pick changes the files.");
+  assert.deepEqual(shapes([user("ask", 0), asked, said("done", 2)]), ["ask", "which:w", "done"]);
+  assert.deepEqual(shapes([user("ask", 0), tool("a", 1), ...keptItems([asked]), said("done", 2)]), ["ask", "tools:a", "which:w", "done"]);
+  assert.deepEqual(shapes([user("ask", 0), which(""), said("done", 2)]), ["ask", "tools:w", "done"]);
+  // Asked already: the question stands where it was put first.
+  assert.deepEqual(shapes([user("ask", 0), which("The person is asked about these two already."), said("done", 2)]), ["ask", "done"]);
+});
+
+test("a call without a result is still at work only in the turn that goes on: one of a turn before, or of a process that is gone, was cut off", () => {
+  const open = { done: false };
+  const items = [user("print", 1), tool("old", 2, "AskUserQuestion", open), user("go on", 5), tool("read", 6), tool("new", 7, "Bash", open)];
+  const cutOff = (isInTurn: boolean) => markCutOff(items, isInTurn).flatMap(i => (i.kind === "tool" && i.cutOff ? [i.id] : []));
+  assert.deepEqual(cutOff(true), ["old"]);
+  assert.deepEqual(cutOff(false), ["old", "new"]);
+  const whole = items.slice(3, 4);
+  assert.equal(markCutOff(whole, false), whole);
 });

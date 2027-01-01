@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isQuoted } from "../shared/journal.ts";
+import { readJournal, isQuoted } from "../shared/journal.ts";
 import type { ChatItem, ChatTool } from "../shared/transcript.ts";
-import { createJournal, isCommand } from "./journal.ts";
-import { ensureWorkspace, journalDir } from "./workspace.ts";
+import { createJournal, isCommand, isOwnCommand } from "./journal.ts";
+import { ensureWorkspace, journalDir, sessionsFile } from "./workspace.ts";
 
 const START = "2026-12-24T10:00:00.000Z";
 const LATER = "2026-12-24T11:00:00.000Z";
@@ -51,6 +51,65 @@ test("a long message the harness kept a little differently is still the one mag 
   journal.reconcile("s", { topic: "a", items: [user("u0", "Keep the ledger in SQLite because one process writes"), user("u1", long.replace("[Image #1]", ""))] });
   assert.deepEqual(journal.of("s").messages.map(m => m.uuid).sort(), ["u0", "u1"]);
   assert.equal(journal.of("s").messages.find(m => m.id === id)?.uuid, "u1");
+});
+
+for (const [which, sentAgain] of [["first", 0], ["second", 1]] as const) {
+  test(`of two equal messages mag held, the ${which} is sent: the receipt is its own, and the other one is still held`, () => {
+    const { root, journal } = setUp();
+    const ids = [0, 1].map(() => {
+      const id = journal.said("s", { topic: "a", by: "owner", text: "Order glue" });
+      journal.put("s", id, "held");
+      return id;
+    });
+    createJournal(root, () => new Date(LATER)).put("s", ids[sentAgain] ?? "", "handed");
+    journal.reconcile("s", { topic: "a", items: [user("u1", "Order glue")] });
+    const uuids = () => journal.of("s").messages.map(m => m.uuid);
+    assert.deepEqual(uuids(), sentAgain === 0 ? ["u1", undefined] : [undefined, "u1"]);
+    // What mag took for held and Claude had after all has its receipt too.
+    journal.reconcile("s", { topic: "a", items: [user("u1", "Order glue"), user("u2", "Order glue")] });
+    assert.deepEqual(uuids(), sentAgain === 0 ? ["u1", "u2"] : ["u2", "u1"]);
+  });
+}
+
+test("what the harness took together is made up of what was handed to it, before what mag still holds", () => {
+  const { journal } = setUp();
+  const [cart, totals, heldTotals] = ["Fix the cart", "and the totals", "and the totals"].map(text => journal.said("s", { topic: "a", by: "owner", text }));
+  for (const id of [cart, totals]) journal.put("s", id ?? "", "handed");
+  journal.put("s", heldTotals ?? "", "held");
+  journal.reconcile("s", { topic: "a", items: [user("u1", "Fix the cartand the totals")] });
+  assert.deepEqual([cart, totals, heldTotals].map(id => journal.find(id ?? "")?.uuid), ["u1", "u1", undefined]);
+});
+
+test("a journal of before mag wrote down where it had a message reads as it did, and the last such line counts", () => {
+  const { journal } = setUp();
+  const id = journal.said("s", { topic: "a", by: "owner", text: "Order glue" });
+  journal.append("s", { k: "said", id: "m000001", at: START, topic: "a", by: "owner", text: "Order tape" });
+  assert.deepEqual([journal.find(id)?.put?.k, journal.find("m000001")?.put], ["held", undefined]);
+  journal.put("s", id, "handed");
+  const { put } = journal.of("s").messages[0] ?? {};
+  assert.deepEqual([put?.k, put?.at, put?.n], ["handed", START, 2]);
+});
+
+test("two mags go on from the same line of a message: the first one has it, and the other leaves it alone", () => {
+  const { root, journal } = setUp();
+  const other = createJournal(root);
+  const id = journal.said("s", { topic: "a", by: "owner", text: "Order glue" });
+  assert.deepEqual([journal.put("s", id, "held", 1), other.put("s", id, "held", 1)], [2, false]);
+  // Nor does it get the message later by what it knew.
+  assert.deepEqual([journal.put("s", id, "handed", 2), other.put("s", id, "held", 1), other.put("s", id, "handed", 2)], [3, false, false]);
+  // The person has it sent once more from there, by what stands there now.
+  assert.equal(other.put("s", id, "held", 3), 4);
+  assert.equal(journal.put("s", id, "held", 3), false);
+  assert.deepEqual([journal, other].map(j => j.of("s").messages[0]?.put?.n), [4, 4]);
+});
+
+test("a message is dropped in its own session: one of another session can have the same id", () => {
+  const { journal } = setUp();
+  for (const session of ["orders", "receipts"]) journal.append(session, { k: "said", id: "m1234ab", at: START, topic: "", by: "owner", text: `Check ${session}` });
+  journal.drop("receipts", "m1234ab");
+  // What a window of before names a message by says no session: nothing is touched.
+  journal.drop("m1234ab", undefined as never);
+  assert.deepEqual(journal.messages().map(m => [m.session, m.dropped]), [["orders", false], ["receipts", true]]);
 });
 
 test("words typed past mag are found in the transcript, once, with what they answered", () => {
@@ -269,13 +328,30 @@ test("sorted and dropped messages ask for nothing more", () => {
   const { journal } = setUp();
   const a = journal.said("s", { topic: "a", by: "owner", text: "hello" });
   const b = journal.said("s", { topic: "a", by: "owner", text: "lost" });
-  journal.sort([a]);
-  journal.drop(b);
+  journal.sort([{ session: "s", id: a }]);
+  journal.drop("s", b);
   assert.ok(journal.of("s").messages.every(m => m.sorted));
   assert.equal(journal.find(b)?.dropped, true);
   // Typed again, those words are another message.
   journal.reconcile("s", { topic: "a", items: [user("u1", "lost")] });
   assert.equal(journal.find(b)?.uuid, undefined);
+});
+
+test("a decision sorted its message in the journal of an older mag; now a line of its own does", () => {
+  const { root, journal } = setUp();
+  const said = { k: "said", at: START, topic: "a", by: "owner", text: "Postgres, and cents" };
+  const recorded = { k: "recorded", at: START, topic: "a", file: "decisions.md", entry: "abcd", text: "Postgres", kind: "force", quote: "Postgres", replaced: [] };
+  const lines = [
+    { ...said, id: "m000001", uuid: "u1" },
+    { ...said, id: "m000002", uuid: "u2" },
+    { ...recorded, change: "c1", message: "m000001" },
+    { ...recorded, change: "c2", message: "m000002", sorts: false },
+  ];
+  writeFileSync(join(journalDir(root), "s.jsonl"), lines.map(l => `${JSON.stringify(l)}\n`).join(""));
+  const sorted = () => journal.of("s").messages.map(m => m.sorted);
+  assert.deepEqual(sorted(), [true, false]);
+  journal.sort([{ session: "s", id: "m000002" }]);
+  assert.deepEqual(sorted(), [true, true]);
 });
 
 test("git leaves the journal alone", () => {
@@ -293,6 +369,21 @@ test("a quote is a run of whole words, whatever its case, marks and line ends", 
 
 test("commands are words to the harness", () => {
   assert.deepEqual(["/compact", "/model opus", "! ls", "/usr/bin is a path", "so / so"].map(isCommand), [true, true, true, false, false]);
+});
+
+test("a command is tied to the transcript's line for it, also a program typed without a space", () => {
+  const { journal } = setUp();
+  for (const text of ["/refund order 7", "!ls shop"]) journal.said("s", { topic: "a", by: "owner", text });
+  const command = (id: string, text: string): ChatItem => ({ kind: "command", id, at: LATER, text });
+  journal.reconcile("s", { topic: "a", items: [command("c1", "/refund order 7"), command("c2", "! ls shop")] });
+  assert.deepEqual(journal.of("s").messages.map(m => m.uuid), ["c1", "c2"]);
+  assert.deepEqual(["/compact", "/model opus", "/refund order 7", "/shop:refund", "! ls", "compact"].map(text => isOwnCommand(text, () => false)), [true, true, false, false, false, false]);
+});
+
+test("aliases of Claude Code's own commands are its own too; what begins a turn, or is replaced by the person's skill, is not", () => {
+  const isOwn = (text: string) => isOwnCommand(text, name => name === "usage");
+  assert.deepEqual(["/reset", "/new", "/settings", "/undo", "/checkpoint", "/cost"].map(isOwn), [true, true, true, true, true, true]);
+  assert.deepEqual(["/doctor", "/init", "/review", "/usage"].map(isOwn), [false, false, false, false]);
 });
 
 test("after a topic was moved the journal names it and its files as they are called now; every other line stays as it was", () => {
@@ -340,4 +431,37 @@ test("after a topic was moved the journal names it and its files as they are cal
   assert.deepEqual(now.questions.map(q => [q.topic, q.sides[0].topic, q.sides[0].file]), [["life/shop", "life/shop", join(root, "shop/docs/decisions.md")]]);
   assert.equal(readFileSync(journal.fileOf("s1"), "utf8").endsWith("{\"k\":\"said\",\"topic\":\"shop"), true);
   assert.equal(readFileSync(journal.fileOf("s2"), "utf8"), other);
+});
+
+test("an end takes out only the work it names, also when a command was left running; one of an older mag takes out all", () => {
+  const said = (id: string) => ({ k: "said", id, at: "2030-01-01T10:00:00.000Z", topic: "", by: "agent", from: "lead", text: id });
+  const taken = (id: string, uuid = `u-${id}`) => ({ k: "taken", id, uuid });
+  const ended = (more: object) => ({ k: "ended", id: `e${JSON.stringify(more).length}`, at: "2030-01-01T10:01:00.000Z", to: "lead", wake: true, failed: false, text: "", ...more });
+  const open = (...lines: readonly object[]) => [...readJournal("work", lines.map(l => JSON.stringify(l)).join("\n")).open];
+  const two = [said("prices"), said("taxes"), taken("prices"), taken("taxes")];
+  assert.deepEqual(open(...two), ["prices", "taxes"]);
+  assert.deepEqual(open(...two, ended({ message: "prices" })), ["taxes"]);
+  assert.deepEqual(open(...two, ended({ message: "prices", still: "CI" })), ["taxes"]);
+  assert.deepEqual(open(...two, ended({ message: "prices", wake: false })), ["prices", "taxes"]);
+  assert.deepEqual(open(...two, ended({ still: "CI" })), []);
+  // Taken as one, they are two pieces of work and the whole is none, whichever was written down first.
+  const whole = { ...said("whole"), uuid: "u1" };
+  const parts = [said("prices"), said("taxes"), taken("prices", "u1"), taken("taxes", "u1")];
+  assert.deepEqual(open(...parts, whole), ["prices", "taxes"]);
+  assert.deepEqual(open(whole, ...parts), ["prices", "taxes"]);
+  assert.deepEqual(open(whole, ended({}), ...parts), []);
+});
+
+test("nothing is added to the journal of a session that is deleted, also when another mag did it a moment ago", () => {
+  const { root, journal } = setUp();
+  const id = journal.said("s", { topic: "", by: "owner", text: "Order paper" });
+  writeFileSync(sessionsFile(root), JSON.stringify([{ id: "s", deleted: true }]));
+  // Nor is a message handed over there: that has to be written down first.
+  assert.equal(journal.put("s", id, "handed"), false);
+  const before = readFileSync(journal.fileOf("s"), "utf8");
+  journal.said("s", { topic: "", by: "owner", text: "Order ink" });
+  assert.equal(readFileSync(journal.fileOf("s"), "utf8"), before);
+  rmSync(journal.fileOf("s"));
+  journal.said("s", { topic: "", by: "owner", text: "Order ink" });
+  assert.equal(existsSync(journal.fileOf("s")), false);
 });

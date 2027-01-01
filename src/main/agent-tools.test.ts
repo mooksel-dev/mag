@@ -1,7 +1,7 @@
 import { request } from "node:http";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_CONNECTORS } from "../shared/connectors.ts";
@@ -38,11 +38,11 @@ const MODELS: readonly ModelChoice[] = [
 type Answer = { readonly result?: { readonly content: readonly { readonly text: string }[]; readonly isError: boolean } };
 
 /** The tools of session "me" in this mode, over a workspace on disk and sessions that only write down what is asked. */
-const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}, models = MODELS) => {
+const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Partial<Chat> = {}, models = MODELS, own: Partial<Session> = {}) => {
   const root = mkdtempSync(join(tmpdir(), "mag-tools-"));
   ensureWorkspace(root);
   createTopic(root, "", "Pay");
-  const me = session("me", { info: { model: "", effort: "", mode, contextSize: 0 } });
+  const me = session("me", { info: { model: "", effort: "", mode, contextSize: 0 }, ...own });
   const log: unknown[] = [];
   const waits = new Map<string, readonly Need[]>(others.map(s => [s.id, s.needs ?? []]));
   const needsOf = (id: string): readonly Need[] => waits.get(id) ?? [];
@@ -66,13 +66,20 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     bringBack: write("bringBack"),
     pick: write("pick"),
     async mode(id: string, wanted: PermissionMode) {
-      return id === "off" ? "default" : wanted;
+      log.push(["mode", id, wanted]);
+      return id === "asks" ? "default" : wanted;
     },
     setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
       waits.set(id, next(needsOf(id)));
     },
     where(id: string) {
       return { resumeId: id, cwd: root, earlier: [] };
+    },
+    running() {
+      return false;
+    },
+    quietSince() {
+      return "";
     },
   };
   const schedules = createSchedules({
@@ -85,6 +92,9 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
       return undefined;
     },
     isGoing() {
+      return false;
+    },
+    wasBrokenOff() {
       return false;
     },
     onChange() {
@@ -115,7 +125,18 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     root,
     sessions: sessions as never,
     readChat() {
-      return { stamp: "", items: [], tokens: 0, model: "" };
+      return {
+        stamp: "",
+        items: [],
+        tokens: 0,
+        model: "",
+        holds() {
+          return false;
+        },
+        cameBack() {
+          return undefined;
+        },
+      };
     },
     standing() {
       return "its turn ended";
@@ -157,7 +178,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     const answer = (await answerMcp(server, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })) as Answer;
     return { text: answer.result?.content[0]?.text ?? "", failed: answer.result?.isError ?? true };
   };
-  const said = (text: string, by: Author = "owner", from = "me") => void memory.journal.said(from, { topic: "pay", by, text });
+  const said = (text: string, by: Author = "owner", from = "me") => memory.journal.said(from, { topic: "pay", by, text });
   return {
     root,
     server,
@@ -203,11 +224,11 @@ test("every tool that is listed is there, and wrong arguments are told", async (
 test("a topic made with a folder runs its sessions there, and is told when the folder is not there yet", async () => {
   const { root, call } = setUp("default");
   mkdirSync(join(root, "shop"));
-  assert.equal((await call("create_topic", { title: "Shop", folder: "shop" })).text, `Created "shop". Its sessions run in ${join(root, "shop")}. Say what it is about with write_context.`);
+  assert.equal((await call("create_topic", { title: "Shop", folder: "shop" })).text, `Created "shop". Its sessions run in ${join(root, "shop")}. Say what it is about with write_context and \`topic: "shop"\`.`);
   assert.match(readFileSync(join(topicsDir(root), "shop", "context.md"), "utf8"), /^cwd: shop$/m);
   assert.match((await call("read_topic", { topic: "shop" })).text, new RegExp(`sessions run in ${join(root, "shop")}\n`));
   assert.match((await call("create_topic", { title: "Mail", folder: join(root, "mail") })).text, /mail, which is not there yet: until it is, they run in the workspace folder\./);
-  assert.equal((await call("create_topic", { title: "Notes" })).text, "Created \"notes\". Say what it is about with write_context.");
+  assert.equal((await call("create_topic", { title: "Notes" })).text, "Created \"notes\". Say what it is about with write_context and `topic: \"notes\"`.");
   assert.doesNotMatch(readFileSync(join(topicsDir(root), "notes", "context.md"), "utf8"), /^cwd:/m);
 });
 
@@ -218,16 +239,16 @@ const AGENT_PICK = { ...RUNS, model: "claude-opus-5-6", why: WHY };
 
 test("a session starts by the word of the person: under this one, under another, or by itself in another topic", async () => {
   const { log, call, said, needs, server } = setUp("default", [session("en")]);
-  said("Open a session for refunds, and one under it for each country");
+  const asked = { session: "me", message: said("Open a session for refunds, and one under it for each country") };
   const quote = "Open a session for refunds";
   await call("start_session", { ...PIECE, quote });
   await call("start_session", { ...PIECE, name: "Poland", under: "en", quote: "under it for each country" });
   await call("start_session", { ...PIECE, name: "Tidy up", topic: "", mode: "plan", quote });
   assert.deepEqual(log, [
     // Its own mode when none is asked for: the settings of Claude Code may say a wider one.
-    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "me", fork: false }, { name: "Refunds", by: "me", agentPick: AGENT_PICK }],
-    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "en", fork: false }, { name: "Poland", by: "me", agentPick: AGENT_PICK }],
-    ["start", "", "Look into refunds", { mode: "plan", ...RUNS }, { name: "Tidy up", by: "me", agentPick: AGENT_PICK }],
+    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "me", fork: false }, { name: "Refunds", by: "me", agentPick: AGENT_PICK, asked }],
+    ["start", "pay", "Look into refunds", { mode: "default", ...RUNS, parent: "en", fork: false }, { name: "Poland", by: "me", agentPick: AGENT_PICK, asked }],
+    ["start", "", "Look into refunds", { mode: "plan", ...RUNS }, { name: "Tidy up", by: "me", agentPick: AGENT_PICK, asked }],
   ]);
   assert.deepEqual(needs(), []);
   assert.match(String(server.tools.find(t => t.name === "start_session")?.input.mode?.description), /Left out: the one this session/);
@@ -235,9 +256,85 @@ test("a session starts by the word of the person: under this one, under another,
   assert.match((await call("start_session", { ...PIECE, quote, under: "en", topic: "" })).text, /is in its topic/);
 });
 
+test("a long state that changed is handed over whole before it can be written over, and as no error, which Claude Code would cut", async () => {
+  const { root, server } = setUp("default");
+  type Told = { readonly result: { readonly content: readonly { readonly text: string }[]; readonly isError: boolean } };
+  const write = async (name: string, args: object) => {
+    const { result } = (await answerMcp(server, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })) as Told;
+    return { text: result.content[0]?.text ?? "", isError: result.isError };
+  };
+  const line = (i: number) => `- Parcel ${i} is packed, and the courier comes for it in the morning.`;
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => line(i)).join("\n");
+  for (const [name, file, field] of [["write_state", "state.md", "state"], ["write_context", "context.md", "description"]] as const) {
+    const path = join(topicsDir(root), "pay", file);
+    const long = lines(260).replace(line(130), "- Parcel 130 is lost.");
+    assert.ok(long.length > 16_000);
+    writeFileSync(path, `${long}\n`);
+    const refused = await write(name, { [field]: "All sent." });
+    assert.equal(refused.isError, false);
+    assert.match(refused.text, /^Not written: /);
+    assert.ok(refused.text.includes(long), name);
+    assert.equal(readFileSync(path, "utf8"), `${long}\n`);
+    assert.match((await write(name, { [field]: "All sent but parcel 130." })).text, /^Written/);
+    // A short one is an error, as any other refusal.
+    writeFileSync(path, "Parcel 7 is back.\n");
+    assert.deepEqual((await write(name, { [field]: "All sent." })).isError, true);
+    // One that no answer holds is not given in a part, and never counts as given.
+    writeFileSync(path, `${lines(1600)}\n`);
+    for (const _ of [1, 2]) {
+      const { text } = await write(name, { [field]: "All sent." });
+      assert.match(text, /^Not written: .*too much to be shown here: read all of .*\.md, and write it with your own Write tool$/);
+    }
+    assert.match(readFileSync(path, "utf8"), /Parcel 1599/);
+    const { result } = (await answerMcp(server, { jsonrpc: "2.0", id: 1, method: "tools/list" })) as { readonly result: { readonly tools: readonly { readonly name: string; readonly _meta?: unknown }[] } };
+    assert.deepEqual(result.tools.find(t => t.name === name)?._meta, { "anthropic/alwaysLoad": true, "anthropic/maxResultSizeChars": 100_000 });
+  }
+});
+
+test("while a session plans, what keeps the memory writes and sorts nothing; the same calls go through once the plan is accepted", async () => {
+  const { root, call, memory } = setUp("plan");
+  const own = (name: string) => join(topicsDir(root), "pay", name);
+  const quote = "Take cents for all prices";
+  memory.journal.append("me", { k: "said", id: "m1a2b3", at: "2026-12-22T08:00:00Z", topic: "pay", by: "owner", text: quote, uuid: "u1" });
+  memory.journal.append("me", { k: "said", id: "m4d5e6", at: "2026-12-22T08:01:00Z", topic: "pay", by: "owner", text: "Good morning", uuid: "u2" });
+  const about = readFileSync(own("context.md"), "utf8");
+  const calls = [
+    ["record_decision", { decision: "Prices are in cents", reason: "", quote, message: "m1a2b3", place: "mag", replaces: [], amends: [], last: true }],
+    ["no_decision", { messages: ["m4d5e6"] }],
+    ["write_state", { state: "Prices are next." }],
+    ["write_context", { description: "Payments of the shop." }],
+  ] as const;
+  const sorted = () => memory.journal.of("me").messages.map(m => m.sorted);
+  for (const [name, args] of calls) {
+    assert.deepEqual(await call(name, args), { failed: true, text: "Nothing was written or sorted, for this session is in plan mode: the message stays to be sorted, and the same call goes through once the mode is over." }, name);
+  }
+  assert.deepEqual([sorted(), existsSync(own("decisions.md")), existsSync(own("state.md"))], [[false, false], false, false]);
+  assert.equal(readFileSync(own("context.md"), "utf8"), about);
+  // The call that ended the mode may still name it in its own result.
+  memory.told("me", { hook_event_name: "PostToolUse", session_id: "me", tool_name: "ExitPlanMode", permission_mode: "plan" });
+  for (const [name, args] of calls) assert.equal((await call(name, args)).failed, false, name);
+  assert.deepEqual(sorted(), [true, true]);
+  assert.match(readFileSync(own("decisions.md"), "utf8"), /Prices are in cents/);
+  assert.equal(readFileSync(own("state.md"), "utf8"), "Prices are next.\n");
+  // The next turn plans again.
+  memory.told("me", { hook_event_name: "UserPromptSubmit", session_id: "me", prompt: "And the refunds?", permission_mode: "plan" });
+  assert.match((await call("write_state", { state: "Refunds are next." })).text, /in plan mode/);
+});
+
+test("Fable said earlier in the session above gives none when the newer words here ask for another model", async () => {
+  const { log, call, said, needs } = setUp("default", [session("above")], {}, MODELS, { by: "above" });
+  said("Open a session for refunds on Fable", "owner", "above");
+  const message = said("Open a session for refunds on Opus only");
+  const quote = "Open a session for refunds";
+  assert.match((await call("start_session", { ...PIECE, model: "fable", quote })).text, /did not name Fable there\. Proposed/);
+  assert.deepEqual([log, needs().length], [[], 1]);
+  await call("start_session", { ...PIECE, quote });
+  assert.deepEqual((log[0] as readonly unknown[]).at(-1), { name: "Refunds", by: "me", agentPick: AGENT_PICK, asked: { session: "me", message } });
+});
+
 test("the agent picks the model and the effort of what it starts and says why; a fork goes on with its parent's", async () => {
   const { log, call, said } = setUp("default");
-  said("Open a session for refunds");
+  const asked = { session: "me", message: said("Open a session for refunds") };
   const quote = "Open a session for refunds";
   const { model: _model, effort: _effort, why: _why, ...bare } = PIECE;
   for (const some of [{}, { model: "opus", effort: "high" }, { model: "opus", why: WHY }, { effort: "high", why: WHY }]) {
@@ -248,7 +345,7 @@ test("the agent picks the model and the effort of what it starts and says why; a
   assert.match((await call("start_session", { ...PIECE, fork: true, quote })).text, /leave `model`, `effort` and `why` out/);
   assert.deepEqual(log, []);
   await call("start_session", { ...bare, fork: true, quote });
-  assert.deepEqual(log.at(-1), ["start", "pay", "Look into refunds", { mode: "default", parent: "me", fork: true }, { name: "Refunds", by: "me" }]);
+  assert.deepEqual(log.at(-1), ["start", "pay", "Look into refunds", { mode: "default", parent: "me", fork: true }, { name: "Refunds", by: "me", asked }]);
   // An older version is in no list, and goes by its full id.
   await call("start_session", { ...PIECE, model: "claude-opus-5-5", quote });
   assert.equal(log.length, 2);
@@ -285,18 +382,19 @@ test("Fable is the person's to give: named in what they wrote, or pressed by the
 test("another model or effort for a session that is there: mag types it, and the agent hears what it costs", async () => {
   const info = { ...EMPTY_INFO, model: "claude-opus-5-6", effort: "high" };
   const cached = { at: new Date().toISOString(), minutes: 60 };
-  const { log, call } = setUp("default", [session("en", { info }), session("off", { info, status: "closed" })], { tokens: 260_000, cached });
+  const { log, call } = setUp("default", [session("en", { info }), session("off", { info, status: "closed" }), session("asks", { info, status: "needs-you" })], { tokens: 260_000, cached });
   assert.match((await call("list_sessions")).text, /- en · .* · Opus 5\.6 high/);
   const sonnet = { value: "sonnet", model: "claude-sonnet-5-6" };
   assert.match(
     (await call("update_session", { session: "en", model: "sonnet", effort: "low" })).text,
     /^It goes on with Sonnet 5\.6, effort low\. Its next answer reads the whole conversation anew: 260k tokens, about \$1\.04 at the API prices of .*\. Claude Code takes it for new sessions too/,
   );
-  assert.match((await call("update_session", { session: "off", effort: "low", mode: "plan" })).text, /^It goes on with effort low\.\nIts permission mode is "default": it can be switched only while/);
+  assert.equal((await call("update_session", { session: "off", effort: "low", mode: "plan" })).text, "It goes on with effort low.");
+  assert.match((await call("update_session", { session: "asks", mode: "plan" })).text, /^Its permission mode is "default": it cannot be switched while the session starts or asks something/);
   assert.match((await call("update_session", { session: "me", model: "sonnet" })).text, /That is this session itself/);
   // The model it has already is no switch.
   assert.equal((await call("update_session", { session: "en", model: "opus" })).text, "It runs with Opus 5.6 already.");
-  assert.deepEqual(log, [["pick", "en", { model: sonnet, effort: "low" }, "mag"], ["pick", "off", { effort: "low" }, "mag"]]);
+  assert.deepEqual(log, [["pick", "en", { model: sonnet, effort: "low" }, "mag"], ["pick", "off", { effort: "low" }, "mag"], ["mode", "off", "plan"], ["mode", "asks", "plan"]]);
   for (const message of ["/model fable", "/effort low"]) assert.match((await call("send_message", { session: "en", message })).text, /update_session gives a session/);
   const old = setUp("default", [session("en", { info })], { tokens: 260_000, cached: { ...cached, at: "2026-12-22T08:00:00Z" } });
   assert.doesNotMatch((await old.call("update_session", { session: "en", model: "sonnet" })).text, /anew/);
@@ -339,6 +437,16 @@ test("one is closed and opened by their word; a message does not open it", async
   await call("update_session", { session: "open", active: false, quote: "Close that one" });
   await call("update_session", { session: "gone", active: true, quote: "open the old one" });
   assert.deepEqual(log, [["putAway", "open"], ["bringBack", "gone"]]);
+});
+
+test("one the person is only asked to open again keeps its permission mode until they have opened it", async () => {
+  const { log, call, said, needs } = setUp("auto", [session("gone", { hidden: true })]);
+  const { text } = await call("update_session", { session: "gone", active: true, mode: "plan" });
+  assert.match(text, /^Proposed to the person[^]+\nIts permission mode is as it was: switch it once they have opened it\.$/);
+  assert.deepEqual([needs().map(n => [n.kind, n.target]), log], [[["open", "gone"]], []]);
+  said("Open the old one again");
+  assert.equal((await call("update_session", { session: "gone", active: true, mode: "plan", quote: "Open the old one" })).text, "Done.");
+  assert.deepEqual(log, [["bringBack", "gone"], ["mode", "gone", "plan"]]);
 });
 
 test("another session's proposal is told in a line, and a question kept by a mag of before is not", async () => {
@@ -448,6 +556,27 @@ test("a chat as text: the latest messages with their steps, each under who wrote
   assert.equal(chatText({ ...chat, items: [{ kind: "user", id: "6", text: goesOn, images: 0, at: "" }] }, 1), goesOn);
 });
 
+test("a chat as text has the summary of its last compaction, as nobody's words and as far as there is room", () => {
+  const compaction = (id: string, compactionSummary: string) => ({ kind: "note", id, text: "Compacted", cut: true, compactionSummary });
+  const chat = (said: string, summary: string) => ({
+    stamp: "",
+    tokens: 0,
+    model: "",
+    items: [
+      { kind: "user", id: "1", text: "Order paper", images: 0, at: "" },
+      compaction("2", "The first summary"),
+      { kind: "tool", id: "3", name: "Bash", summary: "" },
+      compaction("4", summary),
+      { kind: "assistant", id: "5", text: said, at: "" },
+    ],
+  }) as unknown as Chat;
+  const head = "  (Compacted)\n  Claude Code's summary of what was before that, nobody's own words:\n";
+  assert.equal(chatText(chat("Done", "Paper is wanted."), 2), `Person: Order paper\n  (Compacted)\n  · Bash\n${head}Paper is wanted.\nAgent: Done`);
+  const long = chatText(chat("Done", "x".repeat(50_000)), 2);
+  assert.ok(long.startsWith("Person: Order paper\n") && long.endsWith("x…\nAgent: Done") && long.length <= 20_001);
+  assert.doesNotMatch(chatText(chat("y".repeat(19_800), "Paper is wanted."), 2), /summary of what/);
+});
+
 test("the server: only with a key of a session, never for a page in a browser", async () => {
   const { server } = setUp("auto");
   const hooks = await startHookServer({
@@ -497,8 +626,10 @@ test("a decision goes into the topic it binds, and the answer names what else is
   const record = (args: object) => call("record_decision", { place: "mag", replaces: [], amends: [], ...args });
   const first = await record({ decision: "Postgres for the ledger", reason: "", quote: "Yes, Postgres" });
   assert.match(first.text, /^Recorded in "Pay" as \^\w{4}: Postgres for the ledger/);
-  const next = await record({ decision: "Amounts in cents", reason: "No rounding", quote: "cents everywhere", topic: "" });
+  assert.equal(memory.journal.of("me").messages[0]?.sorted, false);
+  const next = await record({ decision: "Amounts in cents", reason: "No rounding", quote: "cents everywhere", topic: "", last: true });
   assert.equal(next.failed, false);
+  assert.equal(memory.journal.of("me").messages[0]?.sorted, true);
   assert.match(readFileSync(join(topicsDir(root), "pay", "decisions.md"), "utf8"), /Postgres for the ledger/);
   assert.match(readFileSync(join(topicsDir(root), "decisions.md"), "utf8"), /Amounts in cents/);
   const third = await record({ decision: "SQLite for the ledger", reason: "", quote: "Postgres", replaces: ["nope"] });
@@ -512,6 +643,66 @@ test("a decision goes into the topic it binds, and the answer names what else is
   assert.match((await record({ decision: "Migrations by hand", reason: "Few of them", yours: true })).text, /^Recorded/);
   assert.match((await record({ decision: "x", reason: "" })).text, /wrote nothing like that/);
   assert.match(readFileSync(join(topicsDir(root), "pay", "decisions.md"), "utf8"), /Migrations by hand\.\*\* Few of them\. \(Claude, /);
+});
+
+/** A session with messages of the person that wait, and the tools it records with. */
+const recording = (...messages: readonly string[]) => {
+  const { call, memory } = setUp("default");
+  messages.forEach((text, i) => memory.journal.append("me", { k: "said", id: `m00000${i + 1}`, at: new Date(Date.UTC(2030, 0, 1, 10, i)).toISOString(), topic: "pay", by: "owner", text, uuid: `u${i + 1}` }));
+  const record = async (decision: string, quote: string, more: object = {}) => (await call("record_decision", { place: "mag", decision, reason: "", quote, replaces: [], amends: [], ...more })).text;
+  const waits = () => memory.journal.of("me").messages.filter(m => !m.sorted).map(m => m.id);
+  return { call, memory, record, waits };
+};
+const REFUSED = /A call before this one was refused, so `last` did not sort its message m000001: when everything in it is recorded, give its id to no_decision/;
+
+test("a decision that was refused, for whatever reason, keeps its message waiting until no_decision, though the last one went through", async () => {
+  for (const wrong of [{ replaces: ["nope"] }, { topic: "nowhere" }, { amends: [{ entry: "nope" }] }, { replaces: "nope" }, { size: 1 }, { message: "m000001", quote: "Oracle" }]) {
+    const { call, record, waits } = recording("Take Postgres. Prices in euros. Keep receipts for a year.");
+    await record("Postgres for the ledger", "Take Postgres");
+    assert.doesNotMatch(await record("Prices are in euros", "Prices in euros", wrong), /^Recorded/);
+    assert.match(await record("Receipts are kept for a year", "Keep receipts", { last: true }), REFUSED);
+    // Whether it came in after all only the session can say.
+    assert.match(await record("Prices are in euros", "Prices in euros", { last: true }), REFUSED);
+    assert.deepEqual(waits(), ["m000001"], JSON.stringify(wrong));
+    assert.equal((await call("no_decision", { messages: ["m000001"] })).text, "Noted.");
+    assert.deepEqual(waits(), []);
+  }
+});
+
+test("several decisions in one, refused and then told apart, end with no_decision, as the answer says", async () => {
+  const { call, record, waits } = recording("Take Postgres. Prices in euros.");
+  assert.match(await record("Postgres for the ledger; prices are in euros", "Take Postgres", { last: true }), /several decisions in one/);
+  await record("Postgres for the ledger", "Take Postgres");
+  assert.match(await record("Prices are in euros", "Prices in euros", { last: true }), REFUSED);
+  await call("no_decision", { messages: ["m000001"] });
+  assert.deepEqual(waits(), []);
+});
+
+test("a refusal holds up its own message only; one that names no message holds up the turn", async () => {
+  const wrong = { replaces: ["nope"] };
+  const { call, memory, record, waits } = recording("Take Postgres", "Prices in euros", "Keep receipts", "Open on Sunday");
+  await record("Postgres for the ledger", "Take Postgres", wrong);
+  assert.doesNotMatch(await record("Prices are in euros", "Prices in euros", { last: true }), /refused/);
+  assert.deepEqual(waits(), ["m000001", "m000003", "m000004"]);
+  await record("Oracle for the ledger", "Take Oracle");
+  assert.match(await record("Receipts are kept", "Keep receipts", { last: true }), /did not sort its message m000003/);
+  // no_decision for one message says nothing of another's refusal, but ends the one that named none.
+  await call("no_decision", { messages: ["m000003"] });
+  assert.match(await record("Postgres for the ledger", "Take Postgres", { last: true }), REFUSED);
+  await record("The shop is open on Sunday", "Open on Sunday", { last: true });
+  assert.deepEqual(waits(), ["m000001"]);
+  // The turn is over, and with it what was refused in it.
+  memory.told("me", { hook_event_name: "Stop", session_id: "x" });
+  assert.match(await record("Postgres for the ledger", "Take Postgres", { last: true }), /already/);
+  assert.deepEqual(waits(), []);
+});
+
+test("a refusal that comes after its message was sorted says that nothing will bring it up", async () => {
+  const { record, waits } = recording("Take Postgres. Prices in euros.");
+  await record("Postgres for the ledger", "Take Postgres", { last: true });
+  assert.match(await record("Prices are in euros", "Prices in euros", { replaces: ["nope"] }), /there is no decision "nope"[^\n]*\nIts message m000001 is sorted already, so mag will not bring this up: record it again when it is right\.$/);
+  assert.match(await record("Prices are in euros", "Prices in euros", { last: true }), /^Recorded/);
+  assert.deepEqual(waits(), []);
 });
 
 test("a drawing is shown once nothing is wrong with it, or when it is meant to be so", async () => {
