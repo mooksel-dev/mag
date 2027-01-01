@@ -89,8 +89,9 @@ in the background, the one silent longest first, and says so once, on the worksp
   kept:** what else a step was given and what came back from it, edits, drawings, pictures pasted in the terminal, and
   the conversations of agents a session sent. Such a copy is small: the talk of a transcript of 20 MB takes about 100
   KB.
-- **Where:** in `.mag/journal/copies`, on this computer only. git ignores it, and only your account can read it. What was
-  said can hold secrets, as the transcripts can.
+- **Where:** in `.mag/journal/copies`, on this computer only. git ignores it, and only your account can read it; mag sees
+  to that again each time it opens, for copies that came here with a workspace. What was said can hold secrets, as the
+  transcripts can.
 - **When:** as a turn ends, when a session begins to wait for you, as you close the session, every ten minutes at most in
   a long turn, and when mag opens. What you went back from does not come back with the copy.
 - **How it is removed:** delete the session, or its topic: its copies go to the Trash with the rest of it. Closing a

@@ -105,26 +105,40 @@ export const createCopies = (root: string, failed: (error: unknown) => void = ()
     },
 
     /**
-     * Closes to others what came here open to them, with a copy of the workspace: every copy, also one that nothing
-     * writes to any more. A link there is not mag's, nor is what it leads to.
+     * Closes to others the copies that came here open to them with a copy of the workspace, also those nothing writes to
+     * any more. Whatever else lies there is not mag's, nor is a link and what it leads to.
      */
     closeAll() {
-      const close = (path: string) => {
-        // Another mag may have put it in its place or taken it away a moment ago.
-        const info = lstatSync(path, { throwIfNoEntry: false });
-        if (!info || !(info.isDirectory() || info.isFile())) return;
-        if ((info.mode & 0o077) !== 0) {
-          chmodSync(path, info.isDirectory() ? 0o700 : 0o600);
+      let problem: unknown;
+      /** What cannot be closed does not keep the rest open. */
+      const trying = (act: () => void) => {
+        try {
+          act();
+        } catch (error) {
+          // Nothing is there yet, or another mag has just taken it away.
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") problem ??= error;
+        }
+      };
+      const close = (path: string, mode: number) =>
+        trying(() => {
+          if ((lstatSync(path).mode & 0o077) === 0) return;
+          chmodSync(path, mode);
           // This gave it a new time of change, which `isUpTo` goes by: the copy is made once more.
           utimesSync(path, new Date(), new Date());
+        });
+      const isCopy = (name: string): boolean => name.endsWith(".json") && isId(basename(name, ".json"));
+      trying(() => {
+        if (!lstatSync(dir).isDirectory()) return;
+        close(dir, 0o700);
+        for (const session of readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory() && isId(entry.name))) {
+          const folder = folderOf(session.name);
+          close(folder, 0o700);
+          trying(() => {
+            for (const copy of readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isFile() && isCopy(entry.name))) close(join(folder, copy.name), 0o600);
+          });
         }
-        if (info.isDirectory()) for (const name of readdirSync(path)) close(join(path, name));
-      };
-      try {
-        close(dir);
-      } catch (error) {
-        failed(error);
-      }
+      });
+      if (problem) failed(problem);
     },
 
     /** Whether it was made from all of the transcript as it is. A copy made so has the time the transcript was written. */

@@ -416,13 +416,36 @@ test("copies that came here open for everyone are closed as mag opens, whatever 
     }
     assert.equal(copied("one"), before, happens.name);
   }
-  // A link there is not mag's, nor is what it leads to.
+  // A link there is not mag's, nor is what it leads to, nor what else somebody put there.
   const outside = join(root, "prices.json");
-  writeFileSync(outside, "[]");
-  chmodSync(outside, 0o644);
+  const others = [join(dirname(copyFile("one")), "notes.txt"), join(dirname(copyFile("one")), "old"), join(dirname(places[0] ?? ""), "prices.json")];
+  for (const path of [outside, others[0], others[2]]) writeFileSync(path ?? "", "[]");
+  mkdirSync(others[1] ?? "");
   symlinkSync(outside, join(dirname(copyFile("one")), "prices.json"));
+  for (const path of [outside, ...others]) chmodSync(path, 0o755);
   await open().memory.copyAll();
-  assert.equal(statSync(outside).mode & 0o777, 0o644);
+  for (const path of [outside, ...others]) assert.equal(statSync(path).mode & 0o777, 0o755, path);
+});
+
+test("a copy that cannot be closed to others is told of once, and keeps no other one open", async (t) => {
+  const { open, transcript, copyFile, errors } = shop([{ id: "one" }, { id: "three" }, { id: "two" }]);
+  const ids = ["one", "three", "two"];
+  for (const id of ids) writeFileSync(transcript(id), TALK);
+  await open().memory.copyAll();
+  for (const id of ids) chmodSync(copyFile(id), 0o644);
+  const real = fs.chmodSync;
+  t.mock.method(fs, "chmodSync", (path: string, mode: number) => {
+    if (path !== copyFile("two")) throw Object.assign(new Error(`not permitted, ${path}`), { code: "EPERM" });
+    real(path, mode);
+  });
+  syncBuiltinESMExports();
+  const mag = open();
+  mag.memory.copies.closeAll();
+  t.mock.restoreAll();
+  syncBuiltinESMExports();
+  assert.deepEqual(ids.map(id => statSync(copyFile(id)).mode & 0o777), [0o644, 0o644, 0o600]);
+  // Of the two, whichever comes first in the folder.
+  assert.deepEqual(errors.map(error => error.startsWith("not permitted, ")), [true]);
 });
 
 test("what was written while a transcript was read for its copy is read at the next opening, also when the file got its old time again", async () => {
