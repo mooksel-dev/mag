@@ -549,7 +549,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
                 ? (
                     <span className="closed">
                       closed
-                      {run ? null : <span className="meta">{` · ${ago(session.lastActiveAt)}`}</span>}
+                      <span className="meta">{` · ${ago(session.lastActiveAt)}`}</span>
                     </span>
                   )
                 : null}
@@ -573,7 +573,7 @@ const SessionLine: React.FC<SessionLineProps> = (props) => {
                           )
                         : null}
                       <ClockIcon size={12} />
-                      {shortClock(session.createdAt)}
+                      {session.hidden ? null : <span className="meta">{shortClock(session.createdAt)}</span>}
                     </button>
                   )
                 : null}
