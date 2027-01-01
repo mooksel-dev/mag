@@ -6,7 +6,7 @@ import { stoppedIn } from "../shared/closing.ts";
 import { markOf } from "../shared/status.ts";
 import type { StoredSession } from "../shared/types.ts";
 import { ownerOf } from "../shared/whose.ts";
-import { now, settled, starts, until, useStandIn, wait } from "./stand-in/set-up.ts";
+import { now, settled, starts, until, useStandIn, wait, wrote } from "./stand-in/set-up.ts";
 
 // A new session that goes on from a closed one or from a report, and one that takes the place of a closed coordinator.
 // With the stand-in for claude in a real terminal, mag's real hooks and its memory.
@@ -87,6 +87,7 @@ test("from a closed session: its last words, word for word, in a part of their o
   await until("it answers", () => now(mag, id).lastMessage !== "");
   mag.sessions.send(id, "thanks", "owner");
   await until("it answers again", () => mag.memory.journal.of(id).messages.length === 2 && now(mag, id).status === "your-turn");
+  await wrote(mag, id, "Nothing needed.");
   // Only a closed one, and looking at it changes nothing.
   assert.equal(mag.sources.read({ kind: "session", session: id }), null);
   assert.throws(() => mag.sources.start({ kind: "session", session: id }, "Go on"), /not there any more/);
@@ -152,7 +153,7 @@ test("the same words in two topics, each gone on from its own row: each has its 
   const mag = await fresh();
   script(mag, [{ on: "Review 12 of the refunds", say: "The refunds one is right." }, { on: "Review 12 of the shelves", say: "The shelves one is wrong." }]);
   const pair = (["refunds", "warehouse"] as const).map((topic, i) => mag.sessions.start(topic, `Review 12 of the ${["refunds", "shelves"][i]}`, {}, { name: "Review" }).id);
-  for (const id of pair) await until("it answers", () => now(mag, id).lastMessage !== "");
+  for (const [i, id] of pair.entries()) await wrote(mag, id, `The ${["refunds", "shelves"][i]} one is ${["right", "wrong"][i]}.`);
   for (const id of pair) mag.sessions.putAway(id);
   const next = pair.map(id => mag.sources.start({ kind: "session", session: id }, "What about 12?"));
   assert.notEqual(next[0]?.id, next[1]?.id);

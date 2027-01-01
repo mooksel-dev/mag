@@ -7,7 +7,7 @@ import { markOf } from "../shared/status.ts";
 import type { HookEvent, StoredSession } from "../shared/types.ts";
 import { standing } from "./agent-tools.ts";
 import type { Mag } from "./stand-in/mag.ts";
-import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
+import { now, settled, starts, until, useStandIn, wrote } from "./stand-in/set-up.ts";
 
 // A session that moves to another topic: what it reads and what it records change together, when it starts again. The
 // sessions run the stand-in in real terminals, with their context and mag's tools.
@@ -44,7 +44,10 @@ const answers = (mag: Mag): readonly { readonly name: string; readonly result: s
 /** All that was given at the starts so far, one after the other. */
 const given = (mag: Mag): string => readFileSync(join(mag.root, "context"), "utf8");
 const listOf = (mag: Mag, topic: string): string => readFileSync(topicPaths(mag.root, topic).ownDecisions, "utf8");
-const said = (mag: Mag, id: string, text: string) => until(`an answer to ${text}`, () => now(mag, id).status === "your-turn" && now(mag, id).lastMessage === `Answer to: ${text}`);
+const said = async (mag: Mag, id: string, text: string) => {
+  await until(`an answer to ${text}`, () => now(mag, id).status === "your-turn" && now(mag, id).lastMessage === `Answer to: ${text}`);
+  await wrote(mag, id, `Answer to: ${text}`);
+};
 const begin = async (mag: Mag, text = "Look at the refunds"): Promise<string> => {
   const { id } = mag.sessions.start("refunds", text);
   await said(mag, id, text);

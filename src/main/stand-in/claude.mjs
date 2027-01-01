@@ -127,10 +127,26 @@ let open = null;
 let said = [];
 let wentBack = false;
 if (from && existsSync(file)) {
+  const going = new Set();
   for (const entry of readFileSync(file, "utf8").trim().split("\n").map(l => JSON.parse(l))) {
     if (!entry.uuid) continue;
     if (entry.type === "user" && typeof entry.message.content === "string") said.push({ text: entry.message.content, after: entry.parentUuid });
+    for (const block of Array.isArray(entry.message?.content) ? entry.message.content : []) {
+      if (block.type === "tool_use") going.add(block.id);
+      if (block.type === "tool_result") going.delete(block.tool_use_id);
+    }
     leaf = entry.uuid;
+  }
+  // As the harness does: a call that was cut off gets a line in the place of its result, and its turn an answer.
+  if (going.size > 0) {
+    const content = [...going].map(use => ({
+      type: "tool_result",
+      tool_use_id: use,
+      is_error: true,
+      content: "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]",
+    }));
+    line({ type: "user", message: { role: "user", content } });
+    line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "No response requested." }] } });
   }
 }
 /** The list of /rewind while it is open: where its pointer is, and in the question about a message, at which answer. */
@@ -230,15 +246,17 @@ const turn = async (text) => {
   // What it does, when a test says so: calls of tools, words on its way (`first`), its last words, and what it leaves running. "\\n" there is a new line.
   const does = existsSync(join(home, "script")) ? JSON.parse(readFileSync(join(home, "script"), "utf8")).find(s => order.includes(s.on)) : undefined;
   for (const [name, input] of does?.calls ?? []) await callTool(name, input);
-  const says = said => line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: said }], usage: { input_tokens: 10 } } });
+  const says = (said, more = {}) => line({ ...more, type: "assistant", message: { id: randomUUID(), role: "assistant", model: "claude-stand-in", content: [{ type: "text", text: said }], usage: { input_tokens: 10 } } });
   if (does?.first) says(does.first);
   const end = Date.now() + (order.includes("LONG") ? Infinity : does?.wait ?? 0);
   while (open && Date.now() < end) await sleep(20);
   if (!open) return;
   open = null;
   const answer = does?.say ?? `Answer to: ${text}`;
-  says(answer);
+  // As the harness does: the last words are in the file only once its hooks have heard of the end, with the time they were said.
+  const timestamp = new Date().toISOString();
   await fire("Stop", { last_assistant_message: answer, ...(model && { model }), ...does?.leaves });
+  says(answer, { timestamp });
   await offer(order);
 };
 

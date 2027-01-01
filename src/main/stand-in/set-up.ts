@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Session } from "../../shared/types.ts";
 import type { Sessions } from "../sessions.ts";
+import { createTranscripts } from "../transcript.ts";
 
 // What the tests that run the stand-in in a real terminal have in common.
 
@@ -28,6 +29,11 @@ type Mag = { readonly root: string; readonly sessions: Pick<Sessions, "list"> };
 
 export const now = (mag: Mag, id: string): Session => mag.sessions.list().find(s => s.id === id) as Session;
 export const settled = (mag: Mag, id: string, status: Session["status"] = "your-turn") => until(`${status}, not ${now(mag, id).status}`, () => now(mag, id).status === status);
+/** The answer is in the conversation: the harness writes it a moment after it has told that the turn is over. */
+export const wrote = (mag: { readonly sessions: Pick<Sessions, "where"> }, id: string, answer: string) => until(`"${answer}" is written`, () => {
+  const at = mag.sessions.where(id);
+  return createTranscripts().read(at.resumeId, at.cwd).items.some(i => i.kind === "assistant" && i.text === answer);
+});
 
 /** How the stand-in was started in the workspace, each time. A line it is still writing has no end yet. */
 export const starts = (mag: Mag): readonly { readonly args: readonly string[]; readonly prompt: string; readonly cwd: string; readonly columns: number }[] =>

@@ -7,7 +7,7 @@ import { whyStopped } from "../shared/results.ts";
 import { markOf } from "../shared/status.ts";
 import { openNeeds } from "../shared/needs.ts";
 import type { Need, Session } from "../shared/types.ts";
-import { now, settled, starts, until, useStandIn } from "./stand-in/set-up.ts";
+import { now, settled, starts, until, useStandIn, wrote } from "./stand-in/set-up.ts";
 
 // The life of a session with a harness that fails: a stand-in for claude (stand-in/claude.mjs) in a real terminal, with
 // mag's real hooks. Whatever happens at whatever moment, four things have to hold: there are words that say what
@@ -116,7 +116,10 @@ after(() => {
 });
 
 const behave = (mag: Mag, mode: string) => writeFileSync(join(mag.root, "mode"), mode);
-const answered = (mag: Mag, id: string, text: string) => until(`an answer to ${text}`, () => now(mag, id).lastMessage === `Answer to: ${text}`);
+const answered = async (mag: Mag, id: string, text: string) => {
+  await until(`an answer to ${text}`, () => now(mag, id).lastMessage === `Answer to: ${text}`);
+  await wrote(mag, id, `Answer to: ${text}`);
+};
 
 test("there is no claude: it is said, and the message goes in once there is one", async () => {
   const mag = await fresh();
