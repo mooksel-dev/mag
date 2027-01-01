@@ -210,6 +210,28 @@ test("a question nobody answered that is asked again is one row; another questio
   assert.deepEqual(talk(tool("build", 2, "Bash", { input: "pnpm build", ...cutOff }), tool("new", 6, "Bash", { input: "pnpm build", ...waits })), ["ask", "work(tools:read)", "go on", "tools:new"]);
 });
 
+test("a question that was cut off with its session is one row with the one asked in its place, as Claude Code writes them", () => {
+  const line = (value: object): string => JSON.stringify(value);
+  const asks = (id: string, minute: number) =>
+    line({ type: "assistant", uuid: `a-${id}`, timestamp: at(minute), message: { content: [{ type: "tool_use", id, name: "AskUserQuestion", input: { questions: [{ question: "Green or blue?", options: [{ label: "Green" }, { label: "Blue" }] }] } }] } });
+  const back = (id: string, minute: number, content: string, isError: boolean) => line({ type: "user", uuid: `r-${id}`, timestamp: at(minute), message: { content: [{ type: "tool_result", tool_use_id: id, content, ...(isError && { is_error: true }) }] } });
+  const goOn = goesOn(5, "needs-you", []);
+  const talk = [
+    line({ type: "user", uuid: "ask", timestamp: at(0), message: { content: "Paint the door" } }),
+    asks("old", 1),
+    // Claude Code 2.1.358 puts both lines behind the call as it takes the conversation up again.
+    back("old", 5, "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]", true),
+    line({ type: "assistant", uuid: "filler", timestamp: at(5), message: { model: "<synthetic>", content: [{ type: "text", text: "No response requested." }] } }),
+    line({ type: "user", uuid: "on", timestamp: at(5), message: { content: goOn.text } }),
+  ];
+  // Nobody asked it again yet.
+  assert.deepEqual(shapes(parseTranscript(talk.join("\n")), true), ["ask", "tools:old", "on"]);
+  const again = [...talk, asks("new", 6)];
+  assert.deepEqual(shapes(parseTranscript(again.join("\n")), true), ["ask", "on", "tools:new"]);
+  const answered = [...again, back("new", 9, "Your questions have been answered: \"Green or blue?\"=\"Green\". You can now continue with these answers in mind.", false)];
+  assert.deepEqual(shapes(parseTranscript(answered.join("\n")), true), ["ask", "on", "tools:new"]);
+});
+
 test("mag closed again and again while a question waits is one line and the question", () => {
   const on = (id: string, minute: number, background: readonly BackgroundTask[] = []): ChatItem => ({ ...goesOn(minute, "needs-you", [...background]), id });
   const ask = (id: string, minute: number, more: Partial<ChatTool>) => tool(id, minute, "AskUserQuestion", { input: "When does it come?", done: false, ...more });

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import type { Author } from "./journal.ts";
 import { NEWS_MARK } from "./news.ts";
 import { goOnText } from "./process-end.ts";
-import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, transcriptReader, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
+import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, transcriptReader, type ChatItem, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
 
 const line = (value: unknown): string => JSON.stringify(value);
 
@@ -187,6 +187,28 @@ test("a call the person is asked about waits; one beside it runs", () => {
   const long = "x".repeat(9000);
   const cut = parseTranscript(JSON.stringify({ type: "assistant", uuid: "1", timestamp: "t", message: { content: [call("a", long)] } }));
   assert.deepEqual(markAsked(cut, [{ tool: "Bash", input: { command: long } }]).map(i => i.kind === "tool" && i.asked), [true]);
+});
+
+test("a call that was stopped with its session was cut off, and did not fail", () => {
+  const answered = (id: string, name: string, input: object, content: string) => [
+    line({ type: "assistant", uuid: `c-${id}`, timestamp: "t", message: { content: [{ type: "tool_use", id, name, input }] } }),
+    line({ type: "user", uuid: `r-${id}`, timestamp: "t", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content }] } }),
+  ];
+  // What Claude Code 2.1.358 writes: as it is closed, or when the conversation goes on.
+  const killed = "This command was cut off: it was killed while Claude Code was shutting down, so any exit code comes from the kill, not from the command. It will not be rerun automatically and may be half done.";
+  const items = parseTranscript([
+    ...answered("question", "AskUserQuestion", { questions: [{ question: "Green or blue?" }] }, "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]"),
+    ...answered("command", "Bash", { command: "sweep" }, `Exit code 137\nhalf of the floor\n\n${killed}`),
+    ...answered("agent", "Agent", { description: "Count the lamps" }, "[Agent call interrupted: the process running this conversation stopped before this agent finished, so it returned no result. Nobody asked it to stop.]"),
+    ...answered("memory", "Bash", { command: "count" }, "Exit code 137\nKilled: 9"),
+    ...answered("quoted", "Bash", { command: "cat notes.md" }, `cat: lamps.md: No such file\n> ${killed}`),
+  ].join("\n"));
+  const how = (i: ChatItem) => i.kind === "tool" && (i.cutOff ? "cut off" : i.failed ? "failed" : i.done);
+  assert.deepEqual(items.map(how), ["cut off", "cut off", "cut off", "failed", "failed"]);
+  assert.deepEqual(items.map(i => i.kind === "tool" && [i.done, i.failed]), [[false, false], [false, false], [false, false], [true, true], [true, true]]);
+  // How far the command came is there to read; of the agent no line says how it ended.
+  assert.match(items[1]?.kind === "tool" ? items[1].result : "", /half of the floor/);
+  assert.equal(items[2]?.kind === "tool" && items[2].agent?.end, undefined);
 });
 
 test("a call is timed from when its answer was whole, not while the next calls were being written", () => {

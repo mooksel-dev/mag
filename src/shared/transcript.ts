@@ -360,6 +360,8 @@ const NOTICE = "<task-notification>";
 const STOPPED: ReadonlySet<string> = new Set(["killed", "stopped"]);
 /** What a call says when the person, not an error, broke it off. */
 const BROKEN_OFF = /interrupted by user|doesn't want to proceed|was rejected/i;
+/** What the harness writes in the place of a result when the session was closed, or its turn ended, before the call was done. */
+const CUT_OFF = /^\[(?:Tool|Agent) call |\nThis command was cut off: it was killed while Claude Code was shutting down/;
 
 const numberIn = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
 
@@ -665,19 +667,24 @@ export const transcriptReader = (of?: { readonly agent: string }): TranscriptRea
     if (line.type === "user") {
       for (const block of content) {
         if (block.type !== "tool_result") continue;
-        const index = tools.get(block.tool_use_id ?? "");
+        const call = block.tool_use_id ?? "";
+        const index = tools.get(call);
         if (index === undefined) continue;
+        const result = resultText(block.content);
+        if (block.is_error === true && CUT_OFF.test(result)) {
+          set(index, { result: cut(result, RESULT_LIMIT), cutOff: true });
+          continue;
+        }
         const tool = items[index] as ChatTool;
         const written = Date.parse(tool.startedAt);
-        const result = resultText(block.content);
-        const started = Math.max(written, wholeAt.get(answerOf.get(block.tool_use_id ?? "") ?? "") ?? 0);
+        const started = Math.max(written, wholeAt.get(answerOf.get(call) ?? "") ?? 0);
         set(index, {
           result: cut(result, RESULT_LIMIT),
           failed: block.is_error === true || (tool.name.startsWith("mcp__mag__write_") && result.startsWith(NOT_WRITTEN)),
           done: true,
           tookMs: Math.max(0, Date.parse(at) - started) || 0,
         });
-        answered(index, block.tool_use_id ?? "", block, line.toolUseResult, at);
+        answered(index, call, block, line.toolUseResult, at);
       }
       const whole = content
         .filter(b => b.type === "text")
