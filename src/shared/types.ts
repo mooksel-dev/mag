@@ -559,6 +559,8 @@ export type Chat = {
   /** Changes with the transcript: a reader that has this one needs nothing new. */
   readonly stamp: string;
   readonly items: readonly ChatItem[];
+  /** Claude Code has deleted the transcript of the conversation the session is on. */
+  readonly noTranscript?: true;
   /** Tokens the last request sent: the context in use. */
   readonly tokens: number;
   readonly model: string;

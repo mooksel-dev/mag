@@ -20,7 +20,7 @@ const { hookSettings, startHookServer, toolsConfig } = await import("./hook-serv
 const { createSessions, fixSpawnHelper } = await import("./sessions.ts");
 const { promptsFrom } = await import("../shared/go-back.ts");
 const { takenBackAt } = await import("../shared/transcript.ts");
-const { conversationAt, createTranscripts } = await import("./transcript.ts");
+const { conversationAt, createTranscripts, findTranscript } = await import("./transcript.ts");
 const { ensureWorkspace, sessionsFile } = await import("./workspace.ts");
 fixSpawnHelper();
 
@@ -477,6 +477,18 @@ test("a session can start in another folder than its topic's: its child runs the
   const lost = mag.sessions.start("", "nowhere", { cwd: join(mag.root, "gone") });
   await answered(mag, lost.id, "nowhere");
   assert.equal(mag.sessions.where(lost.id).cwd, join(mag.root, "now"));
+});
+
+test("a fork of a session whose transcript is gone starts as a clean child", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.rest(id);
+  const at = mag.sessions.where(id);
+  rmSync(findTranscript(at.resumeId, at.cwd) ?? "");
+  const child = mag.sessions.start("", "take stock", { parent: id, fork: true });
+  assert.equal((await givenTo(mag, "take stock")).endsWith(" fork"), false);
+  assert.deepEqual([child.parent, child.fork], [id, false]);
 });
 
 test("nobody is asked any more whether to close a session that was closed by hand", async () => {

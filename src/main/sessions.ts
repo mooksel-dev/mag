@@ -1225,6 +1225,8 @@ export const createSessions = (deps: SessionsDeps) => {
       const named = Object.fromEntries(Object.entries(picked).filter(([, value]) => value !== undefined && value !== "")) as StartOptions;
       const options: StartOptions = { ...(startedFrom && passesOn(startedFrom, startedFrom.id === from.by)), ...named };
       const topic = parent?.topic ?? topicPath;
+      // With no transcript left there is nothing to copy: it is a clean child.
+      const isFork = options.fork === true && parent !== null && hasConversation(parent.resumeId, folderOf(parent));
       const record: SessionRecord = {
         id,
         resumeId: id,
@@ -1235,7 +1237,7 @@ export const createSessions = (deps: SessionsDeps) => {
         status: "starting",
         lastMessage: "",
         // A folder picked for this one session; a copy of a conversation stays where the conversation is kept.
-        cwd: named.cwd && !options.fork && existsSync(named.cwd) ? named.cwd : parent ? folderOf(parent) : deps.cwdOf(topic),
+        cwd: named.cwd && !isFork && existsSync(named.cwd) ? named.cwd : parent ? folderOf(parent) : deps.cwdOf(topic),
         hidden: false,
         // What it is started with, until its hooks say what it has.
         info: { ...EMPTY_INFO, model: from.agentPick?.model ?? options.model ?? "", effort: options.effort ?? "", mode: options.mode ?? "" },
@@ -1244,8 +1246,8 @@ export const createSessions = (deps: SessionsDeps) => {
         }),
         ...(options.model && { nextModel: options.model }),
         // A fork's transcript starts with its parent's title.
-        ...(options.fork || from.name ? {} : { untitled: true }),
-        ...(parent && { parent: parent.id, fork: options.fork === true }),
+        ...(isFork || from.name ? {} : { untitled: true }),
+        ...(parent && { parent: parent.id, fork: isFork }),
         ...(from.schedule && { schedule: from.schedule }),
         ...(from.hand && { hand: true as const }),
         ...(from.by && { by: from.by }),
@@ -1259,7 +1261,7 @@ export const createSessions = (deps: SessionsDeps) => {
       // Listed before it runs: a crash in between would leave its message with a session nobody sees.
       sync([id]);
       put(id, first, "handed");
-      const how = wayOf(record, parent && options.fork ? { kind: "fork", from: parent.resumeId } : { kind: "new" });
+      const how = wayOf(record, parent && isFork ? { kind: "fork", from: parent.resumeId } : { kind: "new" });
       launch(record, how, first, options);
       return publicView(record);
     },

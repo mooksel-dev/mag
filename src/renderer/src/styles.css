@@ -31,6 +31,7 @@ a.link { text-decoration: none }
 .seg button span { color: var(--muted); font-variant-numeric: tabular-nums }
 .seg button.on { background: var(--seg-on); color: var(--text); box-shadow: 0 0 0 .5px var(--line-2) }
 .seg.big button { padding: 2px 11px }
+.seg button:disabled { opacity: .45; cursor: default }
 
 /* a shape for each state, one 14px slot */
 .dot.waits { color: var(--muted) } .dot.done { color: var(--faint) }

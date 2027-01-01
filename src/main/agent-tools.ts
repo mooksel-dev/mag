@@ -839,7 +839,12 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
       const session = notWorking(another(str(args, "session")));
       const unsaid = notSaid(args);
       if (unsaid) throw new Error(`${unsaid}Nothing was deleted: ask them, or close it instead`);
-      await deps.deleteSession(session.id);
+      try {
+        await deps.deleteSession(session.id);
+      } catch (error) {
+        if (sessions.list().some(s => s.id === session.id)) throw error;
+        return "Deleted, but not all of it could go to the Trash: mag tries again when it opens.";
+      }
       return "Deleted; its conversation is in the Trash.";
     },
     list_schedules(args) {

@@ -20,10 +20,12 @@ How mag looks and what each part does. The memory of a topic and how its session
   session by itself, with one exception: when a schedule starts a run, its earlier runs make room (see
   [Schedules](#schedules)). When you quit mag in the middle of work, that work goes on by itself once
   you open mag again; a session that was done goes on with your next message (`claude --resume`).
-- **A session can have children.** `+` on a session starts one beside it: clean (it gets the topic's context and the
-  path of its parent's transcript) or a fork that begins with the parent's whole conversation (`--fork-session`). A
+- **A session can have children.** `+` on a session starts one beside it: clean (it gets the topic's context and where
+  to read its parent's conversation: the transcript while Claude Code has it, and `read_session` for what Claude Code has
+  deleted) or a fork that begins with the parent's whole conversation (`--fork-session`). A
   fork is told where it begins: what stands above that point was said, done and asked by its parent, and the parent's
-  open questions and unfinished work stay with the parent.
+  open questions and unfinished work stay with the parent. A session whose transcript
+  Claude Code has deleted cannot be forked.
 - **The topic remembers.** What you decide in any of its sessions is written at once into the
   list of decisions it belongs to, resting on your own words. See [the memory](memory.md#the-memory).
 - **It keeps its work together.** Open sessions are told when a decision they work by changes, and work that ends comes

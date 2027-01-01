@@ -110,10 +110,23 @@ const shop = (rows: readonly Row[]) => {
       decisionsOf: memory.decisions.own,
     });
     const chat = (id: string): readonly ChatItem[] => memory.chat(id)?.items ?? [];
+    const removals = createRemovals({
+      root,
+      sessions,
+      memory,
+      async discard(path) {
+        if (path === broken.at) throw new Error("No Trash here");
+        discard(path);
+      },
+      failed(error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+      },
+    });
     const deps = {
       root,
       sessions,
       memory,
+      deleteSession: removals.remove,
       asks() {
         return [];
       },
@@ -136,18 +149,11 @@ const shop = (rows: readonly Row[]) => {
       event(id: string, name: string, conversation = id, more: Partial<HookEvent> = {}) {
         memory.told(id, { hook_event_name: name, session_id: named(conversation), ...more });
       },
-      removals: createRemovals({
-        root,
-        sessions,
-        memory,
-        async discard(path) {
-          if (path === broken.at) throw new Error("No Trash here");
-          discard(path);
-        },
-        failed(error) {
-          errors.push(error instanceof Error ? error.message : String(error));
-        },
-      }),
+      removals,
+      async deleteByAgent(id: string, quote: string) {
+        memory.journal.said("me", { topic: "", by: "owner", text: quote });
+        return agentTools(deps, { id: "me", name: "me", topic: "" } as Session).call("delete_session", { session: id, quote });
+      },
     };
   };
   const copyFile = (session: string, conversation = session) => join(journalDir(root), "copies", session, `${named(conversation)}.json`);
@@ -375,6 +381,16 @@ test("until mag may keep everything it keeps what the runs of schedules said, an
   for (const id of ["one", "run"]) assert.deepEqual((JSON.parse(copied(id)) as readonly ChatItem[]).map(i => i.kind), ["user", "tool", "assistant"]);
 });
 
+test("the chat of a session says when Claude Code has deleted its transcript", async () => {
+  const { open, transcript } = shop([{ id: "one" }]);
+  writeFileSync(transcript("one"), TALK);
+  const mag = open();
+  await mag.memory.copyAll();
+  assert.equal(mag.memory.chat("one")?.noTranscript, undefined);
+  rmSync(transcript("one"));
+  assert.equal(mag.memory.chat("one")?.noTranscript, true);
+});
+
 test("after a deletion nothing comes back: not in the chat, the search, with a late turn or at the next opening", async () => {
   const { open, transcript, copied, root } = shop([{ id: "one", resumeId: NOW }, { id: "two", resumeId: SHARED, earlier: [] }, { id: "three", resumeId: "three", earlier: [SHARED] }]);
   for (const id of [NOW, SHARED, "three"]) writeFileSync(transcript(id), TALK.replaceAll("\"u1\"", `"u-${id}"`));
@@ -463,6 +479,15 @@ test("a deletion while the copies are being made leaves no copy", async () => {
   await copying;
   assert.deepEqual([copied("one"), copied("two") !== ""], ["", true]);
   assert.deepEqual(await searching, ["two a1:0", "two u1"]);
+});
+
+test("an agent that deletes a session is told it is deleted when only the Trash failed", async () => {
+  const { open, transcript, broken } = shop([{ id: "one" }, { id: "me" }]);
+  writeFileSync(transcript("one"), TALK);
+  const mag = open();
+  broken.at = transcript("one");
+  assert.equal(await mag.deleteByAgent("one", "Delete the porcelain session"), "Deleted, but not all of it could go to the Trash: mag tries again when it opens.");
+  assert.deepEqual(mag.sessions.list().map(row => row.id), ["me"]);
 });
 
 /** A session with two conversations, one of them another session's too, and what an older mag kept of them. */

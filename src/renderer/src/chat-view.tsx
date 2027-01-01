@@ -167,6 +167,8 @@ type ChatViewProps = {
   onContinue(kind: "session" | "coordinator"): void;
 };
 
+/** Before the message that begins it: what the chat then says above that message (LOST in memory.ts). */
+const BEGINS_AGAIN = "Claude Code no longer has this conversation. Your next message begins the chat again from the files of the topic, and Claude can look up what stands above.";
 /** What "Try again" says after an error: the conversation is whole, so Claude goes on from where it broke off. */
 const TRY_AGAIN = "Try again.";
 /** The same after its process was ended in the middle of something. */
@@ -514,6 +516,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />
           ))}
+          {chat.noTranscript && !working && pending.length === 0 ? <div className="note">{BEGINS_AGAIN}</div> : null}
           <StoppedNote session={session} titleOf={titleOf} onGoOn={canGoOn ? () => sendNow(GO_ON) : undefined} />
           {session.hidden ? <ClosedCard session={session} onOpenAgain={props.onOpenAgain} onContinue={props.onContinue} /> : null}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
@@ -582,8 +585,9 @@ const AS_PARENT = "As its parent runs";
 
 /** A child session not started yet: clean, or a fork of its parent's conversation. It starts as its parent runs. */
 export const ChildView: React.FC<ChildViewProps> = (props) => {
-  const { parent, fork } = props;
+  const { parent } = props;
   const chat = useChat(parent.id, parent.status !== "closed", parent.status);
+  const fork = props.fork && !chat.noTranscript;
   const catalog = useCatalog("session", parent.id);
   const [limit, setLimit] = React.useState(PAGE);
   const draftKey = `child:${parent.id}`;
@@ -641,7 +645,8 @@ export const ChildView: React.FC<ChildViewProps> = (props) => {
               </button>
               <button
                 className={fork ? "on" : ""}
-                title="Starts with a copy of the whole conversation"
+                title={chat.noTranscript ? "Claude Code has deleted this session's transcript, so there is no conversation to copy" : "Starts with a copy of the whole conversation"}
+                disabled={chat.noTranscript}
                 onClick={() => props.onFork(true)}
               >
                 Fork

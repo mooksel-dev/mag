@@ -99,7 +99,7 @@ in the background, the one silent longest first, and says so once, on the worksp
   what they did, no drawings". Where neither is left it says "Nothing is left of what was said here". When mag cannot
   read or write a copy, a line says so and why; one it cannot read it leaves as it is.
 - **It is to read, not to go on from.** A session whose transcript is gone begins a new conversation with your next
-  message, as before, and is told where to look up the old one.
+  message, and is told where to look up the old one. The end of its chat says so before you write.
 
 ## When a session fills up
 

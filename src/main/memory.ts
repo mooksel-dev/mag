@@ -248,8 +248,9 @@ export const createMemory = (deps: MemoryDeps) => {
         ...(isCurrent ? [] : [{ kind: "note" as const, id: `cleared-${own}`, text: "Cleared", cut: true as const }]),
       ];
     });
-    const { chat } = talks[talks.length - 1] as Talk;
-    return { ...chat, stamp: talks.map(t => t.chat.stamp).join(), items };
+    const { chat, isCopy } = talks[talks.length - 1] as Talk;
+    const noTranscript = isCopy || isGone(id, talks, talks.length - 1);
+    return { ...chat, stamp: talks.map(t => t.chat.stamp).join(), items, ...(noTranscript && { noTranscript }) };
   };
 
   const talk = (id: string): readonly ChatItem[] => conversation(id).items;
