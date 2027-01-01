@@ -1,12 +1,18 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
+<title>mag</title>
 <style>
-  body { margin: 0; width: 1200px; height: 630px; overflow: hidden; position: relative; background: #121116; color: #ecebef; font-family: "Avenir Next", system-ui, sans-serif }
-  .say { position: absolute; left: 64px; top: 60px; width: 400px }
-  .say img { width: 84px; display: block; margin-bottom: 34px }
-  h1 { font-size: 57px; line-height: 1.06; letter-spacing: -.025em; margin: 0; font-weight: 700 }
-  p { font: 25px/1.42 system-ui, sans-serif; color: #aeacb7; margin: 24px 0 0 }
-  .window { position: absolute; left: 510px; top: 60px; width: 1000px; border-radius: 14px; box-shadow: 0 0 0 1px rgb(236 233 255 / .16), 0 30px 80px #000 }
+  body { margin: 0; width: 1200px; height: 630px; display: flex; align-items: center; justify-content: space-evenly; background: #121116; color: #ecebef; font-family: "Avenir Next", system-ui, sans-serif }
+  .say { width: 320px }
+  h1 { display: flex; align-items: center; gap: 14px; font-size: 70px; line-height: 1; letter-spacing: -.035em; margin: 0; font-weight: 700 }
+  h1 img { width: 86px; margin: 0 0 -12px -8px }
+  p { font: 600 46px/1.12 "Avenir Next", system-ui, sans-serif; letter-spacing: -.025em; color: #d3d1db; margin: 44px 0 0 }
+  .window { width: 760px; border-radius: 12px; box-shadow: 0 0 0 1px rgb(236 233 255 / .2), 0 20px 60px rgb(0 0 0 / .5) }
 </style>
-<div class="say"><img src="../public/icon.svg" alt=""><h1>mag is a workspace over Claude&nbsp;Code</h1><p>Topics, sessions and decisions in one Mac app. Free and open source.</p></div>
+<div class="say">
+  <h1><img src="../public/icon.svg" alt="">mag</h1>
+  <p>A Claude&nbsp;Code workspace for&nbsp;Mac</p>
+</div>
 <img class="window" src="../public/img/mag-claude-code-workspace-dark.webp" alt="">
+</html>

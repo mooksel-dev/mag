@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to manage Claude Code sessions in mag</title>
+<meta name="description" content="Run Claude Code sessions side by side in mag. Follow a map shop from its first topic to a new session that takes over unfinished work.">
+<link rel="canonical" href="https://mag.mooksel.dev/sessions.html">
+<meta name="robots" content="max-image-preview:large">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131315" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="mag">
+<meta property="og:url" content="https://mag.mooksel.dev/sessions.html">
+<meta property="og:title" content="How to manage Claude Code sessions in mag">
+<meta property="og:description" content="Follow two sessions as they work on the same feature. See where the reports go and how a new session takes over.">
+<meta property="og:image" content="https://mag.mooksel.dev/img/mag-claude-code-workspace-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="mag showing the Claude Code sessions working on in-store pickup.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "url": "https://mag.mooksel.dev/sessions.html",
+  "name": "How to manage Claude Code sessions in mag",
+  "description": "Run Claude Code sessions side by side in mag. Follow a map shop from its first topic to a new session that takes over unfinished work.",
+  "inLanguage": "en",
+  "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://mag.mooksel.dev/#website",
+    "url": "https://mag.mooksel.dev/",
+    "name": "mag"
+  },
+  "primaryImageOfPage": {
+    "@type": "ImageObject",
+    "url": "https://mag.mooksel.dev/img/mag-topics-tree-light.webp"
+  }
+}
+</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/icon.svg" width="42" height="42" alt="">mag</a>
+  <nav aria-label="Project">
+    <a href="/sessions.html" aria-current="page">Guide</a>
+    <a href="https://github.com/mooksel-dev/mag">GitHub</a>
+    <a class="get" href="/#download">Download</a>
+  </nav>
+</header>
+
+<main class="guide">
+  <h1>How to manage Claude&nbsp;Code sessions in mag</h1>
+  <p class="lead">Our example is a map shop. Customers reserve a map online and pay when they pick it up.
+    One session can build the form while another checks what happens if two people want the last copy.</p>
+  <p class="version">This guide shows <a href="https://github.com/mooksel-dev/mag#build-it">mag built from main</a>.
+    The <a href="/#download">download</a> is the latest stable release. Version 0.4.0 predates automatic topics
+    for repositories, the session panel and the option to take over coordination.</p>
+
+  <article>
+    <section id="workspace">
+      <h2>Give the work a topic</h2>
+      <p>Choose the folder that holds your repositories. That’s your workspace. Select the repositories you
+        want and mag makes a topic for each. If one is elsewhere, use <kbd>+</kbd> and
+        <strong>Create in a folder…</strong> to pick it.</p>
+      <p>For our shop, open the menu for <strong>Map shop</strong>, choose <strong>New subtopic</strong>
+        and name it <strong>Pickup</strong>. Its sessions run in the shop’s repository. You can check the
+        working folder under the message box.</p>
+    </section>
+
+    <section id="work">
+      <h2>Ask one session to start two more</h2>
+      <p>Write in Pickup to start the first session. When you’ve settled how reservations should work,
+        give it the next step in your own words.</p>
+      <blockquote>Yes, let people reserve a map without an account. They should pay at pickup.
+        Some want to check the scale before they buy. Start one session for stock checks and one for the
+        pickup form.</blockquote>
+      <p>Both sessions start with the topic’s context. Each reports back to <strong>First version</strong>,
+        the session that gave it the work. Fold that session in the tree to put the others out of the way.
+        A mark on the folded row tells you when one needs you.</p>
+    </section>
+
+    <figure class="tree">
+      <picture class="shot">
+        <source media="(prefers-color-scheme: dark)" srcset="/img/mag-topics-tree-dark.webp">
+        <img src="/img/mag-topics-tree-light.webp" width="271" height="356"
+          alt="The tree in mag with the Pickup topic under Map shop and its sessions grouped under First version.">
+      </picture>
+      <figcaption>First version is waiting. The +2 hides two sessions. The yellow dot says one needs you.</figcaption>
+    </figure>
+
+    <section id="answers">
+      <h2>Answer where the question came up</h2>
+      <p>The shop closes on Sundays. A Saturday reservation could expire before the doors open again.
+        Press <kbd>⌘J</kbd> to reach <strong>Pickup form</strong> and decide how long the shop should hold
+        the map. The answer goes straight to the session that asked.</p>
+      <p>Back in First version, open the panel beside the chat. It lists the sessions that got work, the agents
+        it sent, what’s still running and the files and pull requests that came out. Click an agent to read
+        its conversation. Press <kbd>⌘F</kbd> to search this session.</p>
+    </section>
+
+    <section id="reports">
+      <h2>Pick up a report after you close a session</h2>
+      <p>Suppose you close First version while <strong>Stock check</strong> is testing two reservations for
+        the last map. The test can finish. Its report waits under <strong>Unread</strong> on the topic’s page.
+        You have three ways to go on.</p>
+      <dl>
+        <dt>Open again</dt>
+        <dd>Return to First version to carry on the same conversation and receive the waiting report.</dd>
+        <dt>Continue in a new session</dt>
+        <dd>Choose this on the report to start with the test result. Choose it on the closed session instead
+          to start from that session’s last answer.</dd>
+        <dt>Take over coordination</dt>
+        <dd>Choose this on First version to put a new session in charge. Review the open child sessions and untick
+          any work that should still report to First version. The change takes effect when Claude Code takes
+          your first message.</dd>
+      </dl>
+    </section>
+
+    <section id="interruptions">
+      <h2>Come back after an interruption</h2>
+      <p>Closing the window leaves mag running. Quitting the app stops work. When you reopen mag, it asks
+        interrupted sessions to check what’s done and go on. If a message may already have reached Claude,
+        check the work before sending it again.</p>
+      <p>If a usage limit interrupts a turn, the chat tells you whether mag will try again once and when.
+        You can cancel the wait. When mag can’t tell whether a step went through, it leaves the choice to you.</p>
+    </section>
+
+    <section id="history">
+      <h2>Find the reason for a decision</h2>
+      <p>Weeks later, press <kbd>⌘K</kbd> and search for “pay at pickup”. Open the decision to get back to
+        the message about checking a map’s scale before buying it.</p>
+      <p>mag keeps a local copy of the conversation in <code>.mag/journal/copies</code>. If Claude Code has
+        removed its transcript, you can still search the copy and read the messages and a line for each step.
+        Sending a message then starts a new conversation. Deleting the session moves its copies to the Trash.</p>
+      <p><a href="https://github.com/mooksel-dev/mag/blob/main/docs/memory.md">How topics remember decisions and coordinate work</a></p>
+    </section>
+  </article>
+</main>
+
+<footer>
+  <nav aria-label="Resources">
+    <a href="/">About mag</a>
+    <a href="/#download">Download for Mac</a>
+    <a href="https://github.com/mooksel-dev/mag/blob/main/docs/guide.md">Full guide on GitHub</a>
+    <a href="https://github.com/mooksel-dev/mag/issues">Report an issue</a>
+  </nav>
+  <p>mag is an independent open-source project. It is not made, endorsed or supported by Anthropic.
+    Claude and Claude Code are trademarks of Anthropic, PBC.</p>
+</footer>
+</body>
+</html>

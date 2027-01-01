@@ -1,30 +1,34 @@
 # mag
 
-A workspace over [Claude Code](https://code.claude.com/docs), for macOS. mag keeps your projects, the work in them and
-your sessions in order, and remembers what you decided, so a new session starts knowing it.
+[mag](https://mag.mooksel.dev/) is a workspace over [Claude Code](https://code.claude.com/docs) for macOS. It keeps
+your sessions together by project and gives new sessions the decisions you made along the way.
 
-Claude Code itself stays as it is: every session in mag is your own interactive `claude`, with your settings, skills,
-plugins, MCP servers and modes.
+Every session in mag is your own interactive `claude`, with your settings, skills, plugins, MCP servers and modes.
+
+This README and the [session guide](https://mag.mooksel.dev/sessions.html) describe `main`. The [downloads](#install)
+are the [latest release](https://github.com/mooksel-dev/mag/releases/latest). You can [build from source](#build-it)
+to use what is on `main` before it is released.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/public/img/mag-claude-code-workspace-dark.webp">
-  <img alt="mag: topics and their sessions on the left, and the page of one topic: what needs you, how its sessions stand, and its decisions" src="site/public/img/mag-claude-code-workspace-light.webp">
+  <img alt="The Pickup topic in mag. One session asks how long to hold a map while another checks stock." src="site/public/img/mag-claude-code-workspace-light.webp">
 </picture>
 
-- **One workspace for all your work.** Not one per repository: the folder that holds your repositories is the workspace,
-  and each repository is a topic in it.
-- **Topics are folders.** A project, a feature, anything you work on: a folder with a `context.md`, nested as deep as you
-  like. Each has a page that shows how it stands, and the sessions that do its work.
-- **It remembers what you decided.** What you settle in a session is written into the topic's list of decisions, resting on
-  your own words, with Undo. Every later session is told.
-- **You see what needs you.** One mark per session: it works, it waits for you, it has an answer you have not read, it
-  stopped.
-- **Sessions know of each other.** Work that ends comes back to the one that gave it; a decision that changes reaches the
-  sessions that work by it.
+- **One workspace for all your work.** Choose the folder that holds your repositories. Each repository you pick becomes
+  a topic. If one is elsewhere, give its topic that working folder.
+- **Topics are folders.** Each has a `context.md`, a page that shows where the work stands, and the sessions that do it.
+  A topic can have topics of its own.
+- **You see what needs you.** Fold a session in the tree to hide its child sessions. The row still shows the most
+  important mark among them. Press ⌘J to go to the next session that needs you.
+- **Sessions work together.** Work comes back to the session that gave it out. If you closed that session, the report
+  waits on the topic's page. A new session can go on from the report or take over coordination.
+- **A topic remembers what you decided.** A decision rests on your words, with Change and Undo under your message.
+  New sessions get the topic's context. When a decision changes, the sessions that work by it are told.
 - **Schedules** start a session at their times, with a recipe you wrote.
-- **Plain files.** All of it is Markdown in a `.mag` folder in your workspace. Read it, edit it, and keep the topics
-  (`.mag/topics`) in git. The list of sessions and the journal of your words are for this computer only:
-  [what to keep in git](docs/workspace-format.md#what-to-keep-in-git).
+- **Plain files.** The topic's description, state and decisions are Markdown. You can edit them and
+  [keep the topics in git](docs/workspace-format.md#what-to-keep-in-git). The session list and journal stay on this Mac.
+- **⌘K searches across sessions.** When Claude Code removes a transcript, you can still read and search
+  [mag's local copy](docs/memory.md#when-claude-code-deletes-a-transcript) of the conversation.
 
 mag is an independent project. It is not made, endorsed or supported by Anthropic. "Claude" and "Claude Code" are
 Anthropic's names, used here to say what mag works with.
@@ -40,12 +44,12 @@ uses of Claude Code is listed in [how it works](docs/how-it-works.md#what-mag-ne
 1. Download mag for [Apple Silicon](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-arm64.dmg) or for
    [Intel](https://github.com/mooksel-dev/mag/releases/latest/download/mag-mac-x64.dmg).
 2. Open the file and drag mag to Applications.
-3. Open mag and choose the folder that holds your repositories. It becomes your workspace, one for all your work, and
-   each repository in it becomes a topic. mag adds a `.mag` folder there and touches nothing else in it. Workspaces
-   you made one for each repository come in with their topics and sessions.
+3. Open mag and choose a workspace folder, usually the one that holds your repositories. mag adds a `.mag` folder.
+   In 0.4.0, use `+` to make a topic. On `main`, pick the repositories that should become topics. Workspaces you made
+   for individual repositories come in with their topics and sessions.
 
-Then write in a topic what you want done: that starts a session in its repository. Make more topics with `+`, for
-anything you work on. mag updates itself: a newer version is downloaded in the background and goes in when you quit.
+Write in a topic to start a session there. The released app downloads updates in the background and puts them in place
+when you quit.
 
 ## Read more
 
