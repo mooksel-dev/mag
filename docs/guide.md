@@ -305,8 +305,9 @@ How mag looks and what each part does. The memory of a topic and how its session
   requests that came out, your messages, and what a session of the topic gets. What there is none of is not named; a
   topic without a schedule has New schedule at the end. A click leads to each of them; a file or an agent's conversation
   opens in the place of the panel, and closing it brings the panel back as you left it. The button at the top right hides
-  it for all sessions, and then says how much is still going. ⌘F shows it with the cursor in its search, which looks
-  through what you and Claude said here.
+  it for all sessions, and then says how much is still going. In a window narrower than 1200 points the panel goes by
+  itself, so that the chat has the room, and is back once the window is wider; its button shows it there too. ⌘F shows it
+  with the cursor in its search, which looks through what you and Claude said here.
 - **Files** open beside what you read, with a click: text to read, code in the colours of its language, a picture as
   the picture, a folder as its list, each name a way further. An HTML file is shown as the page it is, Markdown as it
   reads, and Preview and Source at the top switch between that and the text as it is written. A page gets what stands

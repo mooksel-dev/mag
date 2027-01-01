@@ -20,6 +20,7 @@ import { CopiesTold } from "./copies-told.tsx";
 import { ChosenScreen, FirstScreen, OneOfMany } from "./first-screen.tsx";
 import { Palette, type Picked } from "./palette.tsx";
 import { reasonOf } from "./reason.ts";
+import { usePanelShown } from "./panel-shown.ts";
 import { keptPlace, movedPlace, topicOf, type Place } from "./place.ts";
 import { SchedulePage } from "./schedule-page.tsx";
 import { SessionView, type View } from "./session-view.tsx";
@@ -154,6 +155,7 @@ export const App: React.FC = () => {
   const [found, setFound] = React.useState<Message | null>(null);
   const looking = useLooking();
   const rail = usePaneWidth("rail");
+  const panel = usePanelShown();
 
   React.useEffect(() => {
     void (async () => {
@@ -781,6 +783,7 @@ export const App: React.FC = () => {
                   tree={workspace.tree}
                   sessions={sessions}
                   schedules={schedules}
+                  panel={panel}
                   isPlaceTaken={doc !== null || agentOf !== null}
                   onFreePlace={() => {
                     setDoc(null);
