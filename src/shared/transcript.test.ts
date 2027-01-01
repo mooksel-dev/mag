@@ -189,6 +189,17 @@ test("a call the person is asked about waits; one beside it runs", () => {
   assert.deepEqual(markAsked(cut, [{ tool: "Bash", input: { command: long } }]).map(i => i.kind === "tool" && i.asked), [true]);
 });
 
+test("a question waits also when the harness gives its hook the fields in another order than they were written in", () => {
+  // As Claude Code 2.1.358 has them in its transcript, and in its hook.
+  const written = (question: string, label: string) => ({ questions: [{ question, header: "Door", multiSelect: false, options: [{ label, description: "As the sign" }] }] });
+  const inHook = (question: string, label: string) => ({ questions: [{ question, header: "Door", options: [{ label, description: "As the sign" }], multiSelect: false }] });
+  for (const label of ["Green", "Green ".repeat(2000)]) {
+    const calls = [["a", "Which door?"], ["b", "Which colour?"]].map(([id, question = ""]) => ({ type: "tool_use", id, name: "AskUserQuestion", input: written(question, label) }));
+    const items = parseTranscript(line({ type: "assistant", uuid: "1", timestamp: "t", message: { content: calls } }));
+    assert.deepEqual(markAsked(items, [{ tool: "AskUserQuestion", input: inHook("Which door?", label) }]).map(i => i.kind === "tool" && i.asked), [true, undefined]);
+  }
+});
+
 test("a call that was stopped with its session was cut off, and did not fail", () => {
   const answered = (id: string, name: string, input: object, content: string) => [
     line({ type: "assistant", uuid: `c-${id}`, timestamp: "t", message: { content: [{ type: "tool_use", id, name, input }] } }),
