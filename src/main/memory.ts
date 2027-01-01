@@ -1024,6 +1024,7 @@ export const createMemory = (deps: MemoryDeps) => {
      * be deleted. They are read in pieces and kept nowhere, so that the window stays quick.
      */
     async copyAll() {
+      copies.closeAll();
       for (const { id } of [...sessions.list()].sort((a, b) => a.lastActiveAt.localeCompare(b.lastActiveAt))) {
         // Deleted while the others were read.
         const at = sessionOf(id) ? sessions.where(id) : { earlier: [], resumeId: "", cwd: "" };

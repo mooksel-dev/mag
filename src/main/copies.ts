@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, type Stats } from "node:fs";
+import { chmodSync, existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, utimesSync, type Stats } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { nextCopy, parseCopy } from "../shared/conversation-copy.ts";
 import type { ChatItem } from "../shared/transcript.ts";
@@ -102,6 +102,29 @@ export const createCopies = (root: string, failed: (error: unknown) => void = ()
     read(session: string, conversation: string): Copy {
       const copy = inFile(session, conversation);
       return copy.trouble ? copy : { ...copy, trouble: unwritten.get(session, conversation) ?? "" };
+    },
+
+    /**
+     * Closes to others what came here open to them, with a copy of the workspace: every copy, also one that nothing
+     * writes to any more. A link there is not mag's, nor is what it leads to.
+     */
+    closeAll() {
+      const close = (path: string) => {
+        // Another mag may have put it in its place or taken it away a moment ago.
+        const info = lstatSync(path, { throwIfNoEntry: false });
+        if (!info || !(info.isDirectory() || info.isFile())) return;
+        if ((info.mode & 0o077) !== 0) {
+          chmodSync(path, info.isDirectory() ? 0o700 : 0o600);
+          // This gave it a new time of change, which `isUpTo` goes by: the copy is made once more.
+          utimesSync(path, new Date(), new Date());
+        }
+        if (info.isDirectory()) for (const name of readdirSync(path)) close(join(path, name));
+      };
+      try {
+        close(dir);
+      } catch (error) {
+        failed(error);
+      }
     },
 
     /** Whether it was made from all of the transcript as it is. A copy made so has the time the transcript was written. */

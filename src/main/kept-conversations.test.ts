@@ -385,10 +385,44 @@ test("at the opening a transcript is read for its copy only when it is not the v
   utimesSync(transcript("one"), written, written);
   await open().memory.copyAll();
   assert.ok(copied("one").includes("Make it blue"));
+  // The same, and the copy came here open to others: closing it gives it a new time of change.
+  appendFileSync(transcript("one"), user("u3", "u2", "And a teapot", 5));
+  utimesSync(transcript("one"), written, written);
+  utimesSync(copyFile("one"), written, written);
+  chmodSync(copyFile("one"), 0o644);
+  await open().memory.copyAll();
+  assert.ok(copied("one").includes("And a teapot"));
   // A line that adds nothing to the copy: it is read once, and not again.
-  appendFileSync(transcript("one"), line({ type: "system", subtype: "turn_duration", uuid: "t1", parentUuid: "u2", timestamp: at(6) }));
+  appendFileSync(transcript("one"), line({ type: "system", subtype: "turn_duration", uuid: "t1", parentUuid: "u3", timestamp: at(6) }));
   await open().memory.copyAll();
   assert.ok(isMadeFromIt());
+});
+
+test("copies that came here open for everyone are closed as mag opens, whatever became of their transcripts, and say what they said", async () => {
+  const { root, open, transcript, copied, copyFile } = shop([{ id: "one" }]);
+  writeFileSync(transcript("one"), TALK);
+  await open().memory.copyAll();
+  const places = [dirname(dirname(copyFile("one"))), dirname(copyFile("one")), copyFile("one")];
+  const nothing = () => undefined;
+  const isGone = () => rmSync(transcript("one"));
+  const cannotBeRead = () => writeFileSync(copyFile("one"), "{}");
+  for (const happens of [nothing, isGone, cannotBeRead]) {
+    happens();
+    const before = copied("one");
+    for (const place of places) {
+      chmodSync(place, 0o755);
+      await open().memory.copyAll();
+      assert.deepEqual(places.map(path => statSync(path).mode & 0o777), [0o700, 0o700, 0o600], happens.name);
+    }
+    assert.equal(copied("one"), before, happens.name);
+  }
+  // A link there is not mag's, nor is what it leads to.
+  const outside = join(root, "prices.json");
+  writeFileSync(outside, "[]");
+  chmodSync(outside, 0o644);
+  symlinkSync(outside, join(dirname(copyFile("one")), "prices.json"));
+  await open().memory.copyAll();
+  assert.equal(statSync(outside).mode & 0o777, 0o644);
 });
 
 test("what was written while a transcript was read for its copy is read at the next opening, also when the file got its old time again", async () => {
