@@ -226,8 +226,10 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     };
   };
   const anyOpen = tree.nodes.some(n => n.open);
-  const foldAll = () =>
+  const foldAll = () => {
+    if (anyOpen) setExpanded(new Set());
     setFolded(anyOpen ? Object.fromEntries(flatten(root).slice(1).map(t => [t.path, true])) : {});
+  };
 
   const row: RowProps = {
     ...props,

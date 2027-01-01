@@ -411,11 +411,35 @@ test("the arrow of a topic the filter leaves out lists all its open sessions; fo
       // After the switch only what is remembered of the clicks is left, and that opens nothing.
       assert.deepEqual(returns({ folded: opened.folded }), shutOne);
     }
-    // One with something listed folds as ever, and has what was listed in full once it is open again.
+    // One with something listed is remembered as folded, and open again it lists what the filter asks for.
     const inFull = click("shop", { ...UNTOUCHED, expanded: new Set(["shop"]) });
-    assert.deepEqual([inFull.folded, [...inFull.expanded]], [{ shop: true }, ["shop"]]);
-    assert.deepEqual(ids(shopRows({ sessions, filter, ...click("shop", inFull) })), ["prices", "names"]);
+    assert.deepEqual([inFull.folded, [...inFull.expanded]], [{ shop: true }, []]);
+    const shop = shopNode({ sessions, filter, ...click("shop", inFull) });
+    assert.deepEqual([ids(shop?.rows ?? []), shop?.rest], [["prices"], 1]);
   }
+});
+
+test("a topic folded with the session on screen in it is listed in full no more: an answer there later does not bring the others back", () => {
+  const sessions = [session("refund rules", "shop/returns", OLD), session("labels", "shop/returns", OLD)];
+  const click = (patch: Partial<TreeInput>, folds: Folds): Folds => {
+    const held = buildTree(input({ root: SHOP, now: NOW, sessions, ...patch, ...folds })).listed;
+    const node = shopNode({ sessions, ...patch, ...folds, held }, "shop/returns");
+    assert.ok(node?.foldable);
+    return foldTopic(node, { ...folds, held });
+  };
+  const returns = (patch: Partial<TreeInput>) => {
+    const node = shopNode({ sessions, ...patch }, "shop/returns");
+    return [node?.open, ids(node?.rows ?? []), node?.rest];
+  };
+  const onScreen: Partial<TreeInput> = { keep: "labels" };
+  const opened = click({}, UNTOUCHED);
+  assert.deepEqual(returns({ ...opened, ...onScreen }), [true, ["refund rules", "labels"], 0]);
+  const shutAgain = click(onScreen, opened);
+  assert.deepEqual(returns({ ...shutAgain, ...onScreen }), [false, [], 0]);
+  // The person went to another page, and one of the two answered.
+  const answered: Partial<TreeInput> = { sessions: sessions.map(s => (s.id === "labels" ? { ...s, ...UNREAD } : s)) };
+  assert.deepEqual(returns({ ...shutAgain, ...answered, held: [] }), [false, [], 0]);
+  assert.deepEqual(returns({ ...click(answered, { ...shutAgain, held: [] }), ...answered }), [true, ["labels"], 1]);
 });
 
 test("a quiet parent is there for the way down to a listed child, and says so", () => {

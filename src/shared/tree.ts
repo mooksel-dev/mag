@@ -84,15 +84,18 @@ export const isHeldStill = (listed: readonly string[], now: { readonly over: boo
 type Folds = Pick<TreeInput, "folded" | "expanded" | "held">;
 
 /**
- * After a click on the arrow of a topic's row. One the filter leaves out is open for as long as it is listed in full, and
- * that is not remembered: opened once, it would list its old sessions on every later day.
+ * After a click on the arrow of a topic's row. Folding it ends the list in full, however that was asked for. One the
+ * filter leaves out is open for as long as it is listed in full, and that is not remembered: opened once, it would list
+ * its old sessions on every later day.
  */
 export const foldTopic = (node: TopicNode, { folded, expanded, held }: Folds): Folds => {
   const path = node.topic.path;
-  if (node.isLeftOut && node.open) {
-    return { folded, expanded: new Set([...expanded].filter(key => key !== path)), held: held.filter(id => !node.inside.some(s => s.id === id)) };
-  }
-  return { folded: { ...folded, [path]: node.open }, expanded: node.isLeftOut ? new Set([...expanded, path]) : expanded, held };
+  if (!node.open) return { folded: { ...folded, [path]: false }, expanded: node.isLeftOut ? new Set([...expanded, path]) : expanded, held };
+  return {
+    folded: node.isLeftOut ? folded : { ...folded, [path]: true },
+    expanded: new Set([...expanded].filter(key => key !== path)),
+    held: held.filter(id => !node.inside.some(s => s.id === id && s.topic === path)),
+  };
 };
 
 const PUT_AWAY_SHOWN = 3;

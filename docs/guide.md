@@ -80,12 +80,12 @@ How mag looks and what each part does. The memory of a topic and how its session
   stopped or has something you have not read, however old. Older runs of a schedule that stopped or were not read have
   no row of their own: the latest run is listed with their number, as "+2". An open session that is there only because a
   listed one stands under it is dimmer. How many more open sessions a topic has is a line under those that are listed,
-  "7 more…": a click lists them too, until you press the switch again. A topic with none listed and no topics under it
-  is shut, with their number on its row: its arrow lists them all, until you fold it or press the switch again. A session
-  that would leave the list stays while you have it open, while the pointer is over the tree, and while its menu or the
-  field for its name is open. All lists every session with the time since it was last used, the closed ones dimmer. In
-  each of them a session whose parent was closed, deleted or moved to another topic stands by itself, until a new session
-  takes it over.
+  "7 more…": a click lists them too. A topic with none listed and no topics under it is shut, with their number on its
+  row: its arrow lists them all. Either holds until you fold the topic or press the switch again. A session that would
+  leave the list stays while you have it open, while the pointer is over the tree, and while its menu or the field for
+  its name is open. All lists every session with the time since it was last used, the closed ones dimmer. In each of
+  them a session whose parent was closed, deleted or moved to another topic stands by itself, until a new session takes
+  it over.
 - **Folding a session.** One with others under it has an arrow before its mark (← and → do the same): it folds them into
   its row, and mag remembers that on this computer. Nothing else changes: they go on, and what you have not read stays
   unread. The row then says how many sessions it hides, as "+9". Beside that stands the most important of what they
