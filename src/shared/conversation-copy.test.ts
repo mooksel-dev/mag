@@ -181,8 +181,8 @@ test("a question that stood when its transcript was deleted takes its answer fro
   const after = readTranscript([runs[1], asks[1], user("u2", "Order ink")].join("\n"));
   for (const items of [withLost(after.items, copy, after), nextCopy(after.items, copy, after)]) {
     assert.deepEqual(items.map(i => i.id), ["u1", "t1", "q", "u2"]);
-    assert.deepEqual(items.map(i => i.kind === "tool" && [i.done, cardOf(i)?.text]), [false, [true, undefined], [true, "Recycled"], false]);
-    // Of a step nothing but that it is done, as in every copy.
+    assert.deepEqual(items.map(i => i.kind === "tool" && [i.summary, i.done, cardOf(i)?.text]), [false, ["Count the paper", true, undefined], ["Which paper?", true, "Recycled"], false]);
+    // Of a step its own words and that it is done, as in every copy.
     assert.ok(!JSON.stringify(items).includes(SECRET));
     assert.deepEqual(nextCopy(after.items, items, after), nextCopy(after.items, copy, after));
   }

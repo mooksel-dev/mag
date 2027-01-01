@@ -120,10 +120,13 @@ export const withLost = (now: readonly ChatItem[], copy: readonly ChatItem[], { 
   const placeOf = new Map(stays.flatMap(top => (top.kind === "left" ? [top, ...top.items] : [top]).map(item => [item.id, top.id] as const)));
   const isLost = (item: ChatItem): boolean =>
     item.kind === "left" ? item.items.every(isLost) : !placeOf.has(item.id) && (shown.has(item.id) || (!holds(item.id) && !holds(lineOf(item.id))));
-  /** A question that stood when the transcript was deleted has its answer in the one that came after. */
+  /**
+   * A question that stood when the transcript was deleted has its answer in the one that came after. Another step has
+   * only that it is done: what came back from it is in no copy.
+   */
   const answered = (item: ChatItem): ChatItem => {
     const back = item.kind === "tool" && !item.done ? cameBack(item.id) : undefined;
-    return item.kind === "tool" && back ? keptTool({ ...item, ...back }) : item;
+    return item.kind === "tool" && back ? { ...item, ...back, result: TALK.has(item.name) ? back.result : "" } : item;
   };
   const behind = new Map<string, readonly ChatItem[]>();
   const START = "";
