@@ -359,8 +359,9 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   moment, a cron line, or none: then it runs by hand. The model, the effort and the permission mode are the schedule's
   own. A new one offers Auto: in a mode that asks, a run stops at the first permission and waits for you.
 - **It lives on the topic's page,** and on the pages of the topics above, with its times, its next run and what the
-  last one said. Its own page lists the runs by day, also the old ones, and any of them opens as it was. Settings is
-  there too, with the next three times; while the schedule is off, they are those it has once it is turned on.
+  last one said. Its own page lists the runs by day, also the old ones, each with what it said last or why it stopped,
+  and any of them opens as it was. Settings is there too, with the next three times; while the schedule is off, they are
+  those it has once it is turned on.
 - **In the tree** a run stands among the topic's sessions, with a clock that leads to the schedule. All always has the
   latest open one; Day and Last 15 list it by the same rule as any session. Older ones that stopped or were not read
   are a number on the latest. The schedule's line on the topic's page says what the last run came to. A run is an

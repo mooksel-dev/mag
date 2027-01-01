@@ -1,12 +1,12 @@
 import React from "react";
 import { agentsWords, type AgentCall } from "../../shared/agents.ts";
-import { sessionsFrom, waitsIn } from "../../shared/results.ts";
+import { sessionsFrom, standingLines } from "../../shared/results.ts";
 import { nextLabel } from "../../shared/schedule.ts";
 import { findMessages, myMessages, outcomes, type Said } from "../../shared/session-index.ts";
-import { firstLine, isTimer, markOf, waitsLine } from "../../shared/status.ts";
+import { firstLine, isTimer, markOf } from "../../shared/status.ts";
 import { clock, shortClock } from "../../shared/time.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
-import { titlesTo } from "../../shared/tree.ts";
+import { findTopic, titlesTo } from "../../shared/tree.ts";
 import { rolesOf } from "../../shared/roles.ts";
 import type { BackgroundTask, Chat, Schedule, Session, Topic } from "../../shared/types.ts";
 import { AgentRow, AgentsContext, type SessionAgents } from "./agents.tsx";
@@ -114,7 +114,7 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
             </Section>
           )
         : null}
-      {open.length + closed.length > 0 ? <Sessions open={open} closed={closed} onSession={props.onSession} /> : null}
+      {open.length + closed.length > 0 ? <Sessions open={open} closed={closed} titleOf={path => findTopic(props.tree, path)?.title ?? path} onSession={props.onSession} /> : null}
       {agents.calls.length > 0 ? <Agents agents={agents} /> : null}
       {running.length > 0
         ? (
@@ -206,6 +206,7 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
 type SessionsProps = {
   readonly open: readonly Session[];
   readonly closed: readonly Session[];
+  titleOf(topic: string): string;
   onSession(id: string): void;
 };
 
@@ -215,7 +216,7 @@ const Sessions: React.FC<SessionsProps> = (props) => {
   const row = (s: Session) => {
     const mark = markOf(s);
     return (
-      <button key={s.id} className={`prow ${mark} ${s.hidden ? "old" : ""}`} title={[s.name, waitsLine(waitsIn(s)), s.lastMessage].filter(Boolean).join("\n\n")} onClick={() => props.onSession(s.id)}>
+      <button key={s.id} className={`prow ${mark} ${s.hidden ? "old" : ""}`} title={[s.name, ...standingLines(s, props.titleOf)].join("\n\n")} onClick={() => props.onSession(s.id)}>
         <SessionDot session={s} />
         <span className="x">{s.name}</span>
         <span className="m">{WORDS[mark] ?? shortClock(s.lastActiveAt)}</span>
