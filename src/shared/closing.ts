@@ -41,9 +41,9 @@ const curly = (name: string): string => `“${name}”`;
 const straight = (name: string): string => `"${name.replace(/"/g, "'")}"`;
 
 /** "its turn, 2 agents (“Check the prices”, “Read the list”), the command “pnpm dev”"; "" for nothing. */
-const goingWords = (was: Going, quote = curly): string =>
+const goingWords = (was: Going, quote = curly, turn = "its turn"): string =>
   [
-    inTurn(was) ? "its turn" : "",
+    inTurn(was) ? turn : "",
     was.goesOnAt ? `the wait for the usage limit (it was to go on by itself ${atAbout(was.goesOnAt)})` : "",
     ...[...Object.keys(KINDS), ""].map((kind) => {
       const tasks = was.background.filter(t => kindOf(t) === kind);
@@ -57,16 +57,28 @@ export const stoppedIn = (session: Session): Stopped | null => {
   return stopped && (session.began ?? "") <= stopped.at && goingWords(stopped) !== "" ? stopped : null;
 };
 
-/** At the end of its chat. What each of them had come to by then nobody told mag. */
-export const stoppedLine = (stopped: Stopped): string =>
-  `Still going when ${WHEN[stopped.how]}, ${clock(stopped.at)}: ${goingWords(stopped)}.${inTurn(stopped) ? " What it had started in that turn mag does not know." : ""}`;
+/** The title of the topic it started again in, which it still goes by once it was moved on from there; "" when that one is deleted. */
+export const startedAgainIn = ({ goesBy, topic }: Session, titleOf: (topic: string) => string): string => {
+  const now = goesBy ? goesBy.topic : topic;
+  return now === null ? "" : titleOf(now);
+};
+
+const inTopic = (title: string): string => title && ` in ${title}`;
+
+/** At the end of its chat; "" when nothing stopped. What else ran in its turn nobody told mag. */
+export const stoppedLine = (session: Session, titleOf: (topic: string) => string): string => {
+  const stopped = stoppedIn(session);
+  if (!stopped) return "";
+  const where = stopped.how === "started-again" ? inTopic(startedAgainIn(session, titleOf)) : "";
+  return `Stopped when ${WHEN[stopped.how]}${where}, ${clock(stopped.at)}: ${goingWords(stopped, curly, "its turn with all that ran in it")}.`;
+};
 
 /** The same for an agent: in a list of sessions, and for a session that goes on from this one. */
 export const stoppedNote = (stopped: Stopped): string =>
   `When ${WHEN[stopped.how]}, at ${momentOf(stopped.at)}, this was still going and was stopped: ${goingWords(stopped, straight)}. How far it had got is not known${inTurn(stopped) ? ", nor what else that turn had started" : ""}.`;
 
 /** Why it is not at work any more, in a line of a list. `topic`: the title of the one it started again in, when that is known. */
-export const startedAgainWords = (topic = ""): string => `It was cut off when it started again${topic && ` in ${topic}`}`;
+export const startedAgainWords = (topic = ""): string => `It was cut off when it started again${inTopic(topic)}`;
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 

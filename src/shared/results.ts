@@ -1,5 +1,5 @@
 import { askWords } from "./asks.ts";
-import { startedAgainWords } from "./closing.ts";
+import { startedAgainIn, startedAgainWords } from "./closing.ts";
 import { needWords, openNeeds } from "./needs.ts";
 import { endedWords } from "./process-end.ts";
 import { firstLine, isCutByStartingAgain, markOf, waitsLine, waitsOf, type Mark, type Wait } from "./status.ts";
@@ -122,11 +122,7 @@ export const whyStopped = (session: Session, titleOf: (topic: string) => string)
   const { began = "", ended, saidAt = "", lastMessage } = session;
   // Only a start that failed left words of its own.
   if (ended) return [endedWords(ended).title, firstLine(ended.said)].filter(Boolean).join(": ");
-  if (isCutByStartingAgain(session)) {
-    // It goes by the topic it started again in, also once it was moved on from there.
-    const { topic } = session.goesBy ?? session;
-    return startedAgainWords(topic === null ? "" : titleOf(topic));
-  }
+  if (isCutByStartingAgain(session)) return startedAgainWords(startedAgainIn(session, titleOf));
   // The harness's own words for an error are the last thing said in that turn; an answer from before it is no reason.
   return (saidAt >= began && lastMessage) || "Its turn broke off on an error";
 };

@@ -404,6 +404,7 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
     if (value.kind === "terminal") props.onTerminal();
   };
 
+  const titleOf = (topic: string): string => findTopic(props.tree, topic)?.title ?? topic;
   // Whose agent started it, which is not always the one it stands under; one the person started has only that.
   const from = props.by ?? props.parent ?? sessions.find(s => s.id === session.continues);
   const lead = props.by
@@ -509,11 +510,11 @@ export const ChatView: React.FC<ChatViewProps> = (props) => {
               </div>
             ))}
           <AskedBefore session={session} />
-          <NeedsCard session={session} titleOf={topic => findTopic(props.tree, topic)?.title ?? topic} />
+          <NeedsCard session={session} titleOf={titleOf} />
           {asks.map(a => (
             <AskCard key={a.id} ask={a} onAnswer={value => answer(a, value)} onTerminal={() => answer(a, { kind: "terminal" })} />
           ))}
-          <StoppedNote session={session} onGoOn={canGoOn ? () => sendNow(GO_ON) : undefined} />
+          <StoppedNote session={session} titleOf={titleOf} onGoOn={canGoOn ? () => sendNow(GO_ON) : undefined} />
           {session.hidden ? <ClosedCard session={session} onOpenAgain={props.onOpenAgain} onContinue={props.onContinue} /> : null}
           {screen.ask ? <ScreenCard ask={screen.ask} busy={screen.busy} onPick={screen.pick} onTerminal={props.onTerminal} /> : null}
         </div>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closingWords, deletingWords, stoppedIn, stoppedLine, stoppedNote } from "./closing.ts";
+import { closingWords, deletingWords, stoppedLine, stoppedNote } from "./closing.ts";
 import { atAbout, clock } from "./time.ts";
 import type { BackgroundTask, Session } from "./types.ts";
 
@@ -46,27 +46,30 @@ test("what stops is named by its kind; of many the first are, and a turn is said
 });
 
 test("after it was closed the chat says what was still going, and when, until it was started again, by whichever mag", () => {
+  const line = (stopped: Session["stopped"], more: Partial<Session> = {}) => stoppedLine(row("a", { stopped, ...more }), titleOf);
   const closed = row("a", { hidden: true, status: "closed", began: at(1), stopped: { status: "working", background: AGENTS, at: at(5), how: "closed" } });
-  const stopped = stoppedIn(closed);
-  assert.equal(stopped && stoppedLine(stopped), `Still going when it was closed, ${clock(at(5))}: its turn, 2 agents (“Check the prices”, “Read the list”). What it had started in that turn mag does not know.`);
+  assert.equal(stoppedLine(closed, titleOf), `Stopped when it was closed, ${clock(at(5))}: its turn with all that ran in it, 2 agents (“Check the prices”, “Read the list”).`);
   const server = { status: "your-turn", background: [SERVER], at: at(5), how: "closed" } as const;
-  assert.equal(stoppedLine(server), `Still going when it was closed, ${clock(at(5))}: the command “pnpm dev”.`);
+  assert.equal(line(server), `Stopped when it was closed, ${clock(at(5))}: the command “pnpm dev”.`);
   // With the moment of the close, which is not that of its last answer.
   assert.equal(stoppedNote(server), "When it was closed, at 2030-03-12 10:05 UTC, this was still going and was stopped: the command \"pnpm dev\". How far it had got is not known.");
   // Its process was ended to start it again in another topic.
   const again = { ...server, how: "started-again" } as const;
-  assert.equal(stoppedLine(again), `Still going when it started again, ${clock(at(5))}: the command “pnpm dev”.`);
+  assert.equal(line(again), `Stopped when it started again in Refunds, ${clock(at(5))}: the command “pnpm dev”.`);
+  // It was moved on since, and still goes by that topic; or that one is deleted.
+  assert.equal(line(again, { topic: "warehouse", goesBy: { topic: "refunds", isIdle: true } }), line(again));
+  assert.equal(line(again, { goesBy: { topic: null, isIdle: true } }), `Stopped when it started again, ${clock(at(5))}: the command “pnpm dev”.`);
   assert.equal(stoppedNote(again), "When it started again, at 2030-03-12 10:05 UTC, this was still going and was stopped: the command \"pnpm dev\". How far it had got is not known.");
   // A mag up to 0.4 started it and did not take this off the row.
-  assert.equal(stoppedIn({ ...closed, began: at(6) }), null);
-  assert.equal(stoppedIn(row("b")), null);
+  assert.equal(stoppedLine({ ...closed, began: at(6) }, titleOf), "");
+  assert.equal(stoppedLine(row("b"), titleOf), "");
 });
 
 test("closing one that waits for the usage limit ends that wait, and says so before and after", () => {
   const goesOn = { at: at(50), after: "x", model: "", mode: "" } as const;
   const wait = `the wait for the usage limit (it was to go on by itself ${atAbout(at(50))})`;
   assert.deepEqual(closingWords(row("a", { failed: true, goesOn, background: [SERVER] }), [], titleOf), [`Stops: ${wait}, the command “pnpm dev”.`]);
-  assert.equal(stoppedLine({ status: "your-turn", background: [], goesOnAt: at(50), at: at(5), how: "closed" }), `Still going when it was closed, ${clock(at(5))}: ${wait}.`);
+  assert.equal(stoppedLine(row("a", { stopped: { status: "your-turn", background: [], goesOnAt: at(50), at: at(5), how: "closed" } }), titleOf), `Stopped when it was closed, ${clock(at(5))}: ${wait}.`);
 });
 
 test("deleting one that went on from a report: what else comes of that work goes back to the session that gave it", () => {
