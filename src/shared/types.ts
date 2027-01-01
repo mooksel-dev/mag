@@ -399,6 +399,8 @@ export type Session = StartedFrom & {
   readonly needs?: readonly Need[];
   /** The sessions it gave work to that are not done: the end of one brings it back by itself. */
   readonly waits?: readonly Awaited[];
+  /** All the sessions it gave work to, by their ids, whatever came of it. */
+  readonly gaveTo?: readonly string[];
   /** A run of a schedule: when its process ended in the middle of a turn. What that turn said last is no answer. */
   readonly turnsCutAt?: readonly string[];
   /** The topic it stands in was made of it, and it was not asked yet to write what that is. */

@@ -347,7 +347,7 @@ export const createEnds = (deps: EndsDeps) => {
       untold(id).some(e => isPartFor(id, given.partOfEnd(id, e), work))
       || all.some(s => s.id !== id && giversOf(s.id).has(id) && outIn(s, m => given.giverOf(m) === id && isPartFor(id, m, work), seen).length > 0);
 
-    return { outIn, stillWaits };
+    return { giversOf, outIn, stillWaits };
   };
 
   const stillWaits = (id: string, work: Message | null): boolean => lookAround().stillWaits(id, work);
@@ -380,6 +380,16 @@ export const createEnds = (deps: EndsDeps) => {
     return all;
   };
 
+  /** The sessions each one gave work to, whatever came of it. */
+  const gaveTo = (): ReadonlyMap<string, readonly string[]> => {
+    const all = new Map<string, readonly string[]>();
+    const { giversOf } = lookAround();
+    for (const { id } of deps.list()) {
+      for (const giver of giversOf(id)) if (giver) all.set(giver, [...(all.get(giver) ?? []), id]);
+    }
+    return all;
+  };
+
   /** The report a session was started from. What comes of that work after it is told as ever. */
   const reportAtStart = ({ tookWork = [] }: Pick<Session, "tookWork">): End | undefined => {
     const work = tookWork.find(w => w.report);
@@ -396,6 +406,7 @@ export const createEnds = (deps: EndsDeps) => {
   return {
     look,
     waits,
+    gaveTo,
 
     /** What a session gave to others: what is owed to it still, and the reports it was told, the newest first. */
     handedOut(id: string): { readonly work: readonly OwedWork[]; readonly reports: readonly ToldReport[] } {

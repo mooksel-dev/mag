@@ -6,7 +6,7 @@ import { firstLine, isCutByStartingAgain, markOf, waitsLine, waitsOf, type Mark,
 import { dayLabel } from "./time.ts";
 import { countMarks, currentIn, isLive, isWithin, workIn } from "./tree.ts";
 import type { Report, Schedule, Session, Topic } from "./types.ts";
-import { isOf } from "./whose.ts";
+import { isOf, isUnder } from "./whose.ts";
 
 // What came of the work in a topic and in the topics under it: the tree beside the page says which sessions there are,
 // the page says what each one came to.
@@ -82,12 +82,14 @@ const FIRST: readonly Mark[] = ["needs", "failed", "unread", "working", "waits",
 
 /**
  * What a session handed out to other sessions: those started from it, by the person or by its agent, or that it took over,
- * and those it gave work to that are not done. The ones that wait for the person come first, then what is new, what works, and the rest.
+ * and those it gave work to. The ones that wait for the person come first, then what is new, what works, and the rest.
  */
 export const sessionsFrom = (session: Session, sessions: readonly Session[]): Own => {
-  const given = new Set(session.waits?.map(w => w.id));
+  const waited = new Set(session.waits?.map(w => w.id));
+  // One that was under it and was taken over since is the other one's, unless it still works for this one.
+  const isGiven = (s: Session): boolean => waited.has(s.id) || (session.gaveTo?.includes(s.id) === true && !isUnder(s, session.id, sessions));
   const from = sessions
-    .filter(s => s.id !== session.id && (isOf(s, session.id, sessions) || given.has(s.id)))
+    .filter(s => s.id !== session.id && (isOf(s, session.id, sessions) || isGiven(s)))
     .sort((a, b) => FIRST.indexOf(markOf(a)) - FIRST.indexOf(markOf(b)) || b.lastActiveAt.localeCompare(a.lastActiveAt));
   return { open: from.filter(isLive), closed: from.filter(s => !isLive(s)) };
 };

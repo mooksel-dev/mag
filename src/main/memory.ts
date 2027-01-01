@@ -1248,6 +1248,7 @@ export const createMemory = (deps: MemoryDeps) => {
 
     /** The sessions that wait for work they gave to others. */
     waits: ends.waits,
+    gaveTo: ends.gaveTo,
     /** What came to its end, and who has to hear of it. */
     ends,
     standing: deps.standing,

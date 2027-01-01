@@ -1084,6 +1084,15 @@ test("who waits for whom: until the given work is over, and not when the person 
   assert.equal(memory.waits().size, 0);
 });
 
+test("whom a session gave work to is known also when that work is done; a report to the one above is no work given", () => {
+  const { memory, say } = setUp([GIVER, session("work", { by: "giver", status: "working" }), session("other")]);
+  say("work", "Do the English version", "agent", "giver");
+  say("other", "Read it over", "agent", "giver");
+  say("giver", "Half of it is done", "agent", "work");
+  memory.told("other", said("It reads well."));
+  assert.deepEqual([...memory.gaveTo()], [["giver", ["work", "other"]]]);
+});
+
 test("the words of the person count for a session under theirs; a short answer only for what was just asked", () => {
   const { memory, say } = setUp([GIVER, session("work", { by: "giver", parent: "giver" })]);
   say("giver", "Open sessions as you need them");

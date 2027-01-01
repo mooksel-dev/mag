@@ -318,8 +318,8 @@ How mag looks and what each part does. The memory of a topic and how its session
   has one line for each session it has to do with there: the one it works for (that one waits for what comes of it), the
   one whose agent started it, the one it stands under, the one it took over from and the one it continues. A session that
   is several of these has the first of them in its line and the rest in the tooltip. Sessions from here are those started
-  from it or taken over by it, and those it gave work to while they are at it: the ones that need you first, what is done
-  and what you closed behind a line. Agents are those at work, and in a line how the others ended. Still running is what
+  from it or taken over by it, and those it gave work to, in any topic: the ones that need you first, what is done and
+  what you closed behind a line. Agents are those at work, and in a line how the others ended. Still running is what
   it left behind: a command, a timer with its next time. Then come the schedules of its topic, the files and pull
   requests that came out, the messages you wrote (not a schedule's recipe, nor what another session gave it), and what a
   session of the topic gets. What there is none of is not named; a topic without a schedule has New schedule at the end.

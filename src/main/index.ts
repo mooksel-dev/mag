@@ -437,11 +437,12 @@ const openWorkspace = (root: string): Workspace => {
 
 const statusOf = (id: string): Session["status"] | undefined => current?.sessions.list().find(s => s.id === id)?.status;
 
-/** With what only the memory knows: what each waits for of the work it gave to others, whether it missed a message, whether it asked which of two statements holds, when the person last wrote there, and which topic it goes by when that is another one. */
+/** With what only the memory knows: whom each gave work to and what of that it waits for, whether it missed a message, whether it asked which of two statements holds, when the person last wrote there, and which topic it goes by when that is another one. */
 const withMemory = (list: readonly Session[]): readonly Session[] => {
   if (!current) return list;
   const { memory, sessions } = current;
   const waits = memory.waits();
+  const gaveTo = memory.gaveTo();
   const asksWhich = memory.asksWhich();
   return list.map((s) => {
     const missed = memory.missed(s.id);
@@ -449,6 +450,7 @@ const withMemory = (list: readonly Session[]): readonly Session[] => {
     return {
       ...s,
       ...(waits.has(s.id) && { waits: waits.get(s.id) }),
+      ...(gaveTo.has(s.id) && { gaveTo: gaveTo.get(s.id) }),
       ...(missed && { missed }),
       ...(asksWhich.has(s.id) && { asksWhich: true as const }),
       wrote: memory.lastWrote(s.id),

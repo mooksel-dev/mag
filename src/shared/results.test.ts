@@ -213,7 +213,7 @@ test("A topic under this one says of a report that waits there for a closed sess
 });
 
 test("What a session handed out: started from it, by the person or its agent, or given work, those that need the person first", () => {
-  const lead = session("lead", "shop", at(26, 9), { by: "boss", waits: [{ id: "mail", name: "The mail" }] });
+  const lead = session("lead", "shop", at(26, 9), { by: "boss", waits: [{ id: "mail", name: "The mail" }], gaveTo: ["mail", "stock", "prices"] });
   const sessions = [
     session("boss", "shop", at(26, 9)),
     lead,
@@ -221,9 +221,14 @@ test("What a session handed out: started from it, by the person or its agent, or
     session("works", "shop", at(26, 8), { parent: "lead", status: "working" }),
     session("asks", "talk", at(25, 9), { by: "lead", status: "needs-you" }),
     session("mail", "shop/mail", at(26, 9), { unread: true }),
+    // It was given work, which is done.
+    session("stock", "warehouse", at(25, 8)),
+    // It was under this one, and another session took it over.
+    session("prices", "shop", at(25, 7), { parent: "lead" }),
+    session("next", "shop", at(26, 13), { tookOver: ["prices"] }),
     session("closed", "shop", at(24, 9), { parent: "lead", hidden: true }),
     session("under", "shop", at(26, 9), { parent: "done" }),
   ];
   const { open, closed } = sessionsFrom(lead, sessions);
-  assert.deepEqual([ids(open), ids(closed)], [["asks", "mail", "works", "done"], ["closed"]]);
+  assert.deepEqual([ids(open), ids(closed)], [["asks", "mail", "works", "done", "stock"], ["closed"]]);
 });
