@@ -157,19 +157,19 @@ export const standingLines = (session: Session, titleOf: (topic: string) => stri
 export type Branch = {
   /** The sessions the person works with there. */
   readonly live: readonly Session[];
-  /** How many of them wait for the person, broke off, were not read, work: only those there are. A report that waits there for a session the person closed is unread too. */
+  /** How many of them wait for the person, broke off, were not read, work: only those there are. */
   readonly marks: readonly { readonly mark: "needs" | "failed" | "unread" | "working"; readonly count: number }[];
+  /** How many reports wait there for a session the person closed, besides those whose own session is unread there. */
+  readonly reports: number;
 };
 
 export const branchOf = (topic: Topic, sessions: readonly Session[], schedules: readonly Schedule[], reports: readonly Report[] = []): Branch => {
   const live = currentIn(sessions.filter(s => isWithin(topic.path, s.topic)), schedules).filter(isLive);
-  const counted = countMarks(live);
-  const waiting = reports.filter(r => isWithin(topic.path, r.topic));
-  // The session a report is of stands there once, with the report.
-  const both = live.filter(s => markOf(s) === "unread" && waiting.some(r => r.session === s.id));
-  const counts = { ...counted, unread: counted.unread - both.length + waiting.length };
+  const counts = countMarks(live);
+  const unread = new Set(live.filter(s => markOf(s) === "unread").map(s => s.id));
   return {
     live,
     marks: (["needs", "failed", "unread", "working"] as const).map(mark => ({ mark, count: counts[mark] })).filter(m => m.count > 0),
+    reports: reports.filter(r => isWithin(topic.path, r.topic) && !unread.has(r.session)).length,
   };
 };

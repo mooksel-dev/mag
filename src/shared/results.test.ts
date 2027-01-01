@@ -194,10 +194,10 @@ test("A topic under the page says how it stands with all that is under it", () =
   const branch = branchOf(shop, sessions, []);
   assert.deepEqual(branch.marks, [{ mark: "needs", count: 1 }, { mark: "unread", count: 1 }, { mark: "working", count: 1 }]);
   assert.equal(branch.live.length, 4);
-  assert.deepEqual(branchOf(topic("empty"), sessions, []), { live: [], marks: [] });
+  assert.deepEqual(branchOf(topic("empty"), sessions, []), { live: [], marks: [], reports: 0 });
 });
 
-test("A topic under this one says of a report that waits there for a closed session, once with the session it is of", () => {
+test("A topic under this one counts as unread what the tree marks so, and the reports that wait there for a closed session apart", () => {
   const sessions = [
     session("asked", "audit", at(26, 8), { hidden: true }),
     session("did", "shop", at(26, 9), { unread: true }),
@@ -205,11 +205,15 @@ test("A topic under this one says of a report that waits there for a closed sess
   ];
   const report = (of: string, where: string) => ({ id: of, session: of, to: "asked", topic: where }) as Report;
   const reports = [report("did", "audit"), report("read", "audit/prices")];
-  const unread = (path: string) => branchOf(topic(path), sessions, [], reports).marks;
-  assert.deepEqual(unread("audit"), [{ mark: "unread", count: 2 }]);
-  assert.deepEqual(unread("audit/prices"), [{ mark: "unread", count: 1 }]);
-  assert.deepEqual(unread("shop"), [{ mark: "unread", count: 1 }]);
-  assert.deepEqual(branchOf(topic("shop"), sessions, [], [report("did", "shop")]).marks, [{ mark: "unread", count: 1 }]);
+  const said = (path: string, waiting = reports) => {
+    const { marks, reports: count } = branchOf(topic(path), sessions, [], waiting);
+    return [marks, count];
+  };
+  assert.deepEqual(said("audit"), [[], 2]);
+  assert.deepEqual(said("audit/prices"), [[], 1]);
+  // The session is counted where it stands, and nowhere else.
+  assert.deepEqual(said("shop"), [[{ mark: "unread", count: 1 }], 0]);
+  assert.deepEqual(said("shop", [report("did", "shop")]), [[{ mark: "unread", count: 1 }], 0]);
 });
 
 test("What a session handed out: started from it, by the person or its agent, or given work, those that need the person first", () => {

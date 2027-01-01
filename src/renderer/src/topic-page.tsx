@@ -119,6 +119,10 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
   );
   /** Under "Needs you" and "Stopped": what it said last came before that, so its time is when it was active last. */
   const markedRow = (s: Session) => row(s, shortClock(s.lastActiveAt), true);
+  const reportRow = (r: Report) => {
+    const from = sessions.find(s => s.id === r.session);
+    return <ReportRow key={r.id} report={r} place={from ? placeOf(from) : ""} onOpen={props.onSession} onContinue={() => props.onContinue(r.id)} />;
+  };
 
   return (
     <>
@@ -167,7 +171,7 @@ export const TopicSections: React.FC<TopicSectionsProps> = (props) => {
         {unread.length + reports.length > 0
           ? (
               <Section title="Unread">
-                <Rows shown={NEWS_SHOWN}>{[...reports.map(r => <ReportRow key={r.id} report={r} onOpen={props.onSession} onContinue={() => props.onContinue(r.id)} />), ...unread.map(s => row(s))]}</Rows>
+                <Rows shown={NEWS_SHOWN}>{[...reports.map(reportRow), ...unread.map(s => row(s))]}</Rows>
               </Section>
             )
           : null}
@@ -311,12 +315,14 @@ const AskedRow: React.FC<AskedRowProps> = (props) => {
 
 type ReportRowProps = {
   readonly report: Report;
+  /** The topic its session is in, when it is not this one. */
+  readonly place: string;
   onOpen(session: string, item?: string): void;
   onContinue(): void;
 };
 
 /** A report nobody was told, since the person closed the session it is for: it leads to where it was said, and a new session can go on from it. */
-const ReportRow: React.FC<ReportRowProps> = ({ report, onOpen, onContinue }) => (
+const ReportRow: React.FC<ReportRowProps> = ({ report, place, onOpen, onContinue }) => (
   <div className="report">
     <button
       className="prow unread"
@@ -325,7 +331,7 @@ const ReportRow: React.FC<ReportRowProps> = ({ report, onOpen, onContinue }) => 
     >
       <Dot mark="unread" />
       <span className="x">
-        {report.name}
+        {[place, report.name].filter(Boolean).join(" › ")}
         <span className="came">{`For “${report.toName}”, which you closed: ${saidLine(report.said, 200)}`}</span>
       </span>
       <span className="m">{shortClock(report.at)}</span>
@@ -424,16 +430,15 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
   const { topic } = props;
   if (topic.children.length === 0) return null;
   const kids = topic.children.map((kid) => {
-    const { live, marks } = branchOf(kid, props.sessions, props.schedules, props.page.reports);
-    return { kid, live, marks, onlyYou: props.page.onlyYou.filter(item => isWithin(kid.path, item.topic)).length };
+    return { kid, ...branchOf(kid, props.sessions, props.schedules, props.page.reports), onlyYou: props.page.onlyYou.filter(item => isWithin(kid.path, item.topic)).length };
   });
-  const isQuiet = ({ marks, onlyYou }: (typeof kids)[number]): boolean => marks.length + onlyYou === 0;
+  const isQuiet = ({ marks, reports, onlyYou }: (typeof kids)[number]): boolean => marks.length + reports + onlyYou === 0;
   const [quiet, news] = [kids.filter(isQuiet), kids.filter(k => !isQuiet(k))];
   return (
     <Section title={topic.path === "" ? "Topics" : "Subtopics"}>
       <Rows shown={TOPICS_SHOWN}>
-        {news.map(({ kid, live, marks, onlyYou }) => (
-          <button key={kid.path} className={`prow ${live.length + marks.length > 0 ? "" : "dim"}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
+        {news.map(({ kid, live, marks, reports, onlyYou }) => (
+          <button key={kid.path} className={`prow ${live.length + reports > 0 ? "" : "dim"}`} title={kid.summary} onClick={() => props.onTopic(kid.path)}>
             <TopicIcon />
             <span className="x">
               {kid.title}
@@ -443,6 +448,14 @@ const Topics: React.FC<TopicSectionsProps> = (props) => {
                   {standWords(m)}
                 </span>
               ))}
+              {reports > 0
+                ? (
+                    <span className="stand">
+                      <Dot mark="unread" />
+                      {reports === 1 ? "1 report waits" : `${reports} reports wait`}
+                    </span>
+                  )
+                : null}
               {onlyYou > 0
                 ? (
                     <span className="stand">
