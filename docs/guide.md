@@ -402,7 +402,8 @@ Some of these tools run without asking, whatever the permission mode:
 - what keeps the memory, which you see under your message and can undo: `record_decision`, `no_decision`,
   `write_state`, `write_context`, `ask_which_holds`;
 - `start_session` and `update_session`: mag itself looks for your words before a session is opened or closed, and no
-  session gets a higher permission mode than the one that asks.
+  session gets a higher permission mode than the one that asks. One it asks you to open again keeps its own until you
+  have opened it.
 
 The rest goes through Claude Code's permissions, as any other tool: asked in "Ask first", decided by itself in Auto. So
 do creating and renaming a topic, writing to a session, interrupting or deleting one, everything that changes a

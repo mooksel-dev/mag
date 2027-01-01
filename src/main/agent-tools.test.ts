@@ -66,6 +66,7 @@ const setUp = (mode: PermissionMode, others: readonly Session[] = [], chat: Part
     bringBack: write("bringBack"),
     pick: write("pick"),
     async mode(id: string, wanted: PermissionMode) {
+      log.push(["mode", id, wanted]);
       return id === "asks" ? "default" : wanted;
     },
     setNeeds(id: string, next: (needs: readonly Need[]) => readonly Need[]) {
@@ -390,7 +391,7 @@ test("another model or effort for a session that is there: mag types it, and the
   assert.match((await call("update_session", { session: "me", model: "sonnet" })).text, /That is this session itself/);
   // The model it has already is no switch.
   assert.equal((await call("update_session", { session: "en", model: "opus" })).text, "It runs with Opus 5.6 already.");
-  assert.deepEqual(log, [["pick", "en", { model: sonnet, effort: "low" }, "mag"], ["pick", "off", { effort: "low" }, "mag"]]);
+  assert.deepEqual(log, [["pick", "en", { model: sonnet, effort: "low" }, "mag"], ["pick", "off", { effort: "low" }, "mag"], ["mode", "off", "plan"], ["mode", "asks", "plan"]]);
   for (const message of ["/model fable", "/effort low"]) assert.match((await call("send_message", { session: "en", message })).text, /update_session gives a session/);
   const old = setUp("default", [session("en", { info })], { tokens: 260_000, cached: { ...cached, at: "2026-12-22T08:00:00Z" } });
   assert.doesNotMatch((await old.call("update_session", { session: "en", model: "sonnet" })).text, /anew/);
@@ -433,6 +434,16 @@ test("one is closed and opened by their word; a message does not open it", async
   await call("update_session", { session: "open", active: false, quote: "Close that one" });
   await call("update_session", { session: "gone", active: true, quote: "open the old one" });
   assert.deepEqual(log, [["putAway", "open"], ["bringBack", "gone"]]);
+});
+
+test("one the person is only asked to open again keeps its permission mode until they have opened it", async () => {
+  const { log, call, said, needs } = setUp("auto", [session("gone", { hidden: true })]);
+  const { text } = await call("update_session", { session: "gone", active: true, mode: "plan" });
+  assert.match(text, /^Proposed to the person[^]+\nIts permission mode is as it was: switch it once they have opened it\.$/);
+  assert.deepEqual([needs().map(n => [n.kind, n.target]), log], [[["open", "gone"]], []]);
+  said("Open the old one again");
+  assert.equal((await call("update_session", { session: "gone", active: true, mode: "plan", quote: "Open the old one" })).text, "Done.");
+  assert.deepEqual(log, [["bringBack", "gone"], ["mode", "gone", "plan"]]);
 });
 
 test("another session's proposal is told in a line, and a question kept by a mag of before is not", async () => {

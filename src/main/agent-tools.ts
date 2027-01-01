@@ -824,8 +824,13 @@ export const agentTools = (deps: AgentToolsDeps, me: Session): ToolServer => {
         else sessions.bringBack(session.id);
       }
       const proposed = unsaid ? propose({ kind: args.active === false ? "close" : "open", text: session.name, target: session.id }, unsaid) : "";
-      const got = mode && (await sessions.mode(session.id, mode));
-      const hasOther = got === mode ? "" : `Its permission mode is "${got || "unknown"}": it cannot be switched while the session starts or asks something, nor to a mode Claude Code does not offer there.`;
+      // One the person may leave closed stays in the mode they left it in.
+      const isStillClosed = unsaid !== "" && args.active === true;
+      const got = isStillClosed ? undefined : mode && (await sessions.mode(session.id, mode));
+      const unchanged = isStillClosed
+        ? "Its permission mode is as it was: switch it once they have opened it."
+        : `Its permission mode is "${got || "unknown"}": it cannot be switched while the session starts or asks something, nor to a mode Claude Code does not offer there.`;
+      const hasOther = got === mode ? "" : unchanged;
       const still = session.id === me.id && topic !== undefined && stillGoesBy();
       const nowNamed = still ? `${still}: what belongs to ${JSON.stringify(topic)} is written with \`topic: ${JSON.stringify(topic)}\`.` : "";
       return [proposed, switched, hasOther, nowNamed].filter(Boolean).join("\n") || "Done.";
