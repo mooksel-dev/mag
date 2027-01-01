@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NOTHING_NEEDED } from "./nothing-needed.ts";
-import { backgroundAfter, briefWait, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, isWorking, markOf, nextStatus, saidLine, statusAfterSentAgent, unreadAfter, waitPieces, waitsLine, waitsOf } from "./status.ts";
+import { backgroundAfter, briefWait, failedAfter, firstLine, isBetweenTurns, isNobodys, isSentAgents, isWorking, markOf, nextStatus, saidLine, seenUntil, statusAfterSentAgent, unreadAfter, waitPieces, waitsLine, waitsOf } from "./status.ts";
 import { clock, untilAbout } from "./time.ts";
 import type { Session } from "./types.ts";
 
@@ -110,6 +110,15 @@ test("only the person's look takes unread away: a prompt may be an agent's, a sc
   assert.equal(unreadAfter(true, event("UserPromptSubmit", { prompt: "go on" })), true);
   assert.equal(unreadAfter(true, event("PostToolUse")), true);
   assert.equal(unreadAfter(false, event("UserPromptSubmit")), false);
+});
+
+test("what is new to the person begins where they went away, and after an answer they have read since", () => {
+  const went = { looked: "2026-12-28T13:34:27.215Z", saidAt: "2026-12-28T16:28:49.342Z" };
+  assert.equal(seenUntil({ ...went, unread: true }), went.looked);
+  // They read it, and mag was closed with the session before them.
+  assert.equal(seenUntil({ ...went, unread: false }), went.saidAt);
+  assert.equal(seenUntil({ ...went, looked: "2026-12-28T17:00:00.000Z" }), "2026-12-28T17:00:00.000Z");
+  assert.equal(seenUntil({ saidAt: went.saidAt }), "");
 });
 
 test("the harness's word that something ended, and a timer's own prompt, are nobody's words", () => {

@@ -198,6 +198,14 @@ export const unreadAfter = (current: boolean, event: HookEvent, woken = false): 
 };
 
 /**
+ * Until when the person saw what stands in the session, so that what came after is new to them; "" when they never went
+ * away from it. An answer that is not unread they have read, also when nothing told mag that they went: it was closed
+ * with the session before them.
+ */
+export const seenUntil = ({ looked = "", saidAt = "", unread }: Pick<Session, "looked" | "saidAt" | "unread">): string =>
+  looked && !unread && saidAt > looked ? saidAt : looked;
+
+/**
  * An error of the harness's own work between turns: it sums up a long conversation by itself, before its cache expires,
  * and on a computer that sleeps that request breaks off. Nothing the session was asked for did. Every turn begins with a
  * prompt, so the status tells the two apart.
