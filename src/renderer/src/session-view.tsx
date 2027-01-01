@@ -235,6 +235,7 @@ export const SessionView: React.FC<SessionViewProps> = (props) => {
                 schedules={props.schedules}
                 tree={props.tree}
                 items={chat.items}
+                notes={chat.notes}
                 agents={agents}
                 search={search.session === id ? search.count : 0}
                 onMessage={(message) => {

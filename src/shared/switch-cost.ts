@@ -1,4 +1,4 @@
-import { plainModel } from "./session-info.ts";
+import { plainModel, tokensLabel } from "./session-info.ts";
 import { CACHED_LONG } from "./transcript.ts";
 import type { Chat } from "./types.ts";
 
@@ -50,6 +50,17 @@ export const isWarm = ({ tokens, cached }: Read, now: number): boolean => tokens
 export const readingPrice = ({ tokens, cached }: Read, model: string): number | undefined => {
   const price = priceOf(model, tokens);
   return price === undefined ? undefined : (tokens / 1_000_000) * price * (cached?.minutes === CACHED_LONG ? TIMES_LONG : TIMES_SHORT);
+};
+
+/** What a switch costs now, above the models with their prices; "" when there is nothing to read. */
+export const switchWords = (chat: Read, now: number): string => {
+  if (chat.tokens === 0) return "";
+  const whole = `the whole chat (${tokensLabel(chat.tokens)})`;
+  const free = chat.cached?.minutes === CACHED_LONG ? "an hour" : "five minutes";
+  const words = isWarm(chat, now)
+    ? `The price beside a model is what a switch to it costs now: it has to read ${whole}. After ${free} without an answer a switch is free.`
+    : `A switch is free now. The price beside a model is what the next answer pays to read ${whole} with it.`;
+  return `${words} API prices of ${PRICES_MONTH}.`;
 };
 
 /** "$2.10", "$0.05"; "<$0.01" for less. */

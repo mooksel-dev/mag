@@ -302,12 +302,13 @@ How mag looks and what each part does. The memory of a topic and how its session
   from it or taken over by it, and those it gave work to while they are at it: the ones that need you first, what is done
   and what you closed behind a line. Agents are those at work, and in a line how the others ended. Still running is what
   it left behind: a command, a timer with its next time. Then come the schedules of its topic, the files and pull
-  requests that came out, your messages, and what a session of the topic gets. What there is none of is not named; a
-  topic without a schedule has New schedule at the end. A click leads to each of them; a file or an agent's conversation
-  opens in the place of the panel, and closing it brings the panel back as you left it. The button at the top right hides
-  it for all sessions, and then says how much is still going. In a window narrower than 1200 points the panel goes by
-  itself, so that the chat has the room, and is back once the window is wider; its button shows it there too. ⌘F shows it
-  with the cursor in its search, which looks through what you and Claude said here.
+  requests that came out, the messages you wrote (not a schedule's recipe, nor what another session gave it), and what a
+  session of the topic gets. What there is none of is not named; a topic without a schedule has New schedule at the end.
+  A click leads to each of them; a file or an agent's conversation opens in the place of the panel, and closing it
+  brings the panel back as you left it. The button at the top right hides it for all sessions, and then says how much is
+  still going. In a window narrower than 1200 points the panel goes by itself, so that the chat has the room, and is
+  back once the window is wider; its button shows it there too. ⌘F shows it with the cursor in its search, which looks
+  through what you and Claude said here.
 - **Files** open beside what you read, with a click: text to read, code in the colours of its language, a picture as
   the picture, a folder as its list, each name a way further. An HTML file is shown as the page it is, Markdown as it
   reads, and Preview and Source at the top switch between that and the text as it is written. A page gets what stands
@@ -348,8 +349,8 @@ you would write yourself; `/name` at its start runs a skill, a command or a save
   moment, a cron line, or none: then it runs by hand. The model, the effort and the permission mode are the schedule's
   own. A new one offers Auto: in a mode that asks, a run stops at the first permission and waits for you.
 - **It lives on the topic's page,** and on the pages of the topics above, with its times, its next run and what the
-  last one said. Its own page lists the runs by day,
-  also the old ones, and any of them opens as it was; Settings is there too.
+  last one said. Its own page lists the runs by day, also the old ones, and any of them opens as it was. Settings is
+  there too, with the next three times; while the schedule is off, they are those it has once it is turned on.
 - **In the tree** a run stands among the topic's sessions, with a clock that leads to the schedule. All always has the
   latest open one; Day and Last 15 list it by the same rule as any session. Older ones that stopped or were not read
   are a number on the latest. The schedule's line on the topic's page says what the last run came to. A run is an

@@ -8,7 +8,7 @@ import { clock, shortClock } from "../../shared/time.ts";
 import type { ChatItem } from "../../shared/transcript.ts";
 import { titlesTo } from "../../shared/tree.ts";
 import { rolesOf } from "../../shared/roles.ts";
-import type { BackgroundTask, Schedule, Session, Topic } from "../../shared/types.ts";
+import type { BackgroundTask, Chat, Schedule, Session, Topic } from "../../shared/types.ts";
 import { AgentRow, AgentsContext, type SessionAgents } from "./agents.tsx";
 import { howOf, type FileHow } from "./file-acts.ts";
 import { ClockIcon, Dot, FileIcon, OutIcon, SessionDot } from "./icons.tsx";
@@ -32,6 +32,7 @@ type SessionPanelProps = {
   readonly schedules: readonly Schedule[];
   readonly tree: Topic;
   readonly items: readonly ChatItem[];
+  readonly notes: Chat["notes"];
   readonly agents: SessionAgents;
   /** Something else stands in its place: it stays as the person left it meanwhile. */
   readonly hidden: boolean;
@@ -46,13 +47,12 @@ type SessionPanelProps = {
 };
 
 export const SessionPanel: React.FC<SessionPanelProps> = (props) => {
-  const { items } = props;
   const [query, setQuery] = React.useState("");
   const field = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => {
     if (props.search > 0) field.current?.select();
   }, [props.search]);
-  const found = findMessages(items, query);
+  const found = findMessages(props.items, query, props.notes);
   return (
     <aside className="panel" hidden={props.hidden} aria-label="What this session has">
       <input
@@ -97,7 +97,7 @@ const Parts: React.FC<SessionPanelProps> = (props) => {
     .filter(s => s.topic === session.topic)
     .sort((a, b) => Number(b.id === session.schedule) - Number(a.id === session.schedule));
   const out = outcomes(items);
-  const mine = myMessages(items);
+  const mine = myMessages(items, props.notes);
   const roles = rolesOf(session, props.sessions);
   return (
     <>

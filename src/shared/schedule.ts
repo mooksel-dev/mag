@@ -36,6 +36,12 @@ export const nextLabel = (schedule: Schedule, now = new Date()): string => {
   return schedule.next ? clock(schedule.next, now) : "done";
 };
 
+/** "Tomorrow 08:30, then 3 Jan 08:30": its next times, as its settings show them. */
+export const timesLabel = (times: readonly Date[], isOn: boolean, now = new Date()): string => {
+  const said = times.map(t => clock(t.toISOString(), now)).join(", then ");
+  return isOn ? said : `Once it is turned on: ${said.replaceAll("Tomorrow", "tomorrow")}`;
+};
+
 /** "2026-12-21T07:00:00Z skipped: …" with its moment in words. */
 export const noteLabel = (note: string, now = new Date()): string => {
   const [at = "", ...rest] = note.split(" ");

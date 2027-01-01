@@ -1,7 +1,6 @@
 import React from "react";
-import { EMPTY_INFO, modelLabel, modelNamed, plainModel, tokensLabel } from "../../shared/session-info.ts";
-import { CACHED_LONG } from "../../shared/transcript.ts";
-import { dollarsLabel, isWarm, PRICES_MONTH, readingPrice } from "../../shared/switch-cost.ts";
+import { EMPTY_INFO, modelLabel, modelNamed, plainModel } from "../../shared/session-info.ts";
+import { dollarsLabel, isWarm, readingPrice, switchWords } from "../../shared/switch-cost.ts";
 import { EFFORTS, type Catalog, type Chat, type ModelChoice, type Repick, type Session } from "../../shared/types.ts";
 import { Pick, Popover } from "./popover.tsx";
 
@@ -110,15 +109,6 @@ export const ModelAndEffort: React.FC<ModelAndEffortProps> = (props) => {
 
 type Read = Pick<Chat, "tokens" | "cached">;
 
-// Claude Code would ask about it first, in its terminal. A pick here is the answer, so it has to be read here.
-const switchNote = (chat: Read): string => {
-  if (chat.tokens === 0) return "";
-  const reading = `the whole chat again (${tokensLabel(chat.tokens)}, API prices of ${PRICES_MONTH})`;
-  if (!isWarm(chat, Date.now())) return `A switch costs nothing extra now: any model reads ${reading} for the next answer, at the price beside it. `;
-  const free = chat.cached?.minutes === CACHED_LONG ? "an hour" : "five minutes";
-  return `The price beside a model is what a switch to it costs now: it reads ${reading}. Nothing extra after ${free} without an answer. `;
-};
-
 type SessionModelProps = {
   readonly session: Session;
   readonly catalog: Catalog;
@@ -136,6 +126,8 @@ type SessionModelProps = {
 export const SessionModel: React.FC<SessionModelProps> = ({ session, catalog, chat, ...props }) => {
   const info = session.info ?? EMPTY_INFO;
   const model = info.model || props.model;
+  // Claude Code would ask about it first, in its terminal. A pick here is the answer, so it has to be read here.
+  const cost = chat ? switchWords(chat, Date.now()) : "";
   return (
     <ModelAndEffort
       catalog={catalog}
@@ -145,7 +137,8 @@ export const SessionModel: React.FC<SessionModelProps> = ({ session, catalog, ch
       modelNote={(
         <>
           {props.why ? <p>{`Picked by the agent that started it: ${props.why}`}</p> : null}
-          <p>{`${chat ? switchNote(chat) : ""}${session.status === "closed" ? "For this session only." : "A pick also becomes Claude Code's default for new sessions."}`}</p>
+          {cost ? <p>{cost}</p> : null}
+          <p>{session.status === "closed" ? "A pick holds for this session only." : "A pick also becomes Claude Code's default for new sessions."}</p>
         </>
       )}
       priceOf={(choice, isCurrent) => {

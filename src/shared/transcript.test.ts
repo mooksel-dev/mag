@@ -1,6 +1,7 @@
 import { findMessages, myMessages, outcomes } from "./session-index.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { Author } from "./journal.ts";
 import { NEWS_MARK } from "./news.ts";
 import { goOnText } from "./process-end.ts";
 import { compactionsIn, parseTranscript, readTranscript, stepsSummary, toolSummary, toolTitle, toolVerb, transcriptReader, type ChatTool, markAsked, takenBackAt } from "./transcript.ts";
@@ -130,6 +131,14 @@ test("what another session or a program wrote is found, but is no message of the
   );
   assert.deepEqual(myMessages(items).map(m => m.id), ["u1"]);
   assert.deepEqual(findMessages(items, "paper").map(m => [m.text, m.mine]), [["Count the paper", false], ["The paper is here", false], ["Order more paper", true]]);
+});
+
+test("the recipe of a schedule and the work another session gave are found, but are no messages of the person", () => {
+  const note = (by: Author) => ({ message: "", by, receipts: [], briefs: [], started: [] });
+  const items = parseTranscript(["Count the paper", "Count the envelopes", "Count the stamps", "Count the pens"].map((content, i) => line({ type: "user", uuid: `u${i}`, message: { content } })).join("\n"));
+  const notes = { u0: note("schedule"), u1: note("agent"), u2: note("owner") };
+  assert.deepEqual(myMessages(items, notes).map(m => m.id), ["u3", "u2"]);
+  assert.deepEqual(findMessages(items, "count", notes).map(m => [m.id, m.mine]), [["u3", true], ["u2", true], ["u1", false], ["u0", false]]);
 });
 
 test("the message with which mag has a session go on is no message of the person, and is not found", () => {
