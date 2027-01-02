@@ -50,7 +50,7 @@
     "globals": "^17.15.1",
     "highlight.js": "^11.13.0",
     "lucide-react": "^1.96.0",
-    "mermaid": "^11.17.2",
+    "mermaid": "^13.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3",
