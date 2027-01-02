@@ -26,9 +26,9 @@ test("it costs nothing on top once nothing is kept, right after a compaction and
 test("the list of models says what a switch costs now, or that it is free", () => {
   const words = (minutes: number, kept = 60) => switchWords(chat(291_000, kept), later(minutes));
   const costs = "The price beside a model is what a switch to it costs now: it has to read the whole chat (291k).";
-  assert.equal(words(10), `${costs} After an hour without an answer a switch is free. API prices of December 2026.`);
-  assert.equal(words(1, 5), `${costs} After five minutes without an answer a switch is free. API prices of December 2026.`);
-  assert.equal(words(61), "A switch is free now. The price beside a model is what the next answer pays to read the whole chat (291k) with it. API prices of December 2026.");
+  assert.equal(words(10), `${costs} After an hour without an answer a switch is free. API prices of January 2027.`);
+  assert.equal(words(1, 5), `${costs} After five minutes without an answer a switch is free. API prices of January 2027.`);
+  assert.equal(words(61), "A switch is free now. The price beside a model is what the next answer pays to read the whole chat (291k) with it. API prices of January 2027.");
   assert.equal(switchWords(chat(0), later(1)), "");
 });
 

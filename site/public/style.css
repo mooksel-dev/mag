@@ -91,9 +91,8 @@ footer p { max-width: 46em; margin-top: 12px }
 footer p + p { margin-top: 6px }
 
 .guide { max-width: 994px; padding-block: 48px 20px }
-.guide h1, .guide .lead, .version { max-width: 750px }
+.guide h1, .guide .lead { max-width: 750px }
 .guide h1 { font-size: clamp(38px, 5vw, 60px) }
-.version { padding-left: 16px; border-left: 3px solid var(--sun); font-size: 16px; margin-top: 30px }
 .guide article {
   display: grid; grid-template-columns: minmax(0, 650px) minmax(0, 1fr); gap: 52px 7%;
   margin-top: 56px; padding-top: 56px; border-top: 1px solid var(--line);
