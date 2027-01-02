@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,5 +37,19 @@ export const wrote = (mag: { readonly sessions: Pick<Sessions, "where"> }, id: s
 });
 
 /** How the stand-in was started in the workspace, each time. A line it is still writing has no end yet. */
-export const starts = (mag: Mag): readonly { readonly args: readonly string[]; readonly prompt: string; readonly cwd: string; readonly columns: number }[] =>
+export const starts = (mag: Mag): readonly { readonly args: readonly string[]; readonly prompt: string; readonly cwd: string; readonly columns: number; readonly pid: number }[] =>
   existsSync(join(mag.root, "starts")) ? readFileSync(join(mag.root, "starts"), "utf8").split("\n").slice(0, -1).map(l => JSON.parse(l)) : [];
+
+/**
+ * Does it while the stand-in that was started last stands still for so long, as Claude Code on a busy computer: it reads
+ * what was typed meanwhile in one go. `draw` shows something in its terminal, as what it drew before may come late.
+ */
+export const standingStill = async (mag: Mag, ms: number, act: (draw: (text: string) => void) => unknown) => {
+  const pid = starts(mag).at(-1)?.pid;
+  assert.ok(pid);
+  const terminal = `/dev/${execFileSync("ps", ["-o", "tty=", "-p", String(pid)], { encoding: "utf8" }).trim()}`;
+  process.kill(pid, "SIGSTOP");
+  await act(text => writeFileSync(terminal, text));
+  await wait(ms);
+  process.kill(pid, "SIGCONT");
+};

@@ -373,15 +373,13 @@ for (const [what, event, reason] of [
   ["another permission mode", { permission_mode: "acceptEdits" }, "mode"],
   ["nothing", null, ""],
 ] as const) {
-  test(`${what} between putting the person's draft aside and typing: ${event ? "nothing is typed, and the draft is in the prompt again" : "it goes on, and the draft comes back behind it"}`, async () => {
+  test(`${what} just before it is typed over the person's draft: ${event ? "nothing is typed, and the draft stays in the prompt" : "it goes on, and the draft comes back behind it"}`, async () => {
     const mag = await shop();
     const id = await refused(mag);
     mag.sessions.write(id, "And the stamps");
     await wait(TAKEN_MS + 200);
     isOver(mag);
     mag.sessions.goOnAfterLimit(id, limitOverText(undefined));
-    // The draft is aside after the look at the screen, and stays so for 120 ms.
-    await wait(60);
     if (event) heard(mag, id, event);
     if (event) await until("it is left to the person", () => why(mag, id) === reason);
     else await answered(mag, id);

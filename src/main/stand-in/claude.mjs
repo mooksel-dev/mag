@@ -12,7 +12,7 @@ const arg = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefi
 const at = args.indexOf("--");
 const prompt = at < 0 ? "" : args[at + 1];
 const shown = (at < 0 ? args : args.slice(0, at)).filter((a, i, all) => ![a, all[i - 1]].some(x => x === "--settings" || x === "--mcp-config"));
-appendFileSync(join(home, "starts"), `${JSON.stringify({ args: shown, prompt, cwd: process.cwd(), columns: process.stdout.columns })}\n`);
+appendFileSync(join(home, "starts"), `${JSON.stringify({ args: shown, prompt, cwd: process.cwd(), columns: process.stdout.columns, pid: process.pid })}\n`);
 
 const die = (text, code) => {
   process.stdout.write(`${text}\r\n`);
@@ -121,6 +121,7 @@ const breakOff = (error, text) => {
   return fire("StopFailure", { error, last_assistant_message: text });
 };
 let typed = "";
+let aside = "";
 /** The message that has no answer yet, and the line it follows. */
 let open = null;
 /** What was said in the conversation, each with the line it follows: the list of /rewind. */
@@ -149,11 +150,18 @@ if (from && existsSync(file)) {
     line({ type: "assistant", message: { id: randomUUID(), role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "No response requested." }] } });
   }
 }
+/** What it proposes in an empty prompt: its first letter under the cursor, the rest dim. */
+const HINT = "\x1b[7mP\x1b[27m\x1b[2mress up to edit queued messages\x1b[22m";
+/** Its prompt with what is typed there, between two rules as the harness draws it. */
+const drawPrompt = () => {
+  const rule = "─".repeat(60);
+  process.stdout.write(`\x1b[2J\x1b[H${aside ? "  draft stashed\r\n" : ""}${rule}\r\n❯ ${typed.replaceAll("\n", "\r\n  ") || HINT}\r\n${rule}\r\n  ${footer} (shift+tab to cycle)`);
+};
 /** The list of /rewind while it is open: where its pointer is, and in the question about a message, at which answer. */
 let menu = null;
 const answersTo = ({ text }) => [...(text.includes("EDIT") ? ["Restore code and conversation", "Restore conversation", "Restore code"] : ["Restore conversation"]), "Summarize from here", "Never mind"];
 const draw = () => {
-  if (!menu) return process.stdout.write(`\x1b[2J\x1b[H❯ \r\n  ${footer} (shift+tab to cycle)`);
+  if (!menu) return drawPrompt();
   const row = (isAt, text) => `  ${isAt ? "❯" : " "} ${text}`;
   const at = said[menu.at];
   const lines = menu.answer === null
@@ -177,7 +185,7 @@ const menuKey = (key) => {
     said = said.slice(0, menu.at);
     wentBack = true;
     menu = null;
-  }
+  } else return;
   draw();
 };
 /**
@@ -187,7 +195,7 @@ const menuKey = (key) => {
  */
 let dialog = null;
 const drawDialog = () => {
-  if (!dialog) return process.stdout.write(`\x1b[2J\x1b[H${"─".repeat(60)}\r\n❯ \r\n${"─".repeat(60)}\r\n  ${footer} (shift+tab to cycle)`);
+  if (!dialog) return drawPrompt();
   const lines = {
     offer: ["  Claude can learn your shop: set it up?", "", ...["Run the setup", "Not now"].map((o, i) => `  ${i === dialog.at ? "❯" : " "} ${o}`), "", "  enter to confirm · esc to cancel"],
     setup: ["  Teach Claude about your shop?", "", "  ❯ Also read the till  on", "    Continue", "", "  ↑/↓ to navigate · space to toggle · esc to cancel"],
@@ -195,19 +203,15 @@ const drawDialog = () => {
   }[dialog.kind];
   process.stdout.write(`\x1b[2J\x1b[H⏺ Done\r\n\r\n${"─".repeat(60)}\r\n${lines.join("\r\n")}`);
 };
-const dialogKey = (keys) => {
-  // eslint-disable-next-line no-control-regex
-  for (const key of keys.match(/\x1b\[[AB]|[\s\S]/g) ?? []) {
-    if (!dialog) return;
-    if (key === "\x1b") dialog = null;
-    else if (dialog.kind === "offer" && key === "\x1b[A") dialog.at = 0;
-    else if (dialog.kind === "offer" && key === "\x1b[B") dialog.at = 1;
-    else if (dialog.kind === "offer" && key === "\r") {
-      appendFileSync(join(home, "offers"), `${dialog.at === 0 ? "accepted" : "not now"}\n`);
-      dialog = dialog.at === 0 ? { kind: "setup" } : null;
-    } else continue;
-    drawDialog();
-  }
+const dialogKey = (key) => {
+  if (key === "\x1b") dialog = null;
+  else if (dialog.kind === "offer" && key === "\x1b[A") dialog.at = 0;
+  else if (dialog.kind === "offer" && key === "\x1b[B") dialog.at = 1;
+  else if (dialog.kind === "offer" && key === "\r") {
+    appendFileSync(join(home, "offers"), `${dialog.at === 0 ? "accepted" : "not now"}\n`);
+    dialog = dialog.at === 0 ? { kind: "setup" } : null;
+  } else return;
+  drawDialog();
 };
 const offer = async (order) => {
   if (!/OFFER|MUTE/.test(order)) return;
@@ -252,7 +256,7 @@ const turn = async (text) => {
   while (open && Date.now() < end) await sleep(20);
   if (!open) return;
   open = null;
-  const answer = does?.say ?? `Answer to: ${text}`;
+  const answer = does?.say ?? `Answer to: ${text.replace(/<\/?pasted_content[^>]*>\n/g, "").trimEnd()}`;
   // As the harness does: the last words are in the file only once its hooks have heard of the end, with the time they were said.
   const timestamp = new Date().toISOString();
   await fire("Stop", { last_assistant_message: answer, ...(model && { model }), ...does?.leaves });
@@ -267,70 +271,113 @@ const asked = { auto: FOOTERS[0], manual: FOOTERS[1], acceptEdits: FOOTERS[2], p
 const own = `footer-${id}`;
 const footerIn = name => (existsSync(join(home, name)) ? readFileSync(join(home, name), "utf8").trim() : undefined);
 let footer = footerIn("footer") ?? asked ?? footerIn(own) ?? FOOTERS[0];
-const drawFooter = () => {
-  writeFileSync(join(home, own), footer);
-  process.stdout.write(`\x1b[?2004h❯ \r\n  ${footer} (shift+tab to cycle)`);
-};
+const keepFooter = () => writeFileSync(join(home, own), footer);
 
 process.stdin.setRawMode?.(true);
-let aside = "";
+process.stdin.setEncoding("utf8");
 /** Its turns, one after the other. As in the harness, a message typed during one waits for its end, and a command does not. */
 let turns = Promise.resolve();
-process.stdin.on("data", async (data) => {
-  if (menu) return menuKey(data.toString("utf8"));
-  if (dialog) return dialogKey(data.toString("utf8"));
-  if (data.toString("utf8") === "\x1b[Z") {
+const submit = async () => {
+  const text = typed;
+  // What was put aside is back once a message is sent. A question that comes up just then keeps it aside, until the next one.
+  if (text) [typed, aside] = text.includes("JUST THEN") ? ["", aside] : [aside, ""];
+  if (asksFor) {
+    const to = asksFor;
+    asksFor = "";
+    await switchTo(to);
+  } else if (text === "/rewind") {
+    menu = { at: said.length, answer: null };
+    draw();
+  } else if (text === "/exit") {
+    await fire("SessionEnd", { reason: "prompt_input_exit" });
+    process.exit(0);
+  } else if (COMMANDS.test(text)) await turn(text);
+  else if (text) turns = turns.then(() => turn(text));
+};
+const DIRECTIONS = /\p{Bidi_Control}/gu;
+const press = async (key) => {
+  if (menu) return menuKey(key);
+  if (dialog) return dialogKey(key);
+  if (key === "\x1b[Z") {
     footer = FOOTERS[(FOOTERS.indexOf(footer) + 1) % FOOTERS.length];
-    return drawFooter();
-  }
-  // eslint-disable-next-line no-control-regex
-  for (const c of data.toString("utf8").replace(/\x1b\[20[01]~/g, "")) {
+    keepFooter();
+  } else if (key === "\x1b" && open) {
     // Stopped before it is answered, the message is out of the conversation and in the prompt again.
-    if (c === "\x1b") {
-      if (!open) continue;
-      typed = open.text;
-      leaf = open.after;
-      said.pop();
-      open = null;
-      await fire("Interrupt", { reason: "stop" });
-      continue;
-    }
-    if (c === "\x13") {
-      ;[typed, aside] = typed ? ["", typed] : [aside, ""];
-      continue;
-    }
-    if (c === "\x15") {
-      typed = typed.endsWith("\n") ? typed.slice(0, -1) : typed.replace(/[^\n]*$/, "");
-      continue;
-    }
-    if (c !== "\r") {
-      typed += c;
-      continue;
-    }
-    const text = typed
-    ;[typed, aside] = [aside, ""];
-    if (asksFor) {
-      const to = asksFor;
-      asksFor = "";
-      await switchTo(to);
-      continue;
-    }
-    if (text === "/rewind") {
-      menu = { at: said.length, answer: null };
-      draw();
-      continue;
-    }
-    if (text === "/exit") {
-      await fire("SessionEnd", { reason: "prompt_input_exit" });
-      process.exit(0);
-    }
-    if (COMMANDS.test(text)) await turn(text);
-    else if (text) turns = turns.then(() => turn(text));
+    typed = open.text;
+    leaf = open.after;
+    said.pop();
+    open = null;
+    await fire("Interrupt", { reason: "stop" });
+  } else if (key === "\x13") [typed, aside] = typed ? ["", typed] : [aside, ""];
+  else if (key === "\x15") typed = typed.endsWith("\n") ? typed.slice(0, -1) : typed.replace(/[^\n]*$/, "");
+  // Enter does not send what ends in a backslash (a new line), in the name of a file or a command (a pick in the list
+  // that is open for it), nor what has marks of the direction of its text (they are taken out first).
+  else if (key === "\r" && typed.endsWith("\\")) typed = `${typed.slice(0, -1)}\n`;
+  else if (key === "\r" && /(^|\s)@\S*$|\s\/\S*$/.test(typed)) typed += " ";
+  else if (key === "\r" && typed.search(DIRECTIONS) >= 0) typed = typed.replaceAll(DIRECTIONS, "");
+  else if (key === "\r") await submit();
+  else if (!key.startsWith("\x1b")) typed += key;
+};
+// eslint-disable-next-line no-control-regex
+const CONTROLS = /[\x00-\x09\x0b-\x1f]/g;
+/** Words that were not typed: many of them are marked as somebody else's. */
+const paste = (text) => {
+  if (menu || dialog) return;
+  const words = text.replaceAll("\r", "\n").replace(CONTROLS, "");
+  typed += words.length > 800 || words.split("\n").length > 3 ? `<pasted_content id="1">\n${words}\n</pasted_content id="1">\n` : words;
+};
+/**
+ * What the harness makes of what it reads in one go, which is much when it was busy meanwhile. Only an escape sequence,
+ * also one that means nothing, parts it. From 64 characters on each part is a paste, and an Enter in it is a new line:
+ * only a sign that is a part by itself is a key.
+ */
+const read = async (all) => {
+  // It draws only what changes: here there is nothing to take away.
+  if (all === "\x7f" && !typed) return;
+  // Up just before these keys are taken, which it gets then, as a question of the harness's can be.
+  if (/SURPRISE|🎁/u.test(all)) await offer("OFFER");
+  // eslint-disable-next-line no-control-regex
+  const parts = all.match(/\x1b\[200~[\s\S]*?\x1b\[201~|\x1b\[[\d;]*[A-Za-z~]|\x1b|[^\x1b]+/g) ?? [];
+  for (const part of parts) {
+    if (part.startsWith("\x1b[200~")) paste(part.slice(6, -6));
+    else if (part.startsWith("\x1b")) await press(part);
+    else if (all.length >= 64 && part.length > 1) paste(part);
+    // The list of its keys.
+    else if (part === "?" && !typed) continue;
+    else for (const key of part) await press(key);
   }
-});
+  // Or right behind them: the words are in the prompt then, which it hides until it is answered.
+  if (all.includes("MEANWHILE")) await offer("OFFER");
+  if (!menu && !dialog) drawPrompt();
+};
 if (mode === "asks") {
   process.stdout.write("\x1b[?25l Do you trust this folder?\r\n ❯ 1. Yes\r\n   2. No\r\n\r\n Enter\x1b[1Cto\x1b[1Cconfirm\r\n");
   await sleep(600_000);
 }
-drawFooter();
+let come = "";
+let isWaking = false;
+const readAll = () => {
+  // The end of a paste is still to come.
+  if (isWaking || come.lastIndexOf("\x1b[200~") > come.lastIndexOf("\x1b[201~")) return;
+  const all = come;
+  come = "";
+  if (all) void read(all);
+};
+process.stdin.on("data", (data) => {
+  come += data;
+  // Not at once: when it goes on, it may hear of these keys first and then of its going on.
+  setTimeout(readAll, 5);
+});
+// When it goes on after it stood still, the harness first draws its screen anew, from an empty one.
+process.on("SIGCONT", () => {
+  isWaking = true;
+  process.stdout.write("\x1b[2J\x1b[H");
+  setTimeout(() => {
+    isWaking = false;
+    readAll();
+  }, 50);
+});
+keepFooter();
+process.stdout.write("\x1b[?2004h");
+drawPrompt();
 turns = fire("SessionStart", { source: from ? "resume" : "startup" }).then(() => prompt && turn(prompt));

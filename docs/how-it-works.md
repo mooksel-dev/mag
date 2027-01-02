@@ -99,12 +99,16 @@ and whether `claude auth status` reports a login (`src/main/find-claude.ts`). It
   its end as a line `queue-operation` with a `<task-notification>` (`task-id`, `tool-use-id`, `status`, `usage`),
   written at that moment. An agent hands its report back with the tool `SubagentHandback`. mag listens to no hook for
   agents: `SubagentStop` does not come for one that was stopped, so a hook could not say that an agent still works.
-- **The terminal's screen:** the footer's words for the permission mode and the effort
-  (`src/shared/session-info.ts`), the questions Claude Code asks only there, and whether something of its own stands
-  where its prompt was: a line on the keys ("esc to cancel") under the last rule, and no prompt
-  (`src/shared/screen-ask.ts`). These read what Claude Code 2.1 draws, so another version can show them differently;
-  the terminal itself always works.
-- **Keys:** Esc stops a turn, Shift+Tab switches the permission mode, Ctrl+S puts a draft aside.
+- **The terminal's screen:** the footer's words for the permission mode and the effort (`src/shared/session-info.ts`),
+  the questions Claude Code asks only there, and whether something of its own stands where its prompt was: a line on the
+  keys ("esc to cancel") under the last rule, and no prompt. Also what the person has typed into that prompt, as what
+  Claude Code proposes there itself is dim, and whether a draft is put aside: "draft stashed" above it
+  (`src/shared/screen-ask.ts`). These read what Claude Code 2.1 draws, so another version can show them differently; the
+  terminal itself always works.
+- **Keys:** Esc stops a turn, Shift+Tab switches the permission mode, Ctrl+S puts a draft aside. F13 does nothing there,
+  and mag types it between the others (`PART`, `src/shared/draft.ts`): when Claude Code reads 64 characters or more in
+  one go, it takes all between two escape sequences for a paste and an Enter in it for a new line, and only what stands
+  there by itself for a key.
 - **Commands** for the Connectors page and the pickers: `claude mcp list`, `add-json`, `remove`, `login` and `logout`;
   `claude plugin list`, `install`, `uninstall` and `configure`; and a short `claude -p` that lists the models and the
   slash commands (`src/main/catalog.ts`).
@@ -129,12 +133,24 @@ From Enter in the window to the answer in the chat. The names are files under `s
 4. **Into the terminal.** With no process, `goOn` starts `claude --resume` with the message as its first one. While the
    session starts or asks something, the message waits in a queue. Otherwise mag looks at the terminal's screen
    (`look`, `main/screen.ts`), as Claude Code opens dialogs of its own there and no hook says so. With one open the
-   session has `dialog`, and the message waits until the screen shows the prompt again. Without one `typeInto` writes it
-   to the pseudo-terminal (`main/proc.ts`), a long message of the person key by key, one of an agent or of mag as a
-   paste. mag looks once more before it presses Enter, which in a dialog would be a yes. A message that is not in the
-   transcript after twenty quiet seconds (`quietSince`) is shown as one that did not reach Claude, and the session has
-   `missed`. Claude Code sometimes takes several messages as one, as what is left standing in its prompt has the next
-   one typed behind it: `reconcile` (`main/journal.ts`) ties each of them to that one, and none counts as lost.
+   session has `dialog`, and the message waits until the screen shows the prompt again. Without one `type` writes it to
+   the pseudo-terminal (`main/proc.ts`), a message of the person key by key, one of an agent or of mag as a paste.
+   Claude Code that is busy reads late, and then all that has come in one go: an Enter that is read together with its
+   words is a new line, or a yes to a question that has come up. So mag goes by what the screen shows and not by the
+   clock. Enter follows once the end of the message stands in the prompt (`showsText`, `shared/screen-ask.ts`), and a
+   long message is typed in portions that a terminal holds while nobody reads, each once the one before it stands there.
+   The next message waits until the words are gone from the prompt. A portion that does not show there as it was typed
+   counts as read ten seconds after something was drawn, so that a screen that is drawn in another way holds no message
+   back. When a dialog comes up meanwhile, there is no Enter until it is answered, and none at all when it took the
+   words: then the message is not sent. A message that is not in the transcript after twenty quiet seconds
+   (`quietSince`) is shown as one that did not reach Claude, and the session has `missed`. Claude Code sometimes takes
+   several messages as one, as what is left standing in its prompt has the next one typed behind it: `reconcile`
+   (`main/journal.ts`) ties each of them to that one, and none counts as lost. What the person has typed in the terminal
+   and not sent is put aside before the words with Ctrl+S, and Claude Code brings it back after them
+   (`shared/draft.ts`). mag reads it off the screen (`draftOn`) and adds the keys that nothing was drawn for yet: by the
+   keys alone it would not know that an Enter of theirs answered a question. With a draft aside, Ctrl+S in an empty
+   prompt would bring that back, so mag presses it only over words that are there. With nothing aside it does nothing
+   there, and mag presses it whenever there may be words.
    What was handed to a process that is gone, and is in no transcript, "may not have reached Claude" (`unclear`). mag
    does not send it again by itself. Send again does (`sendAgain`, `main/go-on.ts`), once however often it is pressed,
    and not when the transcript has it meanwhile. It permits one sending: the message is `held` again, so when mag is
@@ -304,8 +320,7 @@ process, only a mag that has the workspace to itself. A process that is gone is 
 when its terminal has shown what it runs with. Nothing is sent before the session has been silent for twenty seconds
 with its prompt free: not over a dialog, and not beside a message on its way. Right before that mag looks once more at
 the model, the mode and the transcript: a turn after the refusal means that this is over. The model and the mode are
-looked at a last time before the first key, when a draft of yours was put aside for it: it is brought back when they
-changed.
+looked at a last time before the first key, also when that one puts a draft of yours aside.
 
 In one write the row then loses `goesOn` and gets `magHadItGoOnAt`, and after that the message is sent
 (`limitOverText`). When mag crashes soon after, the session is left to you, as after mag was closed. While `goesOn`

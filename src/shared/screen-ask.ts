@@ -2,6 +2,17 @@
 // screen, so that the chat can show it with its options. Claude Code 2.1 draws them all alike: a rule, a title, what it
 // is about, the options with "❯" at the picked one, and a line on the keys.
 
+import { NO_DRAFT, type Draft } from "./draft.ts";
+
+export type Screen = {
+  readonly lines: readonly string[];
+  /**
+   * The same without what is dim or under the cursor. So the harness draws what it proposes in an empty prompt: its first
+   * letter under the cursor, the rest dim. What was typed is never dim.
+   */
+  readonly typed: readonly string[];
+};
+
 export type ScreenOption = { readonly label: string; readonly detail: string };
 
 export type ScreenAsk = {
@@ -82,6 +93,43 @@ export const screenAsk = (lines: readonly string[]): ScreenAsk | null => {
 /** The harness's prompt: its pointer at the very edge, right under its rule. */
 const PROMPT = /^❯(?:\s|$)/;
 const EDGE = /^\s*[─━╌▔]{8,}/;
+const promptAt = (lines: readonly string[]): number => lines.map((l, i) => PROMPT.test(l) && EDGE.test(lines[i - 1] ?? "")).lastIndexOf(true);
+
+export const hasPrompt = (lines: readonly string[]): boolean => promptAt(lines) >= 0;
+
+/**
+ * What is in the harness's prompt: all from its pointer to the rule under it. With no pointer on the screen, as in a
+ * prompt that is longer than it, all from the top; with no rule, as another version may draw it, all to the end.
+ * `shown`: the same lines, when not all that stands on them counts.
+ */
+export const promptOn = (lines: readonly string[], shown = lines): string => {
+  const [at, edge] = [promptAt(lines), lastOf(lines, EDGE)];
+  return shown.slice(Math.max(at, 0), edge > at ? edge : undefined).join("\n");
+};
+
+/** A prompt breaks a text where it wraps it, and does not show every sign as it was typed: letters and digits it does. */
+const lettersOf = (text: string): string => text.normalize("NFD").replaceAll(/[^\p{L}\p{N}]/gu, "");
+/** What stands in a prompt for a long paste, "[Pasted text #1 +12 lines]", and for a picture in one. Each has its own number. */
+const FOLDED = /\[(?:Pasted\s+text|Image)\s+(#\d+)/g;
+const foldsIn = (prompt: string): readonly string[] => [...prompt.matchAll(FOLDED)].map(([, number = ""]) => number);
+/** So many letters of a text's end are not in a prompt by chance. */
+const END = 12;
+
+/** Whether a prompt shows this text to its end, and not only what was in it before. */
+export const showsText = (prompt: string, text: string, before = ""): boolean => {
+  const end = lettersOf(text).slice(-END);
+  // Of signs alone the first is enough: of one that is made of several the last can be missing there.
+  const [sign = ""] = text.trim();
+  const old = foldsIn(before);
+  return foldsIn(prompt).some(n => !old.includes(n)) || (end ? lettersOf(prompt).includes(end) : prompt.includes(sign));
+};
+
+/** What the screen shows of the person's that is not sent: what is in the prompt, and that something is aside, as is said above it. */
+export const draftOn = ({ lines, typed }: Screen): Draft => ({
+  ...NO_DRAFT,
+  text: lastOf(lines, EDGE) < 0 ? "" : promptOn(lines, typed).replace(PROMPT, "").trim(),
+  aside: /draft stashed\s*$/.test(lines[promptAt(lines) - 2] ?? "") ? "…" : "",
+});
 
 /**
  * Whether something of the harness's own stands where its prompt was (a question, a menu, a page of settings), and takes
@@ -90,6 +138,6 @@ const EDGE = /^\s*[─━╌▔]{8,}/;
  */
 export const hasDialog = (lines: readonly string[]): boolean => {
   const edge = lastOf(lines, EDGE);
-  if (edge < 0 || lines.some((l, i) => PROMPT.test(l) && EDGE.test(lines[i - 1] ?? ""))) return false;
+  if (edge < 0 || hasPrompt(lines)) return false;
   return lines.slice(edge + 1).some(l => KEYS.test(l));
 };
