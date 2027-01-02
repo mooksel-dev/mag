@@ -224,8 +224,8 @@ test("a session passes on no more than its hooks said, whatever its terminal sho
   assert.equal(lesserMode("auto", "plan"), "plan");
 });
 
-test("a message goes to the harness as text: no key of the terminal and no end of the paste in it", () => {
-  assert.equal(asText("one\r\ntwo\x1b[201~\x03 three\x7f\ttab"), "one\ntwo[201~ three\ttab");
+test("a message goes to the harness as text: no key of the terminal, no end of the paste and no mark of its direction in it", () => {
+  assert.equal(asText("one\r\ntwo\x1b[201~\x03 three\x7f\ttab \u2067four\u2069\u200F"), "one\ntwo[201~ three\ttab four");
 });
 
 test("what an agent the session sent says is not said of the session: its turn, its model and what it runs stay", () => {

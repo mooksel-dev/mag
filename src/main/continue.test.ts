@@ -206,7 +206,7 @@ That work is this session's now. When more comes of it, mag tells you here. The 
   mag.sessions.bringBack(release.id);
   mag.sessions.send(release.id, "How is it going?", "owner");
   await answered(mag, release.id, "Answer to: How is it going?");
-  mag.sessions.send(stock.id, "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>", "mag");
+  mag.sessions.send(stock.id, "<task-notification><task-id>b1</task-id><status>completed</status></task-notification>", "mag");
   await until("the new one is woken", () => mag.woke.length > 0);
   await wait(GATHER_MS * 4);
   assert.deepEqual(mag.woke.map(([to]) => to), [next.id]);

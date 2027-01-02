@@ -658,8 +658,8 @@ test("after a turn claude asks something of its own and tells no hook: what is s
 test("a message sent the moment the dialog comes up is held too", async () => {
   const mag = await fresh();
   const { id } = mag.sessions.start("", "OFFER");
-  await answered(mag, id, "OFFER");
-  await new Promise(done => setTimeout(done, 150));
+  await until("the dialog is drawn", () => mag.sessions.snapshot(id).includes("Run the setup"));
+  assert.equal(now(mag, id).dialog, undefined);
   mag.sessions.send(id, "Order paper", "owner");
   await until("the dialog is seen", () => now(mag, id).dialog === true);
   await new Promise(done => setTimeout(done, 500));
@@ -670,10 +670,9 @@ test("a message sent the moment the dialog comes up is held too", async () => {
 
 test("a dialog that comes up while a message is typed does not get its Enter, and the message is known to be missed", async () => {
   const mag = await fresh();
-  const { id } = mag.sessions.start("", "OFFER");
-  await answered(mag, id, "OFFER");
-  // The offer is drawn 100 ms after the turn; this is still being typed then.
-  mag.sessions.send(id, `Order paper ${"and more ".repeat(400)}`, "owner");
+  const { id } = mag.sessions.start("", "hello");
+  await answered(mag, id, "hello");
+  mag.sessions.send(id, `SURPRISE me ${"and more ".repeat(400)}`, "owner");
   await until("the dialog is seen", () => now(mag, id).dialog === true);
   await new Promise(done => setTimeout(done, 1000));
   assert.equal(existsSync(join(mag.root, "offers")), false);
@@ -681,6 +680,23 @@ test("a dialog that comes up while a message is typed does not get its Enter, an
   await until("it is missed", () => mag.sessions.quietSince(id) !== "");
   mag.sessions.send(id, "Order glue", "owner");
   await answered(mag, id, "Order glue");
+});
+
+test("a message that waits behind a dialog is not said to be missed once that is answered, and until then nothing goes back", async () => {
+  const mag = await fresh();
+  const { id } = mag.sessions.start("", "hello", {}, {});
+  await answered(mag, id, "hello");
+  mag.sessions.send(id, "MEANWHILE, what is in the till?", "owner");
+  await until("the dialog is seen", () => now(mag, id).dialog === true);
+  await new Promise(done => setTimeout(done, TAKEN_MS + 500));
+  const at = Date.now();
+  const hello = chatOf(mag.sessions, id).find(i => i.kind === "user")?.id ?? "";
+  assert.match(await mag.sessions.goBack(id, hello, false), /not ready to go back/);
+  assert.ok(Date.now() - at < 5000);
+  mag.sessions.write(id, "\x1b");
+  await until("the dialog is gone", () => now(mag, id).dialog !== true);
+  assert.equal(mag.silent.has(id), false);
+  await answered(mag, id, "MEANWHILE, what is in the till?");
 });
 
 test("what mag does not know for a dialog takes a message: it is known that it was not taken", async () => {

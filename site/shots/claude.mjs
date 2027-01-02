@@ -113,9 +113,14 @@ const turn = async (text) => {
 
 process.stdin.setRawMode?.(true);
 let typed = "";
+/** mag presses Enter once it sees its words in the prompt. */
+const drawPrompt = () => {
+  const rule = "─".repeat(60);
+  process.stdout.write(`\x1b[2J\x1b[H${rule}\r\n❯ ${typed.replaceAll("\n", "\r\n  ")}\r\n${rule}\r\n`);
+};
 process.stdin.on("data", async (data) => {
   // eslint-disable-next-line no-control-regex
-  for (const c of data.toString("utf8").replace(/\x1b\[20[01]~/g, "")) {
+  for (const c of data.toString("utf8").replace(/\x1b\[\d+~/g, "")) {
     if (c !== "\r") {
       typed += c;
       continue;
@@ -124,7 +129,9 @@ process.stdin.on("data", async (data) => {
     typed = "";
     if (text) await turn(text);
   }
+  drawPrompt();
 });
-process.stdout.write("\x1b[?2004h> \r\n");
+process.stdout.write("\x1b[?2004h");
+drawPrompt();
 await fire("SessionStart", { source: from ? "resume" : "startup" });
 if (prompt) await turn(prompt);
