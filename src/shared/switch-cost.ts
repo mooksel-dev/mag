@@ -7,7 +7,7 @@ import type { Chat } from "./types.ts";
 // kept any more, whoever answers next reads it all, so a switch costs nothing on top.
 
 /** When the prices below were looked up: that is done again with every release (docs/releasing.md). */
-export const PRICES_MONTH = "December 2026";
+export const PRICES_MONTH = "January 2027";
 /** Dollars for a million tokens of input, by Anthropic's price list. */
 const PRICES: Readonly<Record<string, number>> = {
   "claude-fable-5-2": 8,
