@@ -55,13 +55,12 @@ nav a:hover, nav [aria-current] { color: var(--text); text-decoration: underline
 .button.main { background: var(--sun); border-color: var(--sun-edge); color: var(--on-sun) }
 .button.main:hover { background: #ffd45c }
 .note, figcaption { font-size: 15px; line-height: 1.5; margin-top: 16px; color: var(--muted); text-align: center }
-.note a, figcaption a { color: inherit }
+.note a { color: inherit }
 
 .shot { display: block; width: fit-content; max-width: 100%; border-radius: 10px; box-shadow: var(--shadow) }
 .shot img { border-radius: inherit; outline: 1px solid var(--line); outline-offset: -1px }
 .shot picture { border-radius: inherit }
 .window .shot { margin-inline: auto; border-radius: 14px }
-.window figcaption { margin-top: 24px }
 .part {
   display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); align-items: center;
   gap: 40px clamp(36px, 6vw, 90px); padding-top: clamp(76px, 9.5vw, 128px);
